@@ -40,17 +40,39 @@ public sealed class KioskExitNote(string path)
     {
         lock (_lock)
         {
-            if (_left)
+            if (!_left)
             {
-                return;
+                _left = true;
+                TryWrite(exit.ToString());
             }
-
-            _left = true;
         }
+    }
 
+    /// <summary>A crash is a crash, whatever the app was about to do.</summary>
+    public void Crashed()
+    {
+        lock (_lock)
+        {
+            _left = true;
+            TryWrite(nameof(KioskLastExit.Unexpected));
+        }
+    }
+
+    /// <summary>What <see cref="Leave"/> was called for didn't happen, so the reason no longer counts.</summary>
+    public void StayedOpen()
+    {
+        lock (_lock)
+        {
+            _left = false;
+            TryWrite(Running);
+        }
+    }
+
+    private void TryWrite(string word)
+    {
         try
         {
-            Write(exit.ToString());
+            Write(word);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {

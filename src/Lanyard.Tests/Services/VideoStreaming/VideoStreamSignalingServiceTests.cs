@@ -66,16 +66,16 @@ namespace Lanyard.Tests.Services.VideoStreaming
             RegisterPublisherWithToken(publisher.Object);
 
             await _service.EndSessionAsync((await CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>())).Data);
-            _events.Verify(x => x.CameraLost(It.IsAny<Guid>()), Times.Never);
+            _events.Verify(x => x.CameraLost(It.IsAny<Guid>(), It.IsAny<string>()), Times.Never);
 
             Result<Guid> second = await CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>());
             await _service.PublisherReportSessionErrorAsync(second.Data, "device lost");
-            _events.Verify(x => x.CameraLost(clientId), Times.Once);
+            _events.Verify(x => x.CameraLost(clientId, "Webcam 1"), Times.Once);
 
             await CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>());
             _service.UnregisterPublisher(publisher.Object);
-            _events.Verify(x => x.CameraLost(clientId), Times.Exactly(2));
-            _events.Verify(x => x.CameraBack(clientId), Times.Exactly(3));
+            _events.Verify(x => x.CameraLost(clientId, "Webcam 1"), Times.Exactly(2));
+            _events.Verify(x => x.CameraBack(clientId, "Webcam 1"), Times.Exactly(3));
         }
 
         [TestMethod]

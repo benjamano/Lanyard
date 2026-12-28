@@ -31,6 +31,8 @@ public class KioskHealthReporter(
     // The server's Kiosks:Health:HeartbeatIntervalSeconds must match this.
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(30);
 
+    private static readonly TimeSpan ConnectionCheckInterval = TimeSpan.FromSeconds(2);
+
     private readonly ILogger<KioskHealthReporter> _logger = logger;
     private readonly ISignalRClient _signalRClient = signalRClient;
     private readonly DmxController _dmxController = dmxController;
@@ -64,6 +66,12 @@ public class KioskHealthReporter(
 
     private async Task RunAsync()
     {
+        // As soon as it's connected, so a kiosk that keeps crashing still gets to say so.
+        while (!_signalRClient.IsConnected)
+        {
+            await Task.Delay(ConnectionCheckInterval);
+        }
+
         using PeriodicTimer timer = new(Interval);
 
         do

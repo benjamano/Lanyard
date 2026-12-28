@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using Lanyard.Application.Services;
 using Lanyard.Application.Services.Clients;
+using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Shared.Enum;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SkiaSharp;
@@ -31,6 +33,9 @@ public class WatchdogScenario : VirtualKioskScenario
         int first = await WaitForNextClientAsync(kiosk.Id);
         await SeeAsync(Purple, "Switched on again: straight back to its show, without pairing");
 
+        await WaitUntilConnectedAsync(clientId);
+        await WaitForHealthReportAsync(clientId);
+
         DateTime crashed = DateTime.UtcNow;
         Process.GetProcessById(first).Kill();
         int second = await WaitForNextClientAsync(first);
@@ -49,6 +54,13 @@ public class WatchdogScenario : VirtualKioskScenario
         KioskTimelineEntry asked = await WaitForTimelineAsync(clientId, restarted, KioskTimelineKind.AppRestarted);
         Assert.AreEqual("App restarted from Lanyard", asked.What);
         Assert.IsFalse(asked.IsProblem);
+    });
+
+    // A restart is worked out from the reports either side of it.
+    private Task WaitForHealthReportAsync(Guid clientId) => WaitUntilAsync("the kiosk to report its health", TimeSpan.FromSeconds(60), async () =>
+    {
+        await using ApplicationDbContext ctx = await Server.OpenDatabaseAsync();
+        return await ctx.ClientHealthSnapshots.AnyAsync(x => x.ClientId == clientId);
     });
 
     // The kiosk says why it restarted with its health report, up to 30 seconds after it's back.

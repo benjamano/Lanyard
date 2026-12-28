@@ -69,11 +69,19 @@ public class RemoteRestartService(ILogger<RemoteRestartService> logger) : IRemot
             });
 
             KioskLog.Closing(KioskLastExit.Requested);
+            _ = ForgetIfStillOpenAsync();
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to restart this PC");
         }
+    }
+
+    // Somebody at the PC can cancel the restart.
+    private static async Task ForgetIfStillOpenAsync()
+    {
+        await Task.Delay(TimeSpan.FromMinutes(2));
+        KioskLog.StayedOpen();
     }
 
     private void RestartApplication()

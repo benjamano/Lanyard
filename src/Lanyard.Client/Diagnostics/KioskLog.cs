@@ -31,6 +31,9 @@ public static class KioskLog
     /// <summary>Call just before closing on purpose, so the next run can say why it restarted.</summary>
     public static void Closing(KioskLastExit reason) => ExitNote.Leave(reason);
 
+    /// <summary>Call if the app didn't close after all.</summary>
+    public static void StayedOpen() => ExitNote.StayedOpen();
+
     /// <summary>Notes when the app closes or crashes, so the log says why it stopped as well as when.</summary>
     public static void Start(string? version)
     {
@@ -38,7 +41,7 @@ public static class KioskLog
 
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
-            Closing(KioskLastExit.Unexpected);
+            ExitNote.Crashed();
             Add(LogLevel.Critical, Category, "The kiosk app crashed.", e.ExceptionObject?.ToString());
             Writer.Complete(ClosingWait);
         };

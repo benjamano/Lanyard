@@ -61,6 +61,28 @@ public class KioskTimelineBuilderTests
     }
 
     [TestMethod]
+    public void TwoRestartsCloseTogether_AreTwoLines()
+    {
+        At(0, KioskEventKind.Disconnected);
+        At(0.1, KioskEventKind.AppRestarted, KioskEventCause.Unexpected);
+        At(0.2, KioskEventKind.Connected);
+        At(0.8, KioskEventKind.Disconnected);
+        At(0.9, KioskEventKind.AppRestarted, KioskEventCause.Requested);
+        At(1, KioskEventKind.Connected);
+
+        CollectionAssert.AreEqual(new[] { "App stopped unexpectedly and restarted", "App restarted from Lanyard" }, Build().Select(x => x.What).ToArray());
+    }
+
+    [TestMethod]
+    public void AKioskThatNeverCameBackFromLanyardRestarting_IsOffline()
+    {
+        At(0, KioskEventKind.Disconnected, KioskEventCause.ServerRestarted);
+
+        Assert.AreEqual(KioskTimelineKind.ServerRestarted, Build(nowMinutes: 2).Single().Kind);
+        Is(Build(nowMinutes: 60).Single(), KioskTimelineKind.Offline, "Went offline", "Not back yet", true);
+    }
+
+    [TestMethod]
     public void AnUpdate_IsOneLine_WithItsRestarts()
     {
         At(0, KioskEventKind.Disconnected);
@@ -152,7 +174,33 @@ public class KioskTimelineBuilderTests
         Assert.HasCount(3, entries);
         Is(entries[0], KioskTimelineKind.Camera, "Camera dropped 6 times", "Steady again from 12:15", true);
         Is(entries[1], KioskTimelineKind.Camera, "Camera dropped", "Back after 6 seconds", true);
-        Is(entries[2], KioskTimelineKind.Camera, "Camera dropped", "Not back yet", true);
+        Is(entries[2], KioskTimelineKind.Camera, "Camera dropped", "No picture since", true);
+    }
+
+    [TestMethod]
+    public void ACameraStillDeadAfterItsKioskCameBack_IsAProblemOfItsOwn()
+    {
+        At(0, KioskEventKind.Disconnected);
+        At(0.1, KioskEventKind.CameraLost);
+        At(1, KioskEventKind.Connected);
+        At(2, KioskEventKind.CameraLost);
+
+        KioskTimelineEntry camera = Build().Single(x => x.Kind == KioskTimelineKind.Camera);
+        Is(camera, KioskTimelineKind.Camera, "Camera dropped", "No picture since", true);
+        Assert.AreEqual(Noon.AddMinutes(2), camera.AtUtc);
+    }
+
+    [TestMethod]
+    public void TheSameLostCameraNotedTwice_IsOneDrop()
+    {
+        At(0, KioskEventKind.Connected);
+        At(1, KioskEventKind.CameraLost);
+        At(5, KioskEventKind.Connected);
+        At(6, KioskEventKind.CameraLost);
+        At(7, KioskEventKind.CameraBack);
+        At(200, KioskEventKind.CameraBack);
+
+        Is(Build().Single(x => x.Kind == KioskTimelineKind.Camera), KioskTimelineKind.Camera, "Camera dropped", "Back after 6 minutes", true);
     }
 
     [TestMethod]
@@ -212,6 +260,21 @@ public class KioskTimelineBuilderTests
             new[] { "1 gun. The kiosk wasn't connected when it started", "15 minutes, 14 guns", "Its end wasn't seen", "Still playing" },
             entries.Select(x => x.Detail).ToArray());
         Assert.IsFalse(entries.Any(x => x.IsProblem));
+    }
+
+    [TestMethod]
+    public void TwoGamesEitherSideOfAnOutage_AreNotOneLongGame()
+    {
+        At(0, KioskEventKind.GameStarted);
+        At(5, KioskEventKind.Disconnected);
+        At(45, KioskEventKind.Connected);
+        At(50, KioskEventKind.GameEnded, guns: 8);
+        At(100, KioskEventKind.GameStarted);
+        At(300, KioskEventKind.GameEnded, guns: 9);
+
+        CollectionAssert.AreEqual(
+            new[] { "Its end wasn't seen", "8 guns. The kiosk wasn't connected when it started", "Its end wasn't seen", "9 guns. The kiosk wasn't connected when it started" },
+            Build().Where(x => x.Kind == KioskTimelineKind.LaserGame).Select(x => x.Detail).ToArray());
     }
 
     [TestMethod]

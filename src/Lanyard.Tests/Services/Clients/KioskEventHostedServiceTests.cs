@@ -130,14 +130,27 @@ public class KioskEventHostedServiceTests
     [TestMethod]
     public async Task ACameraThatKeepsFailingToStart_IsLostOnce()
     {
-        _log.CameraBack(_kiosk);
-        _log.CameraLost(_kiosk);
-        _log.CameraLost(_kiosk);
-        _clock.Advance(TimeSpan.FromSeconds(5));
-        _log.CameraBack(_kiosk);
-        _log.CameraBack(_kiosk);
+        // Spaced out, so they come back in order.
+        void Lost(string camera) { _clock.Advance(TimeSpan.FromSeconds(1)); _log.CameraLost(_kiosk, camera); }
+        void Back(string camera) { _clock.Advance(TimeSpan.FromSeconds(1)); _log.CameraBack(_kiosk, camera); }
 
-        CollectionAssert.AreEqual(new[] { KioskEventKind.CameraLost, KioskEventKind.CameraBack }, (await SavedAsync()).Select(x => x.Kind).ToArray());
+        // The first picture since the server started is noted: the camera may have been lost before that.
+        Back("A");
+        Back("A");
+        Lost("A");
+        Lost("A");
+        Back("B");
+        Back("A");
+        Back("A");
+
+        // After the kiosk has been away, whether the camera works is news again.
+        Lost("A");
+        _log.Connected(_kiosk, null, null);
+        Lost("A");
+
+        CollectionAssert.AreEqual(
+            new[] { KioskEventKind.CameraBack, KioskEventKind.CameraLost, KioskEventKind.CameraBack, KioskEventKind.CameraLost, KioskEventKind.CameraLost },
+            (await SavedAsync()).Select(x => x.Kind).Where(x => x != KioskEventKind.Connected).ToArray());
     }
 
     [TestMethod]

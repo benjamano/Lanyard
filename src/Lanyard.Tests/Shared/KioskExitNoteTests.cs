@@ -35,6 +35,22 @@ public class KioskExitNoteTests
     }
 
     [TestMethod]
+    public void AnUpdateThatFailed_DoesntHideALaterCrash()
+    {
+        KioskExitNote note = new(NotePath);
+        note.Begin();
+        note.Leave(KioskLastExit.Update);
+        note.StayedOpen();
+        Assert.AreEqual(KioskLastExit.Unexpected, new KioskExitNote(NotePath).Begin(), "Killed later on.");
+
+        note = new KioskExitNote(NotePath);
+        note.Begin();
+        note.Leave(KioskLastExit.Requested);
+        note.Crashed();
+        Assert.AreEqual(KioskLastExit.Unexpected, new KioskExitNote(NotePath).Begin());
+    }
+
+    [TestMethod]
     [DataRow("")]
     [DataRow("nonsense")]
     [DataRow("99")]

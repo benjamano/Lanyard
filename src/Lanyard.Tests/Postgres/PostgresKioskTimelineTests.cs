@@ -62,6 +62,29 @@ public class PostgresKioskTimelineTests
         Assert.IsTrue(back.IsSuccess, back.Error);
         Assert.AreEqual(KioskTimelineKind.Offline, back.Data!.Entries.Single().Kind);
 
+        // Lost and back again long either side of the hour being asked about, and a show that was stopped days before it started again.
+        await f.ChangeAsync(ctx =>
+        {
+            void Add(double hours, KioskEventKind kind, int? screen = null) => ctx.KioskEvents.Add(new KioskEvent
+            {
+                Id = Guid.NewGuid(), CompanyId = f.Company.Id, ClientId = f.KioskId, AtUtc = Noon.AddHours(hours), Kind = kind, DisplayIndex = screen, ShowId = screen is null ? null : show
+            });
+
+            Add(100, KioskEventKind.CameraLost);
+            Add(110, KioskEventKind.ScreenStopped, 0);
+            Add(150, KioskEventKind.ScreenStarted, 0);
+            Add(200, KioskEventKind.CameraBack);
+            return Task.CompletedTask;
+        });
+
+        Result<KioskTimeline> later = await service.GetAsync(f.KioskId, Noon.AddHours(149), Noon.AddHours(151));
+        CollectionAssert.AreEqual(new[] { "Camera dropped", "Screen 1 changed to “Party welcome”" }, later.Data!.Entries.Select(x => x.What).ToArray());
+        Assert.AreEqual("Back after 4 days", later.Data.Entries[0].Detail);
+
+        // An agent's "until" includes its whole last minute.
+        Assert.IsTrue((await service.GetAsync(f.KioskId, Noon, Noon.AddDays(7).AddMinutes(1).AddTicks(-1))).IsSuccess);
+        Assert.IsFalse((await service.GetAsync(f.KioskId, Noon, Noon.AddDays(8))).IsSuccess);
+
         security.Setup(x => x.IsCurrentUserInRoleAsync("Admin")).ReturnsAsync(false);
         Assert.IsFalse((await service.GetAsync(f.KioskId, Noon, Noon.AddHours(1))).IsSuccess);
     }

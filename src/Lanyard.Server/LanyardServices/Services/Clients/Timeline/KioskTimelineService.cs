@@ -46,7 +46,8 @@ public class KioskTimelineService(
                 return Result<KioskTimeline>.Fail("Only an Admin can see a kiosk's history.");
             }
 
-            if (toUtc < fromUtc || toUtc - fromUtc > TimeSpan.FromDays(MaxDays))
+            // The minute is because "until 14:30" includes all of 14:30.
+            if (toUtc < fromUtc || toUtc - fromUtc > TimeSpan.FromDays(MaxDays) + TimeSpan.FromMinutes(1))
             {
                 return Result<KioskTimeline>.Fail($"Choose a start before the end, and no more than {MaxDays} days apart.");
             }
@@ -96,7 +97,7 @@ public class KioskTimelineService(
     }
 
     private static bool IsStillGoing(KioskTimelineEntry entry) =>
-        entry is { UntilUtc: null, Kind: KioskTimelineKind.Offline or KioskTimelineKind.Camera };
+        entry is { UntilUtc: null, Kind: KioskTimelineKind.Offline or KioskTimelineKind.ServerRestarted or KioskTimelineKind.Camera };
 
     private static async Task<List<KioskEvent>> EventsAsync(ApplicationDbContext ctx, Guid clientId, DateTime fromUtc, DateTime toUtc)
     {
@@ -110,31 +111,36 @@ public class KioskTimelineService(
         // What each screen was showing, so the same show starting again isn't a change.
         events.AddRange(await ctx.KioskEvents
             .AsNoTracking()
-            .TagWith("What each of a kiosk's screens last started before its timeline's period")
+            .TagWith("What each of a kiosk's screens last started and stopped before its timeline's period")
             .TagWithCallSite()
-            .Where(x => x.ClientId == clientId && x.AtUtc < fromUtc && x.Kind == KioskEventKind.ScreenStarted)
-            .GroupBy(x => x.DisplayIndex)
+            .Where(x => x.ClientId == clientId && x.AtUtc < fromUtc && (x.Kind == KioskEventKind.ScreenStarted || x.Kind == KioskEventKind.ScreenStopped))
+            .GroupBy(x => new { x.DisplayIndex, x.Kind })
             .Select(g => g.OrderByDescending(x => x.AtUtc).First())
             .ToListAsync());
 
-        // Whether it was already offline, and when it came back if that was much later.
-        KioskEvent? before = await ctx.KioskEvents
-            .AsNoTracking()
-            .TagWith("Whether a kiosk was connected when its timeline's period began")
-            .TagWithCallSite()
-            .Where(x => x.ClientId == clientId && x.AtUtc < fromUtc && (x.Kind == KioskEventKind.Connected || x.Kind == KioskEventKind.Disconnected))
-            .OrderByDescending(x => x.AtUtc)
-            .FirstOrDefaultAsync();
+        // Whether it, or its camera, was already away, and when that ended if it was much later.
+        KioskEvent?[] around =
+        [
+            await NearestAsync(ctx, clientId, [KioskEventKind.Connected, KioskEventKind.Disconnected], beforeUtc: fromUtc),
+            await NearestAsync(ctx, clientId, [KioskEventKind.CameraLost, KioskEventKind.CameraBack], beforeUtc: fromUtc),
+            await NearestAsync(ctx, clientId, [KioskEventKind.Connected], afterUtc: toUtc),
+            await NearestAsync(ctx, clientId, [KioskEventKind.CameraBack], afterUtc: toUtc)
+        ];
 
-        KioskEvent? after = await ctx.KioskEvents
-            .AsNoTracking()
-            .TagWith("When a kiosk next connected after its timeline's period")
-            .TagWithCallSite()
-            .Where(x => x.ClientId == clientId && x.AtUtc > toUtc && x.Kind == KioskEventKind.Connected)
-            .OrderBy(x => x.AtUtc)
-            .FirstOrDefaultAsync();
+        return [.. events.Concat(around.OfType<KioskEvent>()).OrderBy(x => x.AtUtc)];
+    }
 
-        return [.. events.Concat(new[] { before, after }.OfType<KioskEvent>()).OrderBy(x => x.AtUtc)];
+    private static Task<KioskEvent?> NearestAsync(ApplicationDbContext ctx, Guid clientId, KioskEventKind[] kinds, DateTime? beforeUtc = null, DateTime? afterUtc = null)
+    {
+        IQueryable<KioskEvent> query = ctx.KioskEvents
+            .AsNoTracking()
+            .TagWith("The nearest event of some kinds just outside a kiosk's timeline's period")
+            .TagWithCallSite()
+            .Where(x => x.ClientId == clientId && kinds.Contains(x.Kind));
+
+        return beforeUtc is DateTime before
+            ? query.Where(x => x.AtUtc < before).OrderByDescending(x => x.AtUtc).FirstOrDefaultAsync()
+            : query.Where(x => x.AtUtc > afterUtc).OrderBy(x => x.AtUtc).FirstOrDefaultAsync();
     }
 
     private static async Task<List<KioskTimelineEntry>> AlertsAsync(ApplicationDbContext ctx, Guid clientId, DateTime fromUtc, DateTime toUtc)

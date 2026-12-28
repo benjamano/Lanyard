@@ -52,7 +52,8 @@ public class PostgresKioskEventRecordingTests
     public async Task AKiosksDay_IsKeptAsItHappens()
     {
         await using PostgresTestDatabase db = await PostgresTestDatabase.CreateAsync();
-        await using VirtualKioskServer server = VirtualKioskServer.Start(db, new LineLog());
+        using LineLog log = new(Path.Combine(Path.GetTempPath(), $"kiosk-events-{Guid.NewGuid():N}.log"));
+        await using VirtualKioskServer server = VirtualKioskServer.Start(db, log);
         _factory = server;
 
         string token = await KioskTestSupport.RegisterKioskWithCredentialAsync(_factory, _kiosk, ApplicationDbContext.SeedPlay2DayCompanyId);

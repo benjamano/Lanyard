@@ -16,10 +16,12 @@ public interface IKioskEventLog
     void Connected(Guid clientId, string? versionBefore, string? version);
     void Disconnected(Guid clientId);
     void Restarted(Guid clientId, KioskRestart restart);
-    void CameraLost(Guid clientId);
 
-    /// <summary>A camera picture started. Only noted if the camera had been lost.</summary>
-    void CameraBack(Guid clientId);
+    /// <summary>A camera's picture stopped, or wouldn't start. Repeats aren't noted.</summary>
+    void CameraLost(Guid clientId, string camera);
+
+    /// <summary>A camera's picture started. Only noted if that may be news.</summary>
+    void CameraBack(Guid clientId, string camera);
 
     void ScreenStarted(Guid clientId, int displayIndex, Guid showId);
     void ScreenStopped(Guid clientId, int displayIndex, Guid showId);
@@ -37,8 +39,11 @@ public sealed class KioskEventLog(TimeProvider timeProvider, IHostApplicationLif
     private readonly DateTime _serverStartedUtc = timeProvider.GetUtcNow().UtcDateTime;
     private readonly ConcurrentDictionary<Guid, bool> _connectedBefore = new();
 
-    // Several screens can watch one camera, and each keeps retrying: losing it is still one event.
-    private readonly ConcurrentDictionary<Guid, bool> _cameraLost = new();
+    // The cameras each kiosk has lost. Several screens can watch one camera, and each keeps
+    // retrying, but losing it is one event. A kiosk with no entry hasn't had a picture start or
+    // stop since it connected, so whichever comes first is worth noting.
+    private readonly Dictionary<Guid, HashSet<string>> _camerasLost = [];
+    private readonly Lock _camerasLock = new();
 
     private readonly Channel<KioskEvent> _events = Channel.CreateBounded<KioskEvent>(
         new BoundedChannelOptions(Capacity) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true });
@@ -52,6 +57,11 @@ public sealed class KioskEventLog(TimeProvider timeProvider, IHostApplicationLif
 
     public void Connected(Guid clientId, string? versionBefore, string? version)
     {
+        lock (_camerasLock)
+        {
+            _camerasLost.Remove(clientId);
+        }
+
         bool firstTime = _connectedBefore.TryAdd(clientId, true);
         bool serverRestarted = firstTime && Now - _serverStartedUtc < BackAfterServerRestart;
 
@@ -78,17 +88,42 @@ public sealed class KioskEventLog(TimeProvider timeProvider, IHostApplicationLif
         Cause = restart.Cause
     });
 
-    public void CameraLost(Guid clientId)
+    public void CameraLost(Guid clientId, string camera)
     {
-        if (_cameraLost.TryAdd(clientId, true))
+        bool first;
+
+        lock (_camerasLock)
+        {
+            if (!_camerasLost.TryGetValue(clientId, out HashSet<string>? lost))
+            {
+                _camerasLost[clientId] = lost = [];
+            }
+
+            first = lost.Add(camera) && lost.Count == 1;
+        }
+
+        if (first)
         {
             Add(new KioskEvent { ClientId = clientId, Kind = KioskEventKind.CameraLost });
         }
     }
 
-    public void CameraBack(Guid clientId)
+    public void CameraBack(Guid clientId, string camera)
     {
-        if (_cameraLost.TryRemove(clientId, out _))
+        bool news;
+
+        lock (_camerasLock)
+        {
+            // With another camera still lost, the kiosk isn't all right yet.
+            news = !_camerasLost.TryGetValue(clientId, out HashSet<string>? lost) || lost.Remove(camera) && lost.Count == 0;
+
+            if (lost is null)
+            {
+                _camerasLost[clientId] = [];
+            }
+        }
+
+        if (news)
         {
             Add(new KioskEvent { ClientId = clientId, Kind = KioskEventKind.CameraBack });
         }

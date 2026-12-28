@@ -38,6 +38,9 @@ public static class KioskTimelineBuilder
     // A dropped connection can take a while to be noticed, so a restart can seem to come first.
     private static readonly TimeSpan Around = TimeSpan.FromMinutes(2);
 
+    // No game lasts anything like this.
+    private static readonly TimeSpan LongestGame = TimeSpan.FromHours(2);
+
     private static readonly TimeSpan CameraGroupGap = TimeSpan.FromMinutes(15);
 
     private sealed record Absence(DateTime StartUtc, DateTime? EndUtc, bool ServerRestarted);
@@ -49,10 +52,10 @@ public static class KioskTimelineBuilder
 
         List<Absence> absences = Absences(events, entries);
 
-        AddRestarts(events, absences, entries);
+        AddRestarts(events, absences, nowUtc, entries);
         AddCamera(events, absences, entries);
         AddScreens(events, absences, showNames, entries);
-        AddGames(events, nowUtc, entries);
+        AddGames(events, absences, nowUtc, entries);
 
         return [.. entries.OrderBy(x => x.AtUtc)];
     }
@@ -100,14 +103,20 @@ public static class KioskTimelineBuilder
         return absences;
     }
 
-    private static void AddRestarts(IReadOnlyList<KioskEvent> events, List<Absence> absences, List<KioskTimelineEntry> entries)
+    private static void AddRestarts(IReadOnlyList<KioskEvent> events, List<Absence> absences, DateTime nowUtc, List<KioskTimelineEntry> entries)
     {
         List<KioskEvent> restarts = [.. events.Where(x => x.Kind is KioskEventKind.AppRestarted or KioskEventKind.PcRestarted or KioskEventKind.VersionChanged)];
+
+        // Each belongs to one absence at most, or two restarts in a row would look like one.
+        ILookup<Absence, KioskEvent> byAbsence = restarts
+            .Select(x => (Restart: x, Absence: absences.Where(a => Distance(a, x.AtUtc) <= Around).MinBy(a => Distance(a, x.AtUtc))))
+            .Where(x => x.Absence is not null)
+            .ToLookup(x => x.Absence!, x => x.Restart);
 
         foreach (Absence absence in absences)
         {
             DateTime? end = absence.EndUtc;
-            List<KioskEvent> during = [.. restarts.Where(x => x.AtUtc >= absence.StartUtc - Around && x.AtUtc <= (end ?? DateTime.MaxValue - Around) + Around)];
+            List<KioskEvent> during = [.. byAbsence[absence]];
 
             if (during.Count > 0 && end - absence.StartUtc <= ShortAbsence)
             {
@@ -119,7 +128,7 @@ public static class KioskTimelineBuilder
                 continue;
             }
 
-            entries.Add(absence.ServerRestarted && (end is null || end - absence.StartUtc <= ShortAbsence)
+            entries.Add(absence.ServerRestarted && (end ?? nowUtc) - absence.StartUtc <= ShortAbsence
                 ? new KioskTimelineEntry(absence.StartUtc, end, KioskTimelineKind.ServerRestarted, "Lanyard restarted", end is null ? "The kiosk hasn't come back yet" : "The kiosk reconnected by itself", false)
                 : new KioskTimelineEntry(absence.StartUtc, end, KioskTimelineKind.Offline, "Went offline",
                     end is DateTime back ? $"Back at {Clock(back, absence.StartUtc)}, after {Length(back - absence.StartUtc)}" : "Not back yet", true));
@@ -134,6 +143,11 @@ public static class KioskTimelineBuilder
             entries.Add(Restart(main, together, main.AtUtc, null, null));
         }
     }
+
+    private static TimeSpan Distance(Absence absence, DateTime atUtc) =>
+        atUtc < absence.StartUtc ? absence.StartUtc - atUtc
+        : atUtc > absence.EndUtc ? atUtc - absence.EndUtc.Value
+        : TimeSpan.Zero;
 
     private static int Importance(KioskEvent e) => e.Kind switch
     {
@@ -184,7 +198,11 @@ public static class KioskTimelineBuilder
         {
             if (e.Kind == KioskEventKind.CameraLost)
             {
-                drops.Add((e.AtUtc, null));
+                // Noted again after a reconnection, when it was lost all along.
+                if (drops.Count == 0 || drops[^1].Back is not null || WentWithKiosk(drops[^1].Lost))
+                {
+                    drops.Add((e.AtUtc, null));
+                }
             }
             else if (e.Kind == KioskEventKind.CameraBack && drops.Count > 0 && drops[^1].Back is null)
             {
@@ -192,8 +210,11 @@ public static class KioskTimelineBuilder
             }
         }
 
-        // With the whole kiosk away, of course its camera is too.
-        drops.RemoveAll(drop => absences.Any(x => drop.Lost >= x.StartUtc - Around && drop.Lost <= (x.EndUtc ?? DateTime.MaxValue)));
+        // With the whole kiosk away, of course its camera is too. One that still doesn't work once
+        // the kiosk is back is noted again.
+        drops.RemoveAll(x => WentWithKiosk(x.Lost));
+
+        bool WentWithKiosk(DateTime lost) => absences.Any(x => lost >= x.StartUtc - Around && lost <= (x.EndUtc ?? DateTime.MaxValue));
 
         while (drops.Count > 0)
         {
@@ -208,7 +229,7 @@ public static class KioskTimelineBuilder
             DateTime? back = drops[count - 1].Back;
             drops.RemoveRange(0, count);
 
-            string detail = back is not DateTime end ? "Not back yet"
+            string detail = back is not DateTime end ? "No picture since"
                 : count > 1 ? $"Steady again from {Clock(end, first)}"
                 : $"Back after {Length(end - first)}";
 
@@ -255,7 +276,7 @@ public static class KioskTimelineBuilder
     private static string Show(Guid? id, IReadOnlyDictionary<Guid, string> names) =>
         id is Guid show && names.TryGetValue(show, out string? name) ? $"“{name}”" : "a show that has been deleted";
 
-    private static void AddGames(IReadOnlyList<KioskEvent> events, DateTime nowUtc, List<KioskTimelineEntry> entries)
+    private static void AddGames(IReadOnlyList<KioskEvent> events, List<Absence> absences, DateTime nowUtc, List<KioskTimelineEntry> entries)
     {
         KioskEvent? started = null;
 
@@ -268,6 +289,14 @@ public static class KioskTimelineBuilder
             }
             else if (e.Kind == KioskEventKind.GameEnded)
             {
+                // The end of another game, whose start was missed while the kiosk was away.
+                if (started is not null && (e.AtUtc - started.AtUtc > LongestGame
+                    || absences.Any(x => x.StartUtc >= started.AtUtc && x.EndUtc <= e.AtUtc && x.EndUtc - x.StartUtc > ShortAbsence)))
+                {
+                    AddUnfinished();
+                    started = null;
+                }
+
                 string guns = e.GunCount == 1 ? "1 gun" : $"{e.GunCount ?? 0} guns";
 
                 entries.Add(started is not null
@@ -283,8 +312,7 @@ public static class KioskTimelineBuilder
         {
             if (started is not null)
             {
-                // No game lasts anything like two hours.
-                string detail = last && nowUtc - started.AtUtc < TimeSpan.FromHours(2) ? "Still playing" : "Its end wasn't seen";
+                string detail = last && nowUtc - started.AtUtc < LongestGame ? "Still playing" : "Its end wasn't seen";
                 entries.Add(new KioskTimelineEntry(started.AtUtc, null, KioskTimelineKind.LaserGame, "Laser game", detail, false));
             }
         }
