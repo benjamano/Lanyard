@@ -6,7 +6,8 @@ namespace Lanyard.Client.Diagnostics;
 /// <summary>
 /// Copies every Information-or-higher log line into the <see cref="LogLineBuffer"/> that answers
 /// remote diagnostics log-tail requests. Lines are redacted here, as they are written, so the
-/// shared secret and URL tokens never sit in the buffer at all.
+/// shared secret and URL tokens never sit in the buffer at all. The same lines go to
+/// <see cref="KioskLog"/>, which redacts them itself and keeps them on disk.
 /// </summary>
 public sealed class RingBufferLoggerProvider(LogLineBuffer buffer, IReadOnlyList<string?> knownSecrets) : ILoggerProvider
 {
@@ -47,6 +48,7 @@ public sealed class RingBufferLoggerProvider(LogLineBuffer buffer, IReadOnlyList
                 string? exceptionText = exception == null ? null : LogRedactor.Redact(exception.ToString(), knownSecrets);
 
                 buffer.Add(DateTime.UtcNow, logLevel.ToString(), categoryName, message, exceptionText);
+                KioskLog.Add(logLevel, categoryName, message, exceptionText);
             }
             catch
             {

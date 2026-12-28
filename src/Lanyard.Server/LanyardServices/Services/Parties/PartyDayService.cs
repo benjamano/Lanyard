@@ -166,8 +166,10 @@ public class PartyDayService(
 
         PartyLocationSettings? settings = await SettingsAsync(ctx, locationId);
 
+        PartyRoomSetup? roomRules = bookings.Count == 0 ? null : await PartyRoomAssigner.LoadSetupAsync(ctx, locationId, CancellationToken.None);
+
         List<PartyDayParty> parties = [.. bookings
-            .Select(x => PartyDayRules.Describe(x, settings, marks, now))
+            .Select(x => PartyDayRules.Describe(x, settings, marks, now, roomRules))
             .Where(x => x.StartUtc >= fromUtc || PartyDayRules.IsStillOn(x, now))];
 
         DateTime? next = parties.Count > 0 ? null : await ctx.PartyBookings
@@ -300,7 +302,8 @@ public class PartyDayService(
 
             PartyLocationSettings? settings = await SettingsAsync(ctx, booking.LocationId);
             DateOnly day = RotaTime.LocalDate(booking.StartUtc);
-            PartyDayParty before = PartyDayRules.Describe(booking, settings, await MarksAsync(ctx, booking.Id, day), NowUtc);
+            PartyRoomSetup? roomRules = await PartyRoomAssigner.LoadSetupAsync(ctx, booking.LocationId, CancellationToken.None);
+            PartyDayParty before = PartyDayRules.Describe(booking, settings, await MarksAsync(ctx, booking.Id, day), NowUtc, roomRules);
             DateOnly today = RotaTime.Today(NowUtc);
 
             if (day != today && !(day == today.AddDays(-1) && PartyDayRules.IsStillOn(before, NowUtc)))
@@ -315,7 +318,7 @@ public class PartyDayService(
 
             events.Publish(booking.LocationId);
 
-            return Result<PartyDayParty>.Ok(PartyDayRules.Describe(booking, settings, await MarksAsync(ctx, booking.Id, day), NowUtc));
+            return Result<PartyDayParty>.Ok(PartyDayRules.Describe(booking, settings, await MarksAsync(ctx, booking.Id, day), NowUtc, roomRules));
         }
         catch (Exception ex)
         {

@@ -71,7 +71,7 @@ public class GameResultService(
                 PlayedAtUtc = playedAtUtc,
                 StartedAtUtc = plausibleStartUtc,
                 DurationSeconds = status.TotalTimeSeconds,
-                GameMode = status.GameMode,
+                GameMode = status.ModeOfScores(),
                 ShareToken = shareLocationId is null ? null : LaserGameShareService.NewToken(),
                 ShareLocationId = shareLocationId,
                 PlayerScores = [.. status.PlayerScores.Select(x => new GameResultPlayerScore

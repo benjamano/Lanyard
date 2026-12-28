@@ -77,7 +77,7 @@ public sealed class AudioClipPlayer(ILogger<AudioClipPlayer> logger, IAudioClipC
             _current = play;
         }
 
-        logger.LogInformation("AudioClipPlayer: Playing clip {ClipId} ({Name}) as play {PlayId}", command.ClipId, command.Name, command.PlayId);
+        logger.LogInformation("AudioClipPlayer: Playing clip {ClipId} as play {PlayId}", command.ClipId, command.PlayId);
 
         if (previous is not null)
         {

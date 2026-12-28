@@ -1,3 +1,4 @@
+using Lanyard.Shared.DTO;
 using Lanyard.Shared.Enum;
 
 namespace Lanyard.Shared.LaserGame;
@@ -33,6 +34,9 @@ public static class LaserGameModes
         mode = (GameMode)value;
         return true;
     }
+
+    /// <summary>The mode the scores in a status were played in, which between games may not be the one the box is set to now.</summary>
+    public static GameMode? ModeOfScores(this LaserGameStatusDTO status) => status.ScoresGameMode ?? status.GameMode;
 
     /// <summary>
     /// True for the modes where everyone plays for themselves. In these the box still tags every

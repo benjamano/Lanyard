@@ -7,6 +7,8 @@
 
 .pf-group { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .pf-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+dl.pf-group { margin: 0; }
+.pf-fixed { margin: 0; font-weight: 560; }
 
 .pf-chips button {
     min-height: 36px;

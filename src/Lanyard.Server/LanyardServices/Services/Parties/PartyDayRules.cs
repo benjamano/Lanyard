@@ -15,13 +15,13 @@ public static class PartyDayRules
     // forgets one ends the day with a list of late parties that went home hours ago.
     public const int ForgottenAfterMinutes = 60;
 
-    // Less than this between one party's finish and the next one's arrival is worth a warning.
+    // Less than this between one party leaving a room and the next one needing it is worth a warning.
     public const int TightRoomMinutes = 20;
 
     // How soon something counts as next rather than later.
     public const int NextWithinMinutes = 40;
 
-    public static PartyDayParty Describe(PartyBooking booking, PartyLocationSettings? settings, IEnumerable<PartyDayStep> marks, DateTime nowUtc)
+    public static PartyDayParty Describe(PartyBooking booking, PartyLocationSettings? settings, IEnumerable<PartyDayStep> marks, DateTime nowUtc, PartyRoomSetup? rooms = null)
     {
         // Its own day, which is yesterday for one still going after midnight.
         DateOnly day = RotaTime.LocalDate(booking.StartUtc);
@@ -37,6 +37,10 @@ public static class PartyDayRules
         // Only while they might still come, not for the rest of the day if nobody marked them in.
         bool lateToArrive = steps[0].IsLate(nowUtc) && nowUtc < booking.EndUtc.AddMinutes(delay);
         string name = booking.IsPrivateHire ? booking.ContactName.Trim() : booking.ChildName.Trim();
+
+        (DateTime roomFromUtc, DateTime roomUntilUtc) = rooms is null || booking.TakesWholeVenue
+            ? (booking.StartUtc, booking.EndUtc)
+            : PartyRoomRules.RoomTimes(booking, PartyRoomRules.RuleFor(booking, rooms.Rules));
 
         return new PartyDayParty
         {
@@ -66,6 +70,8 @@ public static class PartyDayRules
             Phone = lateToArrive ? Blank(booking.ContactPhone) : null,
             StartUtc = booking.StartUtc,
             EndUtc = booking.EndUtc,
+            RoomFromUtc = roomFromUtc,
+            RoomUntilUtc = roomUntilUtc,
             DelayMinutes = delay,
             Steps = steps
         };
@@ -150,29 +156,33 @@ public static class PartyDayRules
         {
             List<PartyDayParty> here = [.. parties.Where(x => x.TakesWholeVenue || string.Equals(x.Room, name, StringComparison.OrdinalIgnoreCase))];
             // Whoever is in it, or failing that whoever left it to be cleared.
-            PartyDayParty? current = here.FirstOrDefault(x => x.HasArrived && !x.HasLeft) ?? here.FirstOrDefault(x => x.HasArrived);
-            PartyDayParty? next = here.FirstOrDefault(x => !x.HasArrived && (current is null || x.StartUtc >= current.StartUtc));
+            List<PartyDayParty> been = [.. here.Where(x => x.HasArrived && !x.IsWaitingForRoom(nowUtc) && !x.IsDoneWithRoom(nowUtc))];
+            PartyDayParty? current = been.FirstOrDefault(x => !x.HasLeft) ?? been.FirstOrDefault();
+            PartyDayParty? next = here.OrderBy(x => x.NeedsRoomUtc).FirstOrDefault(x => x.IsWaitingForRoom(nowUtc) && (current is null || IsAfter(x, current)));
             bool tight = current is not null && next is not null
-                && (next.Steps[0].DueUtc - current.Step(PartyDayStepKind.Finish)!.DueUtc).TotalMinutes < TightRoomMinutes;
+                && (next.NeedsRoomUtc - current.LeavesRoomUtc).TotalMinutes < TightRoomMinutes;
 
             return new PartyDayRoom(name, current, next, tight);
         })];
     }
 
-    /// <summary>The party due in the same room, or any of them when one has the whole venue, before this one would be out of it, if what's left of this one moved.</summary>
+    /// <summary>The party that needs the same room, or any of them when one has the whole venue, before this one would be out of it, if what's left of this one moved.</summary>
     public static PartyDayParty? RoomClash(PartyDayBoard board, PartyDayParty party, int delayMinutes, DateTime nowUtc)
     {
-        if ((party.Room is null && !party.TakesWholeVenue) || party.HasLeft)
+        if ((party.Room is null && !party.TakesWholeVenue) || party.HasLeft || party.IsDoneWithRoom(nowUtc))
         {
             return null;
         }
 
-        DateTime finish = party.EndUtc.AddMinutes(delayMinutes);
+        DateTime leavesUtc = party.RoomUntilUtc.AddMinutes(delayMinutes);
 
-        return board.Parties.FirstOrDefault(x => x.Id != party.Id && !x.HasArrived && IsOnList(x, nowUtc)
+        return board.Parties.OrderBy(x => x.NeedsRoomUtc).FirstOrDefault(x => x.Id != party.Id && x.IsWaitingForRoom(nowUtc) && IsOnList(x, nowUtc)
             && (party.TakesWholeVenue || x.TakesWholeVenue || string.Equals(x.Room, party.Room, StringComparison.OrdinalIgnoreCase))
-            && x.StartUtc >= party.StartUtc && x.Steps[0].DueUtc < finish);
+            && IsAfter(x, party) && x.NeedsRoomUtc < leavesUtc && x.LeavesRoomUtc > party.NeedsRoomUtc);
     }
+
+    // Booked to arrive later, or to have its room later.
+    private static bool IsAfter(PartyDayParty party, PartyDayParty other) => party.StartUtc >= other.StartUtc || party.RoomFromUtc >= other.RoomFromUtc;
 
     private static string? Blank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 }

@@ -143,7 +143,7 @@ public abstract class VirtualKioskScenario
 
     // The kiosk app on its own. Pass LanyardClient.Watchdog.exe to start it through the Watchdog, as
     // a venue PC does at logon.
-    private protected KioskProcess StartKiosk(string program = "Lanyard.Client.exe")
+    private protected KioskProcess StartKiosk(string program = "Lanyard.Client.exe", IReadOnlyDictionary<string, string>? settings = null)
     {
         string path = Path.Combine(_clientFolder!, program);
 
@@ -152,7 +152,7 @@ public abstract class VirtualKioskScenario
             throw new VirtualKioskException($"There's no {program} in {_clientFolder}. {ClientFolderVariable} should be the folder the kiosk app was published to.");
         }
 
-        KioskProcess kiosk = KioskProcess.Start(path, Cable.Url, NewLog("kiosk"));
+        KioskProcess kiosk = KioskProcess.Start(path, Cable.Url, NewLog("kiosk"), settings);
         _started.Add(kiosk);
 
         return kiosk;

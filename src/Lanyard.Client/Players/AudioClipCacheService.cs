@@ -117,7 +117,7 @@ public sealed class AudioClipCacheService : IAudioClipCacheService, IDisposable
                 continue;
             }
 
-            _logger.LogInformation("ClipCache: Downloading scheduled clip {ClipId} ({Name}) ahead", command.ClipId, command.Name);
+            _logger.LogInformation("ClipCache: Downloading scheduled clip {ClipId} ahead", command.ClipId);
             await DownloadAsync(command.ClipId, Path.Combine(_cacheDir, fileName), ct);
         }
     }

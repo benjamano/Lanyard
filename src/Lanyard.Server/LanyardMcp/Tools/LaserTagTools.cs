@@ -7,6 +7,7 @@ using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.DTO;
 using Lanyard.Shared.Enum;
+using Lanyard.Shared.LaserGame;
 using Microsoft.AspNetCore.Authorization;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
@@ -16,7 +17,7 @@ namespace Lanyard.Mcp.Tools;
 public record LaserScore(int Gun, string? Name, string? Team, int Score, int Accuracy);
 
 public record LiveLaserGame(
-    Guid KioskId, string KioskName, string Status, int SecondsLeft, int TotalSeconds, int Players, string? Mode, string ReportedAt, bool Replay, List<LaserScore> Scores);
+    Guid KioskId, string KioskName, string Status, int SecondsLeft, int TotalSeconds, int Players, string? Mode, string? ScoresMode, string ReportedAt, bool Replay, List<LaserScore> Scores);
 
 public record PastLaserGame(
     Guid Id, string StartedAt, bool StartIsEstimate, string EndedAt, int Players, bool Solo, bool Draw, string? WinningTeam, int? WinningGun, string? WinnerName, int WinningScore);
@@ -39,7 +40,7 @@ public class LaserTagTools(IGameResultService results, IClientService clients, I
     private const int MaxRecords = 20;
 
     [McpServerTool(Name = "lanyard_laser_games", Title = "Laser tag games", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Laser tag games being played now with their scores and, for one kiosk, its last finished games.")]
+    [Description("Laser tag games being played now with their scores and, for one kiosk, its last finished games. Between games, the mode and total seconds are what the control box is set to for the next game, and the scores are the last game's, played in scoresMode.")]
     public async Task<LaserGames> GamesAsync(
         [Description("The kiosk that reads the games. Leave out for what's on now at every kiosk.")] Guid? kioskId = null,
         [Description("Finished games to give, 1 to 50.")] int take = 10)
@@ -99,7 +100,7 @@ public class LaserTagTools(IGameResultService results, IClientService clients, I
         int since = x.Status == GameStatus.InGame ? (int)Math.Max(0, (DateTime.UtcNow - x.LastUpdateUtc).TotalSeconds) : 0;
 
         return new LiveLaserGame(kiosk.Id, kiosk.Name, x.Status.ToString(), Math.Max(0, x.TimeRemainingSeconds - since), x.TotalTimeSeconds, x.PlayerCount,
-            x.GameMode?.ToString(), AgentKiosks.Local(x.LastUpdateUtc), x.IsReplay,
+            x.GameMode?.ToString(), x.ModeOfScores()?.ToString(), AgentKiosks.Local(x.LastUpdateUtc), x.IsReplay,
             [.. x.PlayerScores.OrderByDescending(s => s.Score).Select(s => new LaserScore(s.GunId, s.GunName, s.Team?.ToString(), s.Score, s.Accuracy))]);
     }
 

@@ -1,0 +1,372 @@
+@using Lanyard.Application.Services.Clients
+@using Lanyard.Infrastructure.DTO.Scheduling
+@using Lanyard.Shared.DTO
+@using Lanyard.Shared.LaserGame
+@using Lanyard.Shared.LaserGame.History
+
+@inject IClientDiagnosticsService _diagnostics
+@inject TimeProvider _clock
+
+@* The laser games a kiosk recorded by itself and keeps on its own disk, and what's in each. *@
+@if (Kiosk is null)
+{
+    return;
+}
+
+@if (!Kiosk.IsCurrentlyConnected || IsOld)
+{
+    <KioskHistoryUnavailable Kiosk="@Kiosk" What="Laser games" OldWhat="Recorded laser games" Version="@Version" />
+    return;
+}
+
+@if (_game is RecordedLaserGameDTO game)
+{
+    <button type="button" class="games-back" @onclick="CloseGame"><LyIcon Name="arrow-left" Size="14" />Laser games</button>
+    <div class="games-bar">
+        <h2>@Local(game.StartedUtc).ToString("dddd d MMMM, HH:mm", RotaFormat.Uk)@(game.EndedUtc is DateTime ended ? $" to {Local(ended).ToString("HH:mm", RotaFormat.Uk)}" : null)</h2>
+        <LySegmented TValue="bool" Options="@Filters(game)" AriaLabel="Which packets" Value="@_unrecognisedOnly" ValueChanged="ShowUnrecognisedOnlyAsync" />
+    </div>
+
+    @if (_packetsError is not null)
+    {
+        <LyLoadError Message="@_packetsError" OnRetry="@(() => LoadPacketsAsync(more: false))" />
+    }
+    else if (_packets is null)
+    {
+        <LySkeleton Shape="LySkeletonShape.Rows" Count="8" Card="true" />
+    }
+    else if (_packets.Count == 0)
+    {
+        <LyCard><LyEmptyState Icon="zap" Title="@(_unrecognisedOnly ? "Every packet was recognised" : "No packets")" /></LyCard>
+    }
+    else
+    {
+        <LyCard Flush="true">
+            <table class="ly-table packets">
+                <thead><tr><th>Time</th><th>Packet</th><th>What it says</th><th>As sent</th></tr></thead>
+                <tbody>
+                    @foreach (RecordedLaserPacketDTO packet in _packets)
+                    {
+                        LaserPacketDescription means = LaserPacketDescriber.Describe(packet.Payload);
+
+                        <tr @key="packet.Number">
+                            <td class="when">@KioskHistoryDisplay.Offset(packet.OffsetMs)</td>
+                            <td class="kind">
+                                @if (means.Recognised)
+                                {
+                                    @means.Kind
+                                }
+                                else
+                                {
+                                    <LyBadge Tone="LyTone.Warning">Not recognised</LyBadge>
+                                }
+                                @if (packet.Masked)
+                                {
+                                    <LyBadge>Letters hidden</LyBadge>
+                                }
+                            </td>
+                            <td class="says">@KioskHistoryDisplay.Says(means)</td>
+                            <td class="raw">@LaserPacketDescriber.Text(packet.Payload)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (_after is not null)
+            {
+                <div class="games-more"><LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="arrow-down" Loading="@_askingPackets" OnClick="@(() => LoadPacketsAsync(more: true))">Load more</LyButton></div>
+            }
+        </LyCard>
+    }
+}
+else if (_error is not null)
+{
+    <LyLoadError Message="@_error" OnRetry="@(() => LoadGamesAsync(more: false))" />
+}
+else if (_games is null)
+{
+    <LySkeleton Shape="LySkeletonShape.Rows" Count="6" Card="true" />
+}
+else
+{
+    <div class="games-stack">
+        @if (_problem is not null)
+        {
+            <LyAlert Tone="LyTone.Warning">@_problem</LyAlert>
+        }
+        @if (_games.Count == 0)
+        {
+            <LyCard><LyEmptyState Icon="zap" Title="@($"No laser games in the last {KioskHistoryDisplay.DaysOnKiosk} days")" /></LyCard>
+        }
+        @foreach (IGrouping<DateOnly, RecordedLaserGameDTO> day in _games.GroupBy(x => RotaTime.LocalDate(x.StartedUtc)))
+        {
+            <LyCard Flush="true" Title="@day.Key.ToString("dddd d MMMM", RotaFormat.Uk)" @key="day.Key">
+                <ul class="ly-list">
+                    @foreach (RecordedLaserGameDTO played in day)
+                    {
+                        <li @key="played.Id">
+                            <button type="button" class="ly-list-row" @onclick="@(() => OpenAsync(played))">
+                                <span class="games-time">@RotaFormat.LocalTime(played.StartedUtc)</span>
+                                <span class="ly-list-main">
+                                    <span class="ly-list-title">@Lasted(played)</span>
+                                    @if (Count(played) is string count)
+                                    {
+                                        <span class="ly-list-meta">@count</span>
+                                    }
+                                </span>
+                                @if (played.Unrecognised > 0)
+                                {
+                                    <LyBadge Tone="LyTone.Warning">@Number(played.Unrecognised.Value) not recognised</LyBadge>
+                                }
+                                <LyIcon Name="chevron-right" Size="16" />
+                            </button>
+                        </li>
+                    }
+                </ul>
+            </LyCard>
+        }
+        @if (_more)
+        {
+            <div class="games-more"><LyButton Size="LySize.Small" Loading="@_askingGames" OnClick="@(() => LoadGamesAsync(more: true))">Show more</LyButton></div>
+        }
+    </div>
+}
+
+@code {
+    // A game longer ago than this that has no end won't get one.
+    private static readonly TimeSpan MayStillBeOn = TimeSpan.FromHours(1);
+
+    /// <summary>Null until the page has found it.</summary>
+    [Parameter, EditorRequired] public ClientConnectedWithCapabilitiesDTO? Kiosk { get; set; }
+    [Parameter] public string? Version { get; set; }
+
+    /// <summary>A game on the timeline to open the recording of.</summary>
+    [Parameter] public KioskTimelineEntry? OpenGame { get; set; }
+
+    private List<RecordedLaserGameDTO>? _games;
+    private bool _more;
+    private string? _problem;
+    private string? _error;
+
+    private RecordedLaserGameDTO? _game;
+    private List<RecordedLaserPacketDTO>? _packets;
+    private int? _after;
+    private string? _packetsError;
+    private bool _unrecognisedOnly;
+
+    private Guid? _loadedFor;
+
+    // A kiosk refuses a second question while it's answering one, so they take turns.
+    private readonly SemaphoreSlim _turn = new(1);
+    private bool _askingGames;
+    private bool _askingPackets;
+    private int _newestGames;
+    private int _newestPackets;
+
+    // Kept until it has been looked for, which can take more than one try.
+    private KioskTimelineEntry? _wanted;
+
+    private bool IsOld => KioskHistoryDisplay.NeedsUpdate(Version);
+
+    protected override void OnInitialized() => _wanted = OpenGame;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Drawn once on the server before the page is live, which would ask the kiosk twice.
+        if (!RendererInfo.IsInteractive)
+        {
+            return;
+        }
+
+        // The page draws this again whenever any kiosk changes, and asking makes the kiosk read its disk.
+        if (Kiosk is not { IsCurrentlyConnected: true } || IsOld)
+        {
+            _loadedFor = null;
+        }
+        else if (_loadedFor != Kiosk.Id)
+        {
+            _loadedFor = Kiosk.Id;
+            await LoadGamesAsync(more: false);
+        }
+    }
+
+    private async Task OpenWantedAsync(KioskTimelineEntry wanted)
+    {
+        _wanted = null;
+        RecordedLaserGameDTO? game = KioskHistoryDisplay.RecordingOf(wanted, _games!);
+
+        // The list starts with only the newest.
+        if (game is null)
+        {
+            (DateTime from, DateTime to) = KioskHistoryDisplay.MayHaveStarted(wanted);
+            Result<LaserGameListDTO>? result = await AskForGamesAsync(new LaserGameSearchDTO { FromUtc = from, ToUtc = to });
+
+            if (result is null || _game is not null)
+            {
+                return;
+            }
+
+            if (result.Data is not LaserGameListDTO found)
+            {
+                _toastService.ShowError(result.Error ?? "Couldn't open that game. Try again.");
+                return;
+            }
+
+            game = KioskHistoryDisplay.RecordingOf(wanted, found.Games);
+        }
+
+        if (game is null)
+        {
+            _toastService.ShowInfo("The kiosk has no recording of that game.");
+        }
+        else
+        {
+            await OpenAsync(game);
+        }
+    }
+
+    private async Task LoadGamesAsync(bool more)
+    {
+        DateTime? before = more ? _games?.LastOrDefault()?.StartedUtc.AddTicks(-1) : null;
+
+        Result<LaserGameListDTO>? result = await AskForGamesAsync(new LaserGameSearchDTO { ToUtc = before, MaxGames = LaserGameHistoryReader.DefaultGames });
+
+        if (result is null)
+        {
+            return;
+        }
+
+        if (result.Data is LaserGameListDTO list)
+        {
+            _games = more ? [.. _games!, .. list.Games] : list.Games;
+            _more = list.More;
+            _problem = list.Problem;
+            _error = null;
+
+            if (_wanted is KioskTimelineEntry wanted)
+            {
+                StateHasChanged();
+                await OpenWantedAsync(wanted);
+            }
+        }
+        else if (more)
+        {
+            _toastService.ShowError(result.Error ?? "Couldn't load more. Try again.");
+        }
+        else
+        {
+            _error = result.Error ?? "The kiosk didn't send its laser games. Try again.";
+        }
+    }
+
+    private async Task OpenAsync(RecordedLaserGameDTO game)
+    {
+        _game = game;
+        _unrecognisedOnly = false;
+        _packets = null;
+        await LoadPacketsAsync(more: false);
+    }
+
+    private void CloseGame()
+    {
+        _game = null;
+        _packets = null;
+        _newestPackets++;
+        _askingPackets = false;
+    }
+
+    private async Task ShowUnrecognisedOnlyAsync(bool only)
+    {
+        _unrecognisedOnly = only;
+        _packets = null;
+        await LoadPacketsAsync(more: false);
+    }
+
+    private async Task LoadPacketsAsync(bool more)
+    {
+        LaserPacketSearchDTO search = new()
+        {
+            GameId = _game!.Id,
+            After = more ? _after ?? 0 : 0,
+            UnrecognisedOnly = _unrecognisedOnly,
+            MaxPackets = LaserGameHistoryReader.DefaultPackets
+        };
+
+        _packetsError = null;
+        int asked = ++_newestPackets;
+        _askingPackets = true;
+
+        Result<LaserPacketPageDTO>? result = await AskAsync(() => asked == _newestPackets, who => _diagnostics.GetLaserPacketsAsync(Kiosk!.Id, search, who));
+
+        if (result is null)
+        {
+            return;
+        }
+
+        _askingPackets = false;
+
+        if (result.Data is LaserPacketPageDTO page)
+        {
+            _packets = more ? [.. _packets!, .. page.Packets] : page.Packets;
+            _after = page.After;
+        }
+        else if (more)
+        {
+            _toastService.ShowError(result.Error ?? "Couldn't load more. Try again.");
+        }
+        else
+        {
+            _packetsError = result.Error ?? "The kiosk didn't send the packets. Try again.";
+        }
+    }
+
+    private async Task<Result<LaserGameListDTO>?> AskForGamesAsync(LaserGameSearchDTO search)
+    {
+        int asked = ++_newestGames;
+        _askingGames = true;
+
+        Result<LaserGameListDTO>? result = await AskAsync(() => asked == _newestGames, who => _diagnostics.GetRecordedLaserGamesAsync(Kiosk!.Id, search, who));
+
+        if (result is not null)
+        {
+            _askingGames = false;
+        }
+
+        return result;
+    }
+
+    // Null when it's no longer wanted, because something else was asked for instead.
+    private async Task<Result<T>?> AskAsync<T>(Func<bool> isWanted, Func<string, Task<Result<T>>> ask)
+    {
+        await _turn.WaitAsync();
+
+        try
+        {
+            if (!isWanted())
+            {
+                return null;
+            }
+
+            Result<T> result = await ask(await _securityService.GetCurrentUserName() ?? "An Admin");
+            return isWanted() ? result : null;
+        }
+        finally
+        {
+            _turn.Release();
+        }
+    }
+
+    private static IReadOnlyList<(bool, string, string?)> Filters(RecordedLaserGameDTO game) =>
+        [(false, "All packets", null), (true, game.Unrecognised is long count ? $"Not recognised ({Number(count)})" : "Not recognised", null)];
+
+    private string Lasted(RecordedLaserGameDTO game) =>
+        game.EndedUtc is DateTime ended ? KioskTimelineBuilder.Length(ended - game.StartedUtc)
+        : _clock.GetUtcNow().UtcDateTime - game.StartedUtc < MayStillBeOn ? "No end yet"
+        : "End not recorded";
+
+    private static string? Count(RecordedLaserGameDTO game) =>
+        game.Packets is not long packets ? null
+        : $"{Number(packets)} {(packets == 1 ? "packet" : "packets")}{(game.Dropped > 0 ? $", {Number(game.Dropped.Value)} missed" : null)}";
+
+    private static string Number(long number) => number.ToString("N0", RotaFormat.Uk);
+    private static DateTime Local(DateTime utc) => RotaTime.ToVenueLocal(utc);
+}

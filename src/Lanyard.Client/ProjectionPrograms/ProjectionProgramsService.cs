@@ -78,7 +78,7 @@ public class ProjectionProgramsService(ILogger<ProjectionProgramsService> logger
             return;
         }
 
-        _logger.LogInformation("Starting projection program: {program}", projectionProgram.ProjectionProgram.Name);
+        _logger.LogInformation("Starting projection program: {ProgramId}", programId);
         _logger.LogInformation(" - Fullscreen: {isFullScreen}", projectionProgram.IsFullScreen);
         _logger.LogInformation(" - Borderless: {isBorderless}", projectionProgram.IsBorderless);
         _logger.LogInformation(" - Resolution: {width}x{height}", projectionProgram.Width, projectionProgram.Height);

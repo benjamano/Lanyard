@@ -8,6 +8,7 @@
 @inject IPartyBookingService _partyBookingService
 @inject IPartySettingsService _partySettingsService
 @inject IPartyRequestService _partyRequestService
+@inject IPartyAutoRoomService _partyAutoRoomService
 
 <PageTitle>@(IsNew ? "Book a party" : Hire ? "Private hire" : "Party")</PageTitle>
 
@@ -193,7 +194,14 @@
                         }
                     }
 
-                    <FluentTextInput @bind-Value="booking.Room" Label="Room or table" Placeholder="e.g. Party room 1" Class="party-full" Maxlength="100" />
+                    @if (IsWholeVenueByRule)
+                    {
+                        <FluentTextInput @key="@("whole-venue")" Value="Whole venue" Label="Room or table" ReadOnly="true" Class="party-full" />
+                    }
+                    else
+                    {
+                        <FluentTextInput @key="@("room")" @bind-Value="booking.Room" Label="Room or table" Placeholder="e.g. Party room 1" Class="party-full" Maxlength="100" />
+                    }
 
                     @if (!Hire)
                     {
@@ -321,6 +329,14 @@
     // The location's party timings. On a new booking the finish, eating and laser tag times
     // follow the arrival time from these, until someone sets that time by hand.
     private PartyLocationSettings timings = new() { LocationId = 0 };
+
+    // The location's room rules, or null while it has none switched on.
+    private PartyRoomSetup? roomRules;
+
+    // They give it the whole venue, whatever room was typed.
+    private bool IsWholeVenueByRule => date is DateTime day
+        && locationId is int location
+        && PartyRoomRules.WillTakeWholeVenue(booking.PartyType, booking.HireKind, location, RotaTime.ToUtc(DateOnly.FromDateTime(day), startTime), RotaTime.ToUtc(DateOnly.FromDateTime(day), endTime), existing, roomRules, DateTime.UtcNow);
 
     private LocationScope? scope;
     private List<LocationOption> locationOptions = [];
@@ -550,6 +566,7 @@
 
         Result<PartyLocationSettings> settings = await _partySettingsService.GetSettingsAsync(scope, location);
         timings = settings.IsSuccess && settings.Data is not null ? settings.Data : new PartyLocationSettings { LocationId = location };
+        roomRules = (await _partyAutoRoomService.GetSetupAsync(location)).Data;
 
         FollowArrivalTime();
     }

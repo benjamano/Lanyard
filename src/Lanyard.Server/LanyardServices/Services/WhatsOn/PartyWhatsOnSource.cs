@@ -84,6 +84,7 @@ public class PartyWhatsOnSource(IPartyBookingService partyBookingService, ICompa
             Adults = party.ExpectedAdults,
             CountsGuests = party.IsPrivateHire,
             TakesWholeVenue = party.TakesWholeVenue,
+            IsWholeVenueByRule = rooms is not null && party.TakesWholeVenue && PartyRoomRules.GivesWholeVenue(party.PartyType, party.HireKind, rooms.Rules),
             Room = string.IsNullOrWhiteSpace(party.Room) ? null : party.Room,
             RoomStartUtc = inRoom?.StartUtc,
             RoomEndUtc = inRoom?.EndUtc,

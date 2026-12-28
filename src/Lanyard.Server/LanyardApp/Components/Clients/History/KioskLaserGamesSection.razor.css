@@ -1,0 +1,58 @@
+.games-stack { display: grid; gap: 16px; }
+.games-more { display: flex; justify-content: center; padding: 10px; }
+
+.games-time {
+    flex: 0 0 48px;
+    font-size: var(--ly-text-sm);
+    font-variant-numeric: tabular-nums;
+    color: var(--ly-text-3);
+}
+
+.games-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: -8px 0 4px;
+    padding: 8px 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-2);
+    cursor: pointer;
+}
+
+.games-back:hover { color: var(--ly-text); }
+
+.games-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.games-bar h2 { margin: 0; font-size: var(--ly-text-lg); font-weight: 620; }
+
+.packets .when { width: 1%; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ly-text-3); }
+.packets .kind ::deep .ly-badge + .ly-badge { margin-left: 6px; }
+.packets .raw {
+    font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+    color: var(--ly-text-3);
+}
+
+/* Four columns don't fit a phone: each packet is a small block instead. */
+@media (max-width: 767.98px) {
+    .packets, .packets tbody { display: block; }
+    .packets thead { display: none; }
+    .packets tr { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 1px 10px; padding: 12px 14px; border-top: 1px solid var(--ly-border-subtle); }
+    .packets tr:first-child { border-top: 0; }
+    .packets tr td { grid-column: 2; padding: 0; border: 0; }
+    .packets tr .when { grid-column: 1; grid-row: 1 / span 3; width: auto; font-size: var(--ly-text-sm); line-height: 20px; }
+    .packets .kind { font-weight: 540; }
+    .packets .says { font-size: var(--ly-text-sm); color: var(--ly-text-2); }
+    .packets .says:empty { display: none; }
+}

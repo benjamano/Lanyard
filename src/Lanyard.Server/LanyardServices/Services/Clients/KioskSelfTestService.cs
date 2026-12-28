@@ -189,10 +189,7 @@ public class KioskSelfTestService(
                 reply = await _hubContext.Clients.Client(connectionId)
                     .InvokeAsync<KioskSelfTestResultDTO>(ClientHubMethods.RunSelfTest, request, timeout.Token);
             }
-            // When our token cancels a client result, SignalR fails the call with a HubException
-            // ("Invocation canceled by the server"), not an OperationCanceledException, so it has
-            // to be told apart from a kiosk with no handler by the token, not the exception type.
-            catch (Exception ex) when (ex is OperationCanceledException || (ex is HubException && timeout.IsCancellationRequested))
+            catch (Exception ex) when (timeout.EndedKioskCall(ex))
             {
                 _logger.LogWarning("Client {ClientId} did not finish self-test {RunId} in time", run.ClientId, run.Id);
                 Finish(run, ClientSelfTestStatus.TimedOut, $"The kiosk didn't reply within {ReplyTimeout.TotalSeconds:0} seconds. It may be frozen; try restarting it.");

@@ -148,6 +148,8 @@ public static class LaserCaptureReader
         Games = ReadOptionalInt64(root, "games", lineNumber) is var games and <= int.MaxValue
             ? (int)games
             : throw new LaserCaptureFormatException($"Line {lineNumber}'s \"games\" is too big.", lineNumber),
+        GameEndedMs = root.TryGetProperty("gameEndedMs", out _) ? ReadOptionalInt64(root, "gameEndedMs", lineNumber) : null,
+        Unrecognised = root.TryGetProperty("unrecognised", out _) ? ReadOptionalInt64(root, "unrecognised", lineNumber) : null,
     };
 
     private static LaserCapturePacket ReadPacket(JsonElement root, int lineNumber)
@@ -179,7 +181,10 @@ public static class LaserCaptureReader
             throw new LaserCaptureFormatException($"Line {lineNumber}'s payload is empty.", lineNumber);
         }
 
-        return new LaserCapturePacket(offsetMs, ReadOptionalString(root, "s"), ReadOptionalString(root, "d"), payload);
+        return new LaserCapturePacket(offsetMs, ReadOptionalString(root, "s"), ReadOptionalString(root, "d"), payload)
+        {
+            Masked = root.TryGetProperty("m", out JsonElement masked) && masked.ValueKind == JsonValueKind.True
+        };
     }
 
     private static string? ReadOptionalString(JsonElement root, string name)

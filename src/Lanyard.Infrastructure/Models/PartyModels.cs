@@ -72,7 +72,8 @@ namespace Lanyard.Infrastructure.Models
         public bool IsPrivateHire => HireKind is not null;
 
         // It has every room and none of its own: a Laser tag + Play hire always does, and so does a party that
-        // one of the location's room rules gives the whole venue. Choosing a room for it takes it out of the rest.
+        // one of the location's room rules gives the whole venue. Where no rule says so, choosing a room for it
+        // takes it out of the rest.
         public bool TakesWholeVenue => string.IsNullOrWhiteSpace(Room)
             && (RoomSource == PartyRoomSource.WholeVenue || HireKind == PrivateHireKind.LaserTagAndPlay);
 

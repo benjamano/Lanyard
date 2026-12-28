@@ -575,6 +575,16 @@ body[data-theme="dark"] .ly-widget-laser {
     gap: 0 8px;
 }
 
+/* With no length known there's no line under it to make the gap. */
+.ly-widget-time-left:not(:has(+ .ly-widget-bar)) {
+    margin-bottom: 12px;
+}
+
+.ly-widget-next-game {
+    flex: none;
+    margin-bottom: 12px;
+}
+
 .ly-widget-bar {
     flex: none;
     height: 4px;

@@ -8,8 +8,8 @@ public enum PartyBookingStatus
 }
 
 // Who decided a party's room. Automatic rooms only ever move parties that aren't Person, so a room (or
-// "no room yet") that someone chose stays as they left it. WholeVenue is a party that one of the location's
-// rules gives every room to, so it has no room of its own. Stored as ints - never renumber.
+// "no room yet") that someone chose stays as they left it, unless the party's rule gives it the whole venue.
+// WholeVenue is a party that one of the location's rules gives every room to, so it has no room of its own. Stored as ints - never renumber.
 public enum PartyRoomSource
 {
     NotChosen = 0,

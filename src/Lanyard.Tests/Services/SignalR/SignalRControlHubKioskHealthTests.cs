@@ -66,7 +66,8 @@ public class SignalRControlHubKioskHealthTests
             Mock.Of<IAudioClipPlaybackService>(),
             new KioskFleetEventBus(),
             Mock.Of<ILaserGameStatusIngestService>(),
-            new PacketCaptureStore(TimeProvider.System))
+            new PacketCaptureStore(TimeProvider.System),
+            Lanyard.Tests.Services.Clients.NoKioskEvents.Instance)
         {
             Context = hubCallerContextMock.Object
         };
