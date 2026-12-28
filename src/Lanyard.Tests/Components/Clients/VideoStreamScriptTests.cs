@@ -57,7 +57,17 @@ public class VideoStreamScriptTests
             using Process node = StartNode(folder);
             Task<string> output = node.StandardOutput.ReadToEndAsync();
             Task<string> errors = node.StandardError.ReadToEndAsync();
-            await node.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+
+            try
+            {
+                await node.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+            }
+            catch (TimeoutException)
+            {
+                node.Kill(entireProcessTree: true);
+                await node.WaitForExitAsync();
+                throw;
+            }
 
             Assert.AreEqual(0, node.ExitCode, await errors);
             return (await output).Trim();

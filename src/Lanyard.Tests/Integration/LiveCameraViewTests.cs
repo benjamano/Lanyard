@@ -42,6 +42,7 @@ public class LiveCameraViewTests
             .Callback(() => tidyingUp.TrySetResult())
             .Returns(tidied.Task);
 
+        HeldTime time = new();
         using CustomWebApplicationFactory factory = new();
         factory.CreateClient();
         using IServiceScope scope = factory.Services.CreateScope();
@@ -50,11 +51,12 @@ public class LiveCameraViewTests
             [typeof(IClientService)] = clients.Object,
             [typeof(IVideoStreamSignalingService)] = signaling.Object,
             [typeof(IJSRuntime)] = new Browser(),
-            [typeof(TimeProvider)] = new HurriedTime()
+            [typeof(TimeProvider)] = time
         });
         await using PageRenderer renderer = new(services, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
 
         LiveCameraView view = await renderer.ShowAsync<LiveCameraView>(Camera(clientId, "First"));
+        time.EndFirstWait();
         await tidyingUp.Task;
 
         await renderer.Dispatcher.InvokeAsync(() => view.SetParametersAsync(Camera(clientId, "Second")));
@@ -80,11 +82,18 @@ public class LiveCameraViewTests
         public object? GetService(Type type) => swapped.GetValueOrDefault(type) ?? app.GetService(type);
     }
 
-    // The view waits 30 seconds for a camera. Here that takes 0.3.
-    private sealed class HurriedTime : TimeProvider
+    // The view waits 30 seconds for each camera. Here a wait only ends when the test says so.
+    private sealed class HeldTime : TimeProvider
     {
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
-            base.CreateTimer(callback, state, dueTime > TimeSpan.Zero ? dueTime / 100 : dueTime, period);
+        private readonly List<Action> _waits = [];
+
+        public void EndFirstWait() => _waits[0]();
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            _waits.Add(() => callback(state));
+            return base.CreateTimer(_ => { }, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        }
     }
 
     private sealed class Browser : IJSRuntime, IJSObjectReference
