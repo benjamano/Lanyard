@@ -1,5 +1,6 @@
 @using Lanyard.Application.Services.Clients
 @using Lanyard.App.Components
+@using Lanyard.Application.Services.LaserArena
 @using Lanyard.Shared.DTO
 @using Lanyard.Shared.Enum
 @implements IDisposable
@@ -24,9 +25,24 @@
         {
             <div class="ly-widget-time-left">
                 <span class="ly-widget-figure">@Clock(_displayedTimeRemainingSeconds)</span>
-                <span class="ly-widget-muted">left of @Clock(_gameStatus.TotalTimeSeconds)</span>
+                @if (_gameStatus.TotalTimeSeconds > 0)
+                {
+                    <span class="ly-widget-muted">left of @Clock(_gameStatus.TotalTimeSeconds)</span>
+                }
+                else
+                {
+                    @* A restarted kiosk isn't told the length until it's next changed on the box. *@
+                    <span class="ly-widget-muted">left</span>
+                }
             </div>
-            <div class="ly-widget-bar" aria-hidden="true"><span style="width: @(PercentLeft)%"></span></div>
+            @if (_gameStatus.TotalTimeSeconds > 0)
+            {
+                <div class="ly-widget-bar" aria-hidden="true"><span style="width: @(PercentLeft)%"></span></div>
+            }
+        }
+        else if (Widget.ShowTimeLeft && NextGame is string nextGame)
+        {
+            <div class="ly-widget-next-game"><span class="ly-widget-muted">Next game</span> @nextGame</div>
         }
 
         @if (Widget.ShowGameHistory)
@@ -122,6 +138,24 @@
     private int PercentLeft => _gameStatus is { TotalTimeSeconds: > 0 } status
         ? Math.Clamp(_displayedTimeRemainingSeconds * 100 / status.TotalTimeSeconds, 0, 100)
         : 0;
+
+    // What the control box is set to, "Fast team, 10 minutes". Kiosks before 1.0.57 never send a length between
+    // games, and don't notice the mode being changed, so nothing is said for them.
+    private string? NextGame
+    {
+        get
+        {
+            if (_gameStatus is not { TotalTimeSeconds: > 0 } status)
+            {
+                return null;
+            }
+
+            int minutes = status.TotalTimeSeconds / 60;
+            string length = minutes == 1 ? "1 minute" : $"{minutes} minutes";
+
+            return ArenaScreenDirector.ModeName(status.GameMode) is string mode ? $"{mode}, {length}" : length;
+        }
+    }
 
     private static string? MarkOf(RecentGameDTO game) => game switch
     {

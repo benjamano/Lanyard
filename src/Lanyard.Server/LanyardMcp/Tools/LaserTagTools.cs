@@ -39,7 +39,7 @@ public class LaserTagTools(IGameResultService results, IClientService clients, I
     private const int MaxRecords = 20;
 
     [McpServerTool(Name = "lanyard_laser_games", Title = "Laser tag games", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Laser tag games being played now with their scores and, for one kiosk, its last finished games.")]
+    [Description("Laser tag games being played now with their scores and, for one kiosk, its last finished games. Between games, the mode and total seconds are what the control box is set to for the next game, and the scores are the last game's.")]
     public async Task<LaserGames> GamesAsync(
         [Description("The kiosk that reads the games. Leave out for what's on now at every kiosk.")] Guid? kioskId = null,
         [Description("Finished games to give, 1 to 50.")] int take = 10)

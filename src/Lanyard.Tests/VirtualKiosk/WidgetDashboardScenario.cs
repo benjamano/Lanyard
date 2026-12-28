@@ -126,7 +126,7 @@ public class WidgetDashboardScenario : VirtualKioskScenario
         return true;
     });
 
-    private static bool IsCountingDown()
+    internal static bool IsCountingDown()
     {
         using DesktopScreenshot screen = Desktop.TakeScreenshot();
 
@@ -134,7 +134,7 @@ public class WidgetDashboardScenario : VirtualKioskScenario
     }
 
     // White tiles with something on them. Before the page has loaded it is all one colour.
-    private static bool IsShowingTheWidgets()
+    internal static bool IsShowingTheWidgets()
     {
         using DesktopScreenshot screen = Desktop.TakeScreenshot();
 

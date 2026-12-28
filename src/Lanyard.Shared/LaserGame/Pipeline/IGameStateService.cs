@@ -43,6 +43,11 @@ public interface IGameStateService
     void UpdateGameMode(GameMode gameMode);
     GameMode? GetGameMode();
 
-    void UpdateGameLength(TimeSpan gameLength);
+    /// <summary>
+    /// Takes the mode and length staff set on the control box, null for one it didn't say. During a game
+    /// they're for the next one, so they wait until this one has ended.
+    /// </summary>
+    void UpdateSettings(GameMode? gameMode, TimeSpan? gameLength);
+
     TimeSpan GetGameLength();
 }

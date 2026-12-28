@@ -110,16 +110,24 @@ public class LaserGameActions(ILogger<LaserGameActions> logger, IGameStateServic
         }
     }
 
+    // The box sends "@004   @01610  @0172" (mode, minutes, sound set) when its settings are changed. The
+    // "@" it starts with makes the first of these parts empty.
+    // A settings-changed packet's parts each start with one of these known prefixes. Checking
+    // the count alone previously misrouted any real status-change packet that happened to also
+    // split into 4 parts, silently skipping HandleGameStarted() - detection then only happened
+    // one cycle later via the timing packet's countdown-moving heuristic.
+    internal static bool LooksLikeSettings(string[] parts)
+    {
+        string[] settings = [.. parts.Where(p => !string.IsNullOrWhiteSpace(p))];
+
+        return settings.Length is 3 or 4 && settings.All(p => p.StartsWith("016") || p.StartsWith("017") || p.StartsWith("00"));
+    }
+
     public void HandleGameStatusPacket(string[] packetData)
     {
         string[] parts = packetData[1].Split("@");
 
-        // A settings-changed packet's parts each start with one of these known prefixes. Checking
-        // the count alone previously misrouted any real status-change packet that happened to also
-        // split into 4 parts, silently skipping HandleGameStarted() - detection then only happened
-        // one cycle later via the timing packet's countdown-moving heuristic.
-        bool looksLikeSettingsPacket = parts.Length == 4
-            && parts.All(p => p.StartsWith("016") || p.StartsWith("017") || p.StartsWith("00"));
+        bool looksLikeSettingsPacket = LooksLikeSettings(parts);
 
         if (parts.Length == 4 && !looksLikeSettingsPacket)
         {
@@ -131,31 +139,31 @@ public class LaserGameActions(ILogger<LaserGameActions> logger, IGameStateServic
             // THIS MEANS THE GAME'S SETTINGS HAVE CHANGED, NOT THE STATUS
             _logger.LogDebug("Game settings packet received. Raw: {RawValue}", packetData[1]);
 
+            GameMode? mode = null;
+            TimeSpan? length = null;
+
             foreach (string value in parts)
             {
                 if (value.StartsWith("016"))
                 {
                     if (int.TryParse(value[3..].Trim(), out int minutes))
                     {
-                        _gameStateService.UpdateGameLength(TimeSpan.FromMinutes(minutes));
-
-                        _logger.LogDebug("Game time limit updated to {timelimit} minutes", minutes);
+                        length = TimeSpan.FromMinutes(minutes);
                     }
                 }
                 else if (value.StartsWith("017"))
                 {
                     // Sound set: 0171 is sound 1, 0172 is sound 2. Nothing uses it yet.
                 }
-                else if (value.StartsWith("00"))
+                else if (LaserGameModes.TryParse(value, out GameMode gameMode))
                 {
-                    if (LaserGameModes.TryParse(value, out GameMode gameMode))
-                    {
-                        _gameStateService.UpdateGameMode(gameMode);
-
-                        _logger.LogDebug("Game mode updated to {GameMode}", gameMode);
-                    }
+                    mode = gameMode;
                 }
             }
+
+            _gameStateService.UpdateSettings(mode, length);
+
+            _logger.LogInformation("The control box's settings changed: mode {GameMode}, length {GameLength}", mode, length);
         }
         else if (int.TryParse(packetData[1].Replace("@", ""), out int gameStatusValue))
         {

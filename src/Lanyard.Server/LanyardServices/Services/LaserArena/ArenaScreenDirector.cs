@@ -219,9 +219,10 @@ public sealed class ArenaScreenDirector
 
         // A live game is only solo if its mode says so, as one team can simply have scored first. Once
         // it's over, the winner is named by the same rule as the past games list.
+        GameMode? mode = status.ModeOfScores();
         bool solo = _endedUtc is null
-            ? status.GameMode?.IsSolo() ?? false
-            : GameResultService.IsSoloGame(status.GameMode, status.PlayerScores.Select(x => x.Team));
+            ? mode?.IsSolo() ?? false
+            : GameResultService.IsSoloGame(mode, status.PlayerScores.Select(x => x.Team));
         List<ArenaPlayer> players = Rank(status.PlayerScores);
         int red = status.PlayerScores.Where(x => x.Team == Team.Red).Sum(x => x.Score);
         int green = status.PlayerScores.Where(x => x.Team == Team.Green).Sum(x => x.Score);
@@ -234,7 +235,7 @@ public sealed class ArenaScreenDirector
             Time = time,
             Timed = _timed,
             Total = _total > 0 ? Math.Max(_total, time) : 0,
-            Mode = ModeName(status.GameMode),
+            Mode = ModeName(mode),
             Solo = solo,
             Stale = playing && (_disconnected || nowUtc - _lastUpdateUtc >= StaleAfter),
             LastUpdate = RotaFormat.LocalTime(_lastUpdateUtc),

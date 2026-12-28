@@ -1740,7 +1740,8 @@
       "The diary says when a party has no free room, and shows a party that has the whole venue across every room.",
       "Booking import is split into sections in the new look: Just Step Online, Party rooms and Import runs.",
       "AI agents acting for an Admin can look up, preview and change the room rules.",
-      "Kiosks now keep about 14 days of their log on their own disk, so it's still there after a restart or crash. Admins can have their AI agent search it by time, or for errors only."
+      "Kiosks now keep about 14 days of their log on their own disk, so it's still there after a restart or crash. Admins can have their AI agent search it by time, or for errors only.",
+      "Fixed: changing the game mode or length on the laser control box did nothing in Lanyard until the game's clock started. The Laser game status widget now shows both under Next game, and a game's time left says how long the game is. This needs kiosk client 1.0.57 or later."
     ]
   }
 ]
