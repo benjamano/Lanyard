@@ -12,7 +12,7 @@ namespace Lanyard.Mcp.Tools;
 public record PartyInfo(
     Guid Id, int LocationId, string Title, string Status, string Date, string StartTime, string EndTime, string? EatTime, string? LaserTagTime,
     string? PartyType, string? PrivateHireKind, string? ChildName, int? AgeTurning, string ContactName, string ContactPhone, string? ContactEmail,
-    int Children, int? Adults, string? Room, string Menu, string? HostUserId, string? HostName, [property: Description("Whether any are recorded. Agents can't read what they are: the person has to look in Lanyard.")] bool AllergiesGiven, string? Notes,
+    int Children, int? Adults, string? Room, [property: Description("Lanyard chose the room, rather than a person, and may move the party if the day's bookings change.")] bool RoomSetAutomatically, [property: Description("It has every room, and none of its own.")] bool WholeVenue, string Menu, string? HostUserId, string? HostName, [property: Description("Whether any are recorded. Agents can't read what they are: the person has to look in Lanyard.")] bool AllergiesGiven, string? Notes,
     decimal? TotalPrice, decimal? DepositAmount, string Payment, decimal? BalanceDue, string? PaymentNotes, string? ImportedFrom);
 
 public record PartyList(int LocationId, string From, string To, List<PartyInfo> Parties);
@@ -174,7 +174,7 @@ public class PartyTools(IPartyBookingService parties, AgentCaller caller)
         booking.ChildAgeTurning = ageTurning ?? booking.ChildAgeTurning;
         booking.PartyType = partyType ?? booking.PartyType;
         booking.HireKind = privateHireKind is null ? booking.HireKind : ParseHireKind(privateHireKind);
-        booking.Room = room is null ? booking.Room : PartyRooms.Normalise(room);
+        (booking.Room, booking.RoomSource) = room is null ? (booking.Room, booking.RoomSource) : (PartyRooms.Normalise(room), PartyRoomSource.Person);
         booking.MenuType = menu is null ? booking.MenuType : AgentCaller.ParseEnum<PartyMenuType>(menu, nameof(menu));
         booking.AllergyNotes = AddAllergy(allergyNotes ?? booking.AllergyNotes, addAllergy);
         booking.Notes = notes ?? booking.Notes;
@@ -279,7 +279,7 @@ public class PartyTools(IPartyBookingService parties, AgentCaller caller)
     private static PartyInfo Describe(PartyBooking x) => new(
         x.Id, x.LocationId, x.DisplayName, x.Status.ToString(), Date(RotaTime.LocalDate(x.StartUtc)), Time(x.StartUtc), Time(x.EndUtc),
         OptionalTime(x.EatTimeUtc), OptionalTime(x.LaserTagTimeUtc), x.PartyType, x.HireKind?.ToString(), x.ChildName, x.ChildAgeTurning,
-        x.ContactName, x.ContactPhone, x.ContactEmail, x.ExpectedChildren, x.ExpectedAdults, x.Room, x.MenuType.ToString(), x.PartyHostUserId,
+        x.ContactName, x.ContactPhone, x.ContactEmail, x.ExpectedChildren, x.ExpectedAdults, x.Room, x.HasAutomaticRoom, x.TakesWholeVenue, x.MenuType.ToString(), x.PartyHostUserId,
         x.PartyHost?.GetName(), x.AllergyNotes is not null, x.Notes, x.TotalPrice, x.DepositAmount, x.PaymentStatus.ToString(), x.BalanceDue, x.PaymentNotes, x.ExternalSource);
 }
 

@@ -462,6 +462,7 @@
             ExpectedChildren = saved.ExpectedChildren,
             ExpectedAdults = saved.ExpectedAdults,
             Room = saved.Room,
+            RoomSource = saved.RoomSource,
             MenuType = saved.MenuType,
             AllergyNotes = saved.AllergyNotes,
             Notes = saved.Notes,
@@ -585,6 +586,10 @@
         }
 
         DateOnly day = DateOnly.FromDateTime(picked);
+
+        booking.RoomSource = PartyRooms.Normalise(booking.Room) == PartyRooms.Normalise(existing?.Room)
+            ? existing?.RoomSource ?? PartyRoomSource.NotChosen
+            : PartyRoomSource.Person;
 
         booking.LocationId = location;
         booking.StartUtc = RotaTime.ToUtc(day, startTime);
