@@ -93,9 +93,9 @@
 
                             <div class="party-facts">
                                 <span>@party.ExpectedChildren @(party.IsPrivateHire ? (party.ExpectedChildren == 1 ? "guest" : "guests") : party.ExpectedChildren == 1 ? "child" : "children")@(party.ExpectedAdults is int adults ? $", {adults} {(adults == 1 ? "adult" : "adults")}" : string.Empty)</span>
-                                @if (party.Room is not null)
+                                @if (party.Room is not null || party.TakesWholeVenue)
                                 {
-                                    <span>@party.Room</span>
+                                    <span>@(party.Room ?? "Whole venue")</span>
                                 }
                                 @if (!party.IsPrivateHire)
                                 {

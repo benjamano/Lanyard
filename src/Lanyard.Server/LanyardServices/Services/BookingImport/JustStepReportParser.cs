@@ -27,25 +27,44 @@ public static partial class JustStepReportParser
 
     private const int MinCells = 12;
 
-    public static IReadOnlyList<ExternalBookingDto> Parse(string html)
+    // The headings those columns have, as letters only so spacing and punctuation don't matter.
+    private static readonly string[] Headings =
+    [
+        "partyref", "partytime", "contact", "telno", "childname", "partytypecomments",
+        "noofchildren", "totaldue", "discount", "paid", "balancedue", "booktype"
+    ];
+
+    // Null means the report isn't laid out as expected, which isn't the same as a report with no
+    // bookings: the import cancels parties that are missing from a report, so it must not act on this.
+    public static IReadOnlyList<ExternalBookingDto>? Parse(string html)
     {
         List<ExternalBookingDto> bookings = [];
 
         if (string.IsNullOrWhiteSpace(html))
         {
-            return bookings;
+            return null;
         }
 
         AngleSharp.Dom.IDocument document = new HtmlParser().ParseDocument(html);
 
         DateOnly? currentDate = null;
+        bool headingsSeen = false;
+        bool dayHasBooking = false;
 
         foreach (AngleSharp.Dom.IElement row in document.QuerySelectorAll("tr"))
         {
-            List<string> cells = [.. row.QuerySelectorAll("td, th").Select(c => Collapse(c.TextContent))];
+            // Only the row's own cells. Party food is a table inside a row, and counting its cells too would
+            // make that row look as wide as a booking.
+            List<string> cells = [.. row.Children.Where(c => c.LocalName is "td" or "th").Select(c => Collapse(c.TextContent))];
 
             if (cells.Count == 0)
             {
+                continue;
+            }
+
+            if (cells.Count >= MinCells && Headings.SequenceEqual(cells.Take(MinCells).Select(LettersOnly)))
+            {
+                headingsSeen = true;
                 continue;
             }
 
@@ -56,14 +75,43 @@ public static partial class JustStepReportParser
             Match header = DayHeader().Match(joined);
             if (header.Success)
             {
+                // The day before never reached its totals.
+                if (currentDate is not null)
+                {
+                    return null;
+                }
+
                 currentDate = ParseUkDate(header.Groups["date"].Value);
+                dayHasBooking = false;
                 continue;
             }
 
-            if (currentDate is null || cells.Count < MinCells || !AllDigits().IsMatch(cells[ColRef]))
+            // A day ends at its totals, so a booking after them without a new day heading has no date.
+            // A day is only listed when it has bookings, so one without any wasn't read properly.
+            if (DayTotals().IsMatch(joined))
+            {
+                if (!dayHasBooking)
+                {
+                    return null;
+                }
+
+                currentDate = null;
+                continue;
+            }
+
+            if (cells.Count < MinCells)
             {
                 continue;
             }
+
+            // As wide as a booking, but with no reference or day we can read. Leaving it out would
+            // cancel that party.
+            if (currentDate is null || !AllDigits().IsMatch(cells[ColRef]))
+            {
+                return null;
+            }
+
+            dayHasBooking = true;
 
             (TimeOnly? start, TimeOnly? end) = ParseTimes(cells[ColTime]);
             (string childName, DateOnly? dob) = ParseChild(cells[ColChild]);
@@ -87,8 +135,11 @@ public static partial class JustStepReportParser
                 IsProvisional: cells[ColBookType].Contains("Provision", StringComparison.OrdinalIgnoreCase)));
         }
 
-        return bookings;
+        // A day still open means the report stopped partway.
+        return headingsSeen && currentDate is null ? bookings : null;
     }
+
+    private static string LettersOnly(string value) => string.Concat(value.Where(char.IsAsciiLetter)).ToLowerInvariant();
 
     private static string Collapse(string? value) => WhitespaceRun().Replace(value ?? string.Empty, " ").Trim();
 
@@ -183,6 +234,9 @@ public static partial class JustStepReportParser
 
     [GeneratedRegex(@"^(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\s+(?<date>\d{2}-\d{2}-\d{4})$", RegexOptions.IgnoreCase)]
     private static partial Regex DayHeader();
+
+    [GeneratedRegex(@"^Totals for (?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex DayTotals();
 
     [GeneratedRegex(@"^\d+$")]
     private static partial Regex AllDigits();

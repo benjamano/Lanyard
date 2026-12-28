@@ -22,7 +22,7 @@
                 <button type="button" class="tt-party" @onclick="@(() => OnOpen.InvokeAsync(party))">
                     <b>@party.ShortTitle</b>
                     <span>
-                        @(party.Room ?? "No room")
+                        @party.Place
                         @if (party.AllergyNotes is not null)
                         {
                             <LyIcon Name="triangle-exclamation-point" Size="13" Label="Allergies" />
