@@ -12,7 +12,7 @@ namespace Lanyard.Mcp.Tools;
 public record PartyInfo(
     Guid Id, int LocationId, string Title, string Status, string Date, string StartTime, string EndTime, string? EatTime, string? LaserTagTime,
     string? PartyType, string? PrivateHireKind, string? ChildName, int? AgeTurning, string ContactName, string ContactPhone, string? ContactEmail,
-    int Children, int? Adults, string? Room, string Menu, string? HostUserId, string? HostName, [property: Description("Whether any are recorded. Agents can't read what they are: the person has to look in Lanyard.")] bool AllergiesGiven, string? Notes,
+    int Children, int? Adults, string? Room, [property: Description("Lanyard chose the room, rather than a person, and may move the party if the day's bookings change.")] bool RoomSetAutomatically, [property: Description("It has every room, and none of its own.")] bool WholeVenue, string Menu, string? HostUserId, string? HostName, [property: Description("Whether any are recorded. Agents can't read what they are: the person has to look in Lanyard.")] bool AllergiesGiven, string? Notes,
     decimal? TotalPrice, decimal? DepositAmount, string Payment, decimal? BalanceDue, string? PaymentNotes, string? ImportedFrom);
 
 public record PartyList(int LocationId, string From, string To, List<PartyInfo> Parties);
@@ -77,7 +77,7 @@ public class PartyTools(IPartyBookingService parties, AgentCaller caller)
         [Description("PlayOnly, LaserTagAndPlay or LaserTagOnly. Leave out for a child's party.")] string? privateHireKind = null,
         string? contactEmail = null,
         int? adults = null,
-        string? room = null,
+        [Description("Has no effect when the location's room rules give the party the whole venue: check wholeVenue in the answer.")] string? room = null,
         [Description("Hot or Cold")] string menu = "Hot",
         [Description("HH:mm")] string? eatTime = null,
         [Description("HH:mm")] string? laserTagTime = null,
@@ -141,7 +141,7 @@ public class PartyTools(IPartyBookingService parties, AgentCaller caller)
         int? ageTurning = null,
         string? partyType = null,
         [Description("PlayOnly, LaserTagAndPlay or LaserTagOnly. An empty string makes it a child's party.")] string? privateHireKind = null,
-        string? room = null,
+        [Description("Has no effect when the location's room rules give the party the whole venue: check wholeVenue in the answer.")] string? room = null,
         [Description("Hot or Cold")] string? menu = null,
         [Description("Replaces everything recorded, which you can't read, so only pass this when the person gives the whole list. An empty string clears it.")] string? allergyNotes = null,
         [Description("Adds an allergy or dietary need to what's already recorded.")] string? addAllergy = null,
@@ -279,7 +279,7 @@ public class PartyTools(IPartyBookingService parties, AgentCaller caller)
     private static PartyInfo Describe(PartyBooking x) => new(
         x.Id, x.LocationId, x.DisplayName, x.Status.ToString(), Date(RotaTime.LocalDate(x.StartUtc)), Time(x.StartUtc), Time(x.EndUtc),
         OptionalTime(x.EatTimeUtc), OptionalTime(x.LaserTagTimeUtc), x.PartyType, x.HireKind?.ToString(), x.ChildName, x.ChildAgeTurning,
-        x.ContactName, x.ContactPhone, x.ContactEmail, x.ExpectedChildren, x.ExpectedAdults, x.Room, x.MenuType.ToString(), x.PartyHostUserId,
+        x.ContactName, x.ContactPhone, x.ContactEmail, x.ExpectedChildren, x.ExpectedAdults, x.Room, x.HasAutomaticRoom, x.TakesWholeVenue, x.MenuType.ToString(), x.PartyHostUserId,
         x.PartyHost?.GetName(), x.AllergyNotes is not null, x.Notes, x.TotalPrice, x.DepositAmount, x.PaymentStatus.ToString(), x.BalanceDue, x.PaymentNotes, x.ExternalSource);
 }
 

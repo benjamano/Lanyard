@@ -1,0 +1,410 @@
+@using Lanyard.App.Components.WhatsOn
+@using Lanyard.Application.Services.Parties
+@using Lanyard.Infrastructure.DTO.Parties
+@using Lanyard.Infrastructure.DTO.Scheduling
+@using Lanyard.Infrastructure.Enum
+@using Lanyard.Infrastructure.Models
+
+@inject IPartyAutoRoomService _partyAutoRoomService
+
+@* Whether a location's parties are put in rooms automatically, and the rules that say which. Changes
+   wait for Save, except switching off, which takes effect at once. New look only, like the list of rooms
+   in Party settings. *@
+<div class="prr">
+    @if (_error is not null)
+    {
+        <LyAlert Tone="LyTone.Danger">@_error</LyAlert>
+    }
+    else if (_saved is null)
+    {
+        <section class="prr-card"><LySkeleton Shape="LySkeletonShape.Rows" Count="4" /></section>
+    }
+    else
+    {
+        <section class="prr-card">
+            <h2>Automatic rooms</h2>
+            <LyCheckbox @key="_switchKey" Switch="true" Value="@_on" ValueChanged="@SwitchAsync" disabled="@(_busy || (!_on && ActiveRooms.Count == 0))" Label="Set party rooms automatically" />
+            @if (ActiveRooms.Count == 0)
+            {
+                <div class="prr-none">
+                    <span>No rooms are set up for this location.</span>
+                    <LyButton Size="LySize.Small" Href="@($"/manage/parties/settings?location={LocationId}")">Add rooms</LyButton>
+                </div>
+            }
+        </section>
+
+        @if (_on)
+        {
+            Dictionary<Guid, int> upcoming = Upcoming();
+
+            <section class="prr-card">
+                <h2>Rules, highest priority first</h2>
+                <ol class="prr-rules">
+                    @for (int i = 0; i < _rules.Count; i++)
+                    {
+                        Row row = _rules[i];
+                        int index = i;
+                        string name = row.Rule.AllOthers ? "All other parties" : $"rule {i + 1}";
+
+                        <li @key="row.Key">
+                            <span class="prr-number" aria-hidden="true">@(i + 1)</span>
+                            <div class="prr-text">
+                                <b>
+                                    @if (row.Rule.AllOthers)
+                                    {
+                                        @("All other parties")
+                                    }
+                                    else
+                                    {
+                                        IReadOnlyList<string> words = PartyRoomRules.ParseWords(row.Rule.Words);
+
+                                        @if (words.Count > 0)
+                                        {
+                                            @("Party type contains ")<em>@string.Join(", ", words)</em>
+                                        }
+                                        @if (row.Rule.AnyPrivateHire)
+                                        {
+                                            @(words.Count > 0 ? ", or any private hire" : "Any private hire")
+                                        }
+                                    }
+                                </b>
+                                <p>@RoomsText(row.Rule)</p>
+                                @if (!row.Rule.WholeVenue && TimesText(row.Rule) is string times)
+                                {
+                                    <p>@times</p>
+                                }
+                                @foreach (AutoRoomOption gone in RemovedRooms(row.Rule))
+                                {
+                                    <p class="prr-gone">@gone.Name was removed</p>
+                                }
+                                @if (PartyAutoRoomService.Problem(row.Rule, ActiveRooms.Select(x => x.Id)) is string problem)
+                                {
+                                    <p class="prr-gone">@problem</p>
+                                }
+                            </div>
+                            <span class="prr-count">@upcoming.GetValueOrDefault(row.Key) upcoming</span>
+                            <span class="prr-actions">
+                                @if (!row.Rule.AllOthers)
+                                {
+                                    <LyButton Variant="LyVariant.Ghost" Icon="arrow-up" AriaLabel="@($"Move {name} up")" Title="Move up" Disabled="@(_busy || index == 0)" OnClick="@(() => Move(index, -1))" />
+                                    <LyButton Variant="LyVariant.Ghost" Icon="arrow-down" AriaLabel="@($"Move {name} down")" Title="Move down" Disabled="@(_busy || index >= _rules.Count - 2)" OnClick="@(() => Move(index, 1))" />
+                                }
+                                <LyButton Variant="LyVariant.Ghost" Icon="pencil" AriaLabel="@($"Edit {name}")" Title="Edit" Disabled="@_busy" OnClick="@(() => EditAsync(row))" />
+                                @if (!row.Rule.AllOthers)
+                                {
+                                    <LyButton Variant="LyVariant.Ghost" Icon="trash" AriaLabel="@($"Remove {name}")" Title="Remove" Disabled="@_busy" OnClick="@(() => _rules.Remove(row))" />
+                                }
+                            </span>
+                        </li>
+                    }
+                </ol>
+                <div><LyButton Icon="plus" Disabled="@_busy" OnClick="@(() => EditAsync(null))">Add a rule</LyButton></div>
+                <dl class="prr-fixed">
+                    @foreach ((string what, string then) in Fixed)
+                    {
+                        <div><dt><LyIcon Name="lock" Size="14" />@what</dt><dd>@then</dd></div>
+                    }
+                </dl>
+            </section>
+
+            <section class="prr-card">
+                <h2>Between parties</h2>
+                <div class="prr-clear">
+                    <LyTextField Type="number" Label="Time to clear a room (minutes)" Value="@_clear" ValueChanged="@(x => _clear = x)" Error="@ClearError" min="0" max="@PartyAutoRoomService.MaxMinutes" inputmode="numeric" />
+                    <table>
+                        <thead><tr><th scope="col">Party from 11:00 to 13:00</th><th scope="col">Has its room</th><th scope="col">Free again</th></tr></thead>
+                        <tbody>
+                            @for (int i = 0; i < _rules.Count; i++)
+                            {
+                                (string from, string to, string free) = Example(_rules[i].Rule);
+
+                                <tr>
+                                    <th scope="row">@(_rules.Count == 1 ? "All other parties" : $"Rule {i + 1}{(_rules[i].Rule.WholeVenue ? ", every room" : null)}")</th>
+                                    <td>@from – @to</td>
+                                    <td>@free</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            @if (_saved.NeedRoom.Count > 0)
+            {
+                <section class="prr-card">
+                    <h2>Need a room</h2>
+                    <ul class="prr-need">
+                        @foreach (PartyNeedingRoom party in _saved.NeedRoom)
+                        {
+                            <li @key="party.Id">
+                                <span><b>@party.Name</b> <span>@When(party.StartUtc)</span></span>
+                                <LyButton Size="LySize.Small" AriaLabel="@($"Choose a room for {party.Name}")" Href="@DiaryHref(party)">Choose room</LyButton>
+                            </li>
+                        }
+                    </ul>
+                </section>
+            }
+
+            <LySaveBar Dirty="@IsDirty" Saving="@_busy" SaveLabel="Save" DirtyText="Unsaved changes" CleanText="@LastChanged" GuardLeaving="false"
+                       OnSave="@SaveAsync" OnDiscard="@(() => Show(_saved))" />
+        }
+
+        <LyLeaveGuard Dirty="@IsDirty" When="@(() => IsDirty)" OnStay="@OnStay" />
+    }
+</div>
+
+@code {
+    // One rule on the page. A new one has no id until it's saved, so it's told apart by a key of its own.
+    private sealed class Row(AutoRoomRule rule)
+    {
+        public Guid Key { get; } = Guid.NewGuid();
+        public AutoRoomRule Rule { get; set; } = rule;
+    }
+
+    // What the rules never do, whatever is set above.
+    private static readonly (string What, string Then)[] Fixed =
+    [
+        ("Room chosen by a person", "Kept, unless a rule gives the whole venue"),
+        ("On the day", "No party changes room"),
+        ("Private hire: Laser tag + Play", "Every room"),
+        ("No room free", "Left blank, with a warning")
+    ];
+
+    [Parameter, EditorRequired] public LocationScope Scope { get; set; } = default!;
+    [Parameter, EditorRequired] public int LocationId { get; set; }
+
+    /// <summary>They tried to leave with changes unsaved, and chose to stay.</summary>
+    [Parameter] public EventCallback OnStay { get; set; }
+
+    private AutoRooms? _saved;
+    private string? _error;
+    private int _loadedFor;
+    private bool _busy;
+    private int _switchKey;
+
+    private bool _on;
+    private List<Row> _rules = [];
+    private string? _clear;
+
+    private List<AutoRoomOption> ActiveRooms => [.. (_saved?.Rooms ?? []).Where(x => !x.Removed)];
+
+    private int? ClearMinutes => int.TryParse(_clear, out int minutes) && minutes is >= 0 and <= PartyAutoRoomService.MaxMinutes ? minutes : null;
+
+    private string? ClearError => ClearMinutes is null ? $"Enter a number from 0 to {PartyAutoRoomService.MaxMinutes}." : null;
+
+    private bool IsDirty => _saved is not null && _on
+        && (!_saved.IsOn || ClearMinutes != _saved.ClearMinutes || !_rules.Select(x => x.Rule).SequenceEqual(_saved.Rules, SameRule.Instance));
+
+    private string LastChanged => _saved?.UpdateDate is DateTime at ? $"Last changed {RotaTime.ToVenueLocal(at).ToString("d MMM yyyy, HH:mm", RotaFormat.Uk)}" : "Saved";
+
+    public static string When(DateTime startUtc) =>
+        $"{RotaTime.LocalDate(startUtc).ToString("ddd d MMMM", RotaFormat.Uk)}, {RotaFormat.LocalTime(startUtc)}";
+
+    private string DiaryHref(PartyNeedingRoom party) =>
+        $"/manage/parties?date={RotaTime.LocalDate(party.StartUtc):yyyy-MM-dd}&location={LocationId}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor == LocationId)
+        {
+            return;
+        }
+
+        int location = _loadedFor = LocationId;
+        _saved = null;
+
+        Result<AutoRooms> result = await _partyAutoRoomService.GetAsync(Scope, location);
+
+        if (location != LocationId)
+        {
+            return;
+        }
+
+        _error = result.Error;
+
+        if (result.Data is not null)
+        {
+            Show(result.Data);
+        }
+    }
+
+    private void Show(AutoRooms saved)
+    {
+        _saved = saved;
+        _on = saved.IsOn;
+        _rules = [.. saved.Rules.Select(x => new Row(x))];
+        _clear = saved.ClearMinutes.ToString();
+    }
+
+    private string RoomsText(AutoRoomRule rule) => rule.WholeVenue
+        ? "Whole venue, no room needed"
+        : string.Join(" then ", rule.RoomIds.Select(id => ActiveRooms.FirstOrDefault(x => x.Id == id)?.Name).OfType<string>());
+
+    private IEnumerable<AutoRoomOption> RemovedRooms(AutoRoomRule rule) =>
+        rule.WholeVenue ? [] : _saved!.Rooms.Where(x => x.Removed && rule.RoomIds.Contains(x.Id));
+
+    private static string? TimesText(AutoRoomRule rule) => (rule.FromMinutes, rule.ForMinutes) switch
+    {
+        (0, null) => "For the whole party",
+        (0, int length) => $"For {length} minutes from arrival",
+        (int from, null) => $"From {from} minutes after arrival until they leave",
+        (int from, int length) => $"From {from} minutes after arrival, for {length} minutes"
+    };
+
+    internal static PartyRoomPick Pick(AutoRoomRule rule) =>
+        new(PartyRoomRules.ParseWords(rule.Words), rule.AnyPrivateHire, rule.AllOthers, rule.WholeVenue, [], rule.FromMinutes, rule.ForMinutes);
+
+    // Each coming party counts for the first rule that matches it.
+    private Dictionary<Guid, int> Upcoming()
+    {
+        List<(Guid Key, PartyRoomPick Pick)> picks = [.. _rules.Select(x => (x.Key, Pick(x.Rule)))];
+
+        return _saved!.Types
+            .GroupBy(type => picks.First(x => x.Pick.AllOthers || PartyRoomRules.Matches(x.Pick, type.PartyType, type.HireKind)).Key)
+            .ToDictionary(x => x.Key, x => x.Sum(type => type.Parties));
+    }
+
+    private (string From, string To, string Free) Example(AutoRoomRule rule)
+    {
+        DateTime day = new(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        (DateTime from, DateTime to) = PartyRoomRules.RoomTimes(new PartyBooking { CompanyId = 0, LocationId = LocationId, StartUtc = day.AddHours(11), EndUtc = day.AddHours(13) }, Pick(rule));
+
+        return (from.ToString("HH:mm"), to.ToString("HH:mm"), to.AddMinutes(ClearMinutes ?? 0).ToString("HH:mm"));
+    }
+
+    private void Move(int index, int direction) => (_rules[index], _rules[index + direction]) = (_rules[index + direction], _rules[index]);
+
+    private async Task EditAsync(Row? row)
+    {
+        AutoRoomRule rule = row?.Rule ?? new AutoRoomRule(Guid.Empty, null, false, false, false, []);
+        DialogResult answer = await _dialogService.ShowDialogAsync<PartyRoomRuleDialog>(options =>
+        {
+            options.Header.Title = rule.AllOthers ? "All other parties" : row is null ? "Add a rule" : "Edit rule";
+            options.Width = "500px";
+            options.Modal = true;
+            options.Parameters.Add(nameof(PartyRoomRuleDialog.Rule), rule);
+            options.Parameters.Add(nameof(PartyRoomRuleDialog.Rooms), ActiveRooms);
+            options.Parameters.Add(nameof(PartyRoomRuleDialog.Types), _saved!.Types);
+        });
+
+        if (answer.Cancelled || answer.Value is not AutoRoomRule changed)
+        {
+            return;
+        }
+
+        if (row is not null)
+        {
+            row.Rule = changed;
+        }
+        else
+        {
+            _rules.Insert(_rules.Count - 1, new Row(changed));
+        }
+    }
+
+    // On waits for Save, so the rules can be set first. Off keeps what has been changed and not saved, for
+    // switching on again.
+    private async Task SwitchAsync(bool on)
+    {
+        if (on)
+        {
+            _on = true;
+            return;
+        }
+
+        if (_saved is { IsOn: false })
+        {
+            _on = false;
+            return;
+        }
+
+        (List<Row> rules, string? clear) = (_rules, _clear);
+
+        if (await SaveAsync(new AutoRoomsInput(false, _saved!.ClearMinutes, _saved.Rules), "Party rooms are no longer set automatically."))
+        {
+            (_rules, _clear) = (rules, clear);
+        }
+        else
+        {
+            // The switch has moved on screen, so it's drawn again as it is.
+            _switchKey++;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_busy || ClearMinutes is not int clear)
+        {
+            return;
+        }
+
+        AutoRoomsInput input = new(true, clear, [.. _rules.Select(x => x.Rule)]);
+
+        for (int i = 0; i < _rules.Count; i++)
+        {
+            if (PartyAutoRoomService.Problem(_rules[i].Rule, ActiveRooms.Select(x => x.Id)) is string problem)
+            {
+                _toastService.ShowError($"Rule {i + 1}: {problem}");
+                return;
+            }
+        }
+
+        DialogResult answer = await _dialogService.ShowDialogAsync<PartyRoomRulesSaveDialog>(options =>
+        {
+            options.Header.Title = "Save room rules?";
+            options.Width = "500px";
+            options.Modal = true;
+            options.Parameters.Add(nameof(PartyRoomRulesSaveDialog.Scope), Scope);
+            options.Parameters.Add(nameof(PartyRoomRulesSaveDialog.LocationId), LocationId);
+            options.Parameters.Add(nameof(PartyRoomRulesSaveDialog.Input), input);
+        });
+
+        if (!answer.Cancelled && answer.Value is bool includeBooked)
+        {
+            await SaveAsync(input with { IncludeBooked = includeBooked }, "Room rules saved.");
+        }
+    }
+
+    private async Task<bool> SaveAsync(AutoRoomsInput input, string done)
+    {
+        _busy = true;
+
+        try
+        {
+            Result<string> actingUser = await _securityService.GetCurrentUserIdAsync();
+
+            if (!actingUser.IsSuccess || actingUser.Data is null)
+            {
+                _toastService.ShowError($"Couldn't work out who you are: {actingUser.Error}");
+                return false;
+            }
+
+            Result<AutoRooms> result = await _partyAutoRoomService.SaveAsync(Scope, LocationId, input, actingUser.Data);
+
+            if (!result.IsSuccess || result.Data is null)
+            {
+                _toastService.ShowError(result.Error ?? "Couldn't save the room rules.");
+                return false;
+            }
+
+            Show(result.Data);
+            _toastService.ShowSuccess(done);
+            return true;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    // A record compares a list by which list it is, not by what's in it.
+    private sealed class SameRule : IEqualityComparer<AutoRoomRule>
+    {
+        public static readonly SameRule Instance = new();
+
+        public bool Equals(AutoRoomRule? x, AutoRoomRule? y) =>
+            x is not null && y is not null && x with { RoomIds = y.RoomIds } == y && x.RoomIds.SequenceEqual(y.RoomIds);
+
+        public int GetHashCode(AutoRoomRule rule) => rule.Id.GetHashCode();
+    }
+}

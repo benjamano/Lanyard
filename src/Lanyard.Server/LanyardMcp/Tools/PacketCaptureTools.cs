@@ -1,7 +1,10 @@
 using System.ComponentModel;
+using System.Security.Claims;
 using Lanyard.Application.Services;
 using Lanyard.Shared.DTO;
+using Lanyard.Shared.LaserGame;
 using Lanyard.Shared.LaserGame.Capture;
+using Lanyard.Shared.LaserGame.History;
 using Microsoft.AspNetCore.Authorization;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
@@ -17,13 +20,22 @@ public record CaptureRecording(
 
 public record CaptureOverview(CaptureState? State, List<CaptureRecording> Recordings);
 
-// The Packet capture dialog on the Kiosks page: Admin only.
+public record RecordedGame(string GameId, string StartedAt, string? EndedAt, long? Packets, long? NotRecognised, long? Dropped);
+
+public record RecordedGames(string? KeptSince, bool MoreBefore, string? Problem, List<RecordedGame> Games);
+
+public record GamePacket(int Number, double Seconds, string Kind, bool Recognised, Dictionary<string, string> Fields, string Text, string Hex, bool LettersHidden);
+
+public record GamePackets(string GameId, string StartedAt, int? NextAfter, List<GamePacket> Packets);
+
+// The Packet capture dialog on the Kiosks page, and the games a kiosk keeps by itself: Admin only.
 [McpServerToolType]
 [Authorize(Roles = "Admin")]
-public class PacketCaptureTools(IPacketCaptureService captures, AgentKiosks kiosks)
+public class PacketCaptureTools(IPacketCaptureService captures, IClientDiagnosticsService diagnostics, AgentKiosks kiosks)
 {
     [McpServerTool(Name = "lanyard_captures_list", Title = "Laser tag recordings", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Recordings of laser tag games' network traffic, newest first (up to 200), and what a kiosk is recording or replaying now.")]
+    [Description("Recordings people made of laser tag games' network traffic, newest first (up to 200), and what a kiosk is recording or replaying now. "
+        + "For the games a kiosk records by itself, see lanyard_captures_games.")]
     public async Task<CaptureOverview> ListAsync([Description("Leave out for just the recordings.")] Guid? kioskId = null)
     {
         CaptureState? state = null;
@@ -38,6 +50,75 @@ public class PacketCaptureTools(IPacketCaptureService captures, AgentKiosks kios
             x.Id, x.ClientId, x.ClientName, x.FileName, AgentKiosks.Local(x.RecordedAtUtc), Math.Round(x.Duration.TotalMinutes, 1),
             x.PacketCount, x.DroppedCount, x.GameCount, x.IsComplete, x.Note, x.RecordedByName))]);
     }
+
+    [McpServerTool(Name = "lanyard_captures_games", Title = "Laser games a kiosk recorded by itself", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("A kiosk that reads the laser tag system records every game by itself and keeps it on its own disk for about 14 days. This lists them, newest first. "
+        + "Replays aren't in it. No endedAt means the end wasn't recorded: the game is still on, the kiosk stopped or its disk filled up, nothing was heard for 5 minutes, or the recording got too big and carries on in the next one. The kiosk must be connected, and needs version 1.0.57 or newer.")]
+    public async Task<RecordedGames> GamesAsync(
+        Guid kioskId, ClaimsPrincipal user,
+        [Description("Only games that started at or after this venue time, like 2027-01-31 14:30.")] string? from = null,
+        [Description("Only games that started by this venue time. Includes that whole minute.")] string? until = null,
+        [Description("How many games, 1 to 200.")] int take = LaserGameHistoryReader.DefaultGames)
+    {
+        await kiosks.RequireAsync(kioskId);
+
+        DateTime? fromUtc = from is null ? null : AgentKiosks.MinuteUtc(from, nameof(from));
+        DateTime? untilUtc = until is null ? null : AgentKiosks.EndOfMinuteUtc(until);
+
+        if (fromUtc > untilUtc)
+        {
+            throw new McpException("from must be before until.");
+        }
+
+        LaserGameListDTO list = AgentCaller.Unwrap(await diagnostics.GetRecordedLaserGamesAsync(
+            kioskId, new LaserGameSearchDTO { FromUtc = fromUtc, ToUtc = untilUtc, MaxGames = Math.Clamp(take, 1, LaserGameHistoryReader.MaxGames) }, RequestedBy(user)));
+
+        return new RecordedGames(AgentKiosks.Local(list.KeptSinceUtc), list.More, list.Problem, [.. list.Games.Select(x => new RecordedGame(
+            x.Id, AgentKiosks.LocalToTheSecond(x.StartedUtc), x.EndedUtc is DateTime ended ? AgentKiosks.LocalToTheSecond(ended) : null, x.Packets, x.Unrecognised, x.Dropped))]);
+    }
+
+    [McpServerTool(Name = "lanyard_captures_packets", Title = "Read a laser game's packets", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("What the laser tag control box sent during one game a kiosk recorded by itself, in order: when, what Lanyard understood, and the bytes. "
+        + "Guns are numbers. Letters are replaced with x before a packet is kept, in case they're names, and lettersHidden marks those packets; the length is unchanged. "
+        + "If the letters matter, record a game by hand with lanyard_captures_record, which keeps them.")]
+    public async Task<GamePackets> PacketsAsync(
+        Guid kioskId, ClaimsPrincipal user,
+        [Description("A gameId from lanyard_captures_games.")] string gameId,
+        [Description("Only packets Lanyard couldn't make sense of.")] bool notRecognisedOnly = false,
+        [Description("Only from this many seconds after the game started. Can be negative: about 30 seconds before the game are kept too.")] double? fromSeconds = null,
+        [Description("Only up to this many seconds after the game started.")] double? untilSeconds = null,
+        [Description("For the next page: nextAfter from the last answer, with everything else the same.")] int after = 0,
+        [Description("How many packets, 1 to 500.")] int take = LaserGameHistoryReader.DefaultPackets)
+    {
+        await kiosks.RequireAsync(kioskId);
+
+        if (!LaserGameFiles.TryParseId(gameId, out _))
+        {
+            throw new McpException("gameId must be one from lanyard_captures_games.");
+        }
+
+        LaserPacketPageDTO page = AgentCaller.Unwrap(await diagnostics.GetLaserPacketsAsync(kioskId, new LaserPacketSearchDTO
+        {
+            GameId = gameId,
+            UnrecognisedOnly = notRecognisedOnly,
+            FromSeconds = fromSeconds,
+            ToSeconds = untilSeconds,
+            After = Math.Max(0, after),
+            MaxPackets = Math.Clamp(take, 1, LaserGameHistoryReader.MaxPackets)
+        }, RequestedBy(user)));
+
+        return new GamePackets(gameId, AgentKiosks.LocalToTheSecond(page.StartedUtc), page.After, [.. page.Packets.Select(Describe)]);
+    }
+
+    private static GamePacket Describe(RecordedLaserPacketDTO x)
+    {
+        LaserPacketDescription means = LaserPacketDescriber.Describe(x.Payload);
+
+        return new GamePacket(x.Number, x.OffsetMs / 1000d, means.Kind, means.Recognised, new Dictionary<string, string>(means.Fields),
+            LaserPacketDescriber.Text(x.Payload), Convert.ToHexStringLower(x.Payload), x.Masked);
+    }
+
+    private static string RequestedBy(ClaimsPrincipal user) => user.Identity?.Name ?? "An Admin";
 
     [McpServerTool(Name = "lanyard_captures_record", Title = "Record laser tag traffic", Destructive = false, OpenWorld = false, UseStructuredContent = true)]
     [Description("Starts recording what the laser tag control box sends to a kiosk. Games carry on as normal.")]

@@ -1,4 +1,6 @@
-﻿using Lanyard.Client.Enrolment;
+﻿using Lanyard.Client.Diagnostics;
+using Lanyard.Client.Enrolment;
+using Lanyard.Shared.Enum;
 using Lanyard.Client.Security;
 using Lanyard.Shared.Contracts;
 using Lanyard.Shared.SignalR;
@@ -170,6 +172,7 @@ public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxCont
         KioskCredentials.Forget();
 
         // The Watchdog relaunches the client straight away on this exit code.
+        KioskLog.Closing(KioskLastExit.Requested);
         Environment.Exit(RestartRequestedExitCode);
     }
 
@@ -571,6 +574,16 @@ public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxCont
 
         // Fire-and-forget: a report that never arrives is replaced by the next one.
         await _connection.SendAsync(ClientHubMethods.ReportPacketCaptureState, state);
+    }
+
+    public async Task SendKioskHistoryAsync(KioskHistoryReplyDTO reply)
+    {
+        if (_connection is null || _connection.State != HubConnectionState.Connected)
+        {
+            return;
+        }
+
+        await _connection.SendAsync(ClientHubMethods.SendKioskHistory, reply);
     }
 
     public async Task<string> IssueKioskTokenAsync()

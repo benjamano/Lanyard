@@ -318,13 +318,14 @@ public static class HelpRegistry
 
         new(Kiosks,
             "Kiosks",
-            "Kiosk health and alerts, restarting, diagnostics, each kiosk's settings, staff sign-in, recording and replaying laser games, and software updates.",
+            "Kiosk health and alerts, restarting, each kiosk's settings, staff sign-in, what happened to a kiosk and its logs, recording and replaying laser games, and software updates.",
             HelpAudience.Admins,
             () => new Icons.Regular.Size20.Laptop(),
             [
                 new("overview", "Kiosks & health"),
                 new("settings", "Kiosk settings"),
                 new("sign-in", "Staff sign-in"),
+                new("history", "Timeline, logs & laser games"),
                 new("recording", "Recording & replay"),
                 new("updates", "Updates & releases")
             ],
@@ -378,11 +379,12 @@ public static class HelpRegistry
 
         new(BookingImport,
             "Booking import",
-            "Bringing party bookings in automatically from Just Step Online, per location, and the record of each import run.",
+            "Bringing party bookings in automatically from Just Step Online, setting their rooms, and the record of each import run.",
             HelpAudience.Admins,
             () => new Icons.Regular.Size20.CloudArrowDown(),
             [
                 new("setup", "Setting it up"),
+                new("rooms", "Party rooms"),
                 new("runs", "Import runs & alerts")
             ],
             ["/manage/booking-import"],

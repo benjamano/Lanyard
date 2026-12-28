@@ -4,6 +4,7 @@
 @inject IPartyBookingService _partyBookingService
 @inject IPartyRoomService _partyRoomService
 @inject IPartySettingsService _partySettingsService
+@inject IPartyAutoRoomService _partyAutoRoomService
 
 <div class="pf">
     @if (Shows(PartyPart.Kind))
@@ -79,7 +80,14 @@
 
     @if (Shows(PartyPart.Room))
     {
-        @if (AllRooms.Count == 0)
+        @if (Draft.IsWholeVenueByRule)
+        {
+            <dl class="pf-group">
+                <dt class="ly-label">Room or table</dt>
+                <dd class="pf-fixed">Whole venue</dd>
+            </dl>
+        }
+        else if (AllRooms.Count == 0)
         {
             <LyTextField Label="Room or table (optional)" Value="@Draft.Room" ValueChanged="@(v => SetAsync(() => Draft.Room = PartyRooms.Normalise(v)))" maxlength="@PartyRooms.MaxLength" />
         }
@@ -87,8 +95,9 @@
         {
             <div class="pf-group">
                 <span class="ly-label" aria-hidden="true">Room or table</span>
-                <PartyRoomPicker Rooms="@AllRooms" Items="@_items" StartUtc="@StartUtc" EndUtc="@EndUtc" Except="@Except" ShowAvailability="@(_dayReady && Draft.End > Draft.Start)"
-                                 Value="@Draft.Room" ValueChanged="@(room => SetAsync(() => Draft.Room = room))" AllowOther="true" />
+                <PartyRoomPicker Rooms="@AllRooms" Items="@_items" StartUtc="@InRoom.StartUtc" EndUtc="@InRoom.EndUtc" Except="@Except" ShowAvailability="@(_dayReady && Draft.End > Draft.Start)"
+                                 Value="@Draft.Room" ValueChanged="@(room => SetAsync(() => Draft.Room = room))" AllowOther="true"
+                                 NoneLabel="@(Draft.TakesWholeVenue ? "Whole venue" : Draft.RoomIsAutomatic ? "Automatic" : "No room yet")" />
             </div>
         }
 
@@ -203,6 +212,7 @@
     private List<string> _types = [];
     private List<HostOption> _hosts = [new(NoHost, "No host yet")];
     private List<WhatsOnItem> _items = [];
+    private PartyRoomSetup? _roomRules;
     private int _loadedLocation;
     private (int Location, DateOnly? Date) _loadedDay;
     // A date still being typed, or one that isn't a date yet.
@@ -222,6 +232,10 @@
     private DateTime StartUtc => Draft.Date is DateOnly day ? RotaTime.ToUtc(day, Draft.Start) : default;
 
     private DateTime EndUtc => Draft.Date is DateOnly day ? RotaTime.ToUtc(day, Draft.End) : default;
+
+    private (DateTime StartUtc, DateTime EndUtc) InRoom => _roomRules is not null && Draft.ToItem(_roomRules) is WhatsOnItem draft
+        ? (draft.InRoomFromUtc, draft.InRoomUntilUtc)
+        : (StartUtc, EndUtc);
 
     private bool OtherEnd => _typingEnd || Draft.EndCleared || !Draft.EndChoices.Contains(Draft.End);
 
@@ -346,12 +360,21 @@
         }
 
         Result<List<PartyBooking>> parties = await _partyBookingService.GetBookingsAsync(Scope, location, day, day, includeCancelled: false);
+        PartyRoomSetup? roomRules = (await _partyAutoRoomService.GetSetupAsync(location)).Data;
 
         if (_loadedDay == (location, date))
         {
-            _items = [.. (parties.Data ?? []).Select(PartyWhatsOnSource.ToItem)];
+            _roomRules = roomRules;
+            bool wasWholeVenue = Draft.IsWholeVenueByRule;
+            Draft.UseRoomRules(roomRules);
+            _items = [.. (parties.Data ?? []).Select(x => PartyWhatsOnSource.ToItem(x, roomRules))];
             _dayReady = parties.IsSuccess;
             _dayFailed = !parties.IsSuccess;
+
+            if (Draft.IsWholeVenueByRule != wasWholeVenue)
+            {
+                await OnChanged.InvokeAsync();
+            }
         }
     }
 
@@ -378,6 +401,7 @@
         }
 
         Draft.MoveTo(id);
+        _loadedDay = default;
         _loadedLocation = id;
         await LoadLocationAsync();
         await LoadDayAsync();

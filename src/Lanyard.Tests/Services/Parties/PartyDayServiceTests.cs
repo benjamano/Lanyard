@@ -324,6 +324,137 @@ public class PartyDayServiceTests
         Assert.IsNull(PartyDayRules.RoomClash(board, board.Parties.Single(x => x.Id == second.Id), 60, Noon));
     }
 
+    // Laser parties need Room 1 from 25 minutes after they arrive.
+    private async Task SetRoomRuleAsync(Location location, bool on = true)
+    {
+        await using ApplicationDbContext ctx = new(_options);
+        PartyRoom room = new() { Id = Guid.NewGuid(), LocationId = location.Id, Name = "Room 1" };
+        ctx.PartyRooms.Add(room);
+        ctx.PartyLocationSettings.Add(new PartyLocationSettings { Id = Guid.NewGuid(), LocationId = location.Id, AutoRoomEnabled = on });
+        ctx.PartyRoomRules.AddRange(
+            new PartyRoomRule { CompanyId = location.CompanyId, LocationId = location.Id, Words = "laser", RoomIds = [room.Id], FromMinutes = 25 },
+            new PartyRoomRule { CompanyId = location.CompanyId, LocationId = location.Id, SortOrder = 1, AllOthers = true, RoomIds = [room.Id] });
+        await ctx.SaveChangesAsync();
+    }
+
+    [TestMethod]
+    [DataRow(true, 130, false, 34, 36)]
+    [DataRow(true, 110, true, 14, 16)]
+    [DataRow(false, 130, true, 9, 11)]
+    public async Task RoomWarnings_CountFromWhenThePartyNeedsItsRoom(bool rulesOn, int arrivesAfter, bool isTight, int fits, int clashes)
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        await SetRoomRuleAsync(location, rulesOn);
+        LocationScope staff = SchedulingTestHelpers.StaffScopeFor(location);
+        PartyBooking first = await AddPartyAsync(location, Noon, x => x.Room = "Room 1");
+        PartyBooking laser = await AddPartyAsync(location, Noon.AddMinutes(arrivesAfter), x => (x.Room, x.PartyType) = ("Room 1", "Laser"));
+        await Service().MarkAsync(staff, first.Id, PartyDayStepKind.Arrival, Host);
+
+        PartyDayBoard board = Ok(await Service().GetTodayAsync(staff, location.Id));
+        PartyDayRoom room = PartyDayRules.Rooms(board, Noon).Single();
+        PartyDayParty there = board.Parties.Single(x => x.Id == first.Id);
+
+        Assert.AreEqual(laser.Id, room.Next!.Id);
+        Assert.AreEqual(isTight, room.IsTight);
+        Assert.IsNull(PartyDayRules.RoomClash(board, there, fits, Noon));
+        Assert.AreEqual(laser.Id, PartyDayRules.RoomClash(board, there, clashes, Noon)?.Id);
+    }
+
+    [TestMethod]
+    public async Task RoomWarnings_StillCountAPartyThatHasArrivedButIsNotInItsRoomYet()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        await SetRoomRuleAsync(location);
+        LocationScope staff = SchedulingTestHelpers.StaffScopeFor(location);
+        PartyBooking first = await AddPartyAsync(location, Noon, x => x.Room = "Room 1");
+        PartyBooking laser = await AddPartyAsync(location, Noon.AddMinutes(110), x => (x.Room, x.PartyType) = ("Room 1", "Laser"));
+        await Service().MarkAsync(staff, first.Id, PartyDayStepKind.Arrival, Host);
+        await Service().MarkAsync(staff, laser.Id, PartyDayStepKind.Arrival, Host);
+
+        PartyDayBoard board = Ok(await Service().GetTodayAsync(staff, location.Id));
+        PartyDayParty there = board.Parties.Single(x => x.Id == first.Id);
+        PartyDayRoom room = PartyDayRules.Rooms(board, Noon.AddMinutes(112)).Single();
+
+        Assert.AreEqual(first.Id, room.Current!.Id);
+        Assert.AreEqual(laser.Id, room.Next!.Id);
+        Assert.IsTrue(room.IsTight);
+        Assert.AreEqual(laser.Id, PartyDayRules.RoomClash(board, there, 20, Noon.AddMinutes(112))?.Id);
+        Assert.IsNull(PartyDayRules.RoomClash(board, there, 20, Noon.AddMinutes(136)), "it's in the room by now");
+    }
+
+    [TestMethod]
+    public async Task Rooms_FollowTheRoomTimes_WhenPartiesOnlyHaveTheRoomForPartOfTheirTime()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        await SetRoomRuleAsync(location);
+
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            // Laser parties have it from 75 minutes in, and the others for their first 45.
+            (await ctx.PartyRoomRules.SingleAsync(x => !x.AllOthers)).FromMinutes = 75;
+            (await ctx.PartyRoomRules.SingleAsync(x => x.AllOthers)).ForMinutes = 45;
+            await ctx.SaveChangesAsync();
+        }
+
+        LocationScope staff = SchedulingTestHelpers.StaffScopeFor(location);
+        PartyBooking laser = await AddPartyAsync(location, Noon, x => (x.Room, x.PartyType) = ("Room 1", "Laser"));
+        PartyBooking first = await AddPartyAsync(location, Noon.AddMinutes(15), x => x.Room = "Room 1");
+        await Service().MarkAsync(staff, laser.Id, PartyDayStepKind.Arrival, Host);
+        await Service().MarkAsync(staff, first.Id, PartyDayStepKind.Arrival, Host);
+        PartyDayBoard board = Ok(await Service().GetTodayAsync(staff, location.Id));
+        PartyDayParty there = board.Parties.Single(x => x.Id == first.Id);
+
+        (Guid?, Guid?) At(int minutes) => PartyDayRules.Rooms(board, Noon.AddMinutes(minutes)).Single() is PartyDayRoom room ? (room.Current?.Id, room.Next?.Id) : default;
+
+        Assert.AreEqual((first.Id, laser.Id), At(20), "the one that arrived first has the room second");
+        Assert.AreEqual((null, laser.Id), At(65), "the room is free once the first is done with it");
+        Assert.AreEqual((laser.Id, null), At(80));
+        Assert.IsNull(PartyDayRules.RoomClash(board, there, 14, Noon.AddMinutes(20)));
+        Assert.AreEqual(laser.Id, PartyDayRules.RoomClash(board, there, 30, Noon.AddMinutes(20))?.Id);
+    }
+
+    [TestMethod]
+    public async Task RoomWarnings_LeaveOutAPartyThatIsOutBeforeThisOneGoesIn_OrHasLeft()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        await SetRoomRuleAsync(location);
+
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            (await ctx.PartyRoomRules.SingleAsync(x => !x.AllOthers)).FromMinutes = 75;
+            (await ctx.PartyRoomRules.SingleAsync(x => x.AllOthers)).ForMinutes = 45;
+            await ctx.SaveChangesAsync();
+        }
+
+        LocationScope staff = SchedulingTestHelpers.StaffScopeFor(location);
+        PartyBooking laser = await AddPartyAsync(location, Noon, x => (x.Room, x.PartyType, x.EatTimeUtc) = ("Room 1", "Laser", null));
+        await AddPartyAsync(location, Noon.AddMinutes(15), x => x.Room = "Room 1");
+        PartyDayBoard board = Ok(await Service().GetTodayAsync(staff, location.Id));
+
+        Assert.IsNull(PartyDayRules.RoomClash(board, board.Parties.Single(x => x.Id == laser.Id), 0, Noon), "the other has the room first");
+
+        await Service().MarkAsync(staff, laser.Id, PartyDayStepKind.Arrival, Host);
+        await Service().MarkAsync(staff, laser.Id, PartyDayStepKind.Finish, Host);
+        PartyDayParty left = Ok(await Service().GetTodayAsync(staff, location.Id)).Parties.Single(x => x.Id == laser.Id);
+
+        Assert.IsFalse(left.IsWaitingForRoom(Noon.AddMinutes(20)));
+    }
+
+    [TestMethod]
+    public async Task AWholeVenueParty_IsInEveryRoom()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        LocationScope staff = SchedulingTestHelpers.StaffScopeFor(location);
+        PartyBooking first = await AddPartyAsync(location, Noon, x => x.Room = "Room 1");
+        PartyBooking whole = await AddPartyAsync(location, Noon.AddMinutes(130), x => x.RoomSource = PartyRoomSource.WholeVenue);
+        await Service().MarkAsync(staff, first.Id, PartyDayStepKind.Arrival, Host);
+        PartyDayBoard board = Ok(await Service().GetTodayAsync(staff, location.Id));
+
+        Assert.AreEqual("Whole venue", board.Parties.Single(x => x.Id == whole.Id).Place);
+        Assert.AreEqual(whole.Id, PartyDayRules.Rooms(board, Noon).Single(x => x.Name == "Room 1").Next!.Id);
+        Assert.AreEqual(whole.Id, PartyDayRules.RoomClash(board, board.Parties.Single(x => x.Id == first.Id), 15, Noon)!.Id);
+    }
+
     [TestMethod]
     public async Task ADelay_IsDroppedWhenThePartyIsBookedForALaterTimeTheSameDay()
     {

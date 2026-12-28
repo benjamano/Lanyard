@@ -63,7 +63,7 @@
                 </dl>
                 @if (PartyDayRules.RoomClash(Board, Party, Party.DelayMinutes + move, NowUtc) is PartyDayParty clash)
                 {
-                    <p class="td-clash"><LyIcon Name="triangle-exclamation-point" Size="16" /> @PartyDayText.FirstName(clash) is due in @clash.Room at @RotaFormat.LocalTime(clash.Steps[0].DueUtc)</p>
+                    <p class="td-clash"><LyIcon Name="triangle-exclamation-point" Size="16" /> @PartyDayText.Clash(clash)</p>
                 }
                 <PartyDayButton Class="td-go" Primary="true" Disabled="@(Busy || Party.DelayMinutes + move > PartyDayRules.MaxDelayMinutes)" OnClick="@MoveAsync">Move by @move min</PartyDayButton>
             }
@@ -127,7 +127,7 @@
     private PartyPanel? _panel;
     private int? _move;
 
-    private string Subtitle => $"{Party.Room ?? "No room"}, {RotaFormat.LocalTime(Party.StartUtc)} – {RotaFormat.LocalTime(Party.EndUtc)}, {PartyDayText.People(Party)}";
+    private string Subtitle => $"{Party.Place}, {RotaFormat.LocalTime(Party.StartUtc)} – {RotaFormat.LocalTime(Party.EndUtc)}, {PartyDayText.People(Party)}";
 
     private async Task MoveAsync()
     {

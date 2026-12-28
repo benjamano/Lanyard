@@ -45,11 +45,25 @@ public record WhatsOnItem
     // True for a private hire, where Children counts guests of any age.
     public bool CountsGuests { get; init; }
 
-    // The play area and the laser tag are both hired out and no one room was given, so nothing else
-    // can be booked alongside it.
+    // It has every room and none of its own (PartyBooking.TakesWholeVenue), so nothing else can be booked
+    // alongside it.
     public bool TakesWholeVenue { get; init; }
 
+    // The location's room rules give it the whole venue, so it can't be put in a room instead.
+    public bool IsWholeVenueByRule { get; init; }
+
     public string? Room { get; init; }
+
+    // When it has its room, if that isn't the whole time: a laser party that goes in after its games.
+    public DateTime? RoomStartUtc { get; init; }
+    public DateTime? RoomEndUtc { get; init; }
+
+    public DateTime InRoomFromUtc => RoomStartUtc ?? StartUtc;
+    public DateTime InRoomUntilUtc => RoomEndUtc ?? EndUtc;
+
+    // The location's room rules found it nowhere to go.
+    public bool NeedsRoom { get; init; }
+
     public string? HostName { get; init; }
     public string? AllergyNotes { get; init; }
 

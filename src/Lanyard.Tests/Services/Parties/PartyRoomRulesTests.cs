@@ -45,12 +45,12 @@ public class PartyRoomRulesTests
 
     private static PartyBooking Auto(string type, string start, string end, string room) => Party(type, start, end, room, PartyRoomSource.Automatic);
 
-    private static Dictionary<Guid, string?> Plan(PartyBooking[] parties, PartyBooking[]? moved = null, PartyRoomSetup? rule = null, DateTime? now = null, bool startAgain = false, PartyBooking[]? retyped = null) =>
-        Places(parties, moved, rule, now, startAgain, retyped).ToDictionary(x => x.Key, x => x.Value.WholeVenue ? WholeVenue : x.Value.Room);
+    private static Dictionary<Guid, string?> Plan(PartyBooking[] parties, PartyBooking[]? moved = null, PartyRoomSetup? rule = null, DateTime? now = null, PartyBooking[]? retyped = null) =>
+        Places(parties, moved, rule, now, retyped).ToDictionary(x => x.Key, x => x.Value.WholeVenue ? WholeVenue : x.Value.Room);
 
-    private static Dictionary<Guid, PartyPlace> Places(PartyBooking[] parties, PartyBooking[]? moved, PartyRoomSetup? rule, DateTime? now, bool startAgain, PartyBooking[]? retyped) =>
+    private static Dictionary<Guid, PartyPlace> Places(PartyBooking[] parties, PartyBooking[]? moved, PartyRoomSetup? rule, DateTime? now, PartyBooking[]? retyped) =>
         PartyRoomRules.Plan(rule ?? Rule, parties, new HashSet<DateOnly> { Day }, (moved ?? []).Select(x => x.Id).ToHashSet(),
-            (retyped ?? []).Select(x => x.Id).ToHashSet(), now ?? Now, startAgain);
+            (retyped ?? []).Select(x => x.Id).ToHashSet(), now ?? Now);
 
     // Where a party ends up: its planned room, or the one it has if the plan leaves it alone.
     private static string? RoomOf(PartyBooking party, Dictionary<Guid, string?> plan) => plan.TryGetValue(party.Id, out string? room) ? room : party.Room;
@@ -384,11 +384,8 @@ public class PartyRoomRulesTests
         PartyBooking laser = Auto(Laser, "11:00", "13:00", Two);
         PartyRoomSetup rule = Rule with { SinceUtc = new DateTime(2027, 1, 4, 0, 0, 0, DateTimeKind.Utc) };
 
-        foreach (bool startAgain in new[] { false, true })
-        {
-            Assert.AreEqual(Two, Plan([party], moved: [party], rule: rule, startAgain: startAgain)[party.Id]);
-            Assert.AreEqual(One, Plan([party, laser], moved: [party], rule: rule, startAgain: startAgain)[party.Id]);
-        }
+        Assert.AreEqual(Two, Plan([party], moved: [party], rule: rule)[party.Id]);
+        Assert.AreEqual(One, Plan([party, laser], moved: [party], rule: rule)[party.Id]);
     }
 
     [TestMethod]
@@ -408,25 +405,72 @@ public class PartyRoomRulesTests
         PartyBooking blank = Party(Laser, "10:30", "12:30");
         PartyBooking later = Party(Laser, "12:20", "14:00");
 
-        foreach (bool startAgain in new[] { false, true })
-        {
-            Dictionary<Guid, string?> plan = Plan([hire, there, blank, later], startAgain: startAgain);
+        Dictionary<Guid, string?> plan = Plan([hire, there, blank, later]);
 
-            Assert.AreEqual(WholeVenue, plan[hire.Id]);
-            Assert.AreEqual(One, plan[there.Id], "the diary shows the clash");
-            Assert.IsNull(plan[blank.Id]);
-            Assert.AreEqual(Two, plan[later.Id]);
-        }
+        Assert.AreEqual(WholeVenue, plan[hire.Id]);
+        Assert.AreEqual(One, plan[there.Id], "the diary shows the clash");
+        Assert.IsNull(plan[blank.Id]);
+        Assert.AreEqual(Two, plan[later.Id]);
     }
 
     [TestMethod]
-    public void Plan_APersonsRoomTakesAPartyOutOfTheWholeVenue()
+    [DataRow(One, PartyRoomSource.Person)]
+    [DataRow(null, PartyRoomSource.Person)]
+    [DataRow(One, PartyRoomSource.NotChosen)]
+    public void Plan_AWholeVenueRuleComesBeforeAPersonsRoom(string? room, PartyRoomSource source)
     {
-        PartyBooking hire = Party("Shoot & Slide", "10:30", "12:30", One, PartyRoomSource.Person);
-        PartyBooking noRoom = Party("Shoot & Slide", "10:30", "12:30", null, PartyRoomSource.Person);
+        PartyBooking byRule = Party("Shoot & Slide", "10:30", "12:30", room, source);
+        PartyBooking hire = Party("", "14:30", "16:30", room, source, PrivateHireKind.LaserTagAndPlay);
         PartyBooking laser = Party(Laser, "10:30", "12:30");
 
-        Assert.AreEqual(Two, Plan([hire, noRoom, laser])[laser.Id]);
+        Dictionary<Guid, string?> plan = Plan([byRule, hire, laser]);
+
+        Assert.AreEqual(WholeVenue, plan[byRule.Id]);
+        Assert.AreEqual(WholeVenue, plan[hire.Id]);
+        Assert.AreEqual(WholeVenue, Plan([hire], rule: Rule with { Rules = [WholeVenueRule] })[hire.Id], "with no rule for it");
+        Assert.IsNull(plan[laser.Id]);
+        Assert.IsFalse(Plan([byRule], now: At("09:30")).ContainsKey(byRule.Id), "no party changes room on the day");
+        Assert.AreEqual(WholeVenue, Plan([byRule], moved: [byRule], now: At("09:30"))[byRule.Id], "unless it's booked or moved then");
+        Assert.IsFalse(Plan([byRule], moved: [byRule], now: At("11:00")).ContainsKey(byRule.Id), "and never once it has started");
+    }
+
+    [TestMethod]
+    [DataRow(false, 1, "16:30", false)]
+    [DataRow(false, 1, "17:00", true)]
+    [DataRow(false, 2, "16:30", true)]
+    [DataRow(true, 1, "17:00", false)]
+    public void WillTakeWholeVenue_OnTheDay_OnlyOnceThePartyIsMoved_AsThePlanDoes(bool older, int locationId, string end, bool expected)
+    {
+        PartyBooking saved = Party("Shoot & Slide", "14:30", "16:30", One, PartyRoomSource.Person, bookedDay: older ? 3 : 5);
+        PartyRoomSetup rule = Rule with { SinceUtc = new DateTime(2027, 1, 4, 0, 0, 0, DateTimeKind.Utc) };
+
+        Assert.AreEqual(expected, PartyRoomRules.WillTakeWholeVenue(" Shoot & Slide ", null, locationId, saved.StartUtc, At(end), saved, rule, At("09:30")));
+
+        PartyBooking changed = Party("Shoot & Slide", "14:30", end, One, PartyRoomSource.Person, bookedDay: older ? 3 : 5);
+        bool moved = end != "16:30" || locationId != 1;
+        Assert.AreEqual(expected, RoomOf(changed, Plan([changed], moved: moved ? [changed] : [], rule: rule, now: At("09:30"))) == WholeVenue);
+    }
+
+    [TestMethod]
+    public void Plan_AHireWhoseRuleGivesItARoomKeepsTheOneAPersonChose()
+    {
+        PartyBooking hire = Party("", "10:30", "12:30", One, PartyRoomSource.Person, PrivateHireKind.LaserTagOnly);
+
+        Assert.AreEqual(One, RoomOf(hire, Plan([hire])));
+    }
+
+    [TestMethod]
+    public void Plan_ForNewBookingsOnly_AnOlderHireKeepsAPersonsRoomUntilItsTypeChanges()
+    {
+        PartyBooking older = Party("Shoot & Slide", "10:30", "12:30", One, PartyRoomSource.Person, bookedDay: 3);
+        PartyBooking newer = Party("Shoot & Slide", "15:00", "17:00", One, PartyRoomSource.Person, bookedDay: 5);
+        PartyRoomSetup rule = Rule with { SinceUtc = new DateTime(2027, 1, 4, 0, 0, 0, DateTimeKind.Utc) };
+
+        Dictionary<Guid, string?> plan = Plan([older, newer], moved: [older], rule: rule);
+
+        Assert.AreEqual(One, RoomOf(older, plan));
+        Assert.AreEqual(WholeVenue, plan[newer.Id]);
+        Assert.AreEqual(WholeVenue, Plan([older], rule: rule, retyped: [older])[older.Id]);
     }
 
     [TestMethod]
@@ -493,18 +537,6 @@ public class PartyRoomRulesTests
 
         Assert.IsFalse(plan.ContainsKey(play.Id));
         Assert.AreEqual(One, plan[laser.Id]);
-    }
-
-    [TestMethod]
-    public void Plan_StartingAgainIgnoresWhereItPutThemBefore()
-    {
-        PartyBooking early = Auto(Laser, "10:30", "12:30", One);
-        PartyBooking late = Auto(Laser, "11:30", "13:30", Two);
-
-        Dictionary<Guid, string?> plan = Plan([early, late], startAgain: true);
-
-        Assert.AreEqual(Two, plan[early.Id]);
-        Assert.AreEqual(One, plan[late.Id]);
     }
 
     [TestMethod]

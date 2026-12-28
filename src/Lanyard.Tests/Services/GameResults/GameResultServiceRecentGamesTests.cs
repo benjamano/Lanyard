@@ -248,7 +248,9 @@ public class GameResultServiceRecentGamesTests
     }
 
     [TestMethod]
-    public async Task RecordCompletedGameAsync_StoresTheGameMode()
+    [DataRow(GameMode.FastSolo, null)]
+    [DataRow(GameMode.FastTeam, GameMode.FastSolo)] // the box was set to fast team for the next game
+    public async Task RecordCompletedGameAsync_StoresTheModeTheGameWasPlayedIn(GameMode reported, GameMode? scores)
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
         Guid clientId;
@@ -264,7 +266,8 @@ public class GameResultServiceRecentGamesTests
         {
             Status = GameStatus.NotStarted,
             TotalTimeSeconds = 600,
-            GameMode = GameMode.FastSolo,
+            GameMode = reported,
+            ScoresGameMode = scores,
             PlayerScores = [new PlayerScoreDTO { GunId = 1, Score = 100, Accuracy = 20, Team = Team.Red }]
         };
 

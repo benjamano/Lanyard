@@ -36,6 +36,10 @@ public record PartyDayParty
     public int Guests { get; init; }
     public int? Adults { get; init; }
     public string? Room { get; init; }
+    public bool TakesWholeVenue { get; init; }
+
+    // Where it is: "Party room 2", "Whole venue" or "No room".
+    public string Place => Room ?? (TakesWholeVenue ? "Whole venue" : "No room");
     public string? HostUserId { get; init; }
     public string? HostName { get; init; }
     public PartyMenuType? MenuType { get; init; }
@@ -48,7 +52,21 @@ public record PartyDayParty
 
     public required DateTime StartUtc { get; init; }
     public required DateTime EndUtc { get; init; }
+
+    // The part of its booked time it has its room for: the location's room rules can say it only needs it for some.
+    public required DateTime RoomFromUtc { get; init; }
+    public required DateTime RoomUntilUtc { get; init; }
     public int DelayMinutes { get; init; }
+
+    public DateTime NeedsRoomUtc => RoomFromUtc.AddMinutes(DelayMinutes);
+
+    public DateTime LeavesRoomUtc => RoomUntilUtc.AddMinutes(DelayMinutes);
+
+    // It only has its room for the first part of the party, and that part is over.
+    public bool IsDoneWithRoom(DateTime nowUtc) => RoomUntilUtc < EndUtc && nowUtc >= LeavesRoomUtc;
+
+    // Still to come, or here but playing laser tag first, say.
+    public bool IsWaitingForRoom(DateTime nowUtc) => !HasArrived || (!HasLeft && RoomFromUtc > StartUtc && nowUtc < NeedsRoomUtc);
 
     public required IReadOnlyList<PartyDayStepView> Steps { get; init; }
 
@@ -70,7 +88,7 @@ public record PartyDayBoard(int LocationId, DateOnly Day, IReadOnlyList<string> 
 // shouldn't read already taken out.
 public record PartyDayScreen(string LocationName, PartyDayBoard Board);
 
-// Current is in the room (or left without it being cleared); Next is the first party still to come to it.
+// Current is in the room (or left without it being cleared); Next is the first party still to need it.
 public record PartyDayRoom(string Name, PartyDayParty? Current, PartyDayParty? Next, bool IsTight);
 
 // The kiosk a Party day widget is showing on. ViewerToken is its proof that it really is that kiosk,

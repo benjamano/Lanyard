@@ -108,6 +108,7 @@
     {
         PartyDiaryColumnKind.Unplaced => IsLoose(column) ? "No room" : "Parties",
         PartyDiaryColumnKind.Hire => "Private hire",
+        PartyDiaryColumnKind.WholeVenue => "Whole venue",
         _ => column.Room ?? string.Empty
     };
 
@@ -196,7 +197,7 @@
 
         if (item.TakesWholeVenue)
         {
-            yield return @<span class="pdg-wide">@item.Subtitle, whole venue</span>;
+            yield return @<span class="pdg-wide">@(item.Subtitle is string what ? $"{what}, whole venue" : "Whole venue")</span>;
         }
 
         if (item.IsCancelled)

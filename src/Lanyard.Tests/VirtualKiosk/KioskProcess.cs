@@ -20,7 +20,7 @@ internal sealed class KioskProcess : IAsyncDisposable
         Id = process.Id;
     }
 
-    public static KioskProcess Start(string program, Uri server, LineLog output)
+    public static KioskProcess Start(string program, Uri server, LineLog output, IReadOnlyDictionary<string, string>? settings = null)
     {
         ProcessStartInfo start = new(program)
         {
@@ -42,6 +42,11 @@ internal sealed class KioskProcess : IAsyncDisposable
 
         // Otherwise it would add itself to this PC's start-up programs.
         start.Environment["LANYARD_CLIENT_SKIP_ADDING_WATCHDOG_STARTUP_TASK"] = "true";
+
+        foreach ((string name, string value) in settings ?? new Dictionary<string, string>())
+        {
+            start.Environment[name] = value;
+        }
 
         Process process = new() { StartInfo = start, EnableRaisingEvents = true };
         process.OutputDataReceived += (_, e) => AddLine(output, e.Data);

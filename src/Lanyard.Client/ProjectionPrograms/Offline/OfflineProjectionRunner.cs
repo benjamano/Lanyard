@@ -80,7 +80,7 @@ public sealed class OfflineProjectionRunner(ProjectionWindow window, KioskOfflin
             return;
         }
 
-        logger.LogInformation("Offline: playing {ProgramName} on display {DisplayIndex} ({SceneCount} scenes)", display.ProgramName, display.DisplayIndex, scenes.Count);
+        logger.LogInformation("Offline: playing {ProgramId} on display {DisplayIndex} ({SceneCount} scenes)", display.ProgramId, display.DisplayIndex, scenes.Count);
 
         Dictionary<string, string> urls = media.Urls();
         int index = 0;
@@ -131,7 +131,7 @@ public sealed class OfflineProjectionRunner(ProjectionWindow window, KioskOfflin
             if (next.Finished)
             {
                 // A show that runs out of repeats stays on its last scene, as online.
-                logger.LogInformation("Offline: {ProgramName} on display {DisplayIndex} finished its repeats", display.ProgramName, display.DisplayIndex);
+                logger.LogInformation("Offline: {ProgramId} on display {DisplayIndex} finished its repeats", display.ProgramId, display.DisplayIndex);
                 return;
             }
 
@@ -235,7 +235,7 @@ public sealed class OfflineProjectionRunner(ProjectionWindow window, KioskOfflin
             return;
         }
 
-        logger.LogInformation("Offline: playing {ProgramName} on display {DisplayIndex} ({StepCount} steps)", display.ProgramName, display.DisplayIndex, steps.Count);
+        logger.LogInformation("Offline: playing {ProgramId} on display {DisplayIndex} ({StepCount} steps)", display.ProgramId, display.DisplayIndex, steps.Count);
 
         int index = 0;
         int completedPasses = 0;
@@ -258,7 +258,7 @@ public sealed class OfflineProjectionRunner(ProjectionWindow window, KioskOfflin
 
             if (next.Finished)
             {
-                logger.LogInformation("Offline: {ProgramName} on display {DisplayIndex} finished its repeats", display.ProgramName, display.DisplayIndex);
+                logger.LogInformation("Offline: {ProgramId} on display {DisplayIndex} finished its repeats", display.ProgramId, display.DisplayIndex);
                 return;
             }
 

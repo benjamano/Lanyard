@@ -3,8 +3,10 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
+using Lanyard.Client.Diagnostics;
 using Lanyard.Shared.Contracts;
 using Lanyard.Shared.Kiosk;
+using Microsoft.Extensions.Logging;
 
 namespace Lanyard.Client.Security;
 
@@ -33,7 +35,7 @@ public sealed class DpapiKioskCredentialStore(string path) : IKioskCredentialSto
         }
         catch (Exception ex) when (ex is CryptographicException or IOException)
         {
-            Console.WriteLine($"The saved kiosk credential couldn't be read ({ex.Message}); this kiosk will pair again.");
+            KioskLog.Print($"The saved kiosk credential couldn't be read ({ex.Message}); this kiosk will pair again.", LogLevel.Warning);
             Delete();
 
             return null;

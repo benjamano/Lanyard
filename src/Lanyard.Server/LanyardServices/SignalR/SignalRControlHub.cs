@@ -41,7 +41,8 @@ public class SignalRControlHub(
     IAudioClipPlaybackService audioClipPlaybackService,
     IKioskFleetEventBus fleetEvents,
     ILaserGameStatusIngestService laserGameStatusIngest,
-    IPacketCaptureStore packetCaptureStore) : Hub, ISignalRProjectionControlHub
+    IPacketCaptureStore packetCaptureStore,
+    IKioskEventLog kioskEvents) : Hub, ISignalRProjectionControlHub
 {
     private readonly ILogger<SignalRControlHub> _logger = logger;
     private readonly IKioskMediaTokenService _mediaTokenService = mediaTokenService;
@@ -125,6 +126,8 @@ public class SignalRControlHub(
         client.LastLogin = DateTime.UtcNow;
         client.LastAuthMethod = usesCredential ? ClientAuthMethod.Credential : ClientAuthMethod.LegacySecret;
 
+        string? versionBefore = client.ReportedClientVersion;
+
         LogClientVersionReport(clientId, ClientVersionReport.Apply(client, rawClientVersion, DateTime.UtcNow), rawClientVersion);
 
         Result<Client?> updateResult = await _clientService.UpdateClientAsync(client);
@@ -138,6 +141,8 @@ public class SignalRControlHub(
         }
 
         _logger.LogInformation("Kiosk {ClientId} ({ConnectionId}) authenticated with {AuthMethod}", clientId, Context.ConnectionId, client.LastAuthMethod);
+
+        kioskEvents.Connected(clientId, versionBefore, client.ReportedClientVersion);
 
         // So revoking the kiosk can close this connection straight away.
         _connectionRegistry.Register(clientId, Context);
@@ -257,6 +262,8 @@ public class SignalRControlHub(
             return;
         }
 
+        kioskEvents.Disconnected(clientId);
+
         _logger.LogInformation("Recorded disconnect for client {ClientId} ({ConnectionId})", clientId, Context.ConnectionId);
     }
 
@@ -371,6 +378,23 @@ public class SignalRControlHub(
         // Ends the replay session once the kiosk, having replayed under it, is back to idle; an
         // idle report sent before the replay began doesn't count.
         _packetCaptureStore.OnKioskReported(clientId, sanitised.Mode);
+    }
+
+    // Hub methods are called by their C# name, so this must stay equal to ClientHubMethods.SendKioskHistory.
+    public async Task SendKioskHistory(KioskHistoryReplyDTO reply, [FromServices] IKioskHistoryExchange exchange)
+    {
+        // From the credential, never from the reply, so a kiosk only ever answers for itself.
+        if (reply == null || KioskRequestAuthorization.GetClientId(Context.User) is not Guid clientId)
+        {
+            return;
+        }
+
+        if (!exchange.Answer(clientId, reply))
+        {
+            _logger.LogInformation("Kiosk {ClientId} answered a question nobody is waiting on any more", clientId);
+        }
+
+        await Task.CompletedTask;
     }
 
     // Called by the kiosk's KioskHealthReporter every heartbeat; the name must match its

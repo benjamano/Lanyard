@@ -22,6 +22,9 @@
 
     [Parameter] public string Message { get; set; } = "You have changes that haven't been saved. They'll be lost if you leave this page.";
 
+    /// <summary>They were asked, and chose to stay.</summary>
+    [Parameter] public EventCallback OnStay { get; set; }
+
     private bool _asking;
     private bool _letNextThrough;
 
@@ -78,6 +81,7 @@
             if (!leave)
             {
                 context.PreventNavigation();
+                await OnStay.InvokeAsync();
             }
 
             return;

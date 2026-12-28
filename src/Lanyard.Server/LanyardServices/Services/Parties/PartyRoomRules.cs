@@ -17,8 +17,8 @@ public record PartyPlace(string? Room, bool WholeVenue = false);
 /// <summary>
 /// Which room each party goes in when a location's rooms are set automatically. The first of the location's
 /// rules to match a party is the one for it, and a higher rule gets its first choice before a lower one. A
-/// room a person chose is never changed, and on the day itself nothing that has a room moves unless someone
-/// changes its time or brings it back.
+/// room a person chose is only changed when the party's rule gives it the whole venue, and on the day itself
+/// nothing that has a room moves unless someone changes its time or brings it back.
 /// </summary>
 public static class PartyRoomRules
 {
@@ -43,20 +43,57 @@ public static class PartyRoomRules
     /// <summary>The rule for a party: the first that matches its type, or null when none does.</summary>
     public static PartyRoomPick? RuleFor(PartyBooking party, IReadOnlyList<PartyRoomPick> rules) => rules.FirstOrDefault(x => Matches(x, party));
 
-    private static bool Matches(PartyRoomPick rule, PartyBooking party) =>
-        rule.AllOthers
-        || (rule.AnyPrivateHire && party.IsPrivateHire)
-        || rule.Words.Any(word => party.PartyType.Contains(word, StringComparison.OrdinalIgnoreCase)
-            || party.HireKind?.Label().Contains(word, StringComparison.OrdinalIgnoreCase) == true);
+    private static bool Matches(PartyRoomPick rule, PartyBooking party) => rule.AllOthers || Matches(rule, party.PartyType, party.HireKind);
+
+    /// <summary>Whether the rule's own words or its private hire box match a type of party.</summary>
+    public static bool Matches(PartyRoomPick rule, string partyType, PrivateHireKind? hireKind) =>
+        (rule.AnyPrivateHire && hireKind is not null)
+        || rule.Words.Any(word => partyType.Contains(word, StringComparison.OrdinalIgnoreCase)
+            || hireKind?.Label().Contains(word, StringComparison.OrdinalIgnoreCase) == true);
+
+    /// <summary>Whether a type of party takes every room: its rule says so, or it's a Laser tag + Play hire.</summary>
+    public static bool GivesWholeVenue(string partyType, PrivateHireKind? hireKind, IReadOnlyList<PartyRoomPick> rules) =>
+        hireKind == PrivateHireKind.LaserTagAndPlay || rules.FirstOrDefault(x => x.AllOthers || Matches(x, partyType, hireKind))?.WholeVenue == true;
+
+    /// <summary>
+    /// Whether a party being booked or changed will have the whole venue whatever room is picked for it, so there's
+    /// none to offer. <paramref name="saved"/> is the party as it was, or null for a new one.
+    /// </summary>
+    public static bool WillTakeWholeVenue(string? partyType, PrivateHireKind? hireKind, int locationId, DateTime startUtc, DateTime endUtc, PartyBooking? saved, PartyRoomSetup? setup, DateTime nowUtc)
+    {
+        // A hire is saved without a party type.
+        string type = hireKind is null ? partyType?.Trim() ?? string.Empty : string.Empty;
+
+        if (setup is null || !GivesWholeVenue(type, hireKind, setup.Rules))
+        {
+            return false;
+        }
+
+        if (saved?.TakesWholeVenue == true)
+        {
+            return true;
+        }
+
+        // A party that's moved is placed again, even on the day.
+        bool moved = saved is not null && (saved.StartUtc != startUtc || saved.EndUtc != endUtc || saved.LocationId != locationId);
+
+        return startUtc > nowUtc
+            && (saved is null || saved.PartyType != type || saved.HireKind != hireKind
+                || (!(saved.CreateDate < setup.SinceUtc) && (moved || RotaTime.LocalDate(startUtc) != RotaTime.Today(nowUtc))));
+    }
+
+    /// <summary>Whether the rules look after this party and found it no room.</summary>
+    public static bool NeedsRoom(PartyBooking party, PartyRoomSetup setup) =>
+        party.Status == PartyBookingStatus.Booked && Room(party) is null && !party.TakesWholeVenue && RuleFor(party, setup.Rules) is not null
+        && (party.RoomSource == PartyRoomSource.Automatic || (party.RoomSource == PartyRoomSource.NotChosen && !(party.CreateDate < setup.SinceUtc)));
 
     /// <summary>
     /// The place for every party the rules look after on these days. A party that isn't in the result is to be
     /// left as it is. <paramref name="moved"/> are the parties whose own times have just changed: they give way
     /// to the ones already in a room. <paramref name="retyped"/> are the ones that are now another type.
-    /// <paramref name="startAgain"/> forgets where the rules put parties before, for when the rules change.
     /// </summary>
     public static Dictionary<Guid, PartyPlace> Plan(PartyRoomSetup setup, IReadOnlyCollection<PartyBooking> bookings, IReadOnlySet<DateOnly> days,
-        IReadOnlySet<Guid> moved, IReadOnlySet<Guid> retyped, DateTime nowUtc, bool startAgain = false)
+        IReadOnlySet<Guid> moved, IReadOnlySet<Guid> retyped, DateTime nowUtc)
     {
         DateOnly today = RotaTime.Today(nowUtc);
         List<PartyBooking> booked = [.. bookings
@@ -70,13 +107,29 @@ public static class PartyRoomRules
         bool Settled(PartyBooking party) => party.CreateDate < setup.SinceUtc && !retyped.Contains(party.Id)
             && (Room(party) is not null || party.RoomSource == PartyRoomSource.WholeVenue);
 
-        bool GetsWholeVenue(PartyBooking party) => TakesEveryRoom(party)
+        // Its rule comes before the room somebody picked, unless it was booked before the rules or it's the day itself.
+        bool LosesPersonsRoom(PartyBooking party) =>
+            (party.RoomSource == PartyRoomSource.Person || (party.RoomSource == PartyRoomSource.NotChosen && Room(party) is not null))
+            && GivesWholeVenue(party.PartyType, party.HireKind, setup.Rules)
+            && (retyped.Contains(party.Id)
+                || (!(party.CreateDate < setup.SinceUtc) && (moved.Contains(party.Id) || RotaTime.LocalDate(party.StartUtc) != today)));
+
+        bool GetsWholeVenue(PartyBooking party) => TakesEveryRoom(party) || LosesPersonsRoom(party)
             || (Settled(party) ? party.TakesWholeVenue : rules[party.Id]!.WholeVenue);
 
         bool IsOurs(PartyBooking party)
         {
-            if (!days.Contains(RotaTime.LocalDate(party.StartUtc)) || (rules[party.Id] is null && !TakesEveryRoom(party))
-                || party.RoomSource == PartyRoomSource.Person || party.StartUtc <= nowUtc)
+            if (!days.Contains(RotaTime.LocalDate(party.StartUtc)) || party.StartUtc <= nowUtc)
+            {
+                return false;
+            }
+
+            if (LosesPersonsRoom(party))
+            {
+                return true;
+            }
+
+            if ((rules[party.Id] is null && !TakesEveryRoom(party)) || party.RoomSource == PartyRoomSource.Person)
             {
                 return false;
             }
@@ -122,7 +175,7 @@ public static class PartyRoomRules
             && (Settled(party) || rules[party.Id]!.Rooms.Any(x => PartyRooms.Matches(x, room)));
 
         bool Keeps(PartyBooking party) => Settled(party) && Fits(party);
-        bool Stays(PartyBooking party) => !moved.Contains(party.Id) && (Keeps(party) || (!startAgain && Fits(party)));
+        bool Stays(PartyBooking party) => !moved.Contains(party.Id) && Fits(party);
         bool InFirstChoice(PartyBooking party) => rules[party.Id]!.Rooms.FirstOrDefault() is string first && PartyRooms.Matches(first, Room(party));
         List<Occupied> Taken() => [.. occupied, .. everyRoom];
 
@@ -170,8 +223,8 @@ public static class PartyRoomRules
     private static bool TakesEveryRoom(PartyBooking party) =>
         party.HireKind == PrivateHireKind.LaserTagAndPlay && (Room(party) is null || party.RoomSource == PartyRoomSource.Automatic);
 
-    // The part of its time a party has its room for. A part that would be empty is the whole of it.
-    private static (DateTime StartUtc, DateTime EndUtc) RoomTimes(PartyBooking party, PartyRoomPick? rule)
+    /// <summary>The part of its time a party has its room for. A part that would be empty is the whole of it.</summary>
+    public static (DateTime StartUtc, DateTime EndUtc) RoomTimes(PartyBooking party, PartyRoomPick? rule)
     {
         if (rule is null || rule.WholeVenue)
         {

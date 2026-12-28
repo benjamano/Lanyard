@@ -40,12 +40,22 @@ public sealed partial class DemoSeeder
 
         // Every Riverside party has a laser tag game; Harbourside has no arena.
         ctx.PartyLocationSettings.AddRange(
-            new PartyLocationSettings { Id = Guid.NewGuid(), LocationId = riverside.Id, DefaultLengthMinutes = 120, EatTimeOffsetMinutes = 75, LaserTagOffsetMinutes = 30, UpdateDate = Now },
+            new PartyLocationSettings { Id = Guid.NewGuid(), LocationId = riverside.Id, DefaultLengthMinutes = 120, EatTimeOffsetMinutes = 75, LaserTagOffsetMinutes = 30, AutoRoomEnabled = true, AutoRoomSinceUtc = Now, UpdateDate = Now },
             new PartyLocationSettings { Id = Guid.NewGuid(), LocationId = harbourside.Id, DefaultLengthMinutes = 120, EatTimeOffsetMinutes = 75, UpdateDate = Now });
 
-        ctx.PartyRooms.AddRange(
-            new[] { (riverside, PartyRoom1), (riverside, PartyRoom2), (riverside, "Party room 3"), (riverside, "Café tables"), (harbourside, "Function room") }
-                .Select((x, i) => new PartyRoom { Id = Guid.NewGuid(), LocationId = x.Item1.Id, Name = x.Item2, SortOrder = i, CreateDate = Now }));
+        List<PartyRoom> rooms =
+        [
+            .. new[] { (riverside, PartyRoom1), (riverside, PartyRoom2), (riverside, "Party room 3"), (riverside, "Café tables"), (harbourside, "Function room") }
+                .Select((x, i) => new PartyRoom { Id = Guid.NewGuid(), LocationId = x.Item1.Id, Name = x.Item2, SortOrder = i, CreateDate = Now })
+        ];
+        ctx.PartyRooms.AddRange(rooms);
+
+        // Set at Riverside only, so the Booking import page shows both.
+        List<Guid> places = [.. rooms.Where(x => x.LocationId == riverside.Id).Select(x => x.Id)];
+        ctx.PartyRoomRules.AddRange(
+            new PartyRoomRule { Id = Guid.NewGuid(), CompanyId = companyId, LocationId = riverside.Id, SortOrder = 0, AnyPrivateHire = true, WholeVenue = true, UpdateDate = Now },
+            new PartyRoomRule { Id = Guid.NewGuid(), CompanyId = companyId, LocationId = riverside.Id, SortOrder = 1, Words = "laser", RoomIds = [places[1], places[0]], FromMinutes = 25, UpdateDate = Now },
+            new PartyRoomRule { Id = Guid.NewGuid(), CompanyId = companyId, LocationId = riverside.Id, SortOrder = 2, AllOthers = true, RoomIds = places, UpdateDate = Now });
 
         SeedPartyMenu(ctx, riverside);
         SeedPartyMenu(ctx, harbourside);

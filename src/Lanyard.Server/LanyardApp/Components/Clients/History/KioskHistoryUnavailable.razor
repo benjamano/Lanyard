@@ -1,0 +1,45 @@
+@using Lanyard.Infrastructure.DTO.Scheduling
+
+@inject IKioskActions _kioskActions
+
+@* Why there's nothing to show of what a kiosk keeps on its own disk: it's offline, or its app is too old. *@
+@if (!Kiosk.IsCurrentlyConnected)
+{
+    <LyAlert Tone="LyTone.Warning" Icon="wifi-off" Title="This kiosk is offline" Role="status">
+        @What are kept on the kiosk.@(Kiosk.LastDisconnectDate is DateTime last ? $" Last seen {RotaTime.ToVenueLocal(last).ToString("dddd d MMMM 'at' HH:mm", RotaFormat.Uk)}." : null)
+    </LyAlert>
+}
+else
+{
+    <LyAlert Tone="LyTone.Neutral" Icon="download" Title="Update this kiosk first">
+        @OldWhat need version @KioskHistoryDisplay.MinimumClientVersion. This kiosk has @Version.
+        <div class="history-update">
+            <LyButton Variant="LyVariant.Primary" Size="LySize.Small" Loading="@_updating" OnClick="UpdateAsync">Update now</LyButton>
+        </div>
+    </LyAlert>
+}
+
+@code {
+    [Parameter, EditorRequired] public required ClientConnectedWithCapabilitiesDTO Kiosk { get; set; }
+    [Parameter, EditorRequired] public required string What { get; set; }
+
+    /// <summary>What an old kiosk doesn't have, if that's not all of it.</summary>
+    [Parameter, EditorRequired] public required string OldWhat { get; set; }
+    [Parameter] public string? Version { get; set; }
+
+    private bool _updating;
+
+    private async Task UpdateAsync()
+    {
+        _updating = true;
+
+        try
+        {
+            await _kioskActions.UpdateNowAsync(Kiosk.Id);
+        }
+        finally
+        {
+            _updating = false;
+        }
+    }
+}
