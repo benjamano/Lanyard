@@ -304,7 +304,7 @@ public class DemandInsightsService(
             }
 
             InsightsFigures Figures(DateOnly from, DateOnly to) => InsightsRules.Calculate(from, to, games, clocked, rota,
-                openingHours, dayparts, parties, laserTagOffsetMinutes, closedDays, sessions);
+                openingHours, dayparts, parties, laserTagOffsetMinutes, closedDays, sessions, sessionsSince);
 
             InsightsSummary summary = new(
                 location.Id,

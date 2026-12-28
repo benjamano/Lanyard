@@ -94,6 +94,10 @@
                                     {
                                         <span>, @InsightsDisplay.Format(cell.AveragePartyGames) party games</span>
                                     }
+                                    @if (cell.BookedPeople > 0)
+                                    {
+                                        <span>, @InsightsDisplay.People(cell.AverageBookedPeople) booked into sessions</span>
+                                    }
                                     @if (InsightsDisplay.IsFlagged(cell.Flag))
                                     {
                                         <span class="heatmap-hour-flag"><InsightsFlagIcon Flag="cell.Flag" /> @InsightsDisplay.FlagLabel(cell.Flag, isNew: false)</span>
@@ -176,8 +180,7 @@
     // No rate when nobody was really on: a dash, not a misleading 0.
     private string ValueText(InsightsCell cell) =>
         Metric == InsightsMetric.GamesPerStaffHour && cell.GamesPerStaffHour is null ? "–"
-        // Dozens or hundreds of people: whole numbers, so they fit the cell.
-        : Metric == InsightsMetric.BookedPeople ? Math.Round(Value(cell)).ToString("0")
+        : Metric == InsightsMetric.BookedPeople ? InsightsDisplay.People(Value(cell))
         : Look.IsNew || Metric == InsightsMetric.GamesPerStaffHour ? InsightsDisplay.Ratio(Value(cell))
         : InsightsDisplay.Format(Value(cell));
 

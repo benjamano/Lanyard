@@ -66,7 +66,7 @@ public static class InsightsExportBuilder
 
             if (summary.HasSessionData)
             {
-                row.Add(CsvWriter.Number(slot.BookedPeople));
+                row.Add(slot.BookedPeople is int booked ? CsvWriter.Number(booked) : string.Empty);
             }
 
             CsvWriter.AppendRow(csv, row);

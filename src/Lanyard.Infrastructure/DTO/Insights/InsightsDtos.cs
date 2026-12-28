@@ -55,6 +55,7 @@ public record InsightsQuery(int? LocationId, DateOnly From, DateOnly To)
 // InsightsRules.ClaimPartyGames). Parties is how many booked parties were on at some point in the hour
 // and ExpectedChildren the children booked for them - counts only, never who. BookedPeople is everyone
 // booked online into the sessions on in the hour, adults included; walk-ins aren't known.
+// Null before the location's first session: nobody knows how many there were.
 public record InsightsSlot(
     DateOnly Date,
     int Hour,
@@ -67,7 +68,7 @@ public record InsightsSlot(
     int PartyGames = 0,
     int Parties = 0,
     int ExpectedChildren = 0,
-    int BookedPeople = 0)
+    int? BookedPeople = null)
 {
     public bool HasParty => Parties > 0;
     public int WalkInGames => Games - PartyGames;
@@ -87,6 +88,8 @@ public static class InsightsLimits
 // cover only the occurrences with no party on, and are what the games-per-staff-hour rate, the
 // typical rate and the busy/quiet flags use: a party's games and its party staff would otherwise
 // decide what a normal Saturday afternoon looks like. With no parties they equal the totals.
+// BookedSamples is the occurrences since sessions were first brought in, so the weeks before don't pull
+// their average down.
 public record InsightsCell(
     DayOfWeek Day,
     int Hour,
@@ -103,13 +106,14 @@ public record InsightsCell(
     int RateGames,
     decimal RateClockedHours,
     decimal RateRotaHours,
-    int BookedPeople = 0)
+    int BookedPeople = 0,
+    int BookedSamples = 0)
 {
     public decimal AverageGames => Samples == 0 ? 0 : (decimal)Games / Samples;
     public decimal AveragePlayers => Samples == 0 ? 0 : (decimal)Players / Samples;
     public decimal AveragePartyGames => Samples == 0 ? 0 : (decimal)PartyGames / Samples;
     public decimal AverageExpectedChildren => Samples == 0 ? 0 : (decimal)ExpectedChildren / Samples;
-    public decimal AverageBookedPeople => Samples == 0 ? 0 : (decimal)BookedPeople / Samples;
+    public decimal AverageBookedPeople => BookedSamples == 0 ? 0 : (decimal)BookedPeople / BookedSamples;
 
     // Clocked hours in a one-hour slot are the number of people on, on average.
     public decimal AverageStaff => Samples == 0 ? 0 : ClockedHours / Samples;
@@ -135,7 +139,7 @@ public record InsightsDay(
     int Parties = 0,
     int ExpectedChildren = 0,
     int Sessions = 0,
-    int BookedPeople = 0)
+    int? BookedPeople = null)
 {
     public int WalkInGames => Games - PartyGames;
 }
@@ -271,8 +275,8 @@ public record InsightsComparison(
 public record InsightsReport(InsightsSummary Summary, InsightsFigures Previous, InsightsComparison Comparison)
 {
     // Sessions brought in only since part-way through the period before would make it look empty. A week's
-    // grace, because a venue may only run them at weekends.
-    public bool HasSessionsBefore => Summary.HasSessionData && Summary.SessionsSince <= Comparison.PreviousFrom.AddDays(6);
+    // grace on a longer period, because a venue may only run them at weekends.
+    public bool HasSessionsBefore => Summary.SessionsSince <= Comparison.PreviousFrom.AddDays(Summary.To.DayNumber - Summary.From.DayNumber >= 13 ? 6 : 0);
 }
 
 public record InsightsSummary(

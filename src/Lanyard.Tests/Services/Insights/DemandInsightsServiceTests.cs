@@ -594,6 +594,20 @@ public class DemandInsightsServiceTests
         Assert.AreEqual((100, 30), (report.Summary.Figures.Totals.BookedPeople, report.Previous.Totals.BookedPeople));
     }
 
+    // One day is set against the same day a week earlier, which here is before any were brought in.
+    [TestMethod]
+    public async Task GetReport_OneDay_DoesntCompareSessionsWithADayBeforeTheFirst()
+    {
+        Fixture f = await SeedAsync();
+        await AddSessionAsync(f, f.Ipswich, Local(Monday.AddDays(-4), 13));
+        await AddSessionAsync(f, f.Ipswich, Local(Monday, 13));
+
+        InsightsReport report = (await ServiceFor(f).GetReportAsync(AdminScope(f), new InsightsQuery(null, Monday, Monday))).Data!;
+
+        Assert.IsTrue(report.Summary.HasSessionData);
+        Assert.IsFalse(report.HasSessionsBefore);
+    }
+
     [TestMethod]
     public async Task ExportCsv_AddsBookedPeopleAtTheEnd()
     {

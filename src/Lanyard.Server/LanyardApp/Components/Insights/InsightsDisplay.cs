@@ -84,6 +84,9 @@ public static class InsightsDisplay
     // One decimal place, and no ".0" on whole numbers, so a grid of small values stays readable.
     public static string Format(decimal value) => Math.Round(value, 1).ToString("0.#", RotaFormat.Uk);
 
+    // Dozens or hundreds, so whole numbers, but never 0 for a few.
+    public static string People(decimal value) => value is > 0 and < 1 ? "<1" : Math.Round(value).ToString("#,0", RotaFormat.Uk);
+
     public static string Format(decimal? value, string whenMissing = "–") => value is decimal v ? Format(v) : whenMissing;
 
     // Rates always keep their decimal place: 1.0 and 1.4 games per staff hour are a real difference.
@@ -172,7 +175,7 @@ public static class InsightsDisplay
         string weeks = cell.Samples == 1 ? "1 week" : $"{cell.Samples} weeks";
         string parties = cell.PartySamples == 0 ? string.Empty
             : $". A party on {cell.PartySamples} of {cell.Samples} weeks, {Format(cell.AveragePartyGames)} party games and {Format(cell.AverageExpectedChildren)} children on average";
-        string sessions = cell.BookedPeople == 0 ? string.Empty : $". {Math.Round(cell.AverageBookedPeople).ToString("#,0", RotaFormat.Uk)} booked into sessions on average";
+        string sessions = cell.BookedPeople == 0 ? string.Empty : $". {People(cell.AverageBookedPeople)} booked into sessions on average";
 
         return $"{CellName(cell)}: {Format(cell.AverageGames)} games, {Format(cell.AveragePlayers)} players, {staff}{rate} (average of {weeks}){parties}{sessions}{flag}";
     }

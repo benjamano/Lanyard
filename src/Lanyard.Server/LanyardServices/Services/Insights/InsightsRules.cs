@@ -330,7 +330,8 @@ public static class InsightsRules
         IReadOnlyCollection<PartyFact>? parties = null,
         int? laserTagOffsetMinutes = null,
         IReadOnlySet<DateOnly>? closedDays = null,
-        IReadOnlyCollection<SessionFact>? sessions = null)
+        IReadOnlyCollection<SessionFact>? sessions = null,
+        DateOnly? sessionsSince = null)
     {
         parties ??= [];
         sessions ??= [];
@@ -483,7 +484,7 @@ public static class InsightsRules
             string? daypart = activeDayparts.Count > 0 ? MusicDaypartRules.Resolve(activeDayparts, local)?.Daypart.Name : null;
 
             slots.Add(new InsightsSlot(key.Date, key.Hour, isOpen, daypart, t.Games, t.Players, t.Clocked, t.Rota,
-                t.PartyGames, t.Parties, t.ExpectedChildren, t.BookedPeople));
+                t.PartyGames, t.Parties, t.ExpectedChildren, key.Date >= sessionsSince ? t.BookedPeople : null));
         }
 
         List<InsightsCell> rawCells = [.. slots
@@ -505,7 +506,8 @@ public static class InsightsRules
                 g.Where(x => !x.HasParty).Sum(x => x.Games),
                 g.Where(x => !x.HasParty).Sum(x => x.ClockedHours),
                 g.Where(x => !x.HasParty).Sum(x => x.RotaHours),
-                g.Sum(x => x.BookedPeople)))
+                g.Sum(x => x.BookedPeople ?? 0),
+                g.Count(x => x.BookedPeople is not null)))
             .OrderBy(x => ((int)x.Day + 6) % 7)
             .ThenBy(x => x.Hour)];
 
@@ -564,7 +566,7 @@ public static class InsightsRules
                 bookedDays.GetValueOrDefault(g.Key)?.Parties ?? 0,
                 bookedDays.GetValueOrDefault(g.Key)?.ExpectedChildren ?? 0,
                 bookedDays.GetValueOrDefault(g.Key)?.Sessions ?? 0,
-                bookedDays.GetValueOrDefault(g.Key)?.BookedPeople ?? 0))
+                g.Key >= sessionsSince ? bookedDays.GetValueOrDefault(g.Key)?.BookedPeople ?? 0 : null))
             .OrderBy(x => x.Date)];
 
         List<InsightsDaypartRow> daypartRows = [.. slots

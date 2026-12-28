@@ -683,7 +683,7 @@ public class InsightsRulesTests
 
     // Uses Calculate directly because sessions are the last thing it takes.
     private static InsightsFigures WithSessions(DateOnly from, DateOnly to, params SessionFact[] sessions) =>
-        InsightsRules.Calculate(from, to, [], [], [], [Hours(DayOfWeek.Monday, 10, 18)], [], sessions: sessions);
+        InsightsRules.Calculate(from, to, [], [], [], [Hours(DayOfWeek.Monday, 10, 18)], [], sessions: sessions, sessionsSince: sessions.Min(x => RotaTime.LocalDate(x.StartUtc)));
 
     [TestMethod]
     public void Calculate_PutsBookedPeopleInEveryHourOfTheirSession_AndOnceInTheTotals()
@@ -692,7 +692,7 @@ public class InsightsRulesTests
             new SessionFact(Local(Monday, 10), Local(Monday, 12), 40),
             new SessionFact(Local(Monday, 11, 30), Local(Monday, 13), 25));
 
-        CollectionAssert.AreEqual(new[] { 40, 65, 25, 0 }, figures.Slots.Where(x => x.Hour is >= 10 and <= 13).Select(x => x.BookedPeople).ToArray());
+        CollectionAssert.AreEqual(new[] { 40, 65, 25, 0 }, figures.Slots.Where(x => x.Hour is >= 10 and <= 13).Select(x => x.BookedPeople ?? -1).ToArray());
         Assert.AreEqual((2, 65), (figures.Totals.Sessions, figures.Totals.BookedPeople));
         Assert.AreEqual((2, 65), (figures.Days.Single().Sessions, figures.Days.Single().BookedPeople));
         Assert.AreEqual(0, figures.Totals.Parties);
@@ -708,6 +708,18 @@ public class InsightsRulesTests
         InsightsCell cell = figures.Cells.Single(x => x.Hour == 10);
         Assert.AreEqual(25m, cell.AverageBookedPeople);
         Assert.AreEqual(4, cell.RateSamples, "A session isn't a party, so the hour still counts towards the typical rate.");
+    }
+
+    [TestMethod]
+    public void Calculate_LeavesOutTheWeeksBeforeTheFirstSession()
+    {
+        DateOnly last = Monday.AddDays(21);
+        InsightsFigures figures = WithSessions(Monday, last, new SessionFact(Local(last, 10), Local(last, 11), 120));
+
+        InsightsCell cell = figures.Cells.Single(x => x.Hour == 10);
+        Assert.AreEqual((4, 1, 120m), (cell.Samples, cell.BookedSamples, cell.AverageBookedPeople));
+        Assert.IsNull(figures.Days[0].BookedPeople, "Not known, rather than nobody.");
+        Assert.AreEqual(120, figures.Days[^1].BookedPeople);
     }
 
     [TestMethod]

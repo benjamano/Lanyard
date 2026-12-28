@@ -26,18 +26,20 @@
 
     <HelpSection Title="People booked into sessions">
         <FluentText>
-            When <a href="/manage/booking-import">Booking import</a> brings in sessions such as open play, Insights also counts
+            When Booking import brings in sessions such as open play, Insights also counts
             the people booked into them. It's children and adults together, booked online only, so walk-ins aren't in it.
+            If the number of adults isn't known for a session, only its children are counted.
         </FluentText>
         <ul>
             <li><strong>@(Look.IsNew ? "Booked into sessions online" : "Booked into sessions")</strong>: everyone booked into the sessions starting in the range.</li>
             <li>In <strong>Typical week</strong>, choose <strong>Booked into sessions</strong> to see how many are booked in for
-                each hour, on average. A session counts in every hour it's on.</li>
+                each hour, on average. A session counts in every hour it's on. Weeks before the first session was brought in
+                are left out of the average.</li>
             <li><strong>Export CSV</strong> adds a Booked into sessions column at the end.</li>
             @if (Look.IsNew)
             {
-                <li>A dash for the earlier period means its sessions weren't all brought in. <strong>Bring in past sessions</strong> on
-                    Booking import can fill them in.</li>
+                <li>A dash for the earlier period means its sessions weren't all brought in. An Admin can fill them in with
+                    <strong>Bring in past sessions</strong> on Booking import.</li>
             }
         </ul>
         <FluentText>These numbers don't change which hours are flagged.</FluentText>
