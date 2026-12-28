@@ -116,6 +116,7 @@ public static class ClientServiceBootstrapper
         services.AddSingleton<DisplayIdentifyController>();
         services.AddSingleton<IPacketCaptureCoordinator, PacketCaptureCoordinator>();
         services.AddSingleton<PacketCaptureController>();
+        services.AddSingleton<KioskHistoryController>();
 
         return services.BuildServiceProvider();
     }
@@ -139,7 +140,8 @@ public static class ClientServiceBootstrapper
             provider.GetRequiredService<ClientDiagnosticsController>().Register,
             provider.GetRequiredService<KioskSelfTestController>().Register,
             provider.GetRequiredService<DisplayIdentifyController>().Register,
-            provider.GetRequiredService<PacketCaptureController>().Register
+            provider.GetRequiredService<PacketCaptureController>().Register,
+            provider.GetRequiredService<KioskHistoryController>().Register
         ];
     }
 }

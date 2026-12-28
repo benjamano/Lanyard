@@ -1731,7 +1731,8 @@
     "releaseDate": "2026-12-27",
     "summary": "A camera on a kiosk screen stays on after the kiosk restarts.",
     "details": [
-      "Fixed: for a few minutes after a kiosk restarted, its live camera could keep dropping back to \"Starting camera…\"."
+      "Fixed: for a few minutes after a kiosk restarted, its live camera could keep dropping back to \"Starting camera…\".",
+      "Kiosks now keep about 14 days of their log on their own disk, so it's still there after a restart or crash. Admins can have their AI agent search it by time, or for errors only."
     ]
   }
 ]

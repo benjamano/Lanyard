@@ -1,3 +1,5 @@
+using Lanyard.Client.Controllers;
+using Lanyard.Client.Diagnostics;
 using Lanyard.Client.Enrolment;
 using Lanyard.Client.Health;
 using Lanyard.Client.PacketSniffing;
@@ -7,6 +9,7 @@ using Lanyard.Client.ProjectionPrograms.Offline;
 using Lanyard.Client.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using System.Windows;
 using Velopack;
 using Application = System.Windows.Application;
@@ -47,6 +50,8 @@ public partial class App : Application
 
                 Console.WriteLine($"Lanyard Client {AutoUpdater.GetCurrentVersion() ?? "Unknown Version"}");
             }
+
+            KioskLog.Start(AutoUpdater.GetCurrentVersion() ?? ClientDiagnosticsController.GetClientVersion());
 
             Console.WriteLine("Starting...");
 
@@ -98,7 +103,7 @@ public partial class App : Application
         {
             // Startup failures must terminate the process (not just fault a background task) so
             // the Watchdog's crash-loop guard sees a real exit, matching the original console app.
-            Console.WriteLine($"Fatal startup error: {ex}");
+            KioskLog.Print("Fatal startup error.", LogLevel.Critical, ex);
             Environment.Exit(1);
         }
     }
@@ -141,7 +146,7 @@ public partial class App : Application
         {
             // Connect is written not to throw; this only guards against a regression turning an
             // unreachable server back into a dead kiosk. Losing the connection is not fatal.
-            Console.WriteLine($"SignalR connect task failed: {ex}");
+            KioskLog.Print("SignalR connect task failed.", LogLevel.Error, ex);
         }
     }
 }

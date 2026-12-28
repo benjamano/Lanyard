@@ -573,6 +573,16 @@ public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxCont
         await _connection.SendAsync(ClientHubMethods.ReportPacketCaptureState, state);
     }
 
+    public async Task SendKioskHistoryAsync(KioskHistoryReplyDTO reply)
+    {
+        if (_connection is null || _connection.State != HubConnectionState.Connected)
+        {
+            return;
+        }
+
+        await _connection.SendAsync(ClientHubMethods.SendKioskHistory, reply);
+    }
+
     public async Task<string> IssueKioskTokenAsync()
     {
         // The page keeps the token it opened with, so opening it without one leaves it without

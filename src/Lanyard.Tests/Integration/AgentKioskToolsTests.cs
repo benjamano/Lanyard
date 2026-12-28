@@ -1,7 +1,9 @@
 using System.Text.Json;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.Models;
+using Lanyard.Shared.DTO;
 using Lanyard.Shared.Enum;
+using Lanyard.Shared.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -70,6 +72,7 @@ public class AgentKioskToolsTests : AgentMcpTestBase
             ("lanyard_kiosks_renew_credential", new { kioskId = _theirs }),
             ("lanyard_kiosks_revoke", new { kioskId = _theirs }),
             ("lanyard_kiosks_log", new { kioskId = _theirs }),
+            ("lanyard_kiosks_log", new { kioskId = _theirs, errorsOnly = true }),
             ("lanyard_kiosks_screenshots", new { kioskId = _theirs }),
             ("lanyard_kiosks_self_test", new { kioskId = _theirs }),
             ("lanyard_kiosks_self_test_history", new { kioskId = _theirs }),
@@ -136,14 +139,80 @@ public class AgentKioskToolsTests : AgentMcpTestBase
         });
         await kiosk.StartAsync();
 
-        // The kiosk counts as connected a moment after its connection is saved.
-        for (int attempt = 0; attempt < 50 && !(await CallAsync(client, "lanyard_kiosks_list")).EnumerateArray().Single(x => x.GetProperty("id").GetGuid() == id).GetProperty("connected").GetBoolean(); attempt++)
-        {
-            await Task.Delay(100);
-        }
+        await WaitForKioskAsync(client, id);
 
         await CallAsync(client, "lanyard_kiosks_restart", new { kioskId = id, wholePc = true });
         Assert.AreEqual(ClientRestartType.Computer, asked);
+    }
+
+    [TestMethod]
+    public async Task TheLogKeptOnAKiosksDisk_CanBeSearched_AndOnlyThatKioskCanAnswer()
+    {
+        await using McpClient client = await StartAsync("kioskadmin", "Admin");
+        Guid id = Guid.NewGuid(), other = Guid.NewGuid();
+        string token = await KioskTestSupport.RegisterKioskWithCredentialAsync(_factory, id, ApplicationDbContext.SeedPlay2DayCompanyId);
+        string otherToken = await KioskTestSupport.RegisterKioskWithCredentialAsync(_factory, other, ApplicationDbContext.SeedPlay2DayCompanyId);
+        KioskHistoryRequestDTO? asked = null;
+
+        await using HubConnection otherKiosk = KioskTestSupport.CreateCredentialConnection(_factory, otherToken, other);
+        await otherKiosk.StartAsync();
+
+        await using HubConnection kiosk = KioskTestSupport.CreateCredentialConnection(_factory, token, id);
+        kiosk.On<KioskHistoryRequestDTO, bool>(ClientHubMethods.RequestKioskHistory, request =>
+        {
+            asked = request;
+            _ = Task.Run(async () =>
+            {
+                await otherKiosk.InvokeAsync(ClientHubMethods.SendKioskHistory, Reply(request, "Not this one"));
+                await kiosk.InvokeAsync(ClientHubMethods.SendKioskHistory, Reply(request, "Opening http://x?secret=hunter2"));
+            });
+
+            return true;
+        });
+        await kiosk.StartAsync();
+        await WaitForKioskAsync(client, id);
+        await WaitForKioskAsync(client, other);
+
+        JsonElement log = await CallAsync(client, "lanyard_kiosks_log", new { kioskId = id, from = "2027-01-31 14:30", until = "2027-01-31 14:30", errorsOnly = true, contains = "camera", take = 7, before = "20270131-12" });
+
+        Assert.AreEqual("Opening http://x?secret=[REDACTED]", log.GetProperty("lines").EnumerateArray().Single().GetProperty("message").GetString());
+        Assert.AreEqual("20270131-3", log.GetProperty("olderLinesBefore").GetString());
+        KioskLogSearchDTO search = asked!.Log!;
+        Assert.AreEqual(new DateTime(2027, 1, 31, 14, 30, 0), search.FromUtc);
+        Assert.AreEqual(new DateTime(2027, 1, 31, 14, 31, 0).AddTicks(-1), search.ToUtc);
+        Assert.AreEqual("Error", search.MinimumLevel);
+        Assert.AreEqual("camera", search.Contains);
+        Assert.AreEqual("20270131-12", search.Before);
+        Assert.AreEqual(7, search.MaxLines);
+
+        // The other kiosk has no handler, like one from before 1.0.57.
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_kiosks_log", new { kioskId = other, errorsOnly = true }), "1.0.57");
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_kiosks_log", new { kioskId = _kiosk, errorsOnly = true }), "isn't connected");
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_kiosks_log", new { kioskId = id, before = "nonsense" }), "olderLinesBefore");
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_kiosks_log", new { kioskId = id, from = "yesterday" }), "from must be");
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_kiosks_log", new { kioskId = id, lastFetched = true, errorsOnly = true }), "lastFetched");
+
+        static KioskHistoryReplyDTO Reply(KioskHistoryRequestDTO request, string message) => new()
+        {
+            RequestId = request.RequestId,
+            Log = new KioskLogPageDTO { Before = "20270131-3", Lines = [new ClientLogLineDTO { TimestampUtc = DateTime.UtcNow, Level = "Error", Category = "Test", Message = message }] }
+        };
+    }
+
+    // A kiosk counts as connected a moment after its connection is saved.
+    private async Task WaitForKioskAsync(McpClient client, Guid id)
+    {
+        for (int attempt = 0; attempt < 50; attempt++)
+        {
+            if ((await CallAsync(client, "lanyard_kiosks_list")).EnumerateArray().Single(x => x.GetProperty("id").GetGuid() == id).GetProperty("connected").GetBoolean())
+            {
+                return;
+            }
+
+            await Task.Delay(100);
+        }
+
+        Assert.Fail("The test kiosk never showed as connected.");
     }
 
     [TestMethod]

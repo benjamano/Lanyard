@@ -153,7 +153,7 @@ public class KioskSecurityService(
                 {
                     saved = await _hubContext.Clients.Client(connectionId).InvokeAsync<bool>(ClientHubEvents.ReceiveCredential, pending.Data.RawToken, timeout.Token);
                 }
-                catch (OperationCanceledException)
+                catch (Exception ex) when (timeout.EndedKioskCall(ex))
                 {
                     await _credentialService.CancelRotationAsync(pending.Data.CredentialId, "The kiosk didn't confirm in time");
                     _logger.LogWarning("Kiosk {ClientId} didn't confirm its new credential in time; rotation called off", clientId);

@@ -373,6 +373,23 @@ public class SignalRControlHub(
         _packetCaptureStore.OnKioskReported(clientId, sanitised.Mode);
     }
 
+    // Hub methods are called by their C# name, so this must stay equal to ClientHubMethods.SendKioskHistory.
+    public async Task SendKioskHistory(KioskHistoryReplyDTO reply, [FromServices] IKioskHistoryExchange exchange)
+    {
+        // From the credential, never from the reply, so a kiosk only ever answers for itself.
+        if (reply == null || KioskRequestAuthorization.GetClientId(Context.User) is not Guid clientId)
+        {
+            return;
+        }
+
+        if (!exchange.Answer(clientId, reply))
+        {
+            _logger.LogInformation("Kiosk {ClientId} answered a question nobody is waiting on any more", clientId);
+        }
+
+        await Task.CompletedTask;
+    }
+
     // Called by the kiosk's KioskHealthReporter every heartbeat; the name must match its
     // InvokeAsync call. Returns whether the report was stored, so the client knows it landed.
     public async Task<bool> ReportKioskHealth(KioskHealthReportDTO report)

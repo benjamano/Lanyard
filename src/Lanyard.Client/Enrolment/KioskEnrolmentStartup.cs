@@ -1,4 +1,5 @@
 using System.Net.Http;
+using Lanyard.Client.Diagnostics;
 using Lanyard.Client.Security;
 using Lanyard.Shared.Kiosk;
 using AutoUpdater = Lanyard.Client.AutoUpdate.AutoUpdate;
@@ -13,7 +14,7 @@ public static class KioskEnrolmentStartup
     {
         if (KioskCredentials.LoadSaved() is not null)
         {
-            Console.WriteLine("Using this kiosk's saved credential.");
+            KioskLog.Print("Using this kiosk's saved credential.");
             return;
         }
 
@@ -26,7 +27,7 @@ public static class KioskEnrolmentStartup
             http,
             KioskCredentials.Store,
             new PairingWindowDisplay($"{Environment.MachineName} · kiosk {clientId} · {serverUrl}"),
-            Console.WriteLine);
+            message => KioskLog.Print(message));
 
         string credential = await enrolment.EnsureCredentialAsync(clientId, Environment.MachineName, AutoUpdater.GetCurrentVersion(), legacySecret);
 

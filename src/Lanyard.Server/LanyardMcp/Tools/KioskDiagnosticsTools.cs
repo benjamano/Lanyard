@@ -5,6 +5,7 @@ using Lanyard.Application.Services.Clients;
 using Lanyard.Application.Services;
 using Lanyard.Infrastructure.DTO.Clients;
 using Lanyard.Infrastructure.Enum;
+using Lanyard.Shared.Diagnostics;
 using Lanyard.Shared.DTO;
 using Lanyard.Shared.Kiosk;
 using Microsoft.AspNetCore.Authorization;
@@ -16,7 +17,15 @@ namespace Lanyard.Mcp.Tools;
 
 public record KioskLogLine(string Time, string Level, string Category, string Message);
 
-public record KioskLog(Guid KioskId, string FetchedAt, string FetchedBy, string? Version, bool OlderLinesLeftOut, List<KioskLogLine> Lines);
+public record KioskLog(Guid KioskId, string FetchedAt, string FetchedBy, string? Version, bool OlderLinesLeftOut, List<KioskLogLine> Lines)
+{
+    // Only set for a search of what the kiosk keeps on its disk.
+    public string? OlderLinesBefore { get; init; }
+    public string? KeptSince { get; init; }
+
+    // Set when the kiosk is failing to save its log, usually because its disk is full.
+    public long? LinesNotSaved { get; init; }
+}
 
 public record SelfTestCheck(string Group, string Check, string Outcome, string? Detail, string? Hint);
 
@@ -29,20 +38,73 @@ public class KioskDiagnosticsTools(
     IClientDiagnosticsService diagnostics, IKioskSelfTestService selfTest, IKioskSignInLogService signIns, AgentKiosks kiosks)
 {
     [McpServerTool(Name = "lanyard_kiosks_log", Title = "Read a kiosk's log", Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("The latest lines of a kiosk's log, oldest first. It must be connected, unless you only want the copy fetched last.")]
+    [Description("A kiosk's log, oldest line first. With only the kiosk's id, it's the latest lines since the kiosk last started. "
+        + "With any of from, until, errorsOnly, contains, take or before, it searches the log the kiosk keeps on its own disk for about 14 days, "
+        + "including from before a restart or crash, and gives the newest lines that match; that needs kiosk version 1.0.57 or newer. "
+        + "The kiosk must be connected, unless you only want the copy fetched last. Shows and clips are named by id only. "
+        + "linesNotSaved means the kiosk is failing to save its log, usually because its disk is full.")]
     public async Task<KioskLog> LogAsync(
         Guid kioskId, ClaimsPrincipal user,
-        [Description("Give the copy someone fetched a short while ago instead of asking the kiosk again.")] bool lastFetched = false)
+        [Description("Give the copy someone fetched a short while ago instead of asking the kiosk again. Can't be searched.")] bool lastFetched = false,
+        [Description("Venue time, like 2027-01-31 14:30.")] string? from = null,
+        [Description("Venue time, like 2027-01-31 15:00. Includes that whole minute.")] string? until = null,
+        [Description("Only errors and crashes. That leaves out warnings, which are often the first sign of a problem.")] bool errorsOnly = false,
+        [Description("Only lines with this word or phrase in them.")] string? contains = null,
+        [Description("How many lines, 1 to 500. A search gives 200 unless you say.")] int? take = null,
+        [Description("For the lines before the last answer's: its olderLinesBefore, with everything else the same.")] string? before = null)
     {
         await kiosks.RequireAsync(kioskId);
+
+        if (from is not null || until is not null || errorsOnly || contains is not null || take is not null || before is not null)
+        {
+            return lastFetched
+                ? throw new McpException("lastFetched can't be searched. Leave it out, or leave out everything but kioskId.")
+                : await SearchLogAsync(kioskId, RequestedBy(user), from, until, errorsOnly, contains, take, before);
+        }
 
         ClientLogTailCapture capture = lastFetched
             ? AgentCaller.Unwrap(await diagnostics.GetLatestLogTailAsync(kioskId)) ?? throw new McpException("Nobody has fetched the log lately.")
             : AgentCaller.Unwrap(await diagnostics.RequestLogTailAsync(kioskId, RequestedBy(user)));
 
-        return new KioskLog(kioskId, AgentKiosks.Local(capture.ReceivedAtUtc), capture.RequestedBy, capture.LogTail.ClientVersion, capture.LogTail.Truncated,
-            [.. capture.LogTail.Lines.Select(x => new KioskLogLine(RotaTime.ToVenueLocal(x.TimestampUtc).ToString("yyyy-MM-dd HH:mm:ss"), x.Level, x.Category, x.Message))]);
+        return new KioskLog(kioskId, AgentKiosks.Local(capture.ReceivedAtUtc), capture.RequestedBy, capture.LogTail.ClientVersion, capture.LogTail.Truncated, Lines(capture.LogTail.Lines));
     }
+
+    private async Task<KioskLog> SearchLogAsync(
+        Guid kioskId, string requestedBy, string? from, string? until, bool errorsOnly, string? contains, int? take, string? before)
+    {
+        if (before is not null && !KioskLogReader.IsPlace(before))
+        {
+            throw new McpException("before must be the olderLinesBefore from an earlier answer.");
+        }
+
+        DateTime? fromUtc = from is null ? null : MinuteUtc(from, nameof(from));
+        DateTime? untilUtc = until is null ? null : EndOfMinuteUtc(until);
+
+        if (fromUtc > untilUtc)
+        {
+            throw new McpException("from must be before until.");
+        }
+
+        KioskLogPageDTO page = AgentCaller.Unwrap(await diagnostics.SearchLogAsync(kioskId, new KioskLogSearchDTO
+        {
+            FromUtc = fromUtc,
+            ToUtc = untilUtc,
+            MinimumLevel = errorsOnly ? "Error" : null,
+            Contains = contains,
+            Before = before,
+            MaxLines = Math.Clamp(take ?? KioskLogReader.DefaultLines, 1, KioskLogReader.MaxLines)
+        }, requestedBy));
+
+        return new KioskLog(kioskId, AgentKiosks.Local(DateTime.UtcNow), requestedBy, page.ClientVersion, page.Before is not null, Lines(page.Lines))
+        {
+            OlderLinesBefore = page.Before,
+            KeptSince = AgentKiosks.Local(page.KeptSinceUtc),
+            LinesNotSaved = page.LinesNotSaved > 0 ? page.LinesNotSaved : null
+        };
+    }
+
+    private static List<KioskLogLine> Lines(IEnumerable<ClientLogLineDTO> lines) =>
+        [.. lines.Select(x => new KioskLogLine(RotaTime.ToVenueLocal(x.TimestampUtc).ToString("yyyy-MM-dd HH:mm:ss"), x.Level, x.Category, x.Message))];
 
     [McpServerTool(Name = "lanyard_kiosks_screenshots", Title = "See a kiosk's screens", Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Pictures of what a kiosk's screens show right now. It must be connected, unless you only want the pictures taken last.")]
@@ -126,14 +188,16 @@ public class KioskDiagnosticsTools(
         return await SignInsAsync(kioskId);
     }
 
-    private static DateTime EndOfMinuteUtc(string value)
+    private static DateTime EndOfMinuteUtc(string value) => MinuteUtc(value, "until").AddMinutes(1).AddTicks(-1);
+
+    private static DateTime MinuteUtc(string value, string parameter)
     {
         if (!DateTime.TryParseExact(value, "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime local))
         {
-            throw new McpException("until must be a date and time like 2027-01-31 14:30.");
+            throw new McpException($"{parameter} must be a date and time like 2027-01-31 14:30.");
         }
 
-        return RotaTime.ToUtc(DateOnly.FromDateTime(local), TimeOnly.FromDateTime(local)).AddMinutes(1).AddTicks(-1);
+        return RotaTime.ToUtc(DateOnly.FromDateTime(local), TimeOnly.FromDateTime(local));
     }
 
     private static string RequestedBy(ClaimsPrincipal user) => user.Identity?.Name ?? "An Admin";
