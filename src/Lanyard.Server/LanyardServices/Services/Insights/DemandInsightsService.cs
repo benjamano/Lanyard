@@ -50,11 +50,11 @@ public class DemandInsightsService(
         Result<Loaded> loaded = await LoadAsync(scope, query, compare: true, cancellationToken);
 
         return loaded.IsSuccess && loaded.Data is { Previous: not null, Comparison: not null } data
-            ? Result<InsightsReport>.Ok(new InsightsReport(data.Summary, data.Previous, data.Comparison))
+            ? Result<InsightsReport>.Ok(new InsightsReport(data.Summary, data.Previous, data.Comparison, data.Bookings))
             : Result<InsightsReport>.Fail(loaded.Error ?? "Failed to load insights.");
     }
 
-    private sealed record Loaded(InsightsSummary Summary, InsightsFigures? Previous = null, InsightsComparison? Comparison = null);
+    private sealed record Loaded(InsightsSummary Summary, InsightsFigures? Previous = null, InsightsComparison? Comparison = null, InsightsBookings? Bookings = null);
 
     // With compare, the same queries reach back over the period before as well, and both periods are
     // worked out from what they return.
@@ -344,13 +344,55 @@ public class DemandInsightsService(
                 firstPartyUtc is DateTime party ? RotaTime.LocalDate(party) : null,
                 today, summary.HasOpeningHours);
 
-            return Result<Loaded>.Ok(new Loaded(summary, previous, comparison));
+            InsightsBookings? bookings = partiesEnabled
+                ? await LoadBookingsAsync(ctx, companyId, location.Id, query, rangeStartUtc, rangeEndUtc, now, cancellationToken) : null;
+
+            return Result<Loaded>.Ok(new Loaded(summary, previous, comparison, bookings));
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to load demand insights for location {LocationId}", query.LocationId);
             return Result<Loaded>.Fail($"Failed to load insights: {ex.Message}");
         }
+    }
+
+    // Times, takings and totals only, as above: nothing about who booked is read.
+    private static async Task<InsightsBookings> LoadBookingsAsync(ApplicationDbContext ctx, int companyId, int locationId, InsightsQuery query,
+        DateTime fromUtc, DateTime toUtc, DateTime now, CancellationToken ct)
+    {
+        IQueryable<PartyBooking> parties = ctx.PartyBookings
+            .AsNoTracking()
+            .TagWith("Parties at the location, for when they were booked in insights")
+            .TagWithCallSite()
+            .Where(x => x.CompanyId == companyId && x.LocationId == locationId);
+
+        // One entered here was booked when it was entered. An imported one without its date is left out.
+        List<PartyMadeFact> made = [.. (await parties
+            .Where(x => x.Status == PartyBookingStatus.Booked)
+            .Select(x => new { BookedAtUtc = x.ExternalSource == null ? x.CreateDate : x.ExternalBookedAtUtc, x.StartUtc })
+            .Where(x => x.BookedAtUtc >= fromUtc && x.BookedAtUtc < toUtc)
+            .ToListAsync(ct))
+            .Select(x => new PartyMadeFact(x.BookedAtUtc!.Value, x.StartUtc))];
+
+        IQueryable<BookedSession> sessions = ctx.BookedSessions
+            .AsNoTracking()
+            .TagWith("Booked sessions at the location, for takings and how full they were in insights")
+            .TagWithCallSite()
+            .Where(x => x.CompanyId == companyId && x.LocationId == locationId && x.IsActive);
+
+        List<SessionSalesFact> sales = await sessions
+            .Where(x => x.StartUtc >= fromUtc && x.StartUtc < toUtc)
+            .Select(x => new SessionSalesFact(x.StartUtc, x.Takings, x.Children + x.Adults, x.Places))
+            .ToListAsync(ct);
+
+        static DateOnly? Day(DateTime? utc) => utc is DateTime at ? RotaTime.LocalDate(at) : null;
+
+        BookingsKnownFrom known = new(
+            Day(await parties.MinAsync(x => (DateTime?)x.StartUtc, ct)),
+            Day(await sessions.Where(x => x.Takings != null).MinAsync(x => (DateTime?)x.StartUtc, ct)),
+            Day(await sessions.Where(x => x.Places != null).MinAsync(x => (DateTime?)x.StartUtc, ct)));
+
+        return InsightsBookingRules.Calculate(query.From, query.To, made, sales, known, now);
     }
 
     public async Task<Result<InsightsExportFile>> ExportCsvAsync(LocationScope scope, InsightsQuery query, CancellationToken cancellationToken = default)

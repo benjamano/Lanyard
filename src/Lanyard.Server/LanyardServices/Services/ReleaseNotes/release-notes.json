@@ -1757,10 +1757,11 @@
   {
     "version": "1.5.5",
     "releaseDate": "2026-12-28",
-    "summary": "Insights shows how many people booked into sessions.",
+    "summary": "Insights shows people booked into sessions, when parties were booked, and online ticket takings.",
     "details": [
       "Insights counts the people booked online into sessions such as open play, where Booking import brings them in. Choose Booked into sessions in Typical week to see them hour by hour. The CSV has them too, and AI agents can read them.",
-      "Where Booked sessions is on, Booking import now also keeps what was paid online for each session, as one total without names. To add it to sessions already brought in, press Bring in past sessions again."
+      "Insights has four new cards in the new look: party bookings made each week, how far ahead parties are booked, online ticket takings each week, and how full sessions were. They're for Admins and Managers and show totals only, and AI agents can read them.",
+      "Takings are what was paid online, without walk-ins or refunds. To add them to sessions already brought in, an Admin can press Bring in past sessions again on Booking import."
     ]
   }
 ]

@@ -205,6 +205,11 @@
                 </LyCard>
             }
 
+            @if (report.Bookings is { HasAny: true } bookings)
+            {
+                <InsightsBookingCards Bookings="@bookings" From="@report.Summary.From" To="@report.Summary.To" PreviousFrom="@report.Comparison.PreviousFrom" />
+            }
+
             @if (!(hasGames && report.Summary.KioskCount == 0))
             {
                 <InsightsNotices Summary="@report.Summary" StaffingEnabled="@_staffingEnabled" />

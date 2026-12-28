@@ -1,0 +1,68 @@
+@using Lanyard.Infrastructure.DTO.Insights
+
+@* One bar per week, drawn like InsightsDayChart. Hover a week for its figure. *@
+
+<div class="week-chart" role="img" aria-label="@AriaLabel">
+    <svg class="week-chart-scale" aria-hidden="true" focusable="false">
+        @foreach (int value in new[] { 0, _top / 2, _top })
+        {
+            <g><text x="100%" y="@Y(value)" dy="4" text-anchor="end">@Format(value)</text></g>
+        }
+    </svg>
+    <svg class="week-chart-plot" focusable="false">
+        @foreach (int value in new[] { 0, _top / 2, _top })
+        {
+            <line x1="0" x2="100%" y1="@Y(value)" y2="@Y(value)"></line>
+        }
+        @* The bars run on past the bottom, where this cuts them off, so only their tops are rounded. *@
+        <svg class="week-chart-bars" width="100%" height="100%">
+        @for (int i = 0; i < Weeks.Count; i++)
+        {
+            InsightsWeekValue week = Weeks[i];
+
+            @if (week.Value > 0)
+            {
+                <rect class="week-chart-bar" y="@Y(week.Value)" rx="4" style="@Bar(i, week.Value)"></rect>
+            }
+            <rect class="week-chart-hit" x="@X(i, 0)" y="0" width="@InsightsDisplay.Percent(Step)" height="100%"><title>@Text(week)</title></rect>
+        }
+        </svg>
+    </svg>
+    <svg class="week-chart-dates" aria-hidden="true" focusable="false">
+        @for (int i = 0; i < Weeks.Count; i += DateEvery)
+        {
+            <g><text x="@X(i, 0.5m)" y="13" text-anchor="middle">@InsightsDisplay.ShortDate(Weeks[i].From)</text></g>
+        }
+    </svg>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired]
+    public List<InsightsWeekValue> Weeks { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public Func<decimal, string> Format { get; set; } = default!;
+
+    private int _top = 2;
+
+    protected override void OnParametersSet() => _top = InsightsDisplay.ScaleTop(Weeks.Count == 0 ? 0 : Weeks.Max(x => x.Value));
+
+    private decimal Step => 100m / Math.Max(1, Weeks.Count);
+
+    // Few enough dates to fit across a phone.
+    private int DateEvery => (Weeks.Count + 3) / 4;
+
+    private string Bar(int index, decimal value)
+    {
+        string width = $"min({InsightsDisplay.Percent(0.64m * Step)}, 40px)";
+        return $"x: calc({X(index, 0.5m)} - {width} / 2); width: {width}; height: calc({InsightsDisplay.Percent(value * 100m / _top)} + 4px)";
+    }
+
+    private string X(int index, decimal along) => InsightsDisplay.Percent((index + along) * Step);
+    private string Y(decimal value) => InsightsDisplay.Percent(100m - value * 100m / _top);
+    private string Text(InsightsWeekValue week) => $"{InsightsDisplay.Period(week.From, week.To)}: {Format(week.Value)}";
+    private string AriaLabel => $"{Label}. {string.Join(", ", Weeks.Select(Text))}";
+}

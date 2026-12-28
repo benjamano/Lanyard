@@ -609,6 +609,44 @@ public class DemandInsightsServiceTests
     }
 
     [TestMethod]
+    public async Task GetReport_BookingsAreThisLocationsOnly_AndNoneWithoutParties()
+    {
+        Fixture f = await SeedAsync();
+
+        await using (ApplicationDbContext ctx = new(f.Options))
+        {
+            PartyBooking Party(Location location, DateTime startUtc, string? source, DateTime? bookedAt, PartyBookingStatus status = PartyBookingStatus.Booked) => new()
+            {
+                Id = Guid.NewGuid(), CompanyId = location.CompanyId, LocationId = location.Id, StartUtc = startUtc, EndUtc = startUtc.AddHours(2), Status = status,
+                CreateDate = Local(Monday.AddDays(1), 9), ExternalSource = source, ExternalRef = source is null ? null : $"{Guid.NewGuid()}", ExternalBookedAtUtc = bookedAt
+            };
+            BookedSession Session(Location location, DateTime startUtc) => new()
+            {
+                Id = Guid.NewGuid(), CompanyId = location.CompanyId, LocationId = location.Id, ExternalSource = "JustStepOnline", Name = "Open play",
+                StartUtc = startUtc, EndUtc = startUtc.AddHours(3), Bookings = 10, Children = 40, Adults = 20, Places = 120, Takings = 250
+            };
+
+            DateTime later = Local(Monday.AddDays(40), 11);
+            ctx.PartyBookings.AddRange(
+                Party(f.Ipswich, Local(Monday.AddDays(-60), 11), "JustStepOnline", null),
+                Party(f.Ipswich, later, "JustStepOnline", Local(Monday, 20)),
+                Party(f.Ipswich, later, null, null),
+                Party(f.Ipswich, later, "JustStepOnline", Local(Monday, 20), PartyBookingStatus.Cancelled),
+                Party(f.Wisbech, later, "JustStepOnline", Local(Monday, 20)),
+                Party(f.OtherLocation, later, "JustStepOnline", Local(Monday, 20)));
+            ctx.BookedSessions.AddRange(Session(f.Ipswich, Local(Monday, 13)), Session(f.Wisbech, Local(Monday, 13)), Session(f.OtherLocation, Local(Monday, 13)));
+            await ctx.SaveChangesAsync();
+        }
+
+        InsightsBookings bookings = (await ServiceFor(f).GetReportAsync(AdminScope(f), Week)).Data!.Bookings!;
+        Assert.AreEqual((2m, 250m), (bookings.PartiesMade!.Total, bookings.Takings!.Total));
+        Assert.AreEqual(50, bookings.Fullness!.Times.Single().Percent);
+
+        await SwitchOffAsync(f, CompanyFeature.Parties);
+        Assert.IsNull((await ServiceFor(f).GetReportAsync(AdminScope(f), Week)).Data!.Bookings);
+    }
+
+    [TestMethod]
     public async Task ExportCsv_AddsBookedPeopleAtTheEnd()
     {
         Fixture f = await SeedAsync();

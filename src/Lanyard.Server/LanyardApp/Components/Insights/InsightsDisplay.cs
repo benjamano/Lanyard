@@ -160,6 +160,27 @@ public static class InsightsDisplay
     public static string BlockName(InsightsBlock block) =>
         $"{RotaFormat.Uk.DateTimeFormat.GetDayName(block.Day)} {block.FromHour:00}:00 – {block.ToHour % 24:00}:00";
 
+    // The top of a chart's scale: the next round even number up, so the line halfway is a whole number too.
+    public static int ScaleTop(decimal highest)
+    {
+        int size = 1;
+
+        while (size * 10 < highest)
+        {
+            size *= 10;
+        }
+
+        return new[] { 2, 4, 6, 8, 10 }.Select(x => x * size).First(x => x >= highest);
+    }
+
+    // "Usually 5 weeks ahead"
+    public static string LeadTime(int days) =>
+        days == 0 ? "Usually on the day"
+        : days < 14 ? $"Usually {days} {(days == 1 ? "day" : "days")} ahead"
+        : $"Usually {Math.Round(days / 7m, MidpointRounding.AwayFromZero)} weeks ahead";
+
+    public static string Pounds(decimal value) => $"£{Math.Round(value, MidpointRounding.AwayFromZero).ToString("#,0", RotaFormat.Uk)}";
+
     // For svg positions, which need a full stop whatever the culture.
     public static string Percent(decimal value) => $"{Math.Round(value, 3).ToString(System.Globalization.CultureInfo.InvariantCulture)}%";
 

@@ -1,0 +1,76 @@
+.booking-cards {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+}
+
+.booking-cards p,
+.booking-rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.booking-big {
+    font-family: var(--ly-font-display);
+    font-size: 1.625rem;
+    font-weight: 650;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+}
+
+.booking-cards .booking-sub {
+    margin: 6px 0 12px;
+    color: var(--ly-text-2);
+}
+
+.booking-cards .booking-note {
+    margin-top: 12px;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-2);
+}
+
+.booking-rows {
+    display: grid;
+    gap: 18px;
+}
+
+.booking-rows li {
+    display: grid;
+    grid-template-columns: 124px minmax(0, 1fr) 44px;
+    align-items: center;
+    gap: 12px;
+}
+
+.booking-rows svg {
+    display: block;
+    width: 100%;
+    height: 12px;
+}
+
+.booking-rows rect {
+    fill: var(--ly-text);
+}
+
+.booking-rows b {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+@media (min-width: 768px) {
+    .booking-cards {
+        gap: 20px;
+    }
+}
+
+@media (min-width: 1024px) {
+    .booking-cards {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .booking-cards > :only-child {
+        grid-column: 1 / -1;
+    }
+}

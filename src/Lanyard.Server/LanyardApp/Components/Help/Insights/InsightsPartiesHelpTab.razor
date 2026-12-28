@@ -19,7 +19,7 @@
             <li><strong>Games per day</strong> shows walk-in and party games separately.</li>
         </ul>
         <FluentText>
-            Insights shows counts only: no child's name, contact details, allergies or prices. <strong>Export CSV</strong>
+            Insights never shows a child's name, contact details, allergies or what a party costs. <strong>Export CSV</strong>
             adds four columns: Walk-in games, Party games, Parties on and Expected children.
         </FluentText>
     </HelpSection>
@@ -44,6 +44,29 @@
         </ul>
         <FluentText>These numbers don't change which hours are flagged.</FluentText>
     </HelpSection>
+
+    @if (Look.IsNew)
+    {
+        <HelpSection Title="Bookings, takings and full sessions">
+            <FluentText>
+                These cards are at the bottom of the page, for a location that has parties or booked sessions. They show totals only,
+                and each one appears once there's something to show in it.
+            </FluentText>
+            <ul>
+                <li><strong>Party bookings made each week</strong>: counted in the week the booking was made, not the week of the
+                    party. Cancelled parties are left out.</li>
+                <li><strong>How far ahead parties are booked</strong>: the time from the booking to the party, for those same bookings.</li>
+                <li><strong>Online ticket takings each week</strong>: what was paid online, counted in the week of the session.
+                    Walk-ins and refunds aren't in it, because Just Step Online doesn't give them.</li>
+                <li><strong>How full sessions were</strong>: the average share of places booked online at each day and time. Walk-ins
+                    aren't counted, so a session can be busier than it says.</li>
+                <li>A date such as <strong>From 9 January</strong> means Lanyard doesn't have all the figures before that day, so they
+                    aren't counted or compared. An Admin can fill in earlier takings with <strong>Bring in past sessions</strong> on
+                    Booking import. Earlier bookings and places can't be filled in.</li>
+            </ul>
+            <FluentText>They aren't in <strong>Export CSV</strong>.</FluentText>
+        </HelpSection>
+    }
 
     <HelpSection Title="How a game is matched to a party">
         <FluentText>

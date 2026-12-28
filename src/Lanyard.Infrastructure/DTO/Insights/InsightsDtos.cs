@@ -271,8 +271,9 @@ public record InsightsComparison(
     }
 }
 
-// What the Insights page opens with: the period, the one before it, and how they compare.
-public record InsightsReport(InsightsSummary Summary, InsightsFigures Previous, InsightsComparison Comparison)
+// What the Insights page opens with: the period, the one before it, and how they compare. Bookings is null when
+// the company doesn't use Parties. It holds takings, so it's kept off InsightsSummary, which a dashboard shows.
+public record InsightsReport(InsightsSummary Summary, InsightsFigures Previous, InsightsComparison Comparison, InsightsBookings? Bookings = null)
 {
     // Sessions brought in only since part-way through the period before would make it look empty. A week's
     // grace on a longer period, because a venue may only run them at weekends.
