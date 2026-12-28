@@ -21,6 +21,7 @@
 @inject IOptions<VideoStreamingOptions> _videoStreamingOptions
 @inject ILogger<LiveCameraView> _logger
 @inject Lanyard.App.Services.ICircuitConnection _connection
+@inject TimeProvider _time
 
 <div class="live-camera @(FixedAspect ? "live-camera-fixed" : "live-camera-fill")">
     <video id="@_videoElementId"
@@ -390,7 +391,7 @@
     {
         try
         {
-            await Task.Delay(ConnectTimeout, _disposeCts.Token);
+            await Task.Delay(ConnectTimeout, _time, _disposeCts.Token);
         }
         catch (OperationCanceledException)
         {
@@ -405,8 +406,15 @@
             }
 
             // Bumping the generation makes StartAsync end the session if it does come back late.
-            _generation++;
+            int stopped = ++_generation;
             await StopCurrentAsync();
+
+            // As in SessionEndedAsync: a new start may have taken over meanwhile.
+            if (stopped != _generation)
+            {
+                return;
+            }
+
             SetError("The kiosk's camera didn't respond. Check it's online, then try again.", retry: true);
         });
     }
