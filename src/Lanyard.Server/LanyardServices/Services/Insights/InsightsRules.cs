@@ -319,14 +319,12 @@ public static class InsightsRules
         IReadOnlyCollection<GameFact> games,
         IReadOnlyCollection<WorkSpan> clocked,
         IReadOnlyCollection<WorkSpan> rota,
-        IReadOnlyCollection<LocationOpeningHours> openingHours,
+        OpeningCalendar opening,
         IReadOnlyCollection<MusicDaypart> dayparts,
         IReadOnlyCollection<PartyFact>? parties = null,
-        int? laserTagOffsetMinutes = null,
-        IReadOnlySet<DateOnly>? closedDays = null)
+        int? laserTagOffsetMinutes = null)
     {
         parties ??= [];
-        closedDays ??= new HashSet<DateOnly>();
 
         DateTime rangeStartUtc = RotaTime.StartOfDayUtc(from);
         DateTime rangeEndUtc = RotaTime.StartOfDayUtc(to.AddDays(1));
@@ -422,20 +420,7 @@ public static class InsightsRules
         AddSpans(totals, clocked, rangeStartUtc, rangeEndUtc, (slot, hours) => slot.Clocked += hours);
         AddSpans(totals, rota, rangeStartUtc, rangeEndUtc, (slot, hours) => slot.Rota += hours);
 
-        List<LocationOpeningHours> activeHours = [.. openingHours.Where(x => x.IsActive)];
-        bool hasOpeningHours = activeHours.Count > 0;
         List<MusicDaypart> activeDayparts = [.. dayparts.Where(x => x.IsActive)];
-
-        // Early hours can belong to the night before, so a closed day takes away its own opening hours
-        // and leaves the previous night's to finish.
-        List<LocationOpeningHours> HoursFor(DateOnly date)
-        {
-            DateOnly dayBefore = date.AddDays(-1);
-            bool closed = closedDays.Contains(date), closedBefore = closedDays.Contains(dayBefore);
-
-            return !closed && !closedBefore ? activeHours : [.. activeHours.Where(x =>
-                !(closed && x.DayOfWeek == date.DayOfWeek) && !(closedBefore && x.DayOfWeek == dayBefore.DayOfWeek))];
-        }
 
         List<InsightsSlot> slots = [];
 
@@ -449,9 +434,9 @@ public static class InsightsRules
             // With no opening hours set, any hour something happened in is taken as open.
             // A day marked Closed isn't open, so it stays out of the averages; anything that did
             // happen on it still counts in the totals.
-            bool isOpen = hasOpeningHours
-                ? OpeningHoursRules.IsOpen(HoursFor(key.Date), local)
-                : hasActivity && !closedDays.Contains(key.Date);
+            bool isOpen = opening.HasHours
+                ? opening.IsOpen(local)
+                : hasActivity && !opening.IsClosedDay(key.Date);
             string? daypart = activeDayparts.Count > 0 ? MusicDaypartRules.Resolve(activeDayparts, local)?.Daypart.Name : null;
 
             slots.Add(new InsightsSlot(key.Date, key.Hour, isOpen, daypart, t.Games, t.Players, t.Clocked, t.Rota,

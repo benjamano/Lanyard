@@ -211,31 +211,11 @@ public class DemandInsightsService(
                 .ToListAsync(cancellationToken))
                 .Select(x => InsightsRules.RotaSpan(x.StartUtc, x.EndUtc, x.BreakMinutes))];
 
-            List<LocationOpeningHours> openingHours = await ctx.LocationOpeningHours
-                .AsNoTracking()
-                .TagWith("Active opening hours at the location, for demand insights")
-                .TagWithCallSite()
-                .Where(x => x.LocationId == location.Id && x.IsActive)
-                .ToListAsync(cancellationToken);
+            OpeningCalendar opening = (await ctx.OpeningCalendarsAsync([location.Id], loadFrom, query.To, cancellationToken: cancellationToken)).For(location.Id);
 
-            // From the day before, because a late night can run on into the range.
-            DateOnly closedFrom = loadFrom.AddDays(-1);
-
-            var closures = await ctx.RotaHolidays
-                .AsNoTracking()
-                .TagWith("Days the location was marked closed in the range, for demand insights")
-                .TagWithCallSite()
-                .Where(x => x.LocationId == location.Id
-                    && x.IsActive
-                    && x.Kind == RotaHolidayKind.Closed
-                    && x.StartDate <= query.To
-                    && x.EndDate >= closedFrom)
-                .Select(x => new { x.StartDate, x.EndDate })
-                .ToListAsync(cancellationToken);
-
-            HashSet<DateOnly> closedDays = [.. Enumerable.Range(0, query.To.DayNumber - closedFrom.DayNumber + 1)
-                .Select(closedFrom.AddDays)
-                .Where(day => closures.Any(x => day >= x.StartDate && day <= x.EndDate))];
+            HashSet<DateOnly> closedDays = [.. Enumerable.Range(0, query.To.DayNumber - loadFrom.DayNumber + 1)
+                .Select(loadFrom.AddDays)
+                .Where(opening.IsClosedDay)];
 
             List<MusicDaypart> dayparts = await ctx.MusicDayparts
                 .AsNoTracking()
@@ -279,7 +259,7 @@ public class DemandInsightsService(
             }
 
             InsightsFigures Figures(DateOnly from, DateOnly to) => InsightsRules.Calculate(from, to, games, clocked, rota,
-                openingHours, dayparts, parties, laserTagOffsetMinutes, closedDays);
+                opening, dayparts, parties, laserTagOffsetMinutes);
 
             InsightsSummary summary = new(
                 location.Id,
@@ -288,7 +268,7 @@ public class DemandInsightsService(
                 query.To,
                 clientIds.Count,
                 unassignedKioskCount,
-                openingHours.Count > 0,
+                opening.HasHours,
                 dayparts.Count > 0,
                 Figures(query.From, query.To),
                 partiesEnabled);

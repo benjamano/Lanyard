@@ -45,9 +45,9 @@ public static class ChecklistRules
     /// day the location is closed (a Closed rota holiday), and - when OnlyWhenOpen - on a day with
     /// opening hours. A location with no opening hours at all counts as open every day.
     /// </summary>
-    public static bool AppliesOn(Checklist checklist, DateOnly day, IEnumerable<LocationOpeningHours> hours, RotaHolidayDay? holiday = null)
+    public static bool AppliesOn(Checklist checklist, DateOnly day, OpeningCalendar opening)
     {
-        if (!checklist.IsActive || !RunsOn(checklist.Days, day.DayOfWeek) || holiday?.IsClosed == true)
+        if (!checklist.IsActive || !RunsOn(checklist.Days, day.DayOfWeek) || opening.IsClosedDay(day))
         {
             return false;
         }
@@ -57,9 +57,7 @@ public static class ChecklistRules
             return true;
         }
 
-        List<LocationOpeningHours> valid = Valid(hours);
-
-        return valid.Count == 0 || valid.Any(x => x.DayOfWeek == day.DayOfWeek);
+        return !opening.HasHours || opening.On(day).Count > 0;
     }
 
     /// <summary>
@@ -67,7 +65,7 @@ public static class ChecklistRules
     /// opening/closing rule on a day with no opening hours. "Before closing" uses the day's last
     /// closing time, which for a window running past midnight is the next morning.
     /// </summary>
-    public static DateTime? DueUtc(Checklist checklist, DateOnly day, IEnumerable<LocationOpeningHours> hours)
+    public static DateTime? DueUtc(Checklist checklist, DateOnly day, OpeningCalendar opening)
     {
         switch (checklist.DueRule)
         {
@@ -76,7 +74,7 @@ public static class ChecklistRules
 
             case ChecklistDueRule.AfterOpening:
             {
-                List<LocationOpeningHours> today = Valid(hours).Where(x => x.DayOfWeek == day.DayOfWeek).ToList();
+                IReadOnlyList<LocationOpeningHours> today = opening.On(day);
 
                 if (today.Count == 0)
                 {
@@ -88,7 +86,7 @@ public static class ChecklistRules
 
             case ChecklistDueRule.BeforeClosing:
             {
-                List<LocationOpeningHours> today = Valid(hours).Where(x => x.DayOfWeek == day.DayOfWeek).ToList();
+                IReadOnlyList<LocationOpeningHours> today = opening.On(day);
 
                 if (today.Count == 0)
                 {
@@ -343,7 +341,4 @@ public static class ChecklistRules
             _ => $"{hours} hr {rest} min"
         };
     }
-
-    private static List<LocationOpeningHours> Valid(IEnumerable<LocationOpeningHours> hours) =>
-        hours.Where(x => x.IsActive && OpeningHoursRules.IsValid(x.OpensAt, x.ClosesAt)).ToList();
 }

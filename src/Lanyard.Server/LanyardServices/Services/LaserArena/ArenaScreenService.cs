@@ -119,20 +119,27 @@ public class ArenaScreenService(
 
     private async Task<string?> DescribeOpeningHoursAsync(int locationId, DateTime nowUtc)
     {
-        List<OpeningHoursWindow> week = (await openingHoursService.GetOpeningHoursAsync(locationId)).Data ?? [];
+        DateOnly today = RotaTime.LocalDate(nowUtc);
 
-        if (week.Count == 0)
+        if ((await openingHoursService.GetCalendarAsync(locationId, today, today)).Data is not OpeningCalendar opening)
         {
             return null;
         }
 
-        DayOfWeek day = RotaTime.LocalDate(nowUtc).DayOfWeek;
-        List<string> today = [.. week
-            .Where(x => x.DayOfWeek == day)
-            .OrderBy(x => x.OpensAt)
+        if (opening.ClosedDay(today) is RotaHoliday closed)
+        {
+            return $"Closed today – {closed.Name}";
+        }
+
+        if (!opening.HasHours)
+        {
+            return null;
+        }
+
+        List<string> windows = [.. opening.On(today)
             .Select(x => $"{x.OpensAt.ToString("HH:mm", RotaFormat.Uk)} to {x.ClosesAt.ToString("HH:mm", RotaFormat.Uk)}")];
 
-        return today.Count == 0 ? "Closed today" : $"Open today {string.Join(" and ", today)}";
+        return windows.Count == 0 ? "Closed today" : $"Open today {string.Join(" and ", windows)}";
     }
 
     private async Task<IReadOnlyList<ArenaUpcoming>> GetUpcomingAsync(int companyId, int locationId, DateTime nowUtc)

@@ -37,22 +37,14 @@ public class AudioClipScheduleService(
             List<AudioClipSchedule> schedules = await query.OrderBy(x => x.Location!.Name).ThenBy(x => x.Name).ToListAsync();
 
             List<int> locationIds = schedules.Select(x => x.LocationId).Distinct().ToList();
-            Dictionary<int, List<LocationOpeningHours>> hours = (await ctx.LocationOpeningHours
-                    .AsNoTracking()
-                    .TagWith("Opening hours of the locations with clip schedules, to work out next play times")
-                    .TagWithCallSite()
-                    .Where(x => locationIds.Contains(x.LocationId) && x.IsActive)
-                    .ToListAsync())
-                .GroupBy(x => x.LocationId)
-                .ToDictionary(x => x.Key, x => x.ToList());
-
             DateTime venueLocal = RotaTime.ToVenueLocal(timeProvider.GetUtcNow().UtcDateTime);
+            Dictionary<int, OpeningCalendar> openings = await ctx.OpeningCalendarsAsync(locationIds, DateOnly.FromDateTime(venueLocal).AddDays(-1));
 
             return Result<List<AudioClipScheduleSummary>>.Ok(schedules
                 .Select(x =>
                 {
-                    List<LocationOpeningHours> windows = hours.GetValueOrDefault(x.LocationId) ?? [];
-                    return new AudioClipScheduleSummary(x, AudioClipScheduleRules.Upcoming(x, windows, venueLocal), windows.Count > 0);
+                    OpeningCalendar opening = openings.For(x.LocationId);
+                    return new AudioClipScheduleSummary(x, AudioClipScheduleRules.Upcoming(x, opening, venueLocal), opening.HasHours);
                 })
                 .ToList());
         }

@@ -18,6 +18,9 @@ public class InsightsRulesTests
 
     private static DateTime Local(DateOnly day, int hour, int minute = 0) => RotaTime.ToUtc(day, new TimeOnly(hour, minute));
 
+    internal static IEnumerable<RotaHoliday> Closures(IReadOnlySet<DateOnly>? days) => (days ?? new HashSet<DateOnly>()).Select(x =>
+        new RotaHoliday { CompanyId = 1, LocationId = 1, Name = "Closed", Kind = RotaHolidayKind.Closed, StartDate = x, EndDate = x });
+
     private static InsightsFigures Calculate(DateOnly from, DateOnly to,
         IReadOnlyCollection<GameFact>? games = null,
         IReadOnlyCollection<WorkSpan>? clocked = null,
@@ -27,7 +30,7 @@ public class InsightsRulesTests
         IReadOnlyCollection<PartyFact>? parties = null,
         int? laserTagOffsetMinutes = null,
         IReadOnlySet<DateOnly>? closedDays = null) =>
-        InsightsRules.Calculate(from, to, games ?? [], clocked ?? [], rota ?? [], hours ?? [], dayparts ?? [], parties, laserTagOffsetMinutes, closedDays);
+        InsightsRules.Calculate(from, to, games ?? [], clocked ?? [], rota ?? [], new OpeningCalendar(hours ?? [], Closures(closedDays)), dayparts ?? [], parties, laserTagOffsetMinutes);
 
     // A ten-minute game that started at the given time (games are recorded when they end).
     private static GameFact GameStarting(DateTime startUtc, int players = 6) => new(startUtc.AddMinutes(10), 600, players);

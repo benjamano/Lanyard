@@ -1,3 +1,4 @@
+using Lanyard.Application.Services.Locations;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.DTO;
@@ -8,7 +9,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Lanyard.Application.Services.Projection.Bindings;
 
 /// <summary>
-/// "Open today 10:00 – 18:00" (several windows joined with commas), or "Closed today". Nothing - so
+/// "Open today 10:00 – 18:00" (several windows joined with commas), "Closed today", or "Closed today
+/// – Christmas Day" on a day marked closed. Nothing - so
 /// the fallback shows - for a kiosk with no location, or a location that has never had hours set,
 /// since "Closed today" would be a guess there.
 /// </summary>
@@ -30,16 +32,20 @@ public class OpeningHoursTodayBindingSource(ISystemDbContextFactory factory) : I
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync(cancellationToken);
 
             // The location has to be this company's: the system context has no tenant filter.
-            List<LocationOpeningHours> hours = await ctx.LocationOpeningHours
-                .AsNoTracking()
-                .TagWith("Active opening hours for the location, for the opening hours text binding")
+            bool isTheirs = await ctx.Locations
+                .TagWith("Whether the kiosk's location is this company's, for the opening hours text binding")
                 .TagWithCallSite()
-                .Where(h => h.LocationId == locationId
-                    && h.IsActive
-                    && ctx.Locations.Any(l => l.Id == locationId && l.CompanyId == context.CompanyId && l.IsActive))
-                .ToListAsync(cancellationToken);
+                .AnyAsync(l => l.Id == locationId && l.CompanyId == context.CompanyId && l.IsActive, cancellationToken);
 
-            return Result<string?>.Ok(Describe(hours, RotaTime.ToVenueLocal(context.NowUtc).DayOfWeek));
+            if (!isTheirs)
+            {
+                return Result<string?>.Ok(null);
+            }
+
+            DateOnly today = RotaTime.LocalDate(context.NowUtc);
+            OpeningCalendar opening = (await ctx.OpeningCalendarsAsync([locationId], today, today, cancellationToken: cancellationToken)).For(locationId);
+
+            return Result<string?>.Ok(Describe(opening, today));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -47,19 +53,19 @@ public class OpeningHoursTodayBindingSource(ISystemDbContextFactory factory) : I
         }
     }
 
-    public static string? Describe(IReadOnlyCollection<LocationOpeningHours> hours, DayOfWeek today)
+    public static string? Describe(OpeningCalendar opening, DateOnly today)
     {
-        List<LocationOpeningHours> valid = [.. hours.Where(h => h.IsActive && OpeningHoursRules.IsValid(h.OpensAt, h.ClosesAt))];
+        if (opening.ClosedDay(today) is RotaHoliday closed)
+        {
+            return $"Closed today – {closed.Name}";
+        }
 
-        if (valid.Count == 0)
+        if (!opening.HasHours)
         {
             return null;
         }
 
-        List<string> windows = [.. valid
-            .Where(h => h.DayOfWeek == today)
-            .OrderBy(h => h.OpensAt)
-            .Select(h => $"{h.OpensAt:HH\\:mm} – {h.ClosesAt:HH\\:mm}")];
+        List<string> windows = [.. opening.On(today).Select(h => $"{h.OpensAt:HH\\:mm} – {h.ClosesAt:HH\\:mm}")];
 
         return windows.Count == 0 ? "Closed today" : $"Open today {string.Join(", ", windows)}";
     }

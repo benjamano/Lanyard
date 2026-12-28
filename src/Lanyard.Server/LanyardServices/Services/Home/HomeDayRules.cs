@@ -64,36 +64,30 @@ public static class HomeDayRules
 
     // ---- Opening hours ---------------------------------------------------------------------------
 
-    public static (DateTime OpensUtc, DateTime ClosesUtc)? HoursOn(DateOnly day, IEnumerable<LocationOpeningHours> hours, IEnumerable<RotaHoliday> holidays)
+    public static (DateTime OpensUtc, DateTime ClosesUtc)? HoursOn(DateOnly day, OpeningCalendar opening)
     {
-        if (RotaHolidayRules.For(holidays, day).IsClosed)
-        {
-            return null;
-        }
-
-        List<(DateTime Opens, DateTime Closes)> windows = Valid(hours)
-            .Where(x => x.DayOfWeek == day.DayOfWeek)
+        List<(DateTime Opens, DateTime Closes)> windows = opening.On(day)
             .Select(x => (RotaTime.ToUtc(day, x.OpensAt), RotaTime.ToUtc(x.ClosesAt <= x.OpensAt ? day.AddDays(1) : day, x.ClosesAt)))
             .ToList();
 
         return windows.Count == 0 ? null : (windows.Min(x => x.Opens), windows.Max(x => x.Closes));
     }
 
-    public static HomeOpening OpeningOn(DateOnly day, IReadOnlyCollection<LocationOpeningHours> hours, IReadOnlyCollection<RotaHoliday> holidays, int lookAheadDays = 14)
+    public static HomeOpening OpeningOn(DateOnly day, OpeningCalendar opening, int lookAheadDays = 14)
     {
-        (DateTime OpensUtc, DateTime ClosesUtc)? today = HoursOn(day, hours, holidays);
+        (DateTime OpensUtc, DateTime ClosesUtc)? today = HoursOn(day, opening);
         DateTime? next = Enumerable.Range(1, lookAheadDays)
-            .Select(x => HoursOn(day.AddDays(x), hours, holidays)?.OpensUtc)
+            .Select(x => HoursOn(day.AddDays(x), opening)?.OpensUtc)
             .FirstOrDefault(x => x is not null);
 
-        return new HomeOpening(Valid(hours).Any(), today?.OpensUtc, today?.ClosesUtc, next);
+        return new HomeOpening(opening.HasHours, today?.OpensUtc, today?.ClosesUtc, next);
     }
 
     // A location that closes after midnight is still on yesterday's day until it does.
-    public static DateOnly CurrentDay(DateTime nowUtc, IEnumerable<LocationOpeningHours> hours, IEnumerable<RotaHoliday> holidays)
+    public static DateOnly CurrentDay(DateTime nowUtc, OpeningCalendar opening)
     {
         DateOnly today = RotaTime.Today(nowUtc);
-        return HoursOn(today.AddDays(-1), hours, holidays)?.ClosesUtc > nowUtc ? today.AddDays(-1) : today;
+        return HoursOn(today.AddDays(-1), opening)?.ClosesUtc > nowUtc ? today.AddDays(-1) : today;
     }
 
     public static string DescribeOpening(HomeOpening opening, DateTime nowUtc)
@@ -306,9 +300,6 @@ public static class HomeDayRules
         1 => $"{gap.AskedBy[0]} has asked for it",
         _ => $"{gap.AskedBy.Count} people have asked for it"
     };
-
-    private static IEnumerable<LocationOpeningHours> Valid(IEnumerable<LocationOpeningHours> hours) =>
-        hours.Where(x => x.IsActive && OpeningHoursRules.IsValid(x.OpensAt, x.ClosesAt));
 
     // Venue time is always a whole number of hours from UTC, so an hour in one is an hour in the other.
     private static DateTime FloorHour(DateTime utc) => utc.AddTicks(-(utc.Ticks % TimeSpan.TicksPerHour));

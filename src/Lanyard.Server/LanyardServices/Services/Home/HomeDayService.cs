@@ -125,8 +125,7 @@ public class HomeDayService(
             DateOnly today = RotaTime.Today(now);
             List<int> ids = [.. locations.Select(x => x.Id)];
 
-            List<LocationOpeningHours> hours = await HoursAsync(ctx, ids);
-            List<RotaHoliday> closures = await ClosuresAsync(ctx, ids, today.AddDays(-1));
+            Dictionary<int, OpeningCalendar> openings = await OpeningsAsync(ctx, ids, today);
 
             Dictionary<int, int> working = await ctx.Shifts
                 .AsNoTracking()
@@ -151,12 +150,12 @@ public class HomeDayService(
             return Result<List<HomeLocation>>.Ok([.. locations.Select(x => new HomeLocation(
                 x.Id,
                 x.Name,
-                Opening([.. hours.Where(h => h.LocationId == x.Id)], [.. closures.Where(h => h.LocationId == x.Id)]),
+                Opening(openings.For(x.Id)),
                 working.GetValueOrDefault(x.Id),
                 alerts.GetValueOrDefault(x.Id)))]);
 
-            HomeOpening Opening(List<LocationOpeningHours> own, List<RotaHoliday> closed) =>
-                HomeDayRules.OpeningOn(HomeDayRules.CurrentDay(now, own, closed), own, closed, LookAheadDays);
+            HomeOpening Opening(OpeningCalendar own) =>
+                HomeDayRules.OpeningOn(HomeDayRules.CurrentDay(now, own), own, LookAheadDays);
         }
         catch (Exception ex)
         {
@@ -210,9 +209,8 @@ public class HomeDayService(
         bool parties = await _featureService.IsEnabledForLocationAsync(locationId, CompanyFeature.Parties);
         bool checklists = await _featureService.IsEnabledForLocationAsync(locationId, CompanyFeature.Checklists);
 
-        List<LocationOpeningHours> hours = await HoursAsync(ctx, [locationId]);
-        List<RotaHoliday> closures = await ClosuresAsync(ctx, [locationId], RotaTime.Today(Now).AddDays(-1));
-        DateOnly today = await CurrentDayAsync(ctx, locationId, hours, closures);
+        OpeningCalendar calendar = (await OpeningsAsync(ctx, [locationId], RotaTime.Today(Now))).For(locationId);
+        DateOnly today = await CurrentDayAsync(ctx, locationId, calendar);
 
         List<Guid> kiosks = await ctx.Clients
             .AsNoTracking()
@@ -222,7 +220,7 @@ public class HomeDayService(
             .Select(x => x.Id)
             .ToListAsync();
 
-        HomeOpening opening = HomeDayRules.OpeningOn(today, hours, closures, LookAheadDays);
+        HomeOpening opening = HomeDayRules.OpeningOn(today, calendar, LookAheadDays);
         HomeBoard board = await LoadBoardAsync(ctx, locationId, today, opening.OpensUtc, opening.ClosesUtc, rota, parties);
 
         if (rota && board.Shifts.Count > 0)
@@ -235,7 +233,7 @@ public class HomeDayService(
             board = board with
             {
                 Games = await GamesAsync(ctx, kiosks,
-                Later(RotaTime.StartOfDayUtc(today), HomeDayRules.HoursOn(today.AddDays(-1), hours, closures)?.ClosesUtc),
+                Later(RotaTime.StartOfDayUtc(today), HomeDayRules.HoursOn(today.AddDays(-1), calendar)?.ClosesUtc),
                 Later(RotaTime.StartOfDayUtc(today.AddDays(1)), opening.ClosesUtc))
             };
         }
@@ -250,7 +248,7 @@ public class HomeDayService(
         if (board.IsEmpty && opening is { HoursSet: true, OpensUtc: null, NextOpensUtc: DateTime opensNext })
         {
             DateOnly next = RotaTime.LocalDate(opensNext);
-            HomeBoard upcoming = await LoadBoardAsync(ctx, locationId, next, opensNext, HomeDayRules.HoursOn(next, hours, closures)?.ClosesUtc, rota, parties);
+            HomeBoard upcoming = await LoadBoardAsync(ctx, locationId, next, opensNext, HomeDayRules.HoursOn(next, calendar)?.ClosesUtc, rota, parties);
             nextDay = upcoming.IsEmpty ? null : upcoming;
         }
 
@@ -270,13 +268,13 @@ public class HomeDayService(
     }
 
     // The day the location is on: yesterday's until it has closed and the last shift has finished.
-    private async Task<DateOnly> CurrentDayAsync(ApplicationDbContext ctx, int locationId, List<LocationOpeningHours> hours, List<RotaHoliday> closures)
+    private async Task<DateOnly> CurrentDayAsync(ApplicationDbContext ctx, int locationId, OpeningCalendar calendar)
     {
         DateTime now = Now;
         DateOnly today = RotaTime.Today(now);
         DateTime midnight = RotaTime.StartOfDayUtc(today);
 
-        if (HomeDayRules.CurrentDay(now, hours, closures) != today)
+        if (HomeDayRules.CurrentDay(now, calendar) != today)
         {
             return today.AddDays(-1);
         }
@@ -534,25 +532,9 @@ public class HomeDayService(
         return new HomeSetup(hasHours, members > 1, hasKiosk);
     }
 
-    private static Task<List<LocationOpeningHours>> HoursAsync(ApplicationDbContext ctx, List<int> locationIds) =>
-        ctx.LocationOpeningHours
-            .AsNoTracking()
-            .TagWith("Opening hours of the locations shown on Home")
-            .TagWithCallSite()
-            .Where(x => locationIds.Contains(x.LocationId) && x.IsActive)
-            .ToListAsync();
-
-    private static Task<List<RotaHoliday>> ClosuresAsync(ApplicationDbContext ctx, List<int> locationIds, DateOnly from)
-    {
-        DateOnly last = from.AddDays(LookAheadDays + 1);
-
-        return ctx.RotaHolidays
-            .AsNoTracking()
-            .TagWith("Closed days over the next two weeks at the locations shown on Home")
-            .TagWithCallSite()
-            .Where(x => locationIds.Contains(x.LocationId) && x.IsActive && x.Kind == RotaHolidayKind.Closed && x.StartDate <= last && x.EndDate >= from)
-            .ToListAsync();
-    }
+    // From yesterday, which is still the current day until it has closed.
+    private static Task<Dictionary<int, OpeningCalendar>> OpeningsAsync(ApplicationDbContext ctx, List<int> locationIds, DateOnly today) =>
+        ctx.OpeningCalendarsAsync(locationIds, today.AddDays(-1), today.AddDays(LookAheadDays));
 
     private static string FullName(EffectiveShift shift) => FullName(shift.FirstName, shift.LastName, shift.UserName);
 

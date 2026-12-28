@@ -1,3 +1,4 @@
+using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.Features;
 using Lanyard.Application.Services.Scheduling;
 using Lanyard.Infrastructure.DataAccess;
@@ -53,14 +54,7 @@ internal static class ChecklistRunStore
             return;
         }
 
-        List<LocationOpeningHours> hours = await ctx.LocationOpeningHours
-            .AsNoTracking()
-            .TagWith("Active opening hours at the location, to time the day's checklist runs")
-            .TagWithCallSite()
-            .Where(x => x.LocationId == location.Id && x.IsActive)
-            .ToListAsync(cancellationToken);
-
-        RotaHolidayDay holiday = RotaHolidayRules.For(await RotaHolidayService.ForRangeAsync(ctx, location.Id, day, day), day);
+        OpeningCalendar opening = (await ctx.OpeningCalendarsAsync([location.Id], day, day, cancellationToken: cancellationToken)).For(location.Id);
 
         List<ChecklistRun> existing = await ctx.ChecklistRuns
             .TagWith("Existing runs at the location for the day with items and ticks, to avoid duplicates")
@@ -74,13 +68,13 @@ internal static class ChecklistRunStore
 
         foreach (Checklist checklist in checklists)
         {
-            if (!ChecklistRules.AppliesOn(checklist, day, hours, holiday) || day < RotaTime.LocalDate(checklist.CreateDate))
+            if (!ChecklistRules.AppliesOn(checklist, day, opening) || day < RotaTime.LocalDate(checklist.CreateDate))
             {
                 continue;
             }
 
             List<ChecklistTask> tasks = [.. checklist.Tasks.OrderBy(x => x.SortOrder).ThenBy(x => x.CreateDate)];
-            DateTime? due = ChecklistRules.DueUtc(checklist, day, hours);
+            DateTime? due = ChecklistRules.DueUtc(checklist, day, opening);
             ChecklistRun? run = existing.FirstOrDefault(x => x.ChecklistId == checklist.Id);
 
             if (run is null)
