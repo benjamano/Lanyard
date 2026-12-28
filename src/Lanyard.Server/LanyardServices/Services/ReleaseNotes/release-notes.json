@@ -1733,6 +1733,7 @@
     "details": [
       "Fixed: for a few minutes after a kiosk restarted, its live camera could keep dropping back to \"Starting camera…\".",
       "Fixed: if Just Step Online changes its booking report or sends one too long to read in full, the import now fails and raises an alert. Before, it could say No changes or cancel parties that were still booked.",
+      "Fixed: a party with two or more food lines in Just Step Online could be imported with the wrong contact, child and party type.",
       "Admins can have Lanyard choose the room for each party. The rules are set for each location under Party rooms on the Booking import page, and are off until you switch them on.",
       "A rule matches words in the party type, or any private hire, and gives those parties a room or the whole venue. You choose which rooms to try first, and whether a party has its room the whole time or only for part of it.",
       "Choose whether the rules are for new bookings only or for parties already booked too, and see what would change before saving. A room somebody chose is never changed.",
