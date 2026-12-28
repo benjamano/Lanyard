@@ -217,6 +217,8 @@ public class JustStepSessionsTests
         CollectionAssert.AreEquivalent(new[] { Friday, Saturday }, result.Data.PlacesDays.ToList());
         Assert.IsFalse(_site.Asked.Any(x => x.Contains("ccc")), "Only their own site is asked.");
         Assert.AreEqual(1, _site.Asked.Count(x => x.Contains("/desk/aaa/")), "The parties desk isn't asked again.");
+        Assert.IsTrue(_site.Asked.FindLastIndex(x => x.Contains("/desk/")) < _site.Asked.FindIndex(x => x.Contains("report-list 1 ")),
+            "Places are read before the adults are settled, which can use up the time.");
     }
 
     [TestMethod]

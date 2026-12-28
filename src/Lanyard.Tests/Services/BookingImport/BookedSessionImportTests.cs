@@ -169,16 +169,94 @@ public class BookedSessionImportTests
     }
 
     [TestMethod]
-    public async Task ManyMissingAtOnce_ChangesNothingAndSaysSo()
+    public async Task ManyMissingAtOnce_KeepsThoseAsTheyWere_CountsTheRest_AndSaysSo()
     {
         await ImportAsync([.. Enumerable.Range(1, 10).Select(x => Session(inDays: x))]);
         BookingImportRunView run = await ImportAsync([.. Enumerable.Range(1, 5).Select(x => Session(inDays: x, bookings: 9))]);
 
         Assert.AreEqual(10, (await SavedAsync()).Count);
-        Assert.IsTrue((await SavedAsync()).All(x => x.Bookings == 3));
-        Assert.AreEqual(BookingImportRunStatus.PartialSuccess, run.Status);
+        CollectionAssert.AreEqual(new[] { 9, 9, 9, 9, 9, 3, 3, 3, 3, 3 }, (await SavedAsync()).Select(x => x.Bookings).ToList());
+        Assert.AreEqual((BookingImportRunStatus.PartialSuccess, 5), (run.Status, run.SessionsChanged));
         StringAssert.Contains(run.SessionsError, "5 of 10 upcoming sessions");
         _alerts.Verify(a => a.RaiseAsync(It.Is<OperationsAlertRaise>(x => x.DedupKey == $"juststep-sessions:{_location.Id}"), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    // What the message tells people to do when the sessions really are off.
+    [TestMethod]
+    public async Task ManyMissingAtOnce_SwitchingOffAndOnAgain_ClearsThem()
+    {
+        await ImportAsync([.. Enumerable.Range(1, 10).Select(x => Session(inDays: x))]);
+        await SwitchAsync(false);
+        await SwitchAsync(true);
+        BookingImportRunView run = await ImportAsync([.. Enumerable.Range(1, 5).Select(x => Session(inDays: x))]);
+
+        Assert.IsNull(run.SessionsError);
+        Assert.AreEqual(5, (await SavedAsync()).Count);
+    }
+
+    [TestMethod]
+    public async Task FinishedSessionMissing_KeepsItsNumbers_UnlessItWasRenamed()
+    {
+        await ImportAsync(Session(inDays: -3), Session(inDays: -2), Session());
+        BookingImportRunView run = await ImportAsync(Session(inDays: -2, name: "Family play"), Session());
+
+        Assert.IsNull(run.SessionsError);
+        CollectionAssert.AreEqual(new[] { (Play, 3), ("Family play", 3), (Play, 3) }, (await SavedAsync()).Select(x => (x.Name, x.Bookings)).ToList());
+    }
+
+    [TestMethod]
+    public async Task OneBookingWithoutATime_IsNotedOnTheRun_WithoutAnAlert()
+    {
+        Sessions(Result<ExternalSessionsDto>.Ok(new ExternalSessionsDto([Session()], [], 1)));
+        BookingImportRunView run = await _service.RunImportAsync(_company.Id, _location.Id, BookingImportTrigger.Scheduled);
+
+        Assert.AreEqual((BookingImportRunStatus.PartialSuccess, 1), (run.Status, run.SessionsChanged));
+        StringAssert.Contains(run.SessionsError, "1 session booking has no time");
+        _alerts.Verify(a => a.RaiseAsync(It.IsAny<OperationsAlertRaise>(), It.IsAny<CancellationToken>()), Times.Never);
+        _alerts.Verify(a => a.ResolveAsync(_company.Id, $"juststep-sessions:{_location.Id}", It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [TestMethod]
+    public async Task ImportSwitchedOff_HidesTheOnesToCome_AndKeepsThePast()
+    {
+        await ImportAsync(Session(inDays: -3), Session());
+        Result<BookingImportSettingsView> saved = await _service.SaveSettingsAsync(SchedulingTestHelpers.AdminScope,
+            new BookingImportSettingsInput(_location.Id, false, "venue@example.com", null, 1, 7, 23), "admin");
+
+        Assert.IsTrue(saved.IsSuccess, saved.Error);
+        Assert.AreEqual(Today.AddDays(-3), DateOnly.FromDateTime((await SavedAsync()).Single().StartUtc));
+    }
+
+    // Left behind by a run that was saving them as they were switched off.
+    [TestMethod]
+    public async Task SwitchedOffWhileSaving_TheNextRunHidesThem()
+    {
+        await ImportAsync(Session());
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            (await ctx.BookingImportSettings.SingleAsync()).ImportSessions = false;
+            await ctx.SaveChangesAsync();
+        }
+
+        await ImportAsync(Session());
+        Assert.AreEqual(0, (await SavedAsync()).Count);
+    }
+
+    [TestMethod]
+    public async Task PartiesFail_AndSessionsAreSwitchedOffMeanwhile_IsAFailure()
+    {
+        Parties(Result<IReadOnlyList<ExternalBookingDto>>.Fail(JustStepClient.ReportChangedMessage));
+        _client.Setup(c => c.FetchSessionsAsync(It.IsAny<JustStepVisit>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<IReadOnlyCollection<DateOnly>>(), It.IsAny<CancellationToken>()))
+            .Returns(async () =>
+            {
+                await SwitchAsync(false);
+                return Result<ExternalSessionsDto>.Ok(new ExternalSessionsDto([Session()], [], 0));
+            });
+
+        BookingImportRunView run = await _service.RunImportAsync(_company.Id, _location.Id, BookingImportTrigger.Scheduled);
+
+        Assert.AreEqual(BookingImportRunStatus.Failed, run.Status);
+        Assert.AreEqual(0, (await SavedAsync()).Count);
     }
 
     [TestMethod]

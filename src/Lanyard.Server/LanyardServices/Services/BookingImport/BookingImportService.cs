@@ -175,8 +175,14 @@ public sealed class BookingImportService : IBookingImportService
             existing.FrequencyHours = input.FrequencyHours;
             existing.ActiveStartHour = input.ActiveStartHour;
             existing.ActiveEndHour = input.ActiveEndHour;
-            existing.UpdateDate = _timeProvider.GetUtcNow().UtcDateTime;
+            DateTime now = _timeProvider.GetUtcNow().UtcDateTime;
+            existing.UpdateDate = now;
             existing.UpdatedByUserId = actingUserId;
+
+            if (!existing.Enabled)
+            {
+                await BookedSessionImport.HideUpcomingAsync(ctx, input.LocationId, now, CancellationToken.None);
+            }
 
             await ctx.SaveChangesAsync();
 
@@ -524,6 +530,9 @@ public sealed class BookingImportService : IBookingImportService
             }
             else if (!settings.ImportSessions)
             {
+                // Somebody can switch them off while a run is saving them, so this hides any left over.
+                await BookedSessionImport.HideUpcomingAsync(ctx, locationId, startedAt, cancellationToken);
+                await ctx.SaveChangesAsync(cancellationToken);
                 await ResolveAlertAsync(companyId, locationId, cancellationToken, SessionsDedupKey(locationId));
             }
 
@@ -627,32 +636,35 @@ public sealed class BookingImportService : IBookingImportService
             _logger.LogError(ex, "Couldn't choose which days to read session places for at location {LocationId}", run.LocationId);
         }
 
-        await CountSessionsAsync(visit, run, today.AddDays(-WindowBackDays), today.AddDays(WindowForwardDays), placesDays, ct);
+        SessionsRead read = await CountSessionsAsync(visit, run, today.AddDays(-WindowBackDays), today.AddDays(WindowForwardDays), placesDays, ct);
 
-        if (run.SessionsError is string problem)
+        // Nothing was counted, so how the run went is down to the parties.
+        if (read == SessionsRead.SwitchedOff)
         {
-            if (run.Status is BookingImportRunStatus.Success or BookingImportRunStatus.NoChanges)
-            {
-                run.Status = BookingImportRunStatus.PartialSuccess;
-            }
-
-            await RaiseAlertAsync(run.CompanyId, run.LocationId, problem, ct, SessionsDedupKey(run.LocationId), "Booked sessions import failed");
+            await ResolveAlertAsync(run.CompanyId, run.LocationId, ct, SessionsDedupKey(run.LocationId));
             return;
         }
 
         run.Status = run.Status switch
         {
+            BookingImportRunStatus.Success or BookingImportRunStatus.NoChanges when run.SessionsError is not null => BookingImportRunStatus.PartialSuccess,
             BookingImportRunStatus.NoChanges when run.SessionsChanged > 0 => BookingImportRunStatus.Success,
 
             // The parties went wrong and the sessions didn't.
-            BookingImportRunStatus.Failed => BookingImportRunStatus.PartialSuccess,
+            BookingImportRunStatus.Failed when read != SessionsRead.Failed => BookingImportRunStatus.PartialSuccess,
             _ => run.Status
         };
+
+        if (read is SessionsRead.Failed or SessionsRead.NeedsLook)
+        {
+            await RaiseAlertAsync(run.CompanyId, run.LocationId, run.SessionsError, ct, SessionsDedupKey(run.LocationId), "Booked sessions import failed");
+            return;
+        }
 
         await ResolveAlertAsync(run.CompanyId, run.LocationId, ct, SessionsDedupKey(run.LocationId));
     }
 
-    private enum SessionsRead { Done, Failed, SwitchedOff }
+    private enum SessionsRead { Done, NeedsLook, Failed, SwitchedOff }
 
     // Reads and saves the sessions between two days, and adds to the run's counts. When it fails, the reason
     // is on the run.
@@ -672,13 +684,7 @@ public sealed class BookingImportService : IBookingImportService
             await using ApplicationDbContext ctx = await _systemFactory.CreateDbContextAsync(ct);
 
             // Reading can take a while, so go by what's switched on now and not when the run began.
-            bool stillOn = await ctx.BookingImportSettings
-                .AsNoTracking()
-                .TagWith("Whether booked sessions are still switched on, once Just Step has answered")
-                .TagWithCallSite()
-                .AnyAsync(x => x.LocationId == run.LocationId && x.ImportSessions, ct);
-
-            if (!stillOn)
+            if (!await StillOnAsync(ctx, run.LocationId, ct))
             {
                 return SessionsRead.SwitchedOff;
             }
@@ -688,7 +694,15 @@ public sealed class BookingImportService : IBookingImportService
             run.SessionsChanged += outcome.Changed;
             run.SessionsError ??= Truncate(outcome.Problem);
 
-            return SessionsRead.Done;
+            // Switching off hides what was there at the time, which may have been just before these were saved.
+            if (!await StillOnAsync(ctx, run.LocationId, ct))
+            {
+                await BookedSessionImport.HideUpcomingAsync(ctx, run.LocationId, run.StartedAtUtc, ct);
+                await ctx.SaveChangesAsync(ct);
+                return SessionsRead.SwitchedOff;
+            }
+
+            return outcome.NeedsLook ? SessionsRead.NeedsLook : SessionsRead.Done;
         }
         catch (Exception ex)
         {
@@ -697,6 +711,13 @@ public sealed class BookingImportService : IBookingImportService
             return SessionsRead.Failed;
         }
     }
+
+    private static Task<bool> StillOnAsync(ApplicationDbContext ctx, int locationId, CancellationToken ct) =>
+        ctx.BookingImportSettings
+            .AsNoTracking()
+            .TagWith("Whether the import and booked sessions are still switched on, around saving sessions")
+            .TagWithCallSite()
+            .AnyAsync(x => x.LocationId == locationId && x.Enabled && x.ImportSessions, ct);
 
     public async Task<Result<BookingImportRunView>> BringInPastSessionsAsync(LocationScope scope, int locationId, DateOnly from)
     {
@@ -756,7 +777,7 @@ public sealed class BookingImportService : IBookingImportService
             SessionsRead read = SessionsRead.Done;
 
             // Newest first, so if it stops partway the days people look at most are in.
-            for (DateOnly month = new(last.Year, last.Month, 1); read == SessionsRead.Done && month.AddMonths(1) > from; month = month.AddMonths(-1))
+            for (DateOnly month = new(last.Year, last.Month, 1); read is SessionsRead.Done or SessionsRead.NeedsLook && month.AddMonths(1) > from; month = month.AddMonths(-1))
             {
                 if (month.Month != last.Month || month.Year != last.Year)
                 {

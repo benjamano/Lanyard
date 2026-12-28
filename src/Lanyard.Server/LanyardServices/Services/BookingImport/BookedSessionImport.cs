@@ -12,7 +12,8 @@ internal static class BookedSessionImport
     // Today and tomorrow are always looked at. The rest take turns, so a run only asks for a few days.
     private const int MostPlacesDays = 12;
 
-    internal sealed record Outcome(int Seen, int Changed, string? Problem);
+    // NeedsLook is false for a problem that's only worth a note on the run, such as one booking with no time.
+    internal sealed record Outcome(int Seen, int Changed, string? Problem, bool NeedsLook);
 
     // The days to read places for this run, with the longest since last time first.
     public static async Task<IReadOnlyList<DateOnly>> PlacesDaysAsync(ApplicationDbContext ctx, int locationId, DateOnly today, CancellationToken ct)
@@ -36,9 +37,10 @@ internal static class BookedSessionImport
             .Take(MostPlacesDays - 2)];
     }
 
-    // Writes the sessions between two days. A session that's no longer in the reports has nobody booked; it
-    // goes altogether unless its places are known, as then it was on sale. Changes nothing, and says why,
-    // when so many are missing at once that the report is likely wrong.
+    // Writes the sessions between two days. One still to come that's no longer in the reports has nobody
+    // booked; it goes altogether unless its places are known, as then it was on sale. When so many are missing
+    // at once that the report is likely wrong, those are left as they were. So is one that has finished: its
+    // bookings can't be cancelled any more, so it being missing says something about the report.
     public static async Task<Outcome> ApplyAsync(ApplicationDbContext ctx, int companyId, int locationId, ExternalSessionsDto fetched,
         DateOnly from, DateOnly to, DateTime now, CancellationToken ct)
     {
@@ -58,7 +60,7 @@ internal static class BookedSessionImport
         // An empty report is more likely a bad one than every booking being cancelled.
         if (seen == 0 && saved.Any(x => x.IsActive && x.Bookings > 0))
         {
-            return new Outcome(0, 0, UnreadProblem(fetched.Unread));
+            return new Outcome(0, 0, UnreadProblem(fetched.Unread), fetched.Unread > 0);
         }
 
         int upcoming = saved.Count(x => x.IsActive && x.Bookings > 0 && x.StartUtc >= now);
@@ -69,20 +71,24 @@ internal static class BookedSessionImport
         ILookup<DateOnly, DateTime> arrivedByDay = arrived.ToLookup(x => RotaTime.LocalDate(x.StartUtc), x => x.StartUtc);
         HashSet<(DateTime, DateTime)> replaced = [.. arrived.Select(x => (x.StartUtc, x.EndUtc))];
 
-        int missing = gone.Where(x => x.Bookings > 0 && x.StartUtc >= now)
+        Dictionary<DateOnly, int> missingByDay = gone.Where(x => x.Bookings > 0 && x.StartUtc >= now)
             .GroupBy(x => RotaTime.LocalDate(x.StartUtc))
-            .Sum(g => Math.Max(0, g.Count() - arrivedByDay[g.Key].Count()));
-
-        if (BookingImportService.IsTooManyMissing(missing, upcoming))
-        {
-            return new Outcome(seen, 0, $"{missing} of {upcoming} upcoming sessions are missing from Just Step Online's report, so no sessions were changed.");
-        }
+            .ToDictionary(g => g.Key, g => Math.Max(0, g.Count() - arrivedByDay[g.Key].Count()));
+        int missing = missingByDay.Values.Sum();
+        bool tooManyMissing = BookingImportService.IsTooManyMissing(missing, upcoming);
 
         HashSet<DateOnly> placesRead = [.. fetched.PlacesDays];
         int changed = 0;
 
         foreach (BookedSession session in gone)
         {
+            bool held = session.EndUtc <= now || (tooManyMissing && missingByDay.GetValueOrDefault(RotaTime.LocalDate(session.StartUtc)) > 0);
+
+            if (held && !replaced.Contains((session.StartUtc, session.EndUtc)))
+            {
+                continue;
+            }
+
             (session.Bookings, session.Children, session.Adults) = (0, 0, 0);
             session.IsActive = session.Places is not null
                 && !replaced.Contains((session.StartUtc, session.EndUtc))
@@ -133,7 +139,13 @@ internal static class BookedSessionImport
 
         await ctx.SaveChangesAsync(ct);
 
-        return new Outcome(seen, changed, UnreadProblem(fetched.Unread));
+        string? tooMany = tooManyMissing
+            ? $"{missing} of {upcoming} upcoming sessions are missing from Just Step Online's report, so they were left as they were. "
+                + "If they really are off, switch Booked sessions off, then on again."
+            : null;
+        string? problem = string.Join(" ", new[] { tooMany, UnreadProblem(fetched.Unread) }.OfType<string>()) is { Length: > 0 } text ? text : null;
+
+        return new Outcome(seen, changed, problem, tooManyMissing || BookingImportService.IsTooManyMissing(fetched.Unread, seen + fetched.Unread));
     }
 
     private static string? UnreadProblem(int unread) => unread switch
@@ -146,7 +158,7 @@ internal static class BookedSessionImport
     // The ones still to come stop showing, as nothing keeps them right any more. The past stays.
     public static async Task HideUpcomingAsync(ApplicationDbContext ctx, int locationId, DateTime now, CancellationToken ct) =>
         (await ctx.BookedSessions
-            .TagWith("Upcoming booked sessions at a location, to hide because they're switched off")
+            .TagWith("Upcoming booked sessions at a location, to hide because they or the import are switched off")
             .TagWithCallSite()
             .Where(x => x.LocationId == locationId && x.IsActive && x.EndUtc >= now)
             .ToListAsync(ct))

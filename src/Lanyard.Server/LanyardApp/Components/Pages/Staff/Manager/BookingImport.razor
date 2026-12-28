@@ -343,7 +343,8 @@ else
     private bool isBusy => isSaving || isTesting || isRunning;
     private string? loadError;
 
-    private BookingImportRunView? LatestRun => runs.Count > 0 ? runs[0] : null;
+    // Bringing in past sessions says nothing about whether the import itself is working.
+    private BookingImportRunView? LatestRun => runs.FirstOrDefault(x => x.Trigger != BookingImportTrigger.PastSessions);
 
     protected override async Task OnInitializedAsync()
     {
@@ -527,7 +528,11 @@ else
             BookingImportRunView run = result.Data;
             _importsRun++;
 
-            if (run.Status is BookingImportRunStatus.Success or BookingImportRunStatus.PartialSuccess or BookingImportRunStatus.NoChanges)
+            if (run.Status == BookingImportRunStatus.PartialSuccess && BookingImportDisplay.Problems(run) is string problem)
+            {
+                _toastService.ShowWarning($"Import partly finished: {BookingImportDisplay.Counts(run)}. {problem}");
+            }
+            else if (run.Status is BookingImportRunStatus.Success or BookingImportRunStatus.PartialSuccess or BookingImportRunStatus.NoChanges)
             {
                 _toastService.ShowSuccess($"Import finished: {BookingImportDisplay.Counts(run)}.");
             }

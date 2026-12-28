@@ -134,9 +134,10 @@ public sealed partial class JustStepClient(IHttpClientFactory httpClientFactory,
                 return Result<ExternalSessionsDto>.Fail(SessionsChangedMessage);
             }
 
-            Dictionary<string, int> adults = tickets.Count == 0 ? [] : await FetchAdultsAsync(client, visit, headers, tickets, from, to, timeout, cancellationToken);
+            // Places first: they can't be read once the day has gone, and settling the adults can use up the time.
             Dictionary<DateOnly, IReadOnlyList<JustStepSessionParser.DeskSlot>> desk = placesDays.Count == 0 || events.Count == 0 ? []
                 : await FetchPlacesAsync(client, visit, events, placesDays, timeout, cancellationToken);
+            Dictionary<string, int> adults = tickets.Count == 0 ? [] : await FetchAdultsAsync(client, visit, headers, tickets, from, to, timeout, cancellationToken);
 
             return Result<ExternalSessionsDto>.Ok(JustStepSessionParser.Count(tickets, adults, desk));
         });
