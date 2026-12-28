@@ -27,18 +27,29 @@ public static partial class JustStepReportParser
 
     private const int MinCells = 12;
 
-    public static IReadOnlyList<ExternalBookingDto> Parse(string html)
+    // The headings those columns have, as letters only so spacing and punctuation don't matter.
+    private static readonly string[] Headings =
+    [
+        "partyref", "partytime", "contact", "telno", "childname", "partytypecomments",
+        "noofchildren", "totaldue", "discount", "paid", "balancedue", "booktype"
+    ];
+
+    // Null means the report isn't laid out as expected, which isn't the same as a report with no
+    // bookings: the import cancels parties that are missing from a report, so it must not act on this.
+    public static IReadOnlyList<ExternalBookingDto>? Parse(string html)
     {
         List<ExternalBookingDto> bookings = [];
 
         if (string.IsNullOrWhiteSpace(html))
         {
-            return bookings;
+            return null;
         }
 
         AngleSharp.Dom.IDocument document = new HtmlParser().ParseDocument(html);
 
         DateOnly? currentDate = null;
+        bool headingsSeen = false;
+        bool daySeen = false;
 
         foreach (AngleSharp.Dom.IElement row in document.QuerySelectorAll("tr"))
         {
@@ -46,6 +57,12 @@ public static partial class JustStepReportParser
 
             if (cells.Count == 0)
             {
+                continue;
+            }
+
+            if (cells.Count >= MinCells && Headings.SequenceEqual(cells.Take(MinCells).Select(LettersOnly)))
+            {
+                headingsSeen = true;
                 continue;
             }
 
@@ -57,12 +74,25 @@ public static partial class JustStepReportParser
             if (header.Success)
             {
                 currentDate = ParseUkDate(header.Groups["date"].Value);
+                daySeen = true;
                 continue;
             }
 
-            if (currentDate is null || cells.Count < MinCells || !AllDigits().IsMatch(cells[ColRef]))
+            // A day ends at its totals, so a booking after them without a new day heading has no date.
+            if (joined.StartsWith("Totals for", StringComparison.OrdinalIgnoreCase))
+            {
+                currentDate = null;
+                continue;
+            }
+
+            if (cells.Count < MinCells || !AllDigits().IsMatch(cells[ColRef]))
             {
                 continue;
+            }
+
+            if (currentDate is null)
+            {
+                return null;
             }
 
             (TimeOnly? start, TimeOnly? end) = ParseTimes(cells[ColTime]);
@@ -87,8 +117,11 @@ public static partial class JustStepReportParser
                 IsProvisional: cells[ColBookType].Contains("Provision", StringComparison.OrdinalIgnoreCase)));
         }
 
-        return bookings;
+        // A day is only listed when it has bookings, so days without any mean the rows weren't recognised.
+        return headingsSeen && (bookings.Count > 0 || !daySeen) ? bookings : null;
     }
+
+    private static string LettersOnly(string value) => string.Concat(value.Where(char.IsAsciiLetter)).ToLowerInvariant();
 
     private static string Collapse(string? value) => WhitespaceRun().Replace(value ?? string.Empty, " ").Trim();
 
