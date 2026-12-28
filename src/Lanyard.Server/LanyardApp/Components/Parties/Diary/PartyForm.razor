@@ -377,9 +377,7 @@
             return;
         }
 
-        // The other location's rooms are different rooms.
-        Draft.Room = null;
-        Draft.LocationId = id;
+        Draft.MoveTo(id);
         _loadedLocation = id;
         await LoadLocationAsync();
         await LoadDayAsync();

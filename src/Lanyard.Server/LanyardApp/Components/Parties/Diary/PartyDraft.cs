@@ -73,6 +73,19 @@ public sealed class PartyDraft
     public TimeOnly? Laser { get; private set; }
 
     public string? Room { get; set; }
+
+    // Whether the room was chosen on this form, rather than being the one the party had when it opened.
+    private bool _roomChosen;
+    private bool RoomChosen => _roomChosen || PartyRooms.Normalise(Room) != PartyRooms.Normalise(_saved?.Room);
+
+    /// <summary>The other location's rooms are different rooms, so it only has one back where it was saved.</summary>
+    public void MoveTo(int locationId)
+    {
+        LocationId = locationId;
+        Room = locationId == _saved?.LocationId ? _saved.Room : null;
+        _roomChosen = false;
+    }
+
     public string PartyType { get; set; } = string.Empty;
     public PartyMenuType Menu { get; set; }
     public string? HostUserId { get; set; }
@@ -291,7 +304,7 @@ public sealed class PartyDraft
             (draft.LocationId, draft.Date, draft.Start, draft.End) = (LocationId, Date, Start, End);
             (draft.StartCleared, draft.EndCleared) = (StartCleared, EndCleared);
         });
-        Take(PartyPart.Room, () => draft.Room = Room);
+        Take(PartyPart.Room, () => (draft.Room, draft._roomChosen) = RoomChosen ? (Room, true) : (draft.Room, false));
         Take(PartyPart.Type, () => draft.PartyType = PartyType);
         Take(PartyPart.Child, () => (draft.ChildName, draft.Turning) = (ChildName, Turning));
         Take(PartyPart.Guests, () => (draft.Children, draft.Adults) = (Children, Adults));
@@ -328,6 +341,7 @@ public sealed class PartyDraft
             EatTimeUtc = Eat is TimeOnly eat ? RotaTime.ToUtc(day, eat) : null,
             LaserTagTimeUtc = Laser is TimeOnly laser ? RotaTime.ToUtc(day, laser) : null,
             Room = Room,
+            RoomSource = RoomChosen ? PartyRoomSource.Person : _saved?.RoomSource ?? PartyRoomSource.NotChosen,
             PartyType = PartyType,
             MenuType = Menu,
             PartyHostUserId = HostUserId,
