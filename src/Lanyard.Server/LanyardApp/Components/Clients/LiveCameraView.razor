@@ -474,7 +474,8 @@
     [JSInvokable]
     public async Task OnViewerConnectionLost(Guid sessionId)
     {
-        await _signalingService.EndSessionAsync(sessionId);
+        // Not awaited: when the camera's kiosk has lost power it takes a minute, with the last picture still up.
+        _ = _signalingService.EndSessionAsync(sessionId);
         await SessionEndedAsync(sessionId, "The video connection was lost.");
     }
 

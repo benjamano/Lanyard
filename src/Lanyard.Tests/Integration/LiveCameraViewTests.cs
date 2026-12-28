@@ -409,6 +409,45 @@ public class LiveCameraViewTests
         Assert.IsFalse(live.LastOrDefault(), "It says it's live under the camera's error.");
     }
 
+    // The camera's kiosk loses power: this page's browser notices within seconds, but telling the
+    // camera's page to stop takes a minute.
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    public async Task View_CameraLosesPower_TakesItsLastPictureAwayStraightAway()
+    {
+        await using CameraStage<LiveCameraView> stage = new(_factory, Kiosk);
+        await stage.ShowAsync(ViewOf("First"));
+        CameraStage.Ask first = await stage.AskedAsync("First");
+        stage.HoldEnd(first);
+        await stage.GoLiveAsync(first);
+
+        _ = stage.Component.OnViewerConnectionLost(first.SessionId);
+        await stage.SettleAsync();
+
+        Assert.IsFalse(stage.ShowsPicture(), "The camera's last picture is still up.");
+        Assert.IsTrue(stage.ShowsStarting());
+
+        await stage.EndWaitAsync(1);
+        Assert.AreEqual(2, stage.Asks.Count, "The camera was never asked for again.");
+    }
+
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    public async Task FullScreen_CameraLosesPower_TakesItsLastPictureAwayStraightAway()
+    {
+        await using CameraStage<KioskLiveCaptureTemplate> stage = new(_factory, Kiosk);
+        await stage.ShowAsync(FullScreen("First"));
+        CameraStage.Ask first = await stage.AskedAsync("First");
+        stage.HoldEnd(first);
+        await stage.GoLiveAsync(first);
+
+        _ = stage.Component.OnViewerConnectionLost(first.SessionId);
+        await stage.SettleAsync();
+
+        CollectionAssert.Contains(stage.Browser.Calls, $"videoViewer.stop {first.SessionId}", "The camera's last picture is still up.");
+        Assert.IsTrue(stage.ShowsMessage());
+    }
+
     // Without its viewer token, a full-screen camera is opened by the page itself.
     [TestMethod]
     [Timeout(TestTimeout)]

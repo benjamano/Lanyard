@@ -98,6 +98,9 @@ internal sealed class CameraStage<TComponent> : IAsyncDisposable where TComponen
 
     public List<CameraStage.Ask> Asks { get; } = [];
 
+    // Once it's been shown.
+    public TComponent Component => (TComponent)_renderer.Component!;
+
     // The first time this puts the component on the page; after that it changes its settings.
     public async Task ShowAsync(Dictionary<string, object?> parameters)
     {
@@ -205,6 +208,9 @@ internal sealed class CameraStage<TComponent> : IAsyncDisposable where TComponen
     private sealed class PageRenderer(IServiceProvider services, ILoggerFactory loggers) : Renderer(services, loggers)
     {
         private IComponent? _component;
+
+        public IComponent? Component => _component;
+
         private int _root;
 
         public override Dispatcher Dispatcher { get; } = Dispatcher.CreateDefault();
