@@ -1748,5 +1748,20 @@
       "Admins can have their AI agent say what happened to a kiosk around a given time, for the last 90 days: restarts, lost connections, updates, camera drops, screen changes and laser games.",
       "A kiosk's page has three new sections for Admins: Timeline shows what happened to it each day, Logs searches its log, and Laser games shows what the laser tag system sent in each game. They replace the Diagnostics window, except in the classic look."
     ]
+  },
+  {
+    "version": "1.5.5",
+    "releaseDate": "2026-12-28",
+    "summary": "Kiosks can test their own equipment every night and tell you when something has stopped working.",
+    "details": [
+      "Admins can have a kiosk test itself every night, after its scheduled restart or at a set time. It's off for every kiosk until you turn it on under Self-test on the kiosk's page.",
+      "Choose what to test: speakers, lights, laser tag, shows, screens and cameras. The beep and the light flash each have their own tick.",
+      "A nightly test waits up to an hour if a game, announcement or music is on or the kiosk is offline, then skips that night and says why.",
+      "If a nightly test finds a problem you get one alert, which clears when the kiosk next passes.",
+      "Test now asks what to test, instead of always testing everything and beeping. It can check cameras too.",
+      "At night the laser tag test checks the network card but doesn't look for game messages, because the laser tag box may be switched off.",
+      "AI agents acting for an Admin can choose what to test and set up the nightly test.",
+      "Self-tests need kiosk client 1.0.58 or later."
+    ]
   }
 ]

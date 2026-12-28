@@ -186,6 +186,14 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
             entry.Property(x => x.SignInWithQr).IsModified = false;
             entry.Property(x => x.SignInIdleMinutes).IsModified = false;
 
+            // And the nightly self-test, owned by KioskSelfTestService: undoing when it last ran would
+            // run it again.
+            entry.Property(x => x.NightlyTestEnabled).IsModified = false;
+            entry.Property(x => x.NightlyTestAfterRestart).IsModified = false;
+            entry.Property(x => x.NightlyTestTime).IsModified = false;
+            entry.Property(x => x.NightlyTestParts).IsModified = false;
+            entry.Property(x => x.NightlyTestHandledUtc).IsModified = false;
+
             // And the equaliser, owned by SetClientEqualiserAsync: the Music page changes it live
             // while a settings dialog may be holding an older copy of the client.
             entry.Property(x => x.EqBassDb).IsModified = false;

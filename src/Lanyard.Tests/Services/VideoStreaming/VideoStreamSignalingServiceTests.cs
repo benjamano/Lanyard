@@ -575,6 +575,24 @@ namespace Lanyard.Tests.Services.VideoStreaming
         }
 
         [TestMethod]
+        public async Task PublisherReportFirstFrame_TellsOnlyThatSessionsViewer()
+        {
+            Guid clientId = Guid.NewGuid();
+            RegisterPublisherWithToken(CreatePublisherMock(clientId).Object);
+            Mock<IVideoViewerHandle> kioskViewer = new();
+            Mock<IVideoViewerHandle> staffViewer = new();
+            staffViewer.Setup(v => v.FirstFrameAsync(It.IsAny<Guid>(), It.IsAny<string>())).ThrowsAsync(new InvalidOperationException("Its page has gone"));
+            await CreateSessionAsync(clientId, Guid.NewGuid(), kioskViewer.Object);
+            Result<Guid> staff = await _service.CreateStaffSessionAsync(clientId, "Webcam 1", false, 1280, 720, staffViewer.Object, CancellationToken.None);
+
+            _service.PublisherReportFirstFrame(staff.Data, "first frame 1920x1080");
+            _service.PublisherReportFirstFrame(Guid.NewGuid(), "first frame 1920x1080");
+
+            staffViewer.Verify(v => v.FirstFrameAsync(staff.Data, "first frame 1920x1080"), Times.Once);
+            kioskViewer.Verify(v => v.FirstFrameAsync(It.IsAny<Guid>(), It.IsAny<string>()), Times.Never);
+        }
+
+        [TestMethod]
         public async Task StaffAndKioskSessions_OnSameSource_AreRoutedSeparately_AndEndIndependently()
         {
             Guid clientId = Guid.NewGuid();

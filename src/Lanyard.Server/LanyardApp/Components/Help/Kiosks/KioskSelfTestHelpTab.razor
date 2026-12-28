@@ -1,0 +1,78 @@
+<HelpTab>
+    <FluentText>
+        A self-test checks that a kiosk's equipment works. Run one yourself, or have the kiosk test itself every night. Only Admins
+        can. <strong>Self-test</strong> is a section on the kiosk's page: select <strong>Settings</strong> on the kiosk, then
+        <strong>Self-test</strong>.
+    </FluentText>
+
+    <HelpSection Title="What it can test">
+        <ul>
+            <li><strong>Speakers</strong>: the kiosk's sound output is connected, and Windows plays through it.
+                <strong>Play a test beep</strong> also plays a one-second beep.</li>
+            <li><strong>Lights</strong>: the DMX lighting box is plugged in and sending. <strong>Flash every light for one
+                second</strong> also turns every light to full, and is skipped while a lighting scene is running.</li>
+            <li><strong>Laser tag</strong>: the network card is connected and listening, and game messages are arriving.</li>
+            <li><strong>Shows</strong>: the part of Windows that draws shows is installed, and each screen's show has loaded.</li>
+            <li><strong>Screens</strong>: lists every screen that's connected, and fails if there are none.</li>
+            <li><strong>Camera</strong>: each camera used on a dashboard or in a published show sends a picture. If none is used,
+                every camera on the kiosk is checked. It checks up to four. The picture isn't looked at, saved or recorded, so
+                a covered camera still passes. A screen already showing the camera carries on.</li>
+        </ul>
+        <FluentText>
+            People nearby will notice the beep and the flash, so each has its own tick. The kiosk can't hear its speakers or see
+            its lights: a pass means Windows or the lighting box accepted it.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Test now">
+        <ol>
+            <li>Select <strong>Test now</strong>. It's also <strong>Self-test</strong> under <strong>More</strong> on the Kiosks page.</li>
+            <li>Tick what to test, then select <strong>Start test</strong>. Nothing is ticked to begin with.</li>
+            <li>The result shows when it finishes, usually within a few seconds. A camera can take longer.</li>
+        </ol>
+        <FluentText>
+            The kiosk must be connected. If music or an announcement is playing, the beep is skipped and the rest is still tested.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Nightly self-test">
+        <FluentText>It's off for every kiosk until an Admin turns it on.</FluentText>
+        <ol>
+            <li>Turn on <strong>Test this kiosk every night</strong>.</li>
+            <li>Choose when. <strong>After the scheduled restart</strong> is five minutes after the restart set in
+                <strong>General</strong>, so a kiosk that restarts once a week is tested once a week. <strong>At a set time every
+                night</strong> is the same time whether it restarts or not. A kiosk with no scheduled restart always uses the set time.</li>
+            <li>Tick what to test. The same things are tested every night until you change them.</li>
+            <li>Select <strong>Save changes</strong>.</li>
+        </ol>
+        <ul>
+            <li>It runs on days the location is closed too.</li>
+            <li>If a laser game, announcement, music, recording or replay is on, or the kiosk is offline, the test waits for up to an
+                hour. After that it's skipped for the night, and <strong>Results</strong> says why.</li>
+            <li>At night the laser tag test only checks the network card and that it's listening. It doesn't look for game
+                messages, because the laser tag box may be switched off. Use <strong>Test now</strong> with the box on to check those.</li>
+        </ul>
+    </HelpSection>
+
+    <HelpSection Title="Results">
+        <ul>
+            <li>Every test is listed, newest first, with who ran it or <strong>Nightly</strong>. Select one to see each check, with
+                what to do about any problem.</li>
+            <li><strong>Check</strong> means it works but something isn't as expected. Only <strong>Failed</strong> counts as a problem.</li>
+            <li>If a nightly test finds a problem, one <a href="/manage/alerts">Operations alert</a> is raised and the location's
+                Managers and the company's Admins get a push. The alert clears when a nightly test passes, or when you use
+                <strong>Test now</strong> on what failed and it passes. Skipped tests and tests you run yourself never raise one.</li>
+            <li>Results are kept for 90 days.</li>
+        </ul>
+    </HelpSection>
+
+    <HelpNote>
+        Self-tests need Lanyard Client 1.0.58 or later, because an older kiosk can't be asked to test only some things. On an older
+        one, select <strong>Update now</strong>.
+    </HelpNote>
+
+    <FluentText>
+        In the classic look, <strong>Self-test</strong> on the Kiosks page runs a test and lists earlier ones. The nightly test is
+        only in the new look. An Admin's AI agent can run a test, read the results and change the nightly test.
+    </FluentText>
+</HelpTab>

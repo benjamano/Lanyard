@@ -431,6 +431,9 @@ builder.Services.Configure<AutomationExecutionLogOptions>(builder.Configuration.
 builder.Services.AddHostedService<AutomationExecutionRetentionHostedService>();
 builder.Services.Configure<KioskSelfTestOptions>(builder.Configuration.GetSection(KioskSelfTestOptions.SectionName));
 builder.Services.AddHostedService<KioskSelfTestRetentionHostedService>();
+builder.Services.AddSingleton<IKioskCameraCheck, KioskCameraCheck>();
+builder.Services.AddSingleton<IKioskSelfTestExecutor, KioskSelfTestExecutor>();
+builder.Services.AddHostedService<KioskNightlyTestHostedService>();
 builder.Services.Configure<KioskTimelineOptions>(builder.Configuration.GetSection(KioskTimelineOptions.SectionName));
 builder.Services.AddSingleton<KioskEventLog>();
 builder.Services.AddSingleton<IKioskEventLog>(sp => sp.GetRequiredService<KioskEventLog>());

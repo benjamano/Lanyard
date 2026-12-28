@@ -1,0 +1,219 @@
+@using Lanyard.Application.Services.Clients
+@using Lanyard.Infrastructure.DTO.Clients
+@using Lanyard.Infrastructure.DTO.Scheduling
+@using Lanyard.Shared.Enum
+@using Lanyard.Shared.Kiosk
+
+@inject IKioskSelfTestService _selfTests
+@inject IKioskActions _kioskActions
+@inject TimeProvider _clock
+@inject IJSRuntime _js
+
+@* The Self-test section of a kiosk's page: the nightly test's settings, and what tests found. *@
+@if (_runs?.FirstOrDefault(x => x.Id == _open) is KioskSelfTestRunView run)
+{
+    <button type="button" class="self-test-back" @onclick="@(() => _open = null)"><LyIcon Name="arrow-left" Size="14" />Self-test</button>
+    <div id="self-test-result">
+        <LyCard Title="@At(run)">
+            <Actions>@TestButton("Test again")</Actions>
+            <ChildContent><SelfTestRunDetails Run="@run" /></ChildContent>
+        </LyCard>
+    </div>
+    return;
+}
+
+<div class="self-test-stack">
+    @if (IsOld)
+    {
+        <LyAlert Tone="LyTone.Neutral" Icon="download" Title="Update this kiosk first">
+            Self-tests need version @SelfTestPicks.MinimumClientVersion.@(View.ReportedVersion is null ? null : $" This kiosk has {View.ReportedVersion}.")
+            <div class="self-test-update">
+                <LyButton Variant="LyVariant.Primary" Size="LySize.Small" Loading="@_updating" Disabled="@(!IsConnected)"
+                          Title="@(IsConnected ? null : "The kiosk is offline")" OnClick="UpdateNowAsync">Update now</LyButton>
+            </div>
+        </LyAlert>
+    }
+
+    @* One that was moved back to an older version can still have its nightly test turned off. *@
+    @if (!IsOld || Values.NightlyTest)
+    {
+        <LyCard Title="Nightly self-test">
+            <LyCheckbox Switch="true" Label="Test this kiosk every night" Value="@Values.NightlyTest"
+                        ValueChanged="@(v => ValuesChanged.InvokeAsync(Values with { NightlyTest = v }))" />
+            @if (Values.NightlyTest)
+            {
+                <div class="self-test-setup">
+                    <fieldset class="self-test-when">
+                        <legend>When</legend>
+                        <label class="self-test-radio">
+                            <input type="radio" name="self-test-when" checked="@AfterRestart" disabled="@(!Values.AutoRestart)" @onchange="@(() => SetAfterRestart(true))" />
+                            <span>After the scheduled restart<small>@KioskSelfTestDisplay.RestartLabel(Values)</small></span>
+                        </label>
+                        <div class="self-test-time">
+                            <label class="self-test-radio">
+                                <input type="radio" name="self-test-when" checked="@(!AfterRestart)" @onchange="@(() => SetAfterRestart(false))" />
+                                <span>At a set time every night</span>
+                            </label>
+                            <input class="ly-input" type="time" aria-label="Time" disabled="@AfterRestart" aria-invalid="@(ErrorFor(nameof(KioskSettingsValues.NightlyTestTime)) is null ? null : "true")" value="@(Values.NightlyTestTime?.ToString("HH:mm"))"
+                                   @onchange="@(e => ValuesChanged.InvokeAsync(Values with { NightlyTestAfterRestart = false, NightlyTestTime = TimeOnly.TryParse(e.Value as string, out TimeOnly time) ? time : null }))" />
+                        </div>
+                        @if (ErrorFor(nameof(KioskSettingsValues.NightlyTestTime)) is string timeError)
+                        {
+                            <div class="self-test-error" role="alert">@timeError</div>
+                        }
+                    </fieldset>
+                    <SelfTestPicker Nightly="true" Value="@Values.NightlyTestParts" Error="@ErrorFor(nameof(KioskSettingsValues.NightlyTestParts))"
+                                    ValueChanged="@(v => ValuesChanged.InvokeAsync(Values with { NightlyTestParts = v }))" />
+                </div>
+            }
+        </LyCard>
+    }
+
+    <LyCard Title="Results" Flush="true">
+        <Actions>@TestButton("Test now")</Actions>
+        <ChildContent>
+            @if (_error is not null)
+            {
+                <LyLoadError Message="@_error" OnRetry="LoadAsync" />
+            }
+            else if (_runs is null)
+            {
+                <LySkeleton Shape="LySkeletonShape.Rows" Count="4" />
+            }
+            else if (_runs.Count == 0)
+            {
+                <LyEmptyState Icon="list-checks" Title="No self-tests yet" />
+            }
+            else
+            {
+                <ul class="ly-list self-test-runs">
+                    @foreach (KioskSelfTestRunView item in _runs)
+                    {
+                        <li @key="item.Id">
+                            <button type="button" class="ly-list-row" @onclick="@(() => Open(item.Id))">
+                                <span class="ly-list-main">
+                                    <span class="ly-list-title">@At(item)</span>
+                                    <span class="ly-list-meta">@KioskSelfTestDisplay.RowDetail(item)</span>
+                                </span>
+                                <span class="self-test-end">
+                                    <span class="self-test-by">@KioskSelfTestDisplay.RequestedBy(item)</span>
+                                    <LyBadge Tone="@KioskSelfTestDisplay.Tone(item)">@KioskSelfTestDisplay.ShortResult(item)</LyBadge>
+                                </span>
+                                <LyIcon Name="chevron-right" Size="16" />
+                            </button>
+                        </li>
+                    }
+                </ul>
+            }
+        </ChildContent>
+    </LyCard>
+</div>
+
+@code {
+    private const int Shown = 50;
+
+    [Parameter, EditorRequired] public Guid ClientId { get; set; }
+
+    /// <summary>For the test itself. Null until it's been read.</summary>
+    [Parameter] public ClientConnectedWithCapabilitiesDTO? Kiosk { get; set; }
+
+    [Parameter, EditorRequired] public required KioskSettingsView View { get; set; }
+    [Parameter, EditorRequired] public required KioskSettingsValues Values { get; set; }
+    [Parameter] public EventCallback<KioskSettingsValues> ValuesChanged { get; set; }
+    [Parameter, EditorRequired] public required Func<string, string?> ErrorFor { get; set; }
+    [Parameter] public bool IsConnected { get; set; }
+
+    private List<KioskSelfTestRunView>? _runs;
+    private string? _error;
+    private Guid? _open;
+    private Guid? _loadedFor;
+    private bool _updating;
+    private bool _justOpened;
+
+    private bool IsOld => !SelfTestPicks.IsSupportedBy(View.ReportedVersion);
+
+    // With no scheduled restart there's only the set time.
+    private bool AfterRestart => Values.AutoRestart && Values.NightlyTestAfterRestart;
+
+    private string At(KioskSelfTestRunView run) => KioskSelfTestDisplay.When(run.RequestedAtUtc, _clock.GetUtcNow().UtcDateTime);
+
+    private RenderFragment TestButton(string label) => __builder =>
+    {
+        <LyButton Size="LySize.Small" Icon="play" Disabled="@(!IsConnected || IsOld || Kiosk is null)" OnClick="TestAsync"
+                  Title="@(!IsConnected ? "The kiosk is offline" : IsOld ? "Update this kiosk first" : null)">@label</LyButton>
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor != ClientId)
+        {
+            _loadedFor = ClientId;
+            _runs = null;
+            _open = null;
+            await LoadAsync();
+        }
+    }
+
+    // The list is below the settings, so the result would open above what's on the screen.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_justOpened)
+        {
+            return;
+        }
+
+        _justOpened = false;
+
+        try
+        {
+            await using IJSObjectReference module = await _js.InvokeAsync<IJSObjectReference>("import", "./js/lySectionNav.js");
+            await module.InvokeVoidAsync("jumpTo", "self-test-result");
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
+    private void Open(Guid runId)
+    {
+        _open = runId;
+        _justOpened = true;
+    }
+
+    private async Task LoadAsync()
+    {
+        Guid clientId = ClientId;
+        Result<List<KioskSelfTestRunView>> result = await _selfTests.GetHistoryAsync(clientId, Shown);
+
+        if (clientId != ClientId)
+        {
+            return;
+        }
+
+        _error = result.IsSuccess ? null : result.Error;
+        _runs = result.Data;
+    }
+
+    private async Task TestAsync()
+    {
+        await _kioskActions.OpenSelfTestAsync(Kiosk!);
+        _open = null;
+        await LoadAsync();
+    }
+
+    private void SetAfterRestart(bool after) => _ = ValuesChanged.InvokeAsync(Values with { NightlyTestAfterRestart = after });
+
+    private async Task UpdateNowAsync()
+    {
+        _updating = true;
+
+        try
+        {
+            await _kioskActions.UpdateNowAsync(ClientId);
+        }
+        finally
+        {
+            _updating = false;
+        }
+    }
+}

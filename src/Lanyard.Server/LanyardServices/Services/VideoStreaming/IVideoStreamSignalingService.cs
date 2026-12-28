@@ -25,6 +25,12 @@ public interface IVideoViewerHandle
     Task ReceiveOfferAsync(Guid sessionId, string sdpOffer);
     Task ReceiveIceCandidateAsync(Guid sessionId, string candidateJson);
     Task SessionEndedAsync(Guid sessionId, string? error);
+
+    /// <summary>
+    /// What the camera's first real frame was, in the publisher page's words ("first frame 1920x1080…").
+    /// Can come before the call that created the session returns.
+    /// </summary>
+    Task FirstFrameAsync(Guid sessionId, string detail) => Task.CompletedTask;
 }
 
 /// <summary>
@@ -39,6 +45,7 @@ public interface IVideoStreamSignalingService
     Task PublisherSendOfferAsync(Guid sessionId, string sdpOffer);
     Task PublisherSendIceCandidateAsync(Guid sessionId, string candidateJson);
     Task PublisherReportSessionErrorAsync(Guid sessionId, string error);
+    void PublisherReportFirstFrame(Guid sessionId, string detail);
     int GetActiveSessionCount(Guid clientId);
 
     // Viewer circuit

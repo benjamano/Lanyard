@@ -29,7 +29,7 @@ public record KioskLog(Guid KioskId, string FetchedAt, string FetchedBy, string?
 
 public record SelfTestCheck(string Group, string Check, string Outcome, string? Detail, string? Hint);
 
-public record SelfTestRun(Guid Id, string StartedAt, string? RunBy, string Status, string? Error, string? Version, bool FlashedLights, List<SelfTestCheck> Checks);
+public record SelfTestRun(Guid Id, string StartedAt, string? RunBy, string Status, string? Error, string? Version, bool Nightly, List<string>? Tested, List<SelfTestCheck> Checks);
 
 public record KioskHappening(string Time, string? Until, string Kind, string What, string? Detail, bool Problem);
 
@@ -182,18 +182,19 @@ public class KioskDiagnosticsTools(
     }
 
     [McpServerTool(Name = "lanyard_kiosks_self_test", Title = "Test a kiosk", Destructive = false, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Runs a kiosk's self-test: screens, sound, lights, laser tag, network. In the venue a short beep plays unless music is playing. It can take up to a minute.")]
+    [Description("Tests parts of a kiosk now. It can take a couple of minutes. The kiosk must be connected and up to date. To test it every night, see lanyard_kiosks_update.")]
     public async Task<SelfTestRun> SelfTestAsync(
         Guid kioskId,
-        [Description("Also turns every light to full for one second. Don't do this while the venue is in use unless you've been told to.")] bool flashLights = false)
+        [Description("Any of Speakers, Lights, LaserTag, Shows, Screens, Camera, Beep and Flash. Beep plays a short beep, unless music is on, and needs Speakers. "
+            + "Flash turns every light to full for one second and needs Lights. Don't use Beep or Flash while the venue is in use unless you've been told to.")] List<string> parts)
     {
         await kiosks.RequireAsync(kioskId);
 
-        return Describe(AgentCaller.Unwrap(await selfTest.RunAsync(kioskId, flashLights)));
+        return Describe(AgentCaller.Unwrap(await selfTest.RunAsync(kioskId, AgentKiosks.SelfTestPartsOf(parts))));
     }
 
     [McpServerTool(Name = "lanyard_kiosks_self_test_history", Title = "Past kiosk tests", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("A kiosk's last self-tests, newest first.")]
+    [Description("A kiosk's last self-tests, newest first, with nightly ones that were skipped and why. Kept for 90 days.")]
     public async Task<List<SelfTestRun>> SelfTestHistoryAsync(Guid kioskId, [Description("1 to 50")] int take = 10)
     {
         await kiosks.RequireAsync(kioskId);
@@ -236,6 +237,6 @@ public class KioskDiagnosticsTools(
     private static string RequestedBy(ClaimsPrincipal user) => user.Identity?.Name ?? "An Admin";
 
     private static SelfTestRun Describe(KioskSelfTestRunView x) => new(
-        x.Id, AgentKiosks.Local(x.RequestedAtUtc), x.RequestedByName, x.Status.ToString(), x.Error, x.ClientVersion, x.FlashRequested,
+        x.Id, AgentKiosks.Local(x.RequestedAtUtc), x.RequestedByName, x.Status.ToString(), x.Error, x.ClientVersion, x.IsNightly, AgentKiosks.Names(x.Parts),
         [.. x.Groups.SelectMany(g => g.Checks.Select(c => new SelfTestCheck(g.Title, c.Title, c.Outcome.ToString(), c.Detail, c.Hint)))]);
 }

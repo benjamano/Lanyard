@@ -296,6 +296,27 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
         return Task.CompletedTask;
     }
 
+    public void PublisherReportFirstFrame(Guid sessionId, string detail)
+    {
+        if (_sessions.TryGetValue(sessionId, out SessionState? session))
+        {
+            // Not awaited, for the same reason as the offer: the publisher is waiting for this method.
+            _ = TellViewerFirstFrameAsync(session, detail);
+        }
+    }
+
+    private async Task TellViewerFirstFrameAsync(SessionState session, string detail)
+    {
+        try
+        {
+            await session.Viewer.FirstFrameAsync(session.SessionId, detail);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Viewer for video session {SessionId} could not be told about its first frame.", session.SessionId);
+        }
+    }
+
     public int GetActiveSessionCount(Guid clientId)
     {
         return _sessions.Values.Count(x => x.SourceClientId == clientId);

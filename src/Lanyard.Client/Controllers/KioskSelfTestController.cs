@@ -20,7 +20,7 @@ public class KioskSelfTestController(KioskSelfTestRunner runner, ILogger<KioskSe
         {
             request ??= new KioskSelfTestRequestDTO();
 
-            _logger.LogInformation("Running the hardware self-test {RunId} for the server (flash DMX: {FlashDmx})", request.RunId, request.FlashDmx);
+            _logger.LogInformation("Running the hardware self-test {RunId} for the server: {Parts}", request.RunId, request.Parts);
 
             KioskSelfTestResultDTO result = await _runner.RunAsync(request, ClientDiagnosticsController.GetClientVersion());
 

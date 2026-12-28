@@ -23,6 +23,7 @@ public class KioskSettingsService(
     IClientReleaseCatalogService releases,
     IGunNameService gunNames,
     IKioskSessionService sessions,
+    IKioskSelfTestService selfTests,
     ILogger<KioskSettingsService> logger) : IKioskSettingsService
 {
     public const int MinMusicCacheMb = 50;
@@ -35,6 +36,7 @@ public class KioskSettingsService(
     private readonly IClientReleaseCatalogService _releases = releases;
     private readonly IGunNameService _gunNames = gunNames;
     private readonly IKioskSessionService _sessions = sessions;
+    private readonly IKioskSelfTestService _selfTests = selfTests;
     private readonly ILogger<KioskSettingsService> _logger = logger;
 
     public async Task<Result<KioskSettingsView>> GetAsync(Guid clientId)
@@ -84,6 +86,10 @@ public class KioskSettingsService(
                 RestartEvery = client.AutoRestartIntervalCount.ToString(),
                 RestartUnit = client.AutoRestartIntervalUnit,
                 RestartTime = client.AutoRestartTimeOfDay,
+                NightlyTest = client.NightlyTestEnabled,
+                NightlyTestAfterRestart = client.NightlyTestAfterRestart,
+                NightlyTestTime = client.NightlyTestTime,
+                NightlyTestParts = client.NightlyTestParts,
                 OfflineEnabled = client.OfflineFallbackEnabled,
                 OfflineAfterSeconds = client.OfflineAfterSeconds.ToString(),
                 OfflineCacheMb = client.ProjectionCacheLimitMb.ToString(),
@@ -229,6 +235,15 @@ public class KioskSettingsService(
                 : "Some changes apply when the kiosk next restarts.");
         }
 
+        await PartAsync("Nightly self-test", now with
+        {
+            NightlyTest = wanted.NightlyTest,
+            NightlyTestAfterRestart = wanted.NightlyTestAfterRestart,
+            NightlyTestTime = wanted.NightlyTestTime,
+            NightlyTestParts = wanted.NightlyTestParts
+        },
+            async () => await SaveNightlyTestAsync(clientId, saved, wanted));
+
         await PartAsync("Sign-in", now with
         {
             SignIn = wanted.SignIn,
@@ -334,6 +349,16 @@ public class KioskSettingsService(
             wanted = wanted with { RestartEvery = saved.RestartEvery };
         }
 
+        if (!wanted.NightlyTest)
+        {
+            wanted = wanted with
+            {
+                NightlyTestAfterRestart = saved.NightlyTestAfterRestart,
+                NightlyTestTime = saved.NightlyTestTime,
+                NightlyTestParts = saved.NightlyTestParts
+            };
+        }
+
         if (!wanted.OfflineEnabled)
         {
             wanted = wanted with { OfflineAfterSeconds = saved.OfflineAfterSeconds, OfflineCacheMb = saved.OfflineCacheMb };
@@ -388,6 +413,19 @@ public class KioskSettingsService(
             if (!InRange(wanted.OfflineCacheMb, KioskOfflineLimits.MinCacheLimitMb, int.MaxValue))
             {
                 errors[nameof(KioskSettingsValues.OfflineCacheMb)] = $"Enter {KioskOfflineLimits.MinCacheLimitMb} MB or more.";
+            }
+        }
+
+        if (wanted.NightlyTest)
+        {
+            if (wanted.NightlyTestParts == SelfTestParts.None)
+            {
+                errors[nameof(KioskSettingsValues.NightlyTestParts)] = KioskSelfTestService.NothingPicked;
+            }
+
+            if (wanted.NightlyTestTime is null)
+            {
+                errors[nameof(KioskSettingsValues.NightlyTestTime)] = "Enter a time.";
             }
         }
 
@@ -538,6 +576,22 @@ public class KioskSettingsService(
             Changed(saved.SignInWithQr, wanted.SignInWithQr, client.SignInWithQr),
             Changed(saved.SignInIdleMinutes, wanted.SignInIdleMinutes, client.SignInIdleMinutes),
             wanted.SignInScreens.ChangedSince(saved.SignInScreens))));
+    }
+
+    private async Task<string?> SaveNightlyTestAsync(Guid clientId, KioskSettingsValues saved, KioskSettingsValues wanted)
+    {
+        Result<Client?> fresh = await _clients.GetClientFromIdAsync(clientId);
+
+        if (!fresh.IsSuccess || fresh.Data is not Client client)
+        {
+            return fresh.Error ?? "That kiosk doesn't exist any more.";
+        }
+
+        return ErrorOf(await _selfTests.SetNightlyAsync(clientId, new KioskNightlyTestChoices(
+            Changed(saved.NightlyTest, wanted.NightlyTest, client.NightlyTestEnabled),
+            Changed(saved.NightlyTestAfterRestart, wanted.NightlyTestAfterRestart, client.NightlyTestAfterRestart),
+            Changed(saved.NightlyTestTime, wanted.NightlyTestTime, client.NightlyTestTime)!.Value,
+            Changed(saved.NightlyTestParts, wanted.NightlyTestParts, client.NightlyTestParts))));
     }
 
     private async Task<string?> SaveOfflineAsync(Guid clientId, KioskSettingsValues saved, KioskSettingsValues wanted)

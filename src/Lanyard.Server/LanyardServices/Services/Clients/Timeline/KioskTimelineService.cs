@@ -164,14 +164,22 @@ public class KioskTimelineService(
             .TagWith("Self-tests of a kiosk, for its timeline")
             .TagWithCallSite()
             .Where(x => x.ClientId == clientId && x.RequestedAtUtc >= fromUtc && x.RequestedAtUtc <= toUtc)
-            .Select(x => new { x.RequestedAtUtc, x.Status, Failed = x.Checks.Count(c => c.Outcome == SelfTestOutcome.Fail) })
+            .Select(x => new { x.RequestedAtUtc, x.Status, x.Error, x.IsNightly, Failed = x.Checks.Count(c => c.Outcome == SelfTestOutcome.Fail) })
             .ToListAsync();
 
-        return [.. runs.Select(x => new KioskTimelineEntry(
-            x.RequestedAtUtc, null, KioskTimelineKind.SelfTest,
-            x.Status != ClientSelfTestStatus.Completed ? "Self-test didn't finish"
-                : x.Failed == 0 ? "Self-test passed"
-                : x.Failed == 1 ? "Self-test found 1 problem" : $"Self-test found {x.Failed} problems",
-            null, x.Status != ClientSelfTestStatus.Completed || x.Failed > 0))];
+        return [.. runs.Select(x =>
+        {
+            string test = x.IsNightly ? "Nightly self-test" : "Self-test";
+
+            // A skip says nothing about the kiosk, so it isn't a problem.
+            return x.Status == ClientSelfTestStatus.Skipped
+                ? new KioskTimelineEntry(x.RequestedAtUtc, null, KioskTimelineKind.SelfTest, $"{test} skipped", x.Error, false)
+                : new KioskTimelineEntry(
+                    x.RequestedAtUtc, null, KioskTimelineKind.SelfTest,
+                    x.Status != ClientSelfTestStatus.Completed ? $"{test} didn't finish"
+                        : x.Failed == 0 ? $"{test} passed"
+                        : x.Failed == 1 ? $"{test} found 1 problem" : $"{test} found {x.Failed} problems",
+                    null, x.Status != ClientSelfTestStatus.Completed || x.Failed > 0);
+        })];
     }
 }

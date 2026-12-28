@@ -13,6 +13,7 @@ using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.Audio;
 using Lanyard.Shared.DTO;
+using Lanyard.Shared.Enum;
 using Lanyard.Shared.SignalR;
 using Lanyard.Application.Services;
 using Lanyard.Application.Services.Clients;
@@ -721,6 +722,15 @@ namespace Lanyard.Tests.Services.Clients
 
             await service.UpdateOfflineFallbackSettingsAsync(clientId, enabled: false, offlineAfterSeconds: 90, cacheLimitMb: 512);
 
+            await using (var other = new ApplicationDbContext(options))
+            {
+                Client row = await other.Clients.SingleAsync(x => x.Id == clientId);
+                row.NightlyTestEnabled = true;
+                row.NightlyTestParts = SelfTestParts.Speakers;
+                row.NightlyTestHandledUtc = new DateTime(2026, 12, 28, 4, 5, 0, DateTimeKind.Utc);
+                await other.SaveChangesAsync();
+            }
+
             stale.Notes = "Saved from another tab";
             await service.UpdateClientAsync(stale);
 
@@ -730,6 +740,9 @@ namespace Lanyard.Tests.Services.Clients
             Assert.IsFalse(saved.OfflineFallbackEnabled);
             Assert.AreEqual(90, saved.OfflineAfterSeconds);
             Assert.AreEqual(512, saved.ProjectionCacheLimitMb);
+            Assert.IsTrue(saved.NightlyTestEnabled);
+            Assert.AreEqual(SelfTestParts.Speakers, saved.NightlyTestParts);
+            Assert.IsNotNull(saved.NightlyTestHandledUtc);
         }
 
         [TestMethod]
