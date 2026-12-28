@@ -1,3 +1,5 @@
+using Lanyard.Client.Diagnostics;
+using Microsoft.Extensions.Logging;
 using Velopack;
 using Velopack.Locators;
 
@@ -33,7 +35,7 @@ internal static class AutoUpdate
 
             if (update is null)
             {
-                Console.WriteLine($"No update to apply (server target: {source.TargetVersion ?? "none"}).");
+                KioskLog.Print($"No update to apply (server target: {source.TargetVersion ?? "none"}).");
                 return;
             }
 
@@ -41,7 +43,7 @@ internal static class AutoUpdate
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Update check failed, starting on the current version: {ex.Message}");
+            KioskLog.Print($"Update check failed, starting on the current version: {ex.Message}", LogLevel.Warning);
         }
     }
 
@@ -52,7 +54,7 @@ internal static class AutoUpdate
     {
         if (Interlocked.CompareExchange(ref _updateInProgress, 1, 0) != 0)
         {
-            Console.WriteLine("Update requested, but one is already downloading.");
+            KioskLog.Print("Update requested, but one is already downloading.");
             return true;
         }
 
@@ -84,7 +86,7 @@ internal static class AutoUpdate
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"Requested update to {update.TargetFullRelease.Version} failed: {ex.Message}");
+                    KioskLog.Print($"Requested update to {update.TargetFullRelease.Version} failed: {ex.Message}", LogLevel.Warning);
                 }
                 finally
                 {
@@ -116,7 +118,7 @@ internal static class AutoUpdate
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Could not read the installed client version: {ex.Message}");
+            KioskLog.Print($"Could not read the installed client version: {ex.Message}", LogLevel.Warning);
             return null;
         }
     }
@@ -134,7 +136,7 @@ internal static class AutoUpdate
 
         if (string.IsNullOrWhiteSpace(serverUrl) || !Uri.TryCreate(serverUrl.TrimEnd('/') + "/", UriKind.Absolute, out Uri? serverBaseUrl))
         {
-            Console.WriteLine("LANYARD_SERVER_URL isn't set to a valid URL; skipping the update check.");
+            KioskLog.Print("LANYARD_SERVER_URL isn't set to a valid URL; skipping the update check.");
             return null;
         }
 
@@ -151,11 +153,11 @@ internal static class AutoUpdate
     {
         string direction = update.IsDowngrade ? "Moving back" : "Updating";
 
-        Console.WriteLine($"{direction} from {manager.CurrentVersion} to {update.TargetFullRelease.Version}. Downloading...");
+        KioskLog.Print($"{direction} from {manager.CurrentVersion} to {update.TargetFullRelease.Version}. Downloading...");
 
         await manager.DownloadUpdatesAsync(update);
 
-        Console.WriteLine($"Applying {update.TargetFullRelease.Version} and restarting.");
+        KioskLog.Print($"Applying {update.TargetFullRelease.Version} and restarting.");
 
         manager.ApplyUpdatesAndRestart(update);
     }

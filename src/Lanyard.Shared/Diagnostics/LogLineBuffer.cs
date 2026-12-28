@@ -5,8 +5,8 @@ namespace Lanyard.Shared.Diagnostics;
 
 /// <summary>
 /// The kiosk's in-memory record of its most recent log lines, read by a diagnostics log tail.
-/// The kiosk has no log file (logs go to the console and OTLP only), so this is the only place
-/// "the last N lines" can come from. Thread-safe: every logger in the process writes to it.
+/// Answers "the last N lines" without touching the disk; <see cref="KioskLogWriter"/> keeps the
+/// history. Thread-safe: every logger in the process writes to it.
 /// Callers must redact before adding; this class only truncates.
 /// </summary>
 public sealed class LogLineBuffer

@@ -1663,7 +1663,7 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
                 {
                     accepted = await _hubContext.Clients.Client(connectionId).InvokeAsync<bool>("RestartClient", restartType, timeout.Token);
                 }
-                catch (OperationCanceledException)
+                catch (Exception ex) when (timeout.EndedKioskCall(ex))
                 {
                     _logger.LogWarning("Client {ClientId} did not acknowledge the {RestartType} restart command in time", clientId, restartType);
                     return Result<bool>.Fail("The client didn't respond to the restart request. It may be frozen; restart it at the kiosk.");
@@ -1735,7 +1735,7 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
                 {
                     updating = await _hubContext.Clients.Client(connectionId).InvokeAsync<bool>(ClientHubEvents.CheckForUpdates, timeout.Token);
                 }
-                catch (OperationCanceledException)
+                catch (Exception ex) when (timeout.EndedKioskCall(ex))
                 {
                     _logger.LogWarning("Client {ClientId} did not answer the update check in time", clientId);
                     return Result<bool>.Fail("The client didn't answer in time. Try again, or restart it.");

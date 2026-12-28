@@ -134,9 +134,7 @@ public class DisplayIdentifyService(
                 reply = await _hubContext.Clients.Client(client.MostRecentConnectionId!)
                     .InvokeAsync<DisplayIdentifyResultDTO>(ClientHubMethods.IdentifyDisplays, request, timeout.Token);
             }
-            // As in KioskSelfTestService: a cancelled client result fails with a HubException, so a
-            // time-out is told apart from a kiosk with no handler by the token.
-            catch (Exception ex) when (ex is OperationCanceledException || (ex is HubException && timeout.IsCancellationRequested))
+            catch (Exception ex) when (timeout.EndedKioskCall(ex))
             {
                 _logger.LogWarning("Client {ClientId} did not reply to identify request {RequestId} in time", client.Id, request.RequestId);
                 return Result<DisplayIdentifyView>.Fail($"The kiosk didn't reply within {ReplyTimeout.TotalSeconds:0} seconds. It may be frozen; try restarting it.");

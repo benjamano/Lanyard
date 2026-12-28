@@ -22,6 +22,7 @@ public class ClientDiagnosticsService(
     IClientService clientService,
     IHubContext<SignalRControlHub> hubContext,
     IClientDiagnosticsStore store,
+    IKioskHistoryExchange history,
     IDbContextFactory<ApplicationDbContext> factory,
     IConfiguration configuration,
     ILogger<ClientDiagnosticsService> logger) : IClientDiagnosticsService
@@ -87,7 +88,7 @@ public class ClientDiagnosticsService(
                         logTail = await _hubContext.Clients.Client(connectionResult.Data!)
                             .InvokeAsync<ClientLogTailDTO>(ClientHubMethods.RequestLogTail, request, timeout.Token);
                     }
-                    catch (OperationCanceledException)
+                    catch (Exception ex) when (timeout.EndedKioskCall(ex))
                     {
                         _logger.LogWarning("Client {ClientId} did not return its log tail in time", clientId);
                         return Result<ClientLogTailCapture>.Fail("The kiosk didn't respond within 10 seconds. It may be frozen; try restarting it.");
@@ -107,7 +108,7 @@ public class ClientDiagnosticsService(
                     return Result<ClientLogTailCapture>.Fail("The kiosk sent back an empty reply.");
                 }
 
-                RedactAgain(logTail);
+                RedactAgain(logTail.Lines);
 
                 ClientLogTailCapture capture = _store.SaveLogTail(clientId, logTail, requestedBy);
 
@@ -147,6 +148,37 @@ public class ClientDiagnosticsService(
         }
     }
 
+    public async Task<Result<KioskLogPageDTO>> SearchLogAsync(Guid clientId, KioskLogSearchDTO search, string requestedBy)
+    {
+        try
+        {
+            Result<string> connectionResult = await GetConnectedConnectionIdAsync(clientId);
+
+            if (!connectionResult.IsSuccess)
+            {
+                return Result<KioskLogPageDTO>.Fail(connectionResult.Error!);
+            }
+
+            _logger.LogInformation("{RequestedBy} searched the log of client {ClientId}", requestedBy, clientId);
+
+            Result<KioskHistoryReplyDTO> reply = await history.AskAsync(clientId, connectionResult.Data!, new KioskHistoryRequestDTO { Log = search });
+
+            if (!reply.IsSuccess || reply.Data?.Log is not KioskLogPageDTO page)
+            {
+                return Result<KioskLogPageDTO>.Fail(reply.Error ?? "The kiosk sent back an empty reply.");
+            }
+
+            RedactAgain(page.Lines);
+
+            return Result<KioskLogPageDTO>.Ok(page);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error searching the log of client {ClientId}", clientId);
+            return Result<KioskLogPageDTO>.Fail($"Failed to search the log: {ex.Message}");
+        }
+    }
+
     public async Task<Result<ClientScreenshotCapture>> RequestScreenshotsAsync(Guid clientId, string requestedBy)
     {
         try
@@ -177,7 +209,7 @@ public class ClientDiagnosticsService(
                     {
                         windows = await kiosk.InvokeAsync<List<ClientProjectionWindowDTO>>(ClientHubMethods.ListProjectionWindows, timeout.Token);
                     }
-                    catch (OperationCanceledException)
+                    catch (Exception ex) when (timeout.EndedKioskCall(ex))
                     {
                         _logger.LogWarning("Client {ClientId} did not list its projection windows in time", clientId);
                         return Result<ClientScreenshotCapture>.Fail("The kiosk didn't respond within 10 seconds. It may be frozen; try restarting it.");
@@ -292,7 +324,7 @@ public class ClientDiagnosticsService(
             {
                 reply = await kiosk.InvokeAsync<ClientScreenshotDTO>(ClientHubMethods.CaptureProjectionWindow, request, timeout.Token);
             }
-            catch (OperationCanceledException)
+            catch (Exception ex) when (timeout.EndedKioskCall(ex))
             {
                 _logger.LogWarning("Client {ClientId} did not capture display {DisplayIndex} in time", clientId, window.DisplayIndex);
                 return (Failed("The kiosk didn't capture this screen in time."), null);
@@ -398,11 +430,11 @@ public class ClientDiagnosticsService(
     /// The kiosk already redacts as it logs; this repeats it with the server's own copy of the
     /// shared secret, so a kiosk with a stale or missing secret setting still can't leak it.
     /// </summary>
-    private void RedactAgain(ClientLogTailDTO logTail)
+    private void RedactAgain(List<ClientLogLineDTO> lines)
     {
         string?[] knownSecrets = [_configuration["Clients:SharedSecret"]];
 
-        foreach (ClientLogLineDTO line in logTail.Lines)
+        foreach (ClientLogLineDTO line in lines)
         {
             line.Message = LogRedactor.Redact(line.Message, knownSecrets);
             line.Category = LogRedactor.Redact(line.Category, knownSecrets);

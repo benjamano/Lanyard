@@ -1739,7 +1739,8 @@
       "Choose whether the rules are for new bookings only or for parties already booked too, and see what would change before saving. A room somebody chose is never changed.",
       "The diary says when a party has no free room, and shows a party that has the whole venue across every room.",
       "Booking import is split into sections in the new look: Just Step Online, Party rooms and Import runs.",
-      "AI agents acting for an Admin can look up, preview and change the room rules."
+      "AI agents acting for an Admin can look up, preview and change the room rules.",
+      "Kiosks now keep about 14 days of their log on their own disk, so it's still there after a restart or crash. Admins can have their AI agent search it by time, or for errors only."
     ]
   }
 ]

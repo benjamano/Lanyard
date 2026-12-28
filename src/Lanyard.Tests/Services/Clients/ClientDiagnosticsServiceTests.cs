@@ -76,7 +76,7 @@ public class ClientDiagnosticsServiceTests
         factory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => new ApplicationDbContext(dbOptions));
 
-        ClientDiagnosticsService service = new(clientService.Object, hubContext.Object, store, factory.Object, configuration,
+        ClientDiagnosticsService service = new(clientService.Object, hubContext.Object, store, new KioskHistoryExchange(hubContext.Object, NullLogger<KioskHistoryExchange>.Instance), factory.Object, configuration,
             NullLogger<ClientDiagnosticsService>.Instance);
 
         return new Harness

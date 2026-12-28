@@ -29,4 +29,7 @@ public interface ISignalRClient
 
     /// <summary>Tells the server what recording or replay is doing. Skipped while disconnected.</summary>
     Task ReportPacketCaptureStateAsync(PacketCaptureStateDTO state);
+
+    /// <summary>Sends the answer to a question about what this kiosk keeps. Skipped while disconnected.</summary>
+    Task SendKioskHistoryAsync(KioskHistoryReplyDTO reply);
 }

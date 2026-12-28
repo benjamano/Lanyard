@@ -1,5 +1,7 @@
 using System.IO;
 using System.Text.Json;
+using Lanyard.Client.Diagnostics;
+using Microsoft.Extensions.Logging;
 
 public class VerifyEnvironmentVariables
 {
@@ -42,7 +44,7 @@ public class VerifyEnvironmentVariables
                 }
                 catch (JsonException)
                 {
-                    Console.WriteLine("Warning: config.json is not valid JSON. It will be overwritten.");
+                    KioskLog.Print("Warning: config.json is not valid JSON. It will be overwritten.", LogLevel.Warning);
                 }
             }
         }
