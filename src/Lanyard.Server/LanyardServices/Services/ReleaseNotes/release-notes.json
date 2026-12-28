@@ -1725,5 +1725,13 @@
       "A kiosk's Sign-in settings show who is signed in now, with a Sign out button, and who did what there in the last 90 days. A checklist task ticked on the kiosk is recorded with the name of whoever is signed in.",
       "AI agents can turn kiosk sign-in on and off, choose the ways to sign in and which screens ask for it, and which widgets show before that."
     ]
+  },
+  {
+    "version": "1.5.4",
+    "releaseDate": "2026-12-27",
+    "summary": "A camera on a kiosk screen stays on after the kiosk restarts.",
+    "details": [
+      "Fixed: for a few minutes after a kiosk restarted, its live camera could keep dropping back to \"Starting camera…\"."
+    ]
   }
 ]

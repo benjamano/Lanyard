@@ -378,6 +378,146 @@ namespace Lanyard.Tests.Services.VideoStreaming
             Assert.AreEqual(1, _service.GetActiveSessionCount(clientId), "Only the healthy session should remain.");
         }
 
+        // The publisher page (video-stream.js) doesn't finish starting a session until the server has
+        // taken its offer, so whatever the offer waits for, the start waits for.
+        private Mock<IVideoPublisherHandle> CreatePublisherThatSendsOffers(Guid clientId)
+        {
+            Mock<IVideoPublisherHandle> publisherMock = CreatePublisherMock(clientId);
+            publisherMock
+                .Setup(p => p.StartSessionAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<int>(), It.IsAny<int>()))
+                .Returns((Guid sessionId, string _, bool _, int _, int _) => _service.PublisherSendOfferAsync(sessionId, "offer"));
+            return publisherMock;
+        }
+
+        // A kiosk page whose app was restarted: calls into it hang until Blazor gives up on them.
+        [TestMethod]
+        public async Task ViewerThatNeverAnswers_OnlyEndsItsOwnSession()
+        {
+            Guid clientId = Guid.NewGuid();
+            Guid viewingClientId = Guid.NewGuid();
+
+            Mock<IVideoPublisherHandle> publisherMock = CreatePublisherThatSendsOffers(clientId);
+            RegisterPublisherWithToken(publisherMock.Object);
+
+            TaskCompletionSource answer = new();
+            Guid deadSessionId = Guid.Empty;
+            Mock<IVideoViewerHandle> deadViewerMock = new();
+            deadViewerMock.Setup(v => v.ReceiveOfferAsync(It.IsAny<Guid>(), It.IsAny<string>()))
+                .Callback((Guid sessionId, string _) => deadSessionId = sessionId)
+                .Returns(answer.Task);
+            Mock<IVideoViewerHandle> liveViewerMock = new();
+
+            Result<Guid> live = await CreateSessionAsync(clientId, viewingClientId, liveViewerMock.Object);
+            Task<Result<Guid>> deadStart = CreateSessionAsync(clientId, viewingClientId, deadViewerMock.Object);
+
+            Assert.AreSame(deadStart, await Task.WhenAny(deadStart, Task.Delay(TimeSpan.FromSeconds(5))), "The start waited for a viewer that never answers.");
+
+            // Blazor gives up on the call after a minute.
+            answer.SetException(new TaskCanceledException());
+            for (int i = 0; i < 100 && _service.GetActiveSessionCount(clientId) > 1; i++)
+            {
+                await Task.Delay(20);
+            }
+
+            Assert.AreEqual(1, _service.GetActiveSessionCount(clientId), "Only the live viewer's session should be left.");
+            publisherMock.Verify(p => p.EndSessionAsync(deadSessionId), Times.Once, "The camera should stop sending to the dead viewer.");
+            publisherMock.Verify(p => p.EndSessionAsync(live.Data), Times.Never);
+            liveViewerMock.Verify(v => v.SessionEndedAsync(It.IsAny<Guid>(), It.IsAny<string?>()), Times.Never);
+
+            // Still registered: the next viewer uses it, and the kiosk is never told to start another.
+            Assert.IsTrue((await CreateSessionAsync(clientId, viewingClientId, new Mock<IVideoViewerHandle>().Object)).IsSuccess);
+            _clientServiceMock.Verify(c => c.StartVideoPublisherOnClientAsync(It.IsAny<Guid>(), It.IsAny<string>()), Times.Never);
+        }
+
+        [TestMethod]
+        public async Task ViewerWhoseAnswerFails_IsToldSoItCanTryAgain()
+        {
+            Guid clientId = Guid.NewGuid();
+            RegisterPublisherWithToken(CreatePublisherMock(clientId).Object);
+
+            Mock<IVideoViewerHandle> viewerMock = new();
+            viewerMock.Setup(v => v.ReceiveOfferAsync(It.IsAny<Guid>(), It.IsAny<string>())).ThrowsAsync(new InvalidOperationException("Bad offer"));
+
+            Result<Guid> session = await CreateSessionAsync(clientId, Guid.NewGuid(), viewerMock.Object);
+            await _service.PublisherSendOfferAsync(session.Data, "offer");
+
+            viewerMock.Verify(v => v.SessionEndedAsync(session.Data, It.IsAny<string?>()), Times.Once);
+        }
+
+        // Sent milliseconds apart, so when a browser goes they time out together, in either order.
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public async Task OfferAndCandidateBothFail_ViewerIsToldOnce(bool candidateFirst)
+        {
+            Guid clientId = Guid.NewGuid();
+            RegisterPublisherWithToken(CreatePublisherMock(clientId).Object);
+
+            TaskCompletionSource offer = new();
+            TaskCompletionSource candidate = new();
+            Mock<IVideoViewerHandle> viewerMock = new();
+            viewerMock.Setup(v => v.ReceiveOfferAsync(It.IsAny<Guid>(), It.IsAny<string>())).Returns(offer.Task);
+            viewerMock.Setup(v => v.ReceiveIceCandidateAsync(It.IsAny<Guid>(), It.IsAny<string>())).Returns(candidate.Task);
+
+            Result<Guid> session = await CreateSessionAsync(clientId, Guid.NewGuid(), viewerMock.Object);
+            await _service.PublisherSendOfferAsync(session.Data, "offer");
+            Task sendingCandidate = _service.PublisherSendIceCandidateAsync(session.Data, "candidate");
+
+            (candidateFirst ? candidate : offer).SetException(new TaskCanceledException());
+            (candidateFirst ? offer : candidate).SetException(new TaskCanceledException());
+            await sendingCandidate.WaitAsync(TimeSpan.FromSeconds(5));
+
+            viewerMock.Verify(v => v.SessionEndedAsync(session.Data, It.IsAny<string?>()), Times.Once);
+        }
+
+        [TestMethod]
+        public async Task PublisherReportSessionErrorAsync_DoesNotWaitForAViewerThatNeverAnswers()
+        {
+            Guid clientId = Guid.NewGuid();
+            RegisterPublisherWithToken(CreatePublisherMock(clientId).Object);
+
+            Mock<IVideoViewerHandle> viewerMock = new();
+            viewerMock.Setup(v => v.SessionEndedAsync(It.IsAny<Guid>(), It.IsAny<string?>())).Returns(new TaskCompletionSource().Task);
+
+            Result<Guid> session = await CreateSessionAsync(clientId, Guid.NewGuid(), viewerMock.Object);
+            Task report = _service.PublisherReportSessionErrorAsync(session.Data, "The WebRTC connection failed.");
+
+            Assert.AreSame(report, await Task.WhenAny(report, Task.Delay(TimeSpan.FromSeconds(5))));
+        }
+
+        [TestMethod]
+        public async Task DeadPublisher_IsDroppedAndTheNextViewerStartsANewOne()
+        {
+            Guid clientId = Guid.NewGuid();
+            Guid viewingClientId = Guid.NewGuid();
+
+            // It worked once, then its page went: Blazor cancels the call after a minute.
+            Mock<IVideoPublisherHandle> deadMock = CreatePublisherMock(clientId);
+            deadMock.SetupSequence(p => p.StartSessionAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<int>(), It.IsAny<int>()))
+                .Returns(Task.CompletedTask)
+                .ThrowsAsync(new TaskCanceledException());
+            RegisterPublisherWithToken(deadMock.Object);
+
+            Mock<IVideoPublisherHandle> newMock = CreatePublisherThatSendsOffers(clientId);
+            _clientServiceMock
+                .Setup(c => c.StartVideoPublisherOnClientAsync(clientId, It.IsAny<string>()))
+                .Callback<Guid, string>((_, token) => _service.RegisterPublisher(newMock.Object, token))
+                .ReturnsAsync(Result<bool>.Ok(true));
+
+            Mock<IVideoViewerHandle> firstViewerMock = new();
+            Mock<IVideoViewerHandle> secondViewerMock = new();
+            Result<Guid> first = await CreateSessionAsync(clientId, viewingClientId, firstViewerMock.Object);
+
+            Assert.IsFalse((await CreateSessionAsync(clientId, viewingClientId, secondViewerMock.Object)).IsSuccess);
+            firstViewerMock.Verify(v => v.SessionEndedAsync(first.Data, "Video source disconnected."), Times.Once);
+
+            Result<Guid> retry = await CreateSessionAsync(clientId, viewingClientId, secondViewerMock.Object);
+
+            Assert.IsTrue(retry.IsSuccess, retry.Error);
+            secondViewerMock.Verify(v => v.ReceiveOfferAsync(retry.Data, "offer"), Times.Once);
+            _clientServiceMock.Verify(c => c.StartVideoPublisherOnClientAsync(clientId, It.IsAny<string>()), Times.Once);
+        }
+
         [TestMethod]
         public async Task CreateStaffSessionAsync_WithRegisteredPublisher_StartsSessionWithoutToken()
         {
