@@ -20,7 +20,18 @@
             }
             else
             {
-                @foreach (DayRow day in _days)
+                <LySegmented TValue="OpeningHoursWeek" Fill="true" Class="opening-hours-weeks" AriaLabel="Which week" Options="@_weekOptions" @bind-Value="_week" />
+
+                @if (_week == OpeningHoursWeek.Holiday && !HasHolidayHours)
+                {
+                    <LyEmptyState Icon="calendar" Title="No holiday hours">
+                        <Description>School and bank holidays use the term time week.</Description>
+                        <Actions><LyButton Variant="LyVariant.Primary" Icon="plus" OnClick="AddHolidayHours">Add holiday hours</LyButton></Actions>
+                    </LyEmptyState>
+                }
+                else
+                {
+                @foreach (DayRow day in Shown)
                 {
                     DayRow capturedDay = day;
 
@@ -67,6 +78,12 @@
                         }
                     </div>
                 }
+
+                @if (_week == OpeningHoursWeek.Holiday)
+                {
+                    <div><LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Icon="trash" OnClick="RemoveHolidayHours">Remove holiday hours</LyButton></div>
+                }
+                }
             }
         </div>
     </ChildContent>
@@ -106,32 +123,60 @@
         DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday
     ];
 
+    private static readonly IReadOnlyList<(OpeningHoursWeek Value, string Label, string? Icon)> _weekOptions =
+        [(OpeningHoursWeek.Usual, "Term time", null), (OpeningHoursWeek.Holiday, "Holidays", null)];
+
+    private OpeningHoursWeek _week = OpeningHoursWeek.Usual;
     private List<DayRow>? _days;
+    private List<DayRow> _holidayDays = [];
     private bool _isSaving;
 
-    private List<OpeningHoursWindow> ToWindows() =>
-        [.. (_days ?? []).SelectMany(d => d.Windows.Select(w => new OpeningHoursWindow(d.Day, w.OpensAt, w.ClosesAt)))];
+    private List<DayRow> Shown => _week == OpeningHoursWeek.Usual ? _days ?? [] : _holidayDays;
+
+    // With no hours on any day there is no holiday week, and holidays use the term time one.
+    private bool HasHolidayHours => _holidayDays.Any(d => d.Windows.Count > 0);
+
+    private static List<OpeningHoursWindow> ToWindows(List<DayRow> days) =>
+        [.. days.SelectMany(d => d.Windows.Select(w => new OpeningHoursWindow(d.Day, w.OpensAt, w.ClosesAt)))];
+
+    private static List<DayRow> ToRows(IReadOnlyCollection<OpeningHoursWindow> windows) =>
+        [.. MondayFirst.Select(day =>
+        {
+            DayRow row = new() { Day = day };
+            row.Windows.AddRange(windows.Where(w => w.DayOfWeek == day).Select(w => new WindowRow { OpensAt = w.OpensAt, ClosesAt = w.ClosesAt }));
+            return row;
+        })];
 
     // The same check SaveOpeningHoursAsync runs, shown under the day it's about before pressing Save.
-    private (DayOfWeek Day, string Message)? Problem => LocationOpeningHoursService.FindProblem(ToWindows());
+    private (DayOfWeek Day, string Message)? Problem => LocationOpeningHoursService.FindProblem(ToWindows(Shown));
+
+    // Starts from the term time week, since most days are close to it.
+    private void AddHolidayHours()
+    {
+        _holidayDays = ToRows(ToWindows(_days ?? []));
+
+        if (!HasHolidayHours)
+        {
+            _holidayDays.ForEach(AddWindow);
+        }
+    }
+
+    private void RemoveHolidayHours() => _holidayDays = ToRows([]);
 
     protected override async Task OnInitializedAsync()
     {
-        Result<List<OpeningHoursWindow>> result = await _openingHoursService.GetOpeningHoursAsync(Content.Id);
+        Result<List<OpeningHoursWindow>> usual = await _openingHoursService.GetOpeningHoursAsync(Content.Id);
+        Result<List<OpeningHoursWindow>> holiday = await _openingHoursService.GetOpeningHoursAsync(Content.Id, OpeningHoursWeek.Holiday);
 
-        if (!result.IsSuccess)
+        if (!usual.IsSuccess || !holiday.IsSuccess)
         {
-            _toastService.ShowError(result.Error ?? "Couldn't load the opening hours.");
+            _toastService.ShowError(usual.Error ?? holiday.Error ?? "Couldn't load the opening hours.");
             await Dialog.CancelAsync();
             return;
         }
 
-        _days = [.. MondayFirst.Select(day => new DayRow { Day = day })];
-
-        foreach (OpeningHoursWindow window in result.Data!)
-        {
-            _days.First(d => d.Day == window.DayOfWeek).Windows.Add(new WindowRow { OpensAt = window.OpensAt, ClosesAt = window.ClosesAt });
-        }
+        _holidayDays = ToRows(holiday.Data!);
+        _days = ToRows(usual.Data!);
     }
 
     // A first window defaults to a full day; a further one starts an hour after the last closes,
@@ -147,15 +192,19 @@
 
     private async Task SaveAsync()
     {
-        // Already said under the day it's about.
-        if (Problem is not null)
+        // Said under the day it's about, so show the week that day is in.
+        foreach (OpeningHoursWeek week in Enum.GetValues<OpeningHoursWeek>())
         {
-            return;
+            if (LocationOpeningHoursService.FindProblem(ToWindows(week == OpeningHoursWeek.Usual ? _days! : _holidayDays)) is not null)
+            {
+                _week = week;
+                return;
+            }
         }
 
         _isSaving = true;
 
-        Result<bool> result = await _openingHoursService.SaveOpeningHoursAsync(Content.Id, ToWindows());
+        Result<bool> result = await _openingHoursService.SaveOpeningHoursAsync(Content.Id, ToWindows(_days!), ToWindows(_holidayDays));
 
         if (result.IsSuccess)
         {

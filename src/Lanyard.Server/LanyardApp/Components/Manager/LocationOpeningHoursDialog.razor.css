@@ -9,6 +9,10 @@
     min-width: 0;
 }
 
+.opening-hours ::deep .opening-hours-weeks {
+    max-width: none;
+}
+
 .opening-hours-day {
     display: flex;
     flex-direction: column;
