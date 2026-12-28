@@ -1,6 +1,7 @@
 using System.Globalization;
 using Lanyard.App.Components.WhatsOn;
 using Lanyard.Infrastructure.DTO.Parties;
+using Lanyard.Infrastructure.DTO.Scheduling;
 using Lanyard.Infrastructure.Enum;
 
 namespace Lanyard.App.Components.Parties.OnTheDay;

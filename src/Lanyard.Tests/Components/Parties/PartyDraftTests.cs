@@ -1,4 +1,5 @@
 using Lanyard.App.Components.Parties.Diary;
+using Lanyard.Application.Services.Parties;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 
