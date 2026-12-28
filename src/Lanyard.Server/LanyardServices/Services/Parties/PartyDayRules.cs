@@ -178,7 +178,7 @@ public static class PartyDayRules
 
         return board.Parties.OrderBy(x => x.NeedsRoomUtc).FirstOrDefault(x => x.Id != party.Id && x.IsWaitingForRoom(nowUtc) && IsOnList(x, nowUtc)
             && (party.TakesWholeVenue || x.TakesWholeVenue || string.Equals(x.Room, party.Room, StringComparison.OrdinalIgnoreCase))
-            && IsAfter(x, party) && x.NeedsRoomUtc < leavesUtc);
+            && IsAfter(x, party) && x.NeedsRoomUtc < leavesUtc && x.LeavesRoomUtc > party.NeedsRoomUtc);
     }
 
     // Booked to arrive later, or to have its room later.

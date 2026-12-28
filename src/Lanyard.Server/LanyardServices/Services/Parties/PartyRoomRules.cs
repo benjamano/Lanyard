@@ -59,10 +59,10 @@ public static class PartyRoomRules
     /// Whether a party being booked or changed will have the whole venue whatever room is picked for it, so there's
     /// none to offer. <paramref name="saved"/> is the party as it was, or null for a new one.
     /// </summary>
-    public static bool WillTakeWholeVenue(string partyType, PrivateHireKind? hireKind, DateTime startUtc, PartyBooking? saved, PartyRoomSetup? setup, DateTime nowUtc)
+    public static bool WillTakeWholeVenue(string? partyType, PrivateHireKind? hireKind, int locationId, DateTime startUtc, DateTime endUtc, PartyBooking? saved, PartyRoomSetup? setup, DateTime nowUtc)
     {
         // A hire is saved without a party type.
-        string type = hireKind is null ? partyType : string.Empty;
+        string type = hireKind is null ? partyType?.Trim() ?? string.Empty : string.Empty;
 
         if (setup is null || !GivesWholeVenue(type, hireKind, setup.Rules))
         {
@@ -74,9 +74,12 @@ public static class PartyRoomRules
             return true;
         }
 
+        // A party that's moved is placed again, even on the day.
+        bool moved = saved is not null && (saved.StartUtc != startUtc || saved.EndUtc != endUtc || saved.LocationId != locationId);
+
         return startUtc > nowUtc
             && (saved is null || saved.PartyType != type || saved.HireKind != hireKind
-                || (!(saved.CreateDate < setup.SinceUtc) && (saved.StartUtc != startUtc || RotaTime.LocalDate(startUtc) != RotaTime.Today(nowUtc))));
+                || (!(saved.CreateDate < setup.SinceUtc) && (moved || RotaTime.LocalDate(startUtc) != RotaTime.Today(nowUtc))));
     }
 
     /// <summary>Whether the rules look after this party and found it no room.</summary>

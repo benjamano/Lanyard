@@ -313,7 +313,8 @@
 
     // They give it the whole venue, whatever room was typed.
     private bool IsWholeVenueByRule => date is DateTime day
-        && PartyRoomRules.WillTakeWholeVenue(booking.PartyType, booking.HireKind, RotaTime.ToUtc(DateOnly.FromDateTime(day), startTime), existing, roomRules, DateTime.UtcNow);
+        && locationId is int location
+        && PartyRoomRules.WillTakeWholeVenue(booking.PartyType, booking.HireKind, location, RotaTime.ToUtc(DateOnly.FromDateTime(day), startTime), RotaTime.ToUtc(DateOnly.FromDateTime(day), endTime), existing, roomRules, DateTime.UtcNow);
 
     private LocationScope? scope;
     private List<LocationOption> locationOptions = [];

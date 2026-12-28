@@ -414,6 +414,33 @@ public class PartyDayServiceTests
     }
 
     [TestMethod]
+    public async Task RoomWarnings_LeaveOutAPartyThatIsOutBeforeThisOneGoesIn_OrHasLeft()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        await SetRoomRuleAsync(location);
+
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            (await ctx.PartyRoomRules.SingleAsync(x => !x.AllOthers)).FromMinutes = 75;
+            (await ctx.PartyRoomRules.SingleAsync(x => x.AllOthers)).ForMinutes = 45;
+            await ctx.SaveChangesAsync();
+        }
+
+        LocationScope staff = SchedulingTestHelpers.StaffScopeFor(location);
+        PartyBooking laser = await AddPartyAsync(location, Noon, x => (x.Room, x.PartyType, x.EatTimeUtc) = ("Room 1", "Laser", null));
+        await AddPartyAsync(location, Noon.AddMinutes(15), x => x.Room = "Room 1");
+        PartyDayBoard board = Ok(await Service().GetTodayAsync(staff, location.Id));
+
+        Assert.IsNull(PartyDayRules.RoomClash(board, board.Parties.Single(x => x.Id == laser.Id), 0, Noon), "the other has the room first");
+
+        await Service().MarkAsync(staff, laser.Id, PartyDayStepKind.Arrival, Host);
+        await Service().MarkAsync(staff, laser.Id, PartyDayStepKind.Finish, Host);
+        PartyDayParty left = Ok(await Service().GetTodayAsync(staff, location.Id)).Parties.Single(x => x.Id == laser.Id);
+
+        Assert.IsFalse(left.IsWaitingForRoom(Noon.AddMinutes(20)));
+    }
+
+    [TestMethod]
     public async Task AWholeVenueParty_IsInEveryRoom()
     {
         (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);

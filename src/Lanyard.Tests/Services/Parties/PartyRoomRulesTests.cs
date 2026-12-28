@@ -435,6 +435,23 @@ public class PartyRoomRulesTests
     }
 
     [TestMethod]
+    [DataRow(false, 1, "16:30", false)]
+    [DataRow(false, 1, "17:00", true)]
+    [DataRow(false, 2, "16:30", true)]
+    [DataRow(true, 1, "17:00", false)]
+    public void WillTakeWholeVenue_OnTheDay_OnlyOnceThePartyIsMoved_AsThePlanDoes(bool older, int locationId, string end, bool expected)
+    {
+        PartyBooking saved = Party("Shoot & Slide", "14:30", "16:30", One, PartyRoomSource.Person, bookedDay: older ? 3 : 5);
+        PartyRoomSetup rule = Rule with { SinceUtc = new DateTime(2027, 1, 4, 0, 0, 0, DateTimeKind.Utc) };
+
+        Assert.AreEqual(expected, PartyRoomRules.WillTakeWholeVenue(" Shoot & Slide ", null, locationId, saved.StartUtc, At(end), saved, rule, At("09:30")));
+
+        PartyBooking changed = Party("Shoot & Slide", "14:30", end, One, PartyRoomSource.Person, bookedDay: older ? 3 : 5);
+        bool moved = end != "16:30" || locationId != 1;
+        Assert.AreEqual(expected, RoomOf(changed, Plan([changed], moved: moved ? [changed] : [], rule: rule, now: At("09:30"))) == WholeVenue);
+    }
+
+    [TestMethod]
     public void Plan_AHireWhoseRuleGivesItARoomKeepsTheOneAPersonChose()
     {
         PartyBooking hire = Party("", "10:30", "12:30", One, PartyRoomSource.Person, PrivateHireKind.LaserTagOnly);

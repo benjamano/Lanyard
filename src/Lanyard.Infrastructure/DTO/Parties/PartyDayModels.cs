@@ -66,7 +66,7 @@ public record PartyDayParty
     public bool IsDoneWithRoom(DateTime nowUtc) => RoomUntilUtc < EndUtc && nowUtc >= LeavesRoomUtc;
 
     // Still to come, or here but playing laser tag first, say.
-    public bool IsWaitingForRoom(DateTime nowUtc) => !HasArrived || (RoomFromUtc > StartUtc && nowUtc < NeedsRoomUtc);
+    public bool IsWaitingForRoom(DateTime nowUtc) => !HasArrived || (!HasLeft && RoomFromUtc > StartUtc && nowUtc < NeedsRoomUtc);
 
     public required IReadOnlyList<PartyDayStepView> Steps { get; init; }
 

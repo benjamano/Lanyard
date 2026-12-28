@@ -85,7 +85,7 @@ public sealed class PartyDraft
 
     /// <summary>The room rules give it the whole venue, whatever room was picked.</summary>
     public bool IsWholeVenueByRule => Date is DateOnly day
-        && PartyRoomRules.WillTakeWholeVenue(PartyType, HireKind, RotaTime.ToUtc(day, Start), _saved, _roomRules, DateTime.UtcNow);
+        && PartyRoomRules.WillTakeWholeVenue(PartyType, HireKind, LocationId, RotaTime.ToUtc(day, Start), RotaTime.ToUtc(day, End), _saved, _roomRules, DateTime.UtcNow);
 
     public bool TakesWholeVenue => Date is not null && ToBooking().TakesWholeVenue;
 
