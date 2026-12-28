@@ -1,6 +1,7 @@
 using System.Globalization;
 using Lanyard.App.Components.WhatsOn;
 using Lanyard.Infrastructure.DTO.Parties;
+using Lanyard.Infrastructure.DTO.Scheduling;
 using Lanyard.Infrastructure.Enum;
 
 namespace Lanyard.App.Components.Parties.OnTheDay;
@@ -40,6 +41,11 @@ public static class PartyDayText
     // "Oscar" from "Oscar, 9".
     public static string FirstName(PartyDayParty party) => party.IsPrivateHire ? party.ShortTitle : party.ShortTitle.Split(',')[0];
 
+    // "Oscar is due (Party room 2) at 14:00", or when it needs the room if that's later than it arrives.
+    public static string Clash(PartyDayParty next) => next.RoomFromUtc > next.StartUtc
+        ? $"{FirstName(next)} needs {next.Place} at {RotaFormat.LocalTime(next.NeedsRoomUtc)}"
+        : $"{FirstName(next)} is due ({next.Place}) at {RotaFormat.LocalTime(next.NeedsRoomUtc)}";
+
     public static string People(PartyDayParty party) => party.IsPrivateHire
         ? WhatsOnFormat.Plural(party.Guests, "guest", "guests")
         : WhatsOnFormat.Plural(party.Guests, "child", "children");
@@ -50,7 +56,7 @@ public static class PartyDayText
 
     // "Party room 2, 12 hot meals, Ellie T".
     public static string Line(PartyDayParty party, PartyDayStepKind step) =>
-        $"{party.Room ?? "No room"}, {(step == PartyDayStepKind.Food ? Meals(party) : People(party))}, {party.HostName ?? "no host"}";
+        $"{party.Place}, {(step == PartyDayStepKind.Food ? Meals(party) : People(party))}, {party.HostName ?? "no host"}";
 
     // The main button stands out once it's nearly time to press it.
     public static bool IsDue(PartyDayStepView step, DateTime nowUtc) => step.MinutesLate(nowUtc) >= -10;

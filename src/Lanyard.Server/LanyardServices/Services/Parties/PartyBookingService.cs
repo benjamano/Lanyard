@@ -10,21 +10,24 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Lanyard.Application.Services.Parties;
 
-// partySchedule and staffingWatch are optional only so tests that don't care about them can leave
-// them out; the app always registers both. Every booking write clears the schedule cache so
+// partySchedule, staffingWatch and roomAssigner are optional only so tests that don't care about them
+// can leave them out; the app always registers them. Every booking write clears the schedule cache so
 // party-time automation and venue screens see the change within a tick, and asks the staffing watch
 // whether the party's day (and the day it moved from) still has the right party staff on the rota.
 public class PartyBookingService(
     IDbContextFactory<ApplicationDbContext> factory,
     IPartyScheduleProvider? partySchedule = null,
-    IPartyStaffingWatch? staffingWatch = null) : IPartyBookingService
+    IPartyStaffingWatch? staffingWatch = null,
+    IPartyRoomAssigner? roomAssigner = null) : IPartyBookingService
 {
     private const string NoAccess = "You can only manage parties at your own location.";
+    private const string HasWholeVenue = "This party has the whole venue, so it can't be given a room.";
     private const string ParentHasConfirmed = "The parent has confirmed numbers or allergies since you opened this. Reload the page, then make your change.";
 
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
     private readonly IPartyScheduleProvider? _partySchedule = partySchedule;
     private readonly IPartyStaffingWatch? _staffingWatch = staffingWatch;
+    private readonly IPartyRoomAssigner? _roomAssigner = roomAssigner;
 
     public async Task<Result<List<PartyBooking>>> GetBookingsAsync(LocationScope scope, int locationId, DateOnly from, DateOnly to, bool includeCancelled = false)
     {
@@ -168,6 +171,7 @@ public class PartyBookingService(
                 };
 
                 CopyEditableFields(booking, saved);
+                (saved.Room, saved.RoomSource) = (booking.Room, booking.Room is null ? PartyRoomSource.NotChosen : PartyRoomSource.Person);
                 ctx.PartyBookings.Add(saved);
             }
             else
@@ -205,6 +209,14 @@ public class PartyBookingService(
                 existing.UpdateByUserId = actingUserId;
                 CopyEditableFields(booking, existing);
 
+                // A hire's form has no party type, but room rules and the import go by the one from Just Step.
+                if (existing.ExternalRef is not null && existing.IsPrivateHire)
+                {
+                    existing.PartyType = oldType ?? string.Empty;
+                }
+
+                SetRoom(booking, existing, movedLocation: existing.LocationId != previousLocationId);
+
                 staffingChanged = existing.LocationId != previousLocationId || existing.StartUtc != previousStartUtc
                     || existing.EndUtc != oldEnd || existing.HireKind != oldHire
                     || !string.Equals(PartyStaffingRule.Normalise(existing.PartyType), PartyStaffingRule.Normalise(oldType), StringComparison.OrdinalIgnoreCase);
@@ -212,7 +224,7 @@ public class PartyBookingService(
                 saved = existing;
             }
 
-            await ctx.SaveChangesAsync();
+            await SaveWithRoomsAsync(ctx, saved.LocationId, saved.StartUtc, previousLocationId, previousStartUtc);
 
             _partySchedule?.Invalidate(saved.LocationId);
 
@@ -278,7 +290,7 @@ public class PartyBookingService(
 
     public Task<Result<PartyBooking>> SetCancelledAsync(LocationScope scope, Guid bookingId, bool cancelled, string actingUserId) =>
         UpdateAsync(scope, bookingId, actingUserId, "update the party", x => x.Status = cancelled ? PartyBookingStatus.Cancelled : PartyBookingStatus.Booked,
-            affectsStaffing: true);
+            affectsStaffing: true, affectsRooms: true);
 
     public Task<Result<PartyBooking>> SetDepositPaidAsync(LocationScope scope, Guid bookingId, bool paid, string actingUserId) =>
         UpdateAsync(scope, bookingId, actingUserId, "record the deposit", x =>
@@ -311,7 +323,11 @@ public class PartyBookingService(
             return Result<PartyBooking>.Fail($"The room can be at most {PartyRooms.MaxLength} characters.");
         }
 
-        return await UpdateAsync(scope, bookingId, actingUserId, "change the room", x => x.Room = PartyRooms.Normalise(room));
+        return await UpdateAsync(scope, bookingId, actingUserId, "change the room",
+            x => (x.Room, x.RoomSource) = (PartyRooms.Normalise(room), PartyRoomSource.Person), affectsRooms: true,
+            refuse: async (ctx, x) => PartyRooms.Normalise(room) is not null && x.TakesWholeVenue && _roomAssigner is not null
+                && await PartyRoomAssigner.LoadSetupAsync(ctx, x.LocationId, CancellationToken.None) is PartyRoomSetup setup
+                && PartyRoomRules.GivesWholeVenue(x.PartyType, x.HireKind, setup.Rules) ? HasWholeVenue : null);
     }
 
     public async Task<Result<List<string>>> GetPartyTypeSuggestionsAsync(LocationScope scope, int locationId)
@@ -385,7 +401,7 @@ public class PartyBookingService(
 
     // affectsStaffing: cancelling and reinstating change the party staffing a day needs; payments don't.
     private async Task<Result<PartyBooking>> UpdateAsync(LocationScope scope, Guid bookingId, string actingUserId, string action, Action<PartyBooking> change,
-        bool affectsStaffing = false)
+        bool affectsStaffing = false, bool affectsRooms = false, Func<ApplicationDbContext, PartyBooking, Task<string?>>? refuse = null)
     {
         try
         {
@@ -403,11 +419,27 @@ public class PartyBookingService(
                 return Result<PartyBooking>.Fail(NoAccess);
             }
 
+            if (refuse is not null && await refuse(ctx, booking) is string refusal)
+            {
+                return Result<PartyBooking>.Fail(refusal);
+            }
+
             change(booking);
+
+            if (booking.Status == PartyBookingStatus.Cancelled)
+            {
+                PartyBookingRequest? request = await ctx.PartyBookingRequests
+                    .TagWith("Typed request of a party that is being cancelled, to delete it")
+                    .TagWithCallSite()
+                    .FirstOrDefaultAsync(x => x.PartyBookingId == bookingId);
+
+                request?.SetText(null);
+            }
+
             booking.UpdateDate = DateTime.UtcNow;
             booking.UpdateByUserId = actingUserId;
 
-            await ctx.SaveChangesAsync();
+            await (affectsRooms ? SaveWithRoomsAsync(ctx, booking.LocationId, booking.StartUtc) : ctx.SaveChangesAsync());
 
             _partySchedule?.Invalidate(booking.LocationId);
 
@@ -446,8 +478,39 @@ public class PartyBookingService(
         await _staffingWatch.CheckDaysAsync(locationId, [day], actingUserId);
     }
 
+    // Sets the rooms on the party's day, and on the day and at the location it was moved from.
+    private Task SaveWithRoomsAsync(ApplicationDbContext ctx, int locationId, DateTime startUtc, int? previousLocationId = null, DateTime? previousStartUtc = null)
+    {
+        HashSet<(int LocationId, DateOnly Day)> changed =
+        [
+            (previousLocationId ?? locationId, RotaTime.LocalDate(previousStartUtc ?? startUtc)),
+            (locationId, RotaTime.LocalDate(startUtc))
+        ];
+
+        return _roomAssigner?.SaveAsync(ctx, [.. changed.Select(x => new PartyRoomDays(x.LocationId, [x.Day]))]) ?? ctx.SaveChangesAsync();
+    }
+
+    // A form that's been open a while shows the room the party had then. Its room only counts if someone
+    // chose it there, or a room set automatically since would be lost.
+    private static void SetRoom(PartyBooking from, PartyBooking to, bool movedLocation)
+    {
+        PartyRoomSource source = to.RoomSource is PartyRoomSource.Automatic or PartyRoomSource.WholeVenue ? PartyRoomSource.Automatic : PartyRoomSource.NotChosen;
+
+        if (from.RoomSource == PartyRoomSource.Person || (from.RoomSource == PartyRoomSource.NotChosen && from.Room is not null))
+        {
+            (to.Room, to.RoomSource) = (from.Room, PartyRoomSource.Person);
+        }
+
+        // The other location's rooms are different rooms, so an automatic one doesn't go with it. Nor does
+        // the blank that moving it leaves count as choosing no room.
+        if (movedLocation && (to.RoomSource == PartyRoomSource.Automatic || to.Room is null))
+        {
+            (to.Room, to.RoomSource) = (null, source);
+        }
+    }
+
     // Everything the booking form edits. Status, payment dates and audit fields are deliberately
-    // not here: they only change through their own methods.
+    // not here: they only change through their own methods. Nor is the room: see SetRoom.
     private static void CopyEditableFields(PartyBooking from, PartyBooking to)
     {
         to.StartUtc = from.StartUtc;
@@ -463,7 +526,6 @@ public class PartyBookingService(
         to.ContactEmail = from.ContactEmail;
         to.ExpectedChildren = from.ExpectedChildren;
         to.ExpectedAdults = from.ExpectedAdults;
-        to.Room = from.Room;
         to.MenuType = from.MenuType;
         to.PartyHostUserId = from.PartyHostUserId;
         to.AllergyNotes = from.AllergyNotes;

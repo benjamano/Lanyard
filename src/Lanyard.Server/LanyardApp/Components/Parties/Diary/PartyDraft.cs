@@ -73,6 +73,34 @@ public sealed class PartyDraft
     public TimeOnly? Laser { get; private set; }
 
     public string? Room { get; set; }
+
+    // Whether the room was chosen on this form, rather than being the one the party had when it opened.
+    private bool _roomChosen;
+    private bool RoomChosen => _roomChosen || PartyRooms.Normalise(Room) != PartyRooms.Normalise(_saved?.Room);
+
+    private PartyRoomSetup? _roomRules;
+
+    /// <summary>The location's room rules, once they're known.</summary>
+    public void UseRoomRules(PartyRoomSetup? rules) => _roomRules = rules;
+
+    /// <summary>The room rules give it the whole venue, whatever room was picked.</summary>
+    public bool IsWholeVenueByRule => Date is DateOnly day
+        && PartyRoomRules.WillTakeWholeVenue(PartyType, HireKind, LocationId, RotaTime.ToUtc(day, Start), RotaTime.ToUtc(day, End), _saved, _roomRules, DateTime.UtcNow);
+
+    public bool TakesWholeVenue => Date is not null && ToBooking().TakesWholeVenue;
+
+    /// <summary>Leaving the room blank gets this party one automatically when it's saved.</summary>
+    public bool RoomIsAutomatic => _timings?.AutoRoomEnabled == true && _saved is null && HireKind != PrivateHireKind.LaserTagAndPlay;
+
+    /// <summary>The other location's rooms are different rooms, so it only has one back where it was saved.</summary>
+    public void MoveTo(int locationId)
+    {
+        LocationId = locationId;
+        Room = locationId == _saved?.LocationId ? _saved.Room : null;
+        _roomChosen = false;
+        _roomRules = null;
+    }
+
     public string PartyType { get; set; } = string.Empty;
     public PartyMenuType Menu { get; set; }
     public string? HostUserId { get; set; }
@@ -291,7 +319,7 @@ public sealed class PartyDraft
             (draft.LocationId, draft.Date, draft.Start, draft.End) = (LocationId, Date, Start, End);
             (draft.StartCleared, draft.EndCleared) = (StartCleared, EndCleared);
         });
-        Take(PartyPart.Room, () => draft.Room = Room);
+        Take(PartyPart.Room, () => (draft.Room, draft._roomChosen) = RoomChosen ? (Room, true) : (draft.Room, false));
         Take(PartyPart.Type, () => draft.PartyType = PartyType);
         Take(PartyPart.Child, () => (draft.ChildName, draft.Turning) = (ChildName, Turning));
         Take(PartyPart.Guests, () => (draft.Children, draft.Adults) = (Children, Adults));
@@ -316,6 +344,8 @@ public sealed class PartyDraft
     public PartyBooking ToBooking()
     {
         DateOnly day = Date ?? throw new InvalidOperationException("The party has no date yet.");
+        bool wholeVenue = IsWholeVenueByRule;
+        string type = Hire ? string.Empty : PartyType;
 
         return new PartyBooking
         {
@@ -327,8 +357,12 @@ public sealed class PartyDraft
             EndUtc = RotaTime.ToUtc(day, End),
             EatTimeUtc = Eat is TimeOnly eat ? RotaTime.ToUtc(day, eat) : null,
             LaserTagTimeUtc = Laser is TimeOnly laser ? RotaTime.ToUtc(day, laser) : null,
-            Room = Room,
-            PartyType = PartyType,
+            Room = wholeVenue ? null : Room,
+            RoomSource = wholeVenue ? PartyRoomSource.WholeVenue : RoomChosen ? PartyRoomSource.Person
+                // It had the whole venue for being another type.
+                : _saved is { RoomSource: PartyRoomSource.WholeVenue } && (_saved.PartyType != type || _saved.HireKind != HireKind) ? PartyRoomSource.Automatic
+                : _saved?.RoomSource ?? PartyRoomSource.NotChosen,
+            PartyType = type,
             MenuType = Menu,
             PartyHostUserId = HostUserId,
             ChildName = ChildName,
@@ -348,14 +382,14 @@ public sealed class PartyDraft
     }
 
     // How it's drawn in the diary while it's being booked. Null until it has a day and a length.
-    public WhatsOnItem? ToItem()
+    public WhatsOnItem? ToItem(PartyRoomSetup? roomRules = null)
     {
         if (Date is null || End <= Start)
         {
             return null;
         }
 
-        WhatsOnItem item = PartyWhatsOnSource.ToItem(ToBooking());
+        WhatsOnItem item = PartyWhatsOnSource.ToItem(ToBooking(), roomRules);
         string blank = Hire ? "New hire" : "New party";
         bool named = !string.IsNullOrWhiteSpace(Hire ? ContactName : ChildName);
 
@@ -375,7 +409,7 @@ public sealed class PartyDraft
     {
         date.ToString("ddd d MMM", RotaFormat.Uk),
         $"{Start:HH\\:mm}–{End:HH\\:mm}",
-        PartyRooms.Normalise(Room)
+        IsWholeVenueByRule ? "Whole venue" : PartyRooms.Normalise(Room)
     }.Where(x => x is not null));
 
     public static string TimeText(TimeOnly time) => time.ToString("HH:mm", CultureInfo.InvariantCulture);

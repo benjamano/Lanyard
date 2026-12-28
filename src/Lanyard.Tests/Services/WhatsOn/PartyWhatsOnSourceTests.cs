@@ -102,6 +102,36 @@ public class PartyWhatsOnSourceTests
     }
 
     [TestMethod]
+    public async Task GetItemsAsync_SaysWhenTheRoomRulesGiveAPartyItsRoom_AndWhichHaveNone()
+    {
+        DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(options);
+        PartyBooking laser = await SeedAsync(options, location, x => (x.PartyType, x.Room, x.RoomSource) = ("Laser", "Room 1", PartyRoomSource.Automatic));
+        PartyBooking unplaced = await SeedAsync(options, location, x => (x.PartyType, x.RoomSource) = ("Play", PartyRoomSource.Automatic));
+        PartyBooking whole = await SeedAsync(options, location, x => (x.PartyType, x.RoomSource) = ("Shoot", PartyRoomSource.WholeVenue));
+        PartyBooking hire = await SeedAsync(options, location, x => x.HireKind = PrivateHireKind.LaserTagAndPlay);
+
+        Mock<ICompanyFeatureService> features = new();
+        features.Setup(x => x.IsEnabledForLocationAsync(It.IsAny<int>(), CompanyFeature.Parties)).ReturnsAsync(true);
+        Mock<IPartyAutoRoomService> rules = new();
+        rules.Setup(x => x.GetSetupAsync(location.Id)).ReturnsAsync(Result<PartyRoomSetup?>.Ok(new PartyRoomSetup(
+            [new(["laser"], false, false, false, ["Room 1"], FromMinutes: 25), new([], false, true, false, ["Room 1"])], ["Room 1"], 30, null)));
+
+        Result<List<WhatsOnItem>> result = await new PartyWhatsOnSource(new PartyBookingService(SchedulingTestHelpers.GetFactory(options)), features.Object, rules.Object)
+            .GetItemsAsync(SchedulingTestHelpers.ManagerScopeFor(location), location.CompanyId, location.Id, Day, Day, includeCancelled: false);
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+        WhatsOnItem Item(PartyBooking party) => result.Data!.Single(x => x.Id == party.Id);
+        Assert.AreEqual(laser.StartUtc.AddMinutes(25), Item(laser).InRoomFromUtc);
+        Assert.AreEqual(laser.EndUtc, Item(laser).InRoomUntilUtc);
+        Assert.IsTrue(Item(unplaced).NeedsRoom);
+        Assert.IsTrue(Item(whole).TakesWholeVenue);
+        Assert.IsFalse(Item(whole).IsWholeVenueByRule, "its rule gives a room now, so one can be picked");
+        Assert.IsTrue(Item(hire).IsWholeVenueByRule);
+        Assert.IsFalse(Item(whole).NeedsRoom || Item(laser).NeedsRoom);
+    }
+
+    [TestMethod]
     public async Task GetItemsAsync_APrivateHireHasNoFoodAndCountsGuests()
     {
         DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();

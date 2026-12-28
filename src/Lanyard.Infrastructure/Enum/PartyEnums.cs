@@ -7,6 +7,17 @@ public enum PartyBookingStatus
     Cancelled = 1
 }
 
+// Who decided a party's room. Automatic rooms only ever move parties that aren't Person, so a room (or
+// "no room yet") that someone chose stays as they left it, unless the party's rule gives it the whole venue.
+// WholeVenue is a party that one of the location's rules gives every room to, so it has no room of its own. Stored as ints - never renumber.
+public enum PartyRoomSource
+{
+    NotChosen = 0,
+    Automatic = 1,
+    Person = 2,
+    WholeVenue = 3
+}
+
 // What a private hire is for. A booking with no hire kind is a kids' party. Stored as ints - never
 // renumber.
 public enum PrivateHireKind
@@ -27,6 +38,16 @@ public static class PrivateHireKindExtensions
     };
 
     public static IReadOnlyList<PrivateHireKind> All { get; } = [PrivateHireKind.PlayOnly, PrivateHireKind.LaserTagAndPlay, PrivateHireKind.LaserTagOnly];
+}
+
+// The food ordered on an imported booking. None means the import looked and found none. Both means some of
+// each, so staff choose the food sheet.
+public enum ImportedPartyFood
+{
+    None = 0,
+    Hot = 1,
+    Cold = 2,
+    Both = 3
 }
 
 // Which food sheet the party gets: the hot meal tally sheet or the cold sandwich sheet.

@@ -57,6 +57,15 @@ public class PostgresAllergyRetentionTests
             AllergiesGiven = allergies is not null,
             AllergyConsentUtc = allergies is null ? null : endUtc.AddDays(-3)
         });
+
+        if (allergies is not null)
+        {
+            PartyBookingRequest request = new() { PartyBookingId = party.Id, CompanyId = location.CompanyId };
+            request.SetText(allergies);
+            request.MarkRead(endUtc.AddDays(-3), "manager");
+            ctx.PartyBookingRequests.Add(request);
+        }
+
         await ctx.SaveChangesAsync();
 
         return party.Id;
@@ -111,6 +120,13 @@ public class PostgresAllergyRetentionTests
         {
             Assert.IsTrue(new[] { upcoming, recent, justUnder }.All(x => notes[x] == "Egg"), "A party under 30 days old lost its allergies.");
             Assert.IsTrue(new[] { justOver, old, cancelled, elsewhere }.All(x => notes[x] is null), "Old allergies were kept.");
+        }
+
+        await using (ApplicationDbContext ctx = db.CreateContext())
+        {
+            Dictionary<Guid, PartyBookingRequest> requests = await ctx.PartyBookingRequests.AsNoTracking().ToDictionaryAsync(x => x.PartyBookingId);
+            Assert.IsTrue(new[] { upcoming, recent, justUnder }.All(x => requests[x].Text == "Egg" && requests[x].ReadUtc is not null), "A party under 30 days old lost its request.");
+            Assert.IsTrue(new[] { justOver, old, cancelled, elsewhere }.All(x => requests[x].Text is null && requests[x].ReadUtc is null), "Old requests were kept.");
         }
 
         Assert.AreEqual(0, await service.PurgeAsync(CancellationToken.None), "A second run has nothing left to do.");

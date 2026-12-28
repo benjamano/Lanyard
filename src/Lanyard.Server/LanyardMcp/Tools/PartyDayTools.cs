@@ -68,10 +68,10 @@ public class PartyDayTools(IPartyDayService partyDay, AgentCaller caller, TimePr
         DateTime now = NowUtc;
         PartyDayParty? clash = board is null ? null : PartyDayRules.RoomClash(board, party, party.DelayMinutes, now);
 
-        return new PartyDayInfo(party.Id, party.Title, party.PartyType, party.IsProvisional, party.Guests, party.Adults, party.Room, party.HostName, party.MenuType?.ToString(),
+        return new PartyDayInfo(party.Id, party.Title, party.PartyType, party.IsProvisional, party.Guests, party.Adults, party.Room ?? (party.TakesWholeVenue ? party.Place : null), party.HostName, party.MenuType?.ToString(),
             party.AllergyNotes is not null, party.Notes, party.Phone, party.DelayMinutes, party.Next?.Kind.ToString(),
             [.. party.Steps.Select(x => new PartyDayStepInfo(x.Kind.ToString(), AgentText.DateAndTime(x.PlannedUtc), AgentText.DateAndTime(x.DueUtc), AgentText.DateAndTime(x.DoneUtc),
                 x.IsLate(now) ? x.MinutesLate(now) : 0))],
-            clash is null ? null : $"{clash.Title} is due in {clash.Room} at {AgentText.DateAndTime(clash.Steps[0].DueUtc)}, before this party finishes.");
+            clash is null ? null : $"{clash.Title} needs its room ({clash.Place}) at {AgentText.DateAndTime(clash.NeedsRoomUtc)}, before this party is out of it.");
     }
 }

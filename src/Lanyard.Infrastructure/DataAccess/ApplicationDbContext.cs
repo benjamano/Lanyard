@@ -72,6 +72,7 @@ namespace Lanyard.Infrastructure.DataAccess
         public DbSet<ClientSelfTestCheck> ClientSelfTestChecks { get; set; }
         public DbSet<KioskSignIn> KioskSignIns { get; set; }
         public DbSet<KioskActivity> KioskActivities { get; set; }
+        public DbSet<KioskEvent> KioskEvents { get; set; }
         public DbSet<ProjectionProgram> ProjectionPrograms { get; set; }
         public DbSet<ProjectionProgramStep> ProjectionProgramSteps { get; set; }
         public DbSet<ClientAvailableScreen> ClientAvailableScreens { get; set; }
@@ -177,9 +178,13 @@ namespace Lanyard.Infrastructure.DataAccess
         public DbSet<PartyLocationSettings> PartyLocationSettings { get; set; }
         public DbSet<PartyMenuItem> PartyMenuItems { get; set; }
         public DbSet<PartyRoom> PartyRooms { get; set; }
+        public DbSet<PartyRoomRule> PartyRoomRules { get; set; }
         public DbSet<PartyDocumentTemplate> PartyDocumentTemplates { get; set; }
         public DbSet<BookingImportSettings> BookingImportSettings { get; set; }
         public DbSet<BookingImportRun> BookingImportRuns { get; set; }
+        public DbSet<BookingImportPartyType> BookingImportPartyTypes { get; set; }
+        public DbSet<PartyBookingRequest> PartyBookingRequests { get; set; }
+        public DbSet<BookedSession> BookedSessions { get; set; }
         public DbSet<ChatConversation> ChatConversations { get; set; }
         public DbSet<ChatMember> ChatMembers { get; set; }
         public DbSet<ChatMessage> ChatMessages { get; set; }
@@ -317,6 +322,15 @@ namespace Lanyard.Infrastructure.DataAccess
                 entity.HasOne(x => x.Client).WithMany().HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.Cascade);
                 entity.HasOne(x => x.KioskSignIn).WithMany().HasForeignKey(x => x.KioskSignInId).OnDelete(DeleteBehavior.Cascade);
                 entity.HasIndex(x => new { x.ClientId, x.AtUtc });
+                entity.HasIndex(x => x.AtUtc);
+            });
+
+            modelBuilder.Entity<KioskEvent>(entity =>
+            {
+                entity.HasOne(x => x.Client).WithMany().HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasIndex(x => new { x.ClientId, x.AtUtc });
+
+                // The retention sweep deletes by age across every kiosk.
                 entity.HasIndex(x => x.AtUtc);
             });
 
@@ -1125,6 +1139,19 @@ namespace Lanyard.Infrastructure.DataAccess
                 .HasIndex(x => x.LocationId)
                 .IsUnique();
 
+            modelBuilder.Entity<PartyRoomRule>()
+                .HasIndex(x => x.LocationId);
+
+            modelBuilder.Entity<PartyRoomRule>()
+                .Property(x => x.Words)
+                .HasMaxLength(PartyRoomRule.WordsMaxLength);
+
+            modelBuilder.Entity<PartyRoomRule>()
+                .HasOne(x => x.Location)
+                .WithMany()
+                .HasForeignKey(x => x.LocationId)
+                .OnDelete(DeleteBehavior.Restrict);
+
             // A re-import matches an existing booking on (location, source, ref), so that pair is
             // unique among imported rows. Hand-entered parties have a null ExternalRef and are
             // exempt via the filtered index.
@@ -1142,6 +1169,40 @@ namespace Lanyard.Infrastructure.DataAccess
                 .WithMany()
                 .HasForeignKey(x => x.LocationId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<BookingImportPartyType>()
+                .HasIndex(x => new { x.LocationId, x.PartyType })
+                .IsUnique();
+
+            modelBuilder.Entity<BookingImportPartyType>()
+                .HasOne(x => x.Location)
+                .WithMany()
+                .HasForeignKey(x => x.LocationId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // One row per session, so importing again changes it. Also serves reading a location's days.
+            modelBuilder.Entity<BookedSession>()
+                .HasIndex(x => new { x.LocationId, x.StartUtc, x.EndUtc, x.Name, x.ExternalSource })
+                .IsUnique();
+
+            modelBuilder.Entity<BookedSession>()
+                .HasOne(x => x.Location)
+                .WithMany()
+                .HasForeignKey(x => x.LocationId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<PartyBookingRequest>()
+                .HasKey(x => x.PartyBookingId);
+
+            modelBuilder.Entity<PartyBookingRequest>()
+                .Property(x => x.Text)
+                .HasMaxLength(PartyBookingRequest.MaxLength);
+
+            modelBuilder.Entity<PartyBookingRequest>()
+                .HasOne(x => x.PartyBooking)
+                .WithOne()
+                .HasForeignKey<PartyBookingRequest>(x => x.PartyBookingId)
+                .OnDelete(DeleteBehavior.Cascade);
 
             modelBuilder.Entity<BookingImportRun>()
                 .HasIndex(x => new { x.LocationId, x.StartedAtUtc });

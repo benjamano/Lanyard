@@ -11,6 +11,12 @@ internal static class KioskProfile
     private static readonly string Identity = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "lanyardClient");
     private static readonly string Marker = Path.Combine(Identity, "made-by-the-virtual-kiosk-tests.txt");
 
+    // Where the kiosk keeps its log.
+    public static readonly string Logs = Path.Combine(Identity, "logs");
+
+    // Where it keeps the laser games it records by itself.
+    public static readonly string LaserGames = Path.Combine(Identity, "laser-games");
+
     private static readonly string Songs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), "LanyardCache");
 
     private static readonly string[] Folders =

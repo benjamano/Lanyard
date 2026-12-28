@@ -36,8 +36,8 @@ public class JustStepClientTests
         return response;
     }
 
-    private static Task<Lanyard.Infrastructure.DTO.Result<IReadOnlyList<ExternalBookingDto>>> Fetch(JustStepClient client)
-        => client.FetchBookingsAsync("user@example.com", "pw", new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31));
+    private static Task<Lanyard.Infrastructure.DTO.Result<IReadOnlyList<ExternalBookingDto>>> Fetch(JustStepClient client, bool withEmails = false)
+        => client.FetchBookingsAsync(new JustStepVisit("user@example.com", "pw"), new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31), withEmails);
 
     [TestMethod]
     public void IsEmailVerificationGate_SpotsRedirectOrPageWording()
@@ -141,5 +141,101 @@ public class JustStepClientTests
         var result = await Fetch(client);
 
         Assert.AreEqual("Signed in, but Just Step Online's report page looked different than expected.", result.Error);
+    }
+
+    private static JustStepClient GetClientWithReport(string report) => GetClient(request => request.RequestUri!.AbsolutePath switch
+    {
+        "/admin/login" when request.Method == HttpMethod.Get => Html(LoginPage),
+        "/admin/login" => Redirect("https://juststeponline.com/admin"),
+        "/admin/booking-reports" => Html("<script>var TOKEN = 'report-token';</script>"),
+        _ => Html(report)
+    });
+
+    private const string OneBooking = """
+        <table>
+          <tr><th>Party Ref</th><th>Party Time</th><th>Contact</th><th>Tel No</th><th>Child Name</th><th>Party Type / Comments</th><th>No.Of children</th><th>Total Due</th><th>Discount</th><th>Paid</th><th>Balance Due</th><th>Book Type</th></tr>
+          <tr><td colspan="12">Friday 04-12-2026</td></tr>
+          <tr><td>101</td><td>10:30AM - 12:30PM</td><td>Alex Carter</td><td>07700900001</td><td>Robin Carter,2020-12-04,</td><td>Play Party</td><td>10</td><td>180.00</td><td>0.00</td><td>50.00</td><td>130.00</td><td>Confirmed</td></tr>
+          <tr><td colspan="6">Totals for Friday 04-12-2026</td><td>10</td><td>0.00</td><td>50</td><td>130</td><td></td></tr>
+        </table>
+        """;
+
+    [TestMethod]
+    public async Task Fetch_ReportAsExpected_ReturnsItsBookings()
+    {
+        var result = await Fetch(GetClientWithReport(OneBooking));
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+        Assert.AreEqual("101", result.Data!.Single().Ref);
+    }
+
+    private sealed class DroppedConnection : MemoryStream
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => throw new IOException("The response ended prematurely.");
+    }
+
+    // Answers the ordinary report, then drops the connection partway through the one with the emails.
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task Fetch_ConnectionDropsPartwayThrough_OnlyFailsForTheReportItself(bool onEmails)
+    {
+        int reports = 0;
+        JustStepClient client = GetClient(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/admin/login" when request.Method == HttpMethod.Get => Html(LoginPage),
+            "/admin/login" => Redirect("https://juststeponline.com/admin"),
+            "/admin/booking-reports" => Html("<script>var TOKEN = 'report-token';</script>"),
+            _ => ++reports == (onEmails ? 2 : 1) ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new DroppedConnection()) } : Html(OneBooking)
+        });
+
+        var result = await Fetch(client, withEmails: true);
+
+        Assert.AreEqual(onEmails, result.IsSuccess, result.Error);
+
+        if (onEmails)
+        {
+            Assert.AreEqual("101", result.Data!.Single().Ref);
+        }
+        else
+        {
+            Assert.AreEqual("Couldn't reach Just Step Online. Check the connection and try again.", result.Error);
+        }
+    }
+
+    [TestMethod]
+    public async Task Fetch_ReportWithoutThePartyTable_Fails()
+    {
+        var result = await Fetch(GetClientWithReport("<h1>Our new reports</h1>"));
+
+        Assert.IsFalse(result.IsSuccess);
+        Assert.AreEqual(JustStepClient.ReportChangedMessage, result.Error);
+    }
+
+    // Bookings past the cut-off would look like they had been removed from Just Step, and be cancelled.
+    [TestMethod]
+    public async Task Fetch_ReportOverTheSizeLimit_FailsRatherThanReadingPartOfIt()
+    {
+        var result = await Fetch(GetClientWithReport(OneBooking + new string(' ', JustStepClient.MaxResponseBytes)));
+
+        Assert.IsFalse(result.IsSuccess);
+        Assert.AreEqual(JustStepClient.PageTooLongMessage, result.Error);
+    }
+
+    [TestMethod]
+    public async Task TestLogin_SignInPageOverTheSizeLimit_Fails()
+    {
+        var result = await GetClient(_ => Html(new string(' ', JustStepClient.MaxResponseBytes + 1))).TestLoginAsync("user@example.com", "pw");
+
+        Assert.IsFalse(result.IsSuccess);
+    }
+
+    [TestMethod]
+    public async Task Fetch_ReportExactlyAtTheSizeLimit_IsRead()
+    {
+        var result = await Fetch(GetClientWithReport(OneBooking + new string(' ', JustStepClient.MaxResponseBytes - OneBooking.Length)));
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+        Assert.AreEqual(1, result.Data!.Count);
     }
 }

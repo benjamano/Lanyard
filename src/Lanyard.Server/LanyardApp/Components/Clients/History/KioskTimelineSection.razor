@@ -1,0 +1,212 @@
+@using Lanyard.Application.Services.Clients
+@using Lanyard.Infrastructure.DTO.Scheduling
+@using System.Globalization
+
+@implements IDisposable
+
+@inject IKioskTimelineService _timelines
+@inject TimeProvider _clock
+
+@* What happened to a kiosk on one day. The server keeps it, so it works while the kiosk is offline. *@
+<div class="history-bar">
+    <div class="history-day">
+        <LyButton Icon="chevron-left" AriaLabel="Day before" Disabled="@(ShownDay <= FirstDay)" OnClick="@(() => GoToAsync(ShownDay.AddDays(-1)))" />
+        <label class="history-date">
+            <strong>@ShownDay.ToString("dddd d MMMM", RotaFormat.Uk)</strong>
+            <input type="date" aria-label="Day" value="@ShownDay.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)"
+                   min="@FirstDay.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" max="@Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" @onchange="PickAsync" />
+        </label>
+        <LyButton Icon="chevron-right" AriaLabel="Day after" Disabled="@(ShownDay >= Today)" OnClick="@(() => GoToAsync(ShownDay.AddDays(1)))" />
+    </div>
+    <LySegmented TValue="bool" Options="@Filters" AriaLabel="What to show" Value="@ProblemsOnly" ValueChanged="@ProblemsOnlyChanged" />
+</div>
+
+@if (_error is not null)
+{
+    <LyLoadError Message="@_error" OnRetry="LoadAsync" />
+}
+else if (_timeline is null)
+{
+    <LySkeleton Shape="LySkeletonShape.Rows" Count="6" Card="true" />
+}
+else if (_timeline.Entries.Count == 0)
+{
+    <LyCard>
+        <LyEmptyState Icon="calendar" Title="@(_timeline.KeptSinceUtc is null ? "Nothing recorded yet" : "Nothing happened on this day")" />
+    </LyCard>
+}
+else
+{
+    <div class="history-stack">
+        <section class="ly-card history-strip" aria-label="Online and offline">
+            <div class="history-track">
+                @foreach (KioskDayBar bar in KioskHistoryDisplay.Bars(_timeline.Entries, ShownDay, _timeline.KeptSinceUtc, _clock.GetUtcNow().UtcDateTime))
+                {
+                    <i class="@bar.Kind" style="@(string.Create(CultureInfo.InvariantCulture, $"left:{bar.Left:0.###}%;width:{bar.Width:0.###}%"))"></i>
+                }
+            </div>
+            <div class="history-hours" aria-hidden="true">
+                @for (int hour = 0; hour <= 24; hour += 3)
+                {
+                    <span class="@(hour % 6 == 0 ? null : "wide")">@hour.ToString("00")<span class="wide">:00</span></span>
+                }
+            </div>
+            <div class="history-key">
+                <span><b></b>Online</span>
+                <span><b class="off"></b>Offline</span>
+                <span><b class="game"></b>Laser game</span>
+            </div>
+        </section>
+
+        @if (Shown.Count == 0)
+        {
+            <LyCard><LyEmptyState Icon="circle-check" Title="No problems on this day" /></LyCard>
+        }
+        else
+        {
+            <LyCard Flush="true">
+                <ul class="ly-list">
+                    @foreach (KioskTimelineEntry entry in Shown)
+                    {
+                        <li>
+                            <div class="ly-list-row history-row @KioskHistoryDisplay.Tone(entry)">
+                                <span class="history-time">@KioskHistoryDisplay.Time(entry, ShownDay)</span>
+                                <LyIcon Name="@KioskHistoryDisplay.Icon(entry.Kind)" Size="18" />
+                                <span class="ly-list-main">
+                                    <span class="ly-list-title">@entry.What</span>
+                                    @if (entry.Detail is not null)
+                                    {
+                                        <span class="ly-list-meta">@entry.Detail</span>
+                                    }
+                                </span>
+                                @if (IsOnKiosk(entry))
+                                {
+                                    @if (entry.Kind == KioskTimelineKind.LaserGame)
+                                    {
+                                        <button type="button" class="history-link" @onclick="@(() => OnOpenGame.InvokeAsync(entry))">Packets</button>
+                                    }
+                                    else if (entry.IsProblem)
+                                    {
+                                        <button type="button" class="history-link" @onclick="@(() => OnOpenLog.InvokeAsync(KioskHistoryDisplay.LogAround(entry, ShownDay)))">Log</button>
+                                    }
+                                }
+                            </div>
+                        </li>
+                    }
+                </ul>
+            </LyCard>
+        }
+    </div>
+}
+
+@code {
+    private static readonly IReadOnlyList<(bool, string, string?)> Filters = [(false, "Everything", null), (true, "Problems", null)];
+    private static readonly TimeSpan RefreshEvery = TimeSpan.FromSeconds(30);
+
+    [Parameter, EditorRequired] public Guid ClientId { get; set; }
+
+    /// <summary>Null is today, whenever that is.</summary>
+    [Parameter] public DateOnly? Day { get; set; }
+    [Parameter] public EventCallback<DateOnly?> DayChanged { get; set; }
+    [Parameter] public bool ProblemsOnly { get; set; }
+    [Parameter] public EventCallback<bool> ProblemsOnlyChanged { get; set; }
+
+    [Parameter] public EventCallback<KioskLogPeriod> OnOpenLog { get; set; }
+
+    [Parameter] public EventCallback<KioskTimelineEntry> OnOpenGame { get; set; }
+
+    private readonly CancellationTokenSource _closed = new();
+    private KioskTimeline? _timeline;
+    private string? _error;
+    private (Guid, DateOnly)? _loadedFor;
+    private int _newestLoad;
+
+    private DateOnly Today => RotaTime.Today(_clock.GetUtcNow().UtcDateTime);
+    private DateOnly ShownDay => Day ?? Today;
+
+    private DateOnly FirstDay
+    {
+        get
+        {
+            DateOnly kept = Today.AddDays(-KioskHistoryDisplay.DaysOnTimeline);
+
+            return _timeline?.KeptSinceUtc is DateTime since && RotaTime.LocalDate(since) > kept ? RotaTime.LocalDate(since) : kept;
+        }
+    }
+
+    // Newest first: what just happened is usually what they came for.
+    private List<KioskTimelineEntry> Shown => [.. _timeline!.Entries.Where(x => x.IsProblem || !ProblemsOnly).OrderByDescending(x => x.AtUtc)];
+
+    protected override void OnInitialized() => _ = RefreshLoopAsync();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // The page draws this again whenever any kiosk changes.
+        if (_loadedFor != (ClientId, ShownDay))
+        {
+            _loadedFor = (ClientId, ShownDay);
+            _timeline = null;
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        int load = ++_newestLoad;
+        DateOnly day = ShownDay;
+        Result<KioskTimeline> result = await _timelines.GetAsync(ClientId, RotaTime.StartOfDayUtc(day), RotaTime.StartOfDayUtc(day.AddDays(1)).AddTicks(-1));
+
+        // A slow answer mustn't replace one asked for after it.
+        if (load != _newestLoad)
+        {
+            return;
+        }
+
+        // What is already there stays when one refresh fails.
+        _timeline = result.Data ?? _timeline;
+        _error = _timeline is null ? result.Error : null;
+    }
+
+    private Task GoToAsync(DateOnly day) => DayChanged.InvokeAsync(day == Today ? null : day);
+
+    private async Task PickAsync(ChangeEventArgs e)
+    {
+        if (DateOnly.TryParseExact(e.Value?.ToString(), "yyyy-MM-dd", out DateOnly day))
+        {
+            await GoToAsync(day < FirstDay ? FirstDay : day > Today ? Today : day);
+        }
+    }
+
+    // Older than that and the kiosk has deleted it.
+    private bool IsOnKiosk(KioskTimelineEntry entry) => RotaTime.LocalDate(entry.AtUtc) > Today.AddDays(-KioskHistoryDisplay.DaysOnKiosk);
+
+    private async Task RefreshLoopAsync()
+    {
+        using PeriodicTimer timer = new(RefreshEvery);
+
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_closed.Token))
+            {
+                await InvokeAsync(async () =>
+                {
+                    if (ShownDay == Today && !_closed.IsCancellationRequested)
+                    {
+                        await LoadAsync();
+                        StateHasChanged();
+                    }
+                });
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            // The section closed.
+        }
+    }
+
+    public void Dispose()
+    {
+        _closed.Cancel();
+        _closed.Dispose();
+    }
+}

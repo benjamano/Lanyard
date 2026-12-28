@@ -1,4 +1,5 @@
 using Lanyard.App.Components.Parties.Diary;
+using Lanyard.Application.Services.Parties;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 
@@ -42,6 +43,96 @@ public class PartyDraftTests
         Assert.AreEqual(new TimeOnly(13, 15), draft.Eat);
         Assert.AreEqual(new TimeOnly(12, 30), draft.Laser);
         Assert.IsFalse(draft.IsDirty);
+    }
+
+    private static readonly PartyRoomSetup RoomRules = new(
+        [new PartyRoomPick(["shoot"], AnyPrivateHire: true, AllOthers: false, WholeVenue: true, []), new PartyRoomPick([], false, AllOthers: true, false, ["Party room 1"])],
+        ["Party room 1"], 30, null);
+
+    private static PartyDraft FutureDraft(string? room = "Party room 1") => PartyDraft.New(1, RotaTime.Today(DateTime.UtcNow).AddDays(30), new TimeOnly(12, 0), room);
+
+    [TestMethod]
+    public void AWholeVenueRule_ComesBeforeThePickedRoom_WhileThePartyMatchesIt()
+    {
+        PartyDraft draft = FutureDraft();
+        draft.HireKind = PrivateHireKind.PlayOnly;
+        Assert.IsFalse(draft.IsWholeVenueByRule, "automatic rooms are off");
+        Assert.AreEqual("Party room 1", draft.ToBooking().Room);
+
+        draft.UseRoomRules(RoomRules);
+
+        Assert.IsTrue(draft.IsWholeVenueByRule);
+        Assert.IsTrue(draft.TakesWholeVenue);
+        Assert.IsNull(draft.ToBooking().Room);
+        StringAssert.EndsWith(draft.Summary, "Whole venue");
+
+        draft.HireKind = null;
+        Assert.IsFalse(draft.IsWholeVenueByRule);
+        Assert.AreEqual("Party room 1", draft.ToBooking().Room, "the picked room comes back");
+
+        draft.PartyType = "Shoot & Slide";
+        Assert.IsTrue(draft.IsWholeVenueByRule);
+    }
+
+    [TestMethod]
+    public void AWholeVenueRuleForNewBookingsOnly_LeavesAnOlderHireItsRoom_UntilItsTypeChanges()
+    {
+        PartyBooking saved = Saved();
+        DateOnly day = RotaTime.Today(DateTime.UtcNow).AddDays(30);
+        (saved.StartUtc, saved.EndUtc) = (RotaTime.ToUtc(day, new TimeOnly(12, 0)), RotaTime.ToUtc(day, new TimeOnly(14, 0)));
+        (saved.HireKind, saved.Room, saved.RoomSource, saved.CreateDate) = (PrivateHireKind.PlayOnly, "Party room 1", PartyRoomSource.Person, DateTime.UtcNow.AddDays(-2));
+
+        PartyDraft draft = PartyDraft.From(saved);
+        draft.UseRoomRules(RoomRules with { SinceUtc = DateTime.UtcNow.AddDays(-1) });
+
+        Assert.IsFalse(draft.IsWholeVenueByRule);
+        Assert.AreEqual("Party room 1", draft.ToBooking().Room);
+
+        draft.HireKind = PrivateHireKind.LaserTagOnly;
+        Assert.IsTrue(draft.IsWholeVenueByRule);
+    }
+
+    [TestMethod]
+    public void TheRuleIsPickedByWhatWillBeSaved_NotATypeLeftFromBeforeItWasAHire()
+    {
+        PartyDraft draft = FutureDraft();
+        draft.UseRoomRules(RoomRules with { Rules = [new PartyRoomPick(["shoot"], false, false, WholeVenue: true, []), RoomRules.Rules[1]] });
+        draft.PartyType = "Shoot & Slide";
+        Assert.IsTrue(draft.IsWholeVenueByRule);
+
+        draft.HireKind = PrivateHireKind.PlayOnly;
+
+        Assert.IsFalse(draft.IsWholeVenueByRule);
+        Assert.AreEqual("Party room 1", draft.ToBooking().Room);
+    }
+
+    [TestMethod]
+    public void AWholeVenueParty_ThatBecomesAnotherType_IsShownGivingItBack()
+    {
+        PartyBooking saved = Saved();
+        DateOnly day = RotaTime.Today(DateTime.UtcNow).AddDays(30);
+        (saved.StartUtc, saved.EndUtc) = (RotaTime.ToUtc(day, new TimeOnly(12, 0)), RotaTime.ToUtc(day, new TimeOnly(14, 0)));
+        (saved.PartyType, saved.RoomSource) = ("Shoot & Slide", PartyRoomSource.WholeVenue);
+        PartyDraft draft = PartyDraft.From(saved);
+        draft.UseRoomRules(RoomRules);
+        Assert.IsTrue(draft.TakesWholeVenue);
+
+        draft.PartyType = "Play";
+
+        Assert.IsFalse(draft.TakesWholeVenue);
+    }
+
+    [TestMethod]
+    public void AHireThatHasStarted_KeepsTheRoomItHas()
+    {
+        PartyBooking saved = Saved();
+        (saved.StartUtc, saved.EndUtc) = (DateTime.UtcNow.AddHours(-30), DateTime.UtcNow.AddHours(-28));
+        (saved.HireKind, saved.Room, saved.RoomSource) = (PrivateHireKind.LaserTagAndPlay, "Party room 1", PartyRoomSource.Person);
+
+        PartyDraft draft = PartyDraft.From(saved);
+        draft.UseRoomRules(RoomRules);
+
+        Assert.IsFalse(draft.IsWholeVenueByRule);
     }
 
     [TestMethod]
@@ -232,5 +323,58 @@ public class PartyDraftTests
 
         Assert.IsFalse(draft.IsDirty);
         Assert.AreEqual(0, draft.Check(PartyPart.When).Count);
+    }
+
+    [TestMethod]
+    public void ToBooking_SaysWhoChoseTheRoom()
+    {
+        Assert.AreEqual(PartyRoomSource.NotChosen, NewDraft().ToBooking().RoomSource);
+        Assert.AreEqual(PartyRoomSource.Person, NewDraft(room: "Party Room 1").ToBooking().RoomSource);
+
+        PartyBooking saved = Saved();
+        (saved.Room, saved.RoomSource) = ("Party Room 2", PartyRoomSource.Automatic);
+        PartyDraft draft = PartyDraft.From(saved);
+        Assert.AreEqual(PartyRoomSource.Automatic, draft.ToBooking().RoomSource);
+
+        draft.Room = null;
+        Assert.AreEqual(PartyRoomSource.Person, draft.ToBooking().RoomSource);
+    }
+
+    [TestMethod]
+    public void MoveTo_ClearsTheRoom_AndBringsItBackWithTheLocation()
+    {
+        PartyBooking saved = Saved();
+        (saved.Room, saved.RoomSource) = ("Party Room 2", PartyRoomSource.Automatic);
+        PartyDraft draft = PartyDraft.From(saved);
+
+        draft.MoveTo(saved.LocationId + 1);
+        Assert.IsNull(draft.Room);
+
+        draft.MoveTo(saved.LocationId);
+        Assert.AreEqual("Party Room 2", draft.ToBooking().Room);
+        Assert.AreEqual(PartyRoomSource.Automatic, draft.ToBooking().RoomSource);
+    }
+
+    [TestMethod]
+    public void TakesWholeVenue_CanBeAskedBeforeThereIsADate() =>
+        Assert.IsFalse(PartyDraft.New(1, null, null, null).TakesWholeVenue);
+
+    [TestMethod]
+    public void Onto_KeepsARoomSetSinceTheFormWasOpened_UnlessOneWasChosenOnIt()
+    {
+        PartyBooking opened = Saved();
+        PartyDraft untouched = PartyDraft.From(opened);
+        PartyDraft chosen = PartyDraft.From(opened);
+        chosen.Room = "Party Room 1";
+        PartyBooking latest = Saved();
+        (latest.Room, latest.RoomSource) = ("Party Room 2", PartyRoomSource.Automatic);
+
+        PartyBooking kept = untouched.Onto(latest, PartyPart.Room).ToBooking();
+        PartyBooking changed = chosen.Onto(latest, PartyPart.Room).ToBooking();
+
+        Assert.AreEqual("Party Room 2", kept.Room);
+        Assert.AreEqual(PartyRoomSource.Automatic, kept.RoomSource);
+        Assert.AreEqual("Party Room 1", changed.Room);
+        Assert.AreEqual(PartyRoomSource.Person, changed.RoomSource);
     }
 }

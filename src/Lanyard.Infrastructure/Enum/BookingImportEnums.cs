@@ -29,6 +29,9 @@ namespace Lanyard.Infrastructure.Enum
         Scheduled = 1,
 
         // An admin pressed "Run now" on the booking import page.
-        Manual = 2
+        Manual = 2,
+
+        // An admin brought in sessions from before the import was on. Only counts sessions, no parties.
+        PastSessions = 3
     }
 }

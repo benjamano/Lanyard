@@ -2,8 +2,7 @@ using Lanyard.Infrastructure.Enum;
 
 namespace Lanyard.Infrastructure.DTO.WhatsOn;
 
-// What a "What's on" entry came from. Parties today; ordinary bookings (soft play sessions,
-// laser tag slots) will be another source later. Not stored, so free to grow.
+// What a "What's on" entry came from. Not stored, so free to grow.
 public enum WhatsOnKind
 {
     Party = 0
@@ -45,11 +44,25 @@ public record WhatsOnItem
     // True for a private hire, where Children counts guests of any age.
     public bool CountsGuests { get; init; }
 
-    // The play area and the laser tag are both hired out and no one room was given, so nothing else
-    // can be booked alongside it.
+    // It has every room and none of its own (PartyBooking.TakesWholeVenue), so nothing else can be booked
+    // alongside it.
     public bool TakesWholeVenue { get; init; }
 
+    // The location's room rules give it the whole venue, so it can't be put in a room instead.
+    public bool IsWholeVenueByRule { get; init; }
+
     public string? Room { get; init; }
+
+    // When it has its room, if that isn't the whole time: a laser party that goes in after its games.
+    public DateTime? RoomStartUtc { get; init; }
+    public DateTime? RoomEndUtc { get; init; }
+
+    public DateTime InRoomFromUtc => RoomStartUtc ?? StartUtc;
+    public DateTime InRoomUntilUtc => RoomEndUtc ?? EndUtc;
+
+    // The location's room rules found it nowhere to go.
+    public bool NeedsRoom { get; init; }
+
     public string? HostName { get; init; }
     public string? AllergyNotes { get; init; }
 
@@ -66,6 +79,16 @@ public record WhatsOnItem
 
 // Someone on the published rota that day.
 public record WhatsOnStaff(string UserId, string Name, string? Position, int? PositionColorIndex, DateTime StartUtc, DateTime EndUtc);
+
+// A session people book tickets for (open play, a disco), as totals. Adults is null when it isn't known, and
+// Places when how many it holds was never read.
+public record WhatsOnSession(Guid Id, string Name, DateTime StartUtc, DateTime EndUtc, int Bookings, int Children, int? Adults, int? Places)
+{
+    public int Booked => Children + (Adults ?? 0);
+
+    // Without the adults it would promise places that have gone.
+    public int? PlacesLeft => Places is int places && Adults is not null ? Math.Max(0, places - Booked) : null;
+}
 
 public record WhatsOnTotals(int Items, int Children, int Adults, int HotFood, int ColdFood, int Unpaid, decimal BalanceDue, int Provisional)
 {
@@ -108,6 +131,9 @@ public record WhatsOnDay(DateOnly Date, List<WhatsOnItem> Items, List<WhatsOnSta
 {
     // People, not shifts. Kept apart from Staff so a public screen can have it without the names.
     public int StaffCount { get; init; } = Staff.Select(x => x.UserId).Distinct().Count();
+
+    // For signed-in staff only: PublicWhatsOn leaves them out.
+    public List<WhatsOnSession> Sessions { get; init; } = [];
 
     // Cut down for a screen nobody is signed in to: each entry's head count isn't known.
     public bool IsPublic { get; init; }

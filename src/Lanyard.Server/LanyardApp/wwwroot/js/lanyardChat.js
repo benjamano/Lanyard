@@ -182,6 +182,11 @@ window.lanyardChat = (() => {
             return el ? el.scrollHeight : 0;
         },
 
+        // For keepPosition when the reader may not be at the top.
+        distanceFromEnd(el) {
+            return el ? el.scrollHeight - el.scrollTop : 0;
+        },
+
         keepPosition(el, previousHeight) {
             if (el) {
                 el.scrollTop = el.scrollHeight - previousHeight;

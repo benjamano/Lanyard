@@ -12,6 +12,7 @@ using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.DTO;
 using Lanyard.Shared.Enum;
+using Lanyard.Shared.LaserGame;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Server;
@@ -217,6 +218,62 @@ public class DashboardWidgetStyleTests
         StringAssert.Contains(html, ">7:41<");
         StringAssert.Contains(html, "left of 15:00");
         StringAssert.Contains(html, "width: 51%");
+    }
+
+    [TestMethod]
+    [DataRow(GameStatus.NotStarted, GameMode.FastSolo, 600, "Next game</span> Fast solo, 10 minutes<")]
+    [DataRow(GameStatus.NotStarted, null, 60, "Next game</span> 1 minute<")]
+    [DataRow(GameStatus.NotStarted, GameMode.FastSolo, 0, null)]
+    [DataRow(GameStatus.InGame, GameMode.FastSolo, 600, null)]
+    public async Task LaserGame_BetweenGames_SaysWhatTheBoxIsSetTo(GameStatus status, GameMode? mode, int seconds, string? expected)
+    {
+        Guid clientId = Guid.NewGuid();
+        _factory.Services.GetRequiredService<ILaserGameStatusStore>().UpdateStatus(clientId, new LaserGameStatusDTO
+        {
+            ClientId = clientId, Status = status, GameMode = mode, TotalTimeSeconds = seconds
+        });
+
+        string html = await RenderAsync<RenderClientZoneLaserGameStatusWidget>(new ClientZoneLaserGameStatusWidget { ClientId = clientId, ShowTimeLeft = true });
+
+        if (expected is null)
+        {
+            Assert.DoesNotContain("Next game", html);
+        }
+        else
+        {
+            Assert.Contains(expected, html);
+        }
+    }
+
+    [TestMethod]
+    public async Task LaserGame_DoesNotSayTheGameIs0MinutesLong_WhenTheLengthIsNotKnown()
+    {
+        Guid clientId = Guid.NewGuid();
+        _factory.Services.GetRequiredService<ILaserGameStatusStore>().UpdateStatus(clientId, new LaserGameStatusDTO
+        {
+            ClientId = clientId, Status = GameStatus.InGame, TimeRemainingSeconds = 461, LastUpdateUtc = DateTime.UtcNow.AddMinutes(1)
+        });
+
+        string html = await RenderAsync<RenderClientZoneLaserGameStatusWidget>(new ClientZoneLaserGameStatusWidget { ClientId = clientId, ShowTimeLeft = true });
+
+        Assert.Contains(">7:41<", html);
+        Assert.DoesNotContain("0:00", html);
+        Assert.DoesNotContain("ly-widget-bar", html);
+    }
+
+    [TestMethod]
+    [DataRow(GameMode.FastTeam, "laser-scoreboard-red")]
+    [DataRow(GameMode.StandardSolo, "laser-scoreboard-solo")]
+    public async Task Scoreboard_KeepsTheLastGamesLayout_WhenTheBoxIsSetToAnotherMode(GameMode played, string expected)
+    {
+        Guid clientId = Guid.NewGuid();
+        _factory.Services.GetRequiredService<ILaserGameStatusStore>().UpdateStatus(clientId, new LaserGameStatusDTO
+        {
+            ClientId = clientId, GameMode = played.IsSolo() ? GameMode.FastTeam : GameMode.StandardSolo, ScoresGameMode = played,
+            PlayerScores = [new() { GunId = 1, Team = Team.Red, Score = 10 }]
+        });
+
+        Assert.Contains(expected, await RenderAsync<RenderClientZoneLaserScoreboardWidget>(new ClientZoneLaserScoreboardWidget { ClientId = clientId }));
     }
 
     [TestMethod]

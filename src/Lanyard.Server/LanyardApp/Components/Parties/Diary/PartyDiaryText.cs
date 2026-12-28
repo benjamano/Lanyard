@@ -41,6 +41,10 @@ public static class PartyDiaryText
             $"{where} from {RotaFormat.LocalTime(clash.FromUtc)} to {RotaFormat.LocalTime(clash.ToUtc)}");
     }
 
+    // "No room is free for Leo from 11:30 to 13:30".
+    public static (string Who, string When) NeedsRoom(WhatsOnItem item) =>
+        ($"No room is free for {FirstName(item)}", $"from {RotaFormat.LocalTime(item.InRoomFromUtc)} to {RotaFormat.LocalTime(item.InRoomUntilUtc)}");
+
     // "Leo" from "Leo, 7": the age would make the sentence hard to follow.
     private static string FirstName(WhatsOnItem item) => item.CountsGuests
         ? item.ShortTitle ?? item.Title

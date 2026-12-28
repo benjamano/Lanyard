@@ -1725,5 +1725,33 @@
       "A kiosk's Sign-in settings show who is signed in now, with a Sign out button, and who did what there in the last 90 days. A checklist task ticked on the kiosk is recorded with the name of whoever is signed in.",
       "AI agents can turn kiosk sign-in on and off, choose the ways to sign in and which screens ask for it, and which widgets show before that."
     ]
+  },
+  {
+    "version": "1.5.4",
+    "releaseDate": "2026-12-28",
+    "summary": "Lanyard can set party rooms for you, bring in more from Just Step Online, including how full each session is, and show Admins what happened on a kiosk. Live cameras are more reliable too.",
+    "details": [
+      "Fixed: for a few minutes after a kiosk restarted, its live camera could keep dropping back to \"Starting camera…\".",
+      "Fixed: a live camera could sometimes fail to start, or be replaced by \"The kiosk's camera didn't respond\" just after you switched to another camera.",
+      "Fixed: changing camera while another was still starting or stopping could leave the wrong picture, a black screen or an error over the new one. A camera that doesn't respond now says so sooner.",
+      "Fixed: if Just Step Online changes its booking report or sends one too long to read in full, the import now fails and raises an alert. Before, it could say No changes or cancel parties that were still booked.",
+      "Fixed: a party with two or more food lines in Just Step Online could be imported with the wrong contact, child and party type.",
+      "Admins can have Lanyard choose the room for each party. The rules are set for each location under Party rooms on the Booking import page, and are off until you switch them on.",
+      "A rule matches words in the party type, or any private hire, and gives those parties a room or the whole venue. You choose which rooms to try first, and whether a party has its room the whole time or only for part of it.",
+      "Choose whether the rules are for new bookings only or for parties already booked too, and see what would change before saving. A room somebody chose is kept, unless a rule gives the party the whole venue: that party can't be put in a room.",
+      "Party day's room warnings count from when the next party needs its room, not from when it arrives. A party that plays laser tag first no longer sets them off early.",
+      "The diary says when a party has no free room, and shows a party that has the whole venue across every room.",
+      "Admins can choose what else comes in from Just Step Online, under What to bring in on the Booking import page: private hires, hot or cold food, requests typed on bookings and the parent's email. All of it is off until you switch it on.",
+      "A request typed on a booking shows on the party's page to Admins and Managers, as unread until somebody marks it as read. It's deleted 30 days after the party.",
+      "Admins can also bring in how many people have booked tickets for each session in Just Step Online, as totals without names. They show above the day's parties, with how many places are left online, and past sessions can be brought in too.",
+      "If a lot of upcoming parties go missing from Just Step Online at once, the import no longer cancels them. It raises an alert so you can check.",
+      "Booking import is split into sections in the new look: Just Step Online, What to bring in, Party rooms and Import runs.",
+      "AI agents acting for an Admin can look up, preview and change the room rules, and choose what comes in from Just Step Online. For Admins and Managers they can also see how full booked sessions are.",
+      "Kiosks now keep about 14 days of their log on their own disk, so it's still there after a restart or crash. Admins can have their AI agent search it by time, or for errors only.",
+      "Fixed: changing the game mode or length on the laser control box did nothing in Lanyard until the game's clock started. The Laser game status widget now shows both under Next game, and a game's time left says how long the game is. This needs kiosk client 1.0.57 or later.",
+      "Kiosks that read the laser tag system now record every game by themselves and keep it for about 14 days. Admins can have their AI agent look through a game's packets, including the ones Lanyard doesn't recognise.",
+      "Admins can have their AI agent say what happened to a kiosk around a given time, for the last 90 days: restarts, lost connections, updates, camera drops, screen changes and laser games.",
+      "A kiosk's page has three new sections for Admins: Timeline shows what happened to it each day, Logs searches its log, and Laser games shows what the laser tag system sent in each game. They replace the Diagnostics window, except in the classic look."
+    ]
   }
 ]

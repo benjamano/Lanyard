@@ -361,9 +361,11 @@ export const videoViewer = (() => {
             await pc.setRemoteDescription({ type: 'offer', sdp: sdpOffer });
             session.remoteDescSet = true;
 
-            const early = earlyCandidates.get(sessionId) || [];
+            // Those that came before the offer, then those that came while it was being applied.
+            const waiting = [...(earlyCandidates.get(sessionId) || []), ...session.pendingCandidates];
             earlyCandidates.delete(sessionId);
-            for (const candidate of early) {
+            session.pendingCandidates = [];
+            for (const candidate of waiting) {
                 await pc.addIceCandidate(candidate).catch(() => { });
             }
 
@@ -415,9 +417,10 @@ export const videoViewer = (() => {
                 earlyCandidates.delete(sessionId);
 
                 // Only blank the element if it's showing this session: a replacement session on
-                // the same element may already be live when an old one is cleaned up.
+                // the same element may already be live when an old one is cleaned up, including an
+                // old one that never got a picture.
                 const video = document.getElementById(videoElementId);
-                if (video && session && (!session.stream || video.srcObject === session.stream)) {
+                if (video && session?.stream && video.srcObject === session.stream) {
                     video.srcObject = null;
                 }
             } catch {

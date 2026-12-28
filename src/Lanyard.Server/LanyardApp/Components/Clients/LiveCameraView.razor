@@ -9,7 +9,6 @@
      checked the user's role; this checks the camera's kiosk belongs to the viewer's company. *@
 
 @implements IAsyncDisposable
-@implements IVideoViewerHandle
 @using Lanyard.App.Components.Dashboards
 @using Lanyard.Application.Services.Clients
 @using Lanyard.Application.Services.VideoStreaming
@@ -20,6 +19,8 @@
 @inject IVideoStreamSignalingService _signalingService
 @inject IOptions<VideoStreamingOptions> _videoStreamingOptions
 @inject ILogger<LiveCameraView> _logger
+@inject Lanyard.App.Services.ICircuitConnection _connection
+@inject TimeProvider _time
 
 <div class="live-camera @(FixedAspect ? "live-camera-fixed" : "live-camera-fill")">
     <video id="@_videoElementId"
@@ -166,8 +167,14 @@
 
         _startPending = false;
 
+        int generation = ++_generation;
         await StopCurrentAsync();
-        await StartAsync(++_generation);
+
+        // That can take a minute when the camera's page has gone, and a newer start may have taken over.
+        if (generation == _generation && !_disposeCts.IsCancellationRequested)
+        {
+            await StartAsync(generation);
+        }
     }
 
     private async Task StartAsync(int generation)
@@ -204,11 +211,18 @@
             _selfRef ??= DotNetObjectReference.Create(this);
             _videoModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./video-stream.js");
 
+            if (generation != _generation || _disposeCts.IsCancellationRequested)
+            {
+                return;
+            }
+
+            VideoStart start = new(generation, ReceiveOfferAsync, ReceiveIceCandidateAsync, SessionEndedAsync);
+
             Result<Guid> session = Kiosk is not null
                 ? await _signalingService.CreateSessionAsync(SourceClientId, Kiosk.ClientId, Kiosk.ViewerToken,
-                    DeviceName, EnableAudio, IdealWidth, IdealHeight, this, _disposeCts.Token)
+                    DeviceName, EnableAudio, IdealWidth, IdealHeight, start, _disposeCts.Token)
                 : await _signalingService.CreateStaffSessionAsync(SourceClientId, DeviceName, EnableAudio,
-                    IdealWidth, IdealHeight, this, _disposeCts.Token);
+                    IdealWidth, IdealHeight, start, _disposeCts.Token);
 
             if (generation != _generation || _disposeCts.IsCancellationRequested)
             {
@@ -238,6 +252,12 @@
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Failed to start a live camera view of client {ClientId}", SourceClientId);
+
+            if (generation != _generation || _disposeCts.IsCancellationRequested)
+            {
+                return;
+            }
+
             SetError(FriendlyError(ex.Message), retry: true);
         }
     }
@@ -287,17 +307,15 @@
         catch (ObjectDisposedException) { }
     }
 
-    public async Task ReceiveOfferAsync(Guid sessionId, string sdpOffer)
+    private async Task ReceiveOfferAsync(int generation, Guid sessionId, string sdpOffer)
     {
         string? answerSdp = null;
         bool wentLive = false;
 
         await InvokeAsync(async () =>
         {
-            // Only the current session, or one whose start hasn't returned its id yet. A stale
-            // offer would otherwise build a peer connection nothing ever closes.
-            if (_disposeCts.IsCancellationRequested || _videoModule is null
-                || (_sessionId is Guid current && current != sessionId))
+            // A replaced start's late offer would otherwise pass for the new camera's picture.
+            if (_disposeCts.IsCancellationRequested || _videoModule is null || generation != _generation)
             {
                 return;
             }
@@ -307,7 +325,7 @@
 
             // Only a start still in progress goes live: a late offer from a session the watchdog
             // already gave up on mustn't hide the error.
-            if (_state == ViewState.Connecting && (_sessionId == sessionId || _sessionId is null))
+            if (_state == ViewState.Connecting && generation == _generation)
             {
                 _state = ViewState.Live;
                 _error = null;
@@ -332,7 +350,7 @@
         }
     }
 
-    public async Task ReceiveIceCandidateAsync(Guid sessionId, string candidateJson)
+    private async Task ReceiveIceCandidateAsync(Guid sessionId, string candidateJson)
     {
         await InvokeAsync(async () =>
         {
@@ -350,7 +368,7 @@
         });
     }
 
-    public async Task SessionEndedAsync(Guid sessionId, string? error)
+    private async Task SessionEndedAsync(Guid sessionId, string? error)
     {
         await InvokeAsync(async () =>
         {
@@ -361,7 +379,15 @@
             }
 
             _sessionId = null;
+            int generation = _generation;
             await StopViewerAsync(sessionId);
+
+            // That can take a minute when the browser is away, and a new start may have taken over.
+            if (generation != _generation)
+            {
+                return;
+            }
+
             await SetLiveAsync(false);
 
             if (!_autoRetried && !_disposeCts.IsCancellationRequested)
@@ -381,7 +407,7 @@
     {
         try
         {
-            await Task.Delay(ConnectTimeout, _disposeCts.Token);
+            await Task.Delay(ConnectTimeout, _time, _disposeCts.Token);
         }
         catch (OperationCanceledException)
         {
@@ -397,8 +423,9 @@
 
             // Bumping the generation makes StartAsync end the session if it does come back late.
             _generation++;
-            await StopCurrentAsync();
+            // Before tidying up, which can take another minute when the camera's page has gone.
             SetError("The kiosk's camera didn't respond. Check it's online, then try again.", retry: true);
+            await StopCurrentAsync();
         });
     }
 
@@ -406,7 +433,10 @@
     {
         try
         {
-            await Task.Delay(delay, _disposeCts.Token);
+            CancellationToken disposed = _disposeCts.Token;
+            await Task.Delay(delay, disposed);
+            // A page whose browser has gone runs on for minutes, and mustn't hold the camera meanwhile.
+            await _connection.WhenConnectedAsync(disposed);
         }
         catch (OperationCanceledException)
         {
@@ -499,6 +529,8 @@
             }
         }
         catch (JSDisconnectedException) { }
+        // The browser is away, so the call timed out. The retry still has to happen, for when it's back.
+        catch (OperationCanceledException) { }
         catch (ObjectDisposedException) { }
         catch (InvalidOperationException) { }
     }
@@ -522,6 +554,7 @@
             }
         }
         catch (JSDisconnectedException) { }
+        catch (OperationCanceledException) { }
 
         _selfRef?.Dispose();
         _disposeCts.Dispose();

@@ -31,15 +31,26 @@
                 </div>
             }
 
-            @if (Rooms.Count > 0 && _party.Status == PartyBookingStatus.Booked)
+            @if (Rooms.Count > 0 && !IsWholeVenueByRule && _party.Status == PartyBookingStatus.Booked)
             {
-                <h3>Room</h3>
-                <PartyRoomPicker Rooms="@Rooms" Items="@Items" StartUtc="@_party.StartUtc" EndUtc="@_party.EndUtc" Except="@_party.Id"
+                <h3>
+                    Room
+                    @if (_party.HasAutomaticRoom)
+                    {
+                        <LyBadge>Automatic</LyBadge>
+                    }
+                </h3>
+                <PartyRoomPicker Rooms="@Rooms" Items="@Items" StartUtc="@Item.InRoomFromUtc" EndUtc="@Item.InRoomUntilUtc" Except="@_party.Id" NoneLabel="@(_party.TakesWholeVenue ? "Whole venue" : "No room yet")"
                                  Value="@_party.Room" Disabled="@_busy" ValueChanged="@SetRoomAsync" />
             }
 
             <dl class="pk-facts">
-                @if (Rooms.Count == 0 && _party.Room is string room)
+                @if (IsWholeVenueByRule)
+                {
+                    <dt>Room</dt>
+                    <dd>Whole venue</dd>
+                }
+                else if (Rooms.Count == 0 && _party.Room is string room)
                 {
                     <dt>Room</dt>
                     <dd>@room</dd>
@@ -158,8 +169,12 @@
         return party.BalanceDue is decimal due ? $"{deposit}, {PartyDiaryText.Money(due)} to pay" : deposit;
     }
 
-    private Task SetRoomAsync(string? room) =>
-        RunAsync(userId => _partyBookingService.SetRoomAsync(Scope, _party!.Id, room, userId), room is null ? "Room cleared." : $"Moved to {room}.");
+    private bool IsWholeVenueByRule => Item.IsWholeVenueByRule && _party?.TakesWholeVenue == true;
+
+    // Choosing "Whole venue" again isn't choosing no room.
+    private Task SetRoomAsync(string? room) => room is null && _party!.TakesWholeVenue
+        ? Task.CompletedTask
+        : RunAsync(userId => _partyBookingService.SetRoomAsync(Scope, _party!.Id, room, userId), room is null ? "Room cleared." : $"Moved to {room}.");
 
     private Task MarkPaidAsync() =>
         RunAsync(userId => _partyBookingService.SetBalancePaidAsync(Scope, _party!.Id, true, userId), "Marked as paid in full.");

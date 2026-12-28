@@ -141,7 +141,7 @@ public sealed class KioskEnrolmentClient(
             }
 
             display.ShowCode(started.PairingCode, started.ExpiresUtc);
-            log($"Waiting to be paired. Pairing code {started.PairingCode}.");
+            log("Waiting to be paired. The code is on the screen.");
 
             string? credential = await WaitForApprovalAsync(started, cancellationToken);
 

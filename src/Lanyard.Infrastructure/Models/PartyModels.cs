@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations.Schema;
 using Lanyard.Infrastructure.Enum;
 
 namespace Lanyard.Infrastructure.Models
@@ -44,6 +45,10 @@ namespace Lanyard.Infrastructure.Models
         public int? ExpectedAdults { get; set; }
 
         public string? Room { get; set; }
+        public PartyRoomSource RoomSource { get; set; }
+
+        [NotMapped]
+        public bool HasAutomaticRoom => RoomSource == PartyRoomSource.Automatic && !string.IsNullOrWhiteSpace(Room);
 
         public PartyMenuType MenuType { get; set; }
 
@@ -65,6 +70,12 @@ namespace Lanyard.Infrastructure.Models
         public PrivateHireKind? HireKind { get; set; }
 
         public bool IsPrivateHire => HireKind is not null;
+
+        // It has every room and none of its own: a Laser tag + Play hire always does, and so does a party that
+        // one of the location's room rules gives the whole venue. Where no rule says so, choosing a room for it
+        // takes it out of the rest.
+        public bool TakesWholeVenue => string.IsNullOrWhiteSpace(Room)
+            && (RoomSource == PartyRoomSource.WholeVenue || HireKind == PrivateHireKind.LaserTagAndPlay);
 
         // "Ava's party" / "Private hire: Laser tag + Play".
         public string DisplayName => HireKind is PrivateHireKind kind
@@ -92,6 +103,11 @@ namespace Lanyard.Infrastructure.Models
 
         public DateTime? ExternalLastImportedUtc { get; set; }
 
+        // What the external system last said, so that what a person chose here stays until it says
+        // something else. HireKind and MenuType hold what the party uses.
+        public PrivateHireKind? ExternalHireKind { get; set; }
+        public ImportedPartyFood? ExternalFood { get; set; }
+
         // How far behind the party is running on the day, set from Party day. It moves what's still to
         // come there and leaves the booked times alone. It only counts while the party still starts at
         // DelayStartUtc, so a party booked for another time is on time again.
@@ -108,6 +124,43 @@ namespace Lanyard.Infrastructure.Models
         public decimal? BalanceDue =>
             BalancePaidUtc is not null ? 0m
             : TotalPrice is decimal total ? Math.Max(0m, total - (DepositPaidUtc is not null ? DepositAmount ?? 0m : 0m)) : null;
+    }
+
+    // What a customer typed when they booked on the external system. It can mention a child's allergies
+    // or health, so only the party's own page shows it, to signed-in staff. It has its own table so that
+    // nothing that loads a PartyBooking (kiosks, printouts, the parent's page, agents) has it to show.
+    // Never log it. The text is deleted 30 days after the party, or when the party is cancelled.
+    public class PartyBookingRequest : ICompanyOwned
+    {
+        public const int MaxLength = 1000;
+
+        public required Guid PartyBookingId { get; set; }
+        public PartyBooking? PartyBooking { get; set; }
+
+        public required int CompanyId { get; set; }
+        public Company? Company { get; set; }
+
+        public string? Text { get; private set; }
+
+        public DateTime? ReadUtc { get; private set; }
+        public string? ReadByUserId { get; private set; }
+
+        // Different text hasn't been read by anyone yet. Null deletes it.
+        public bool SetText(string? text)
+        {
+            if (Text == text)
+            {
+                return false;
+            }
+
+            (Text, ReadUtc, ReadByUserId) = (text, null, null);
+            return true;
+        }
+
+        public void MarkRead(DateTime now, string userId) => (ReadUtc, ReadByUserId) = (now, userId);
+
+        // It has still been read, once the account of whoever read it is erased.
+        public void ForgetReader() => ReadByUserId = null;
     }
 
     // Something that happened at a party on the day ("arrived at 10:41"), marked from Party day. Kept
@@ -190,6 +243,43 @@ namespace Lanyard.Infrastructure.Models
         }
     }
 
+    // One of a location's rules for automatic rooms. The lowest SortOrder that matches a party is its rule,
+    // and also gets first pick of the rooms. Removed rules have IsActive false.
+    public class PartyRoomRule : ICompanyOwned
+    {
+        public const int WordsMaxLength = 200;
+
+        public Guid Id { get; set; }
+
+        public required int CompanyId { get; set; }
+        public Company? Company { get; set; }
+
+        public required int LocationId { get; set; }
+        public Location? Location { get; set; }
+
+        public int SortOrder { get; set; }
+
+        // The rule matches a party whose type has one of these words (separated by commas), or any private
+        // hire when AnyPrivateHire is on. AllOthers is the last rule, for every party no other rule matches.
+        public string? Words { get; set; }
+        public bool AnyPrivateHire { get; set; }
+        public bool AllOthers { get; set; }
+
+        // What its parties get: the whole venue, or the first free one of these rooms. The ids are PartyRooms;
+        // one that has been removed is skipped.
+        public bool WholeVenue { get; set; }
+        public List<Guid> RoomIds { get; set; } = [];
+
+        // When they have the room: from this long after they arrive, for this long. Null is until they leave.
+        public int FromMinutes { get; set; }
+        public int? ForMinutes { get; set; }
+
+        public bool IsActive { get; set; } = true;
+
+        public DateTime UpdateDate { get; set; }
+        public string? UpdatedByUserId { get; set; }
+    }
+
     // Per-location party rules. One row per location, created on first save; no row = the defaults.
     public class PartyLocationSettings
     {
@@ -204,6 +294,13 @@ namespace Lanyard.Infrastructure.Models
         public int DefaultLengthMinutes { get; set; } = 120;
         public int? EatTimeOffsetMinutes { get; set; }
         public int? LaserTagOffsetMinutes { get; set; }
+
+        // Automatic rooms, from the location's PartyRoomRules. AutoRoomSinceUtc is when the rules were last
+        // saved for new bookings only, so parties booked before then stay as they are; null covers them all.
+        // AutoRoomClearMinutes is how long a room needs between two parties.
+        public bool AutoRoomEnabled { get; set; }
+        public DateTime? AutoRoomSinceUtc { get; set; }
+        public int AutoRoomClearMinutes { get; set; } = 30;
 
         // What the parent page and invitation say about the venue. A parent can change their answers
         // until 18:00 this many days before the party.

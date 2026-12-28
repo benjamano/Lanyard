@@ -116,7 +116,7 @@
             _redScores = status.PlayerScores.Where(x => x.Team == Team.Red).OrderByDescending(x => x.Score).ToList().AsQueryable();
             _greenScores = status.PlayerScores.Where(x => x.Team == Team.Green).OrderByDescending(x => x.Score).ToList().AsQueryable();
 
-            _isSolo = status.GameMode is GameMode mode && mode.IsSolo();
+            _isSolo = status.ModeOfScores() is GameMode mode && mode.IsSolo();
             _soloScores = _isSolo
                 ? status.PlayerScores
                     .OrderByDescending(x => x.Score)

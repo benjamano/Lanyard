@@ -1,4 +1,4 @@
-h3 { margin: 0 0 8px; font-size: var(--ly-text-sm); font-weight: 550; }
+h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: var(--ly-text-sm); font-weight: 550; }
 
 .pk-badges { margin-bottom: 14px; }
 

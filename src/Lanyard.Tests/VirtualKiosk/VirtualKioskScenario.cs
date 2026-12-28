@@ -143,7 +143,7 @@ public abstract class VirtualKioskScenario
 
     // The kiosk app on its own. Pass LanyardClient.Watchdog.exe to start it through the Watchdog, as
     // a venue PC does at logon.
-    private protected KioskProcess StartKiosk(string program = "Lanyard.Client.exe")
+    private protected KioskProcess StartKiosk(string program = "Lanyard.Client.exe", IReadOnlyDictionary<string, string>? settings = null)
     {
         string path = Path.Combine(_clientFolder!, program);
 
@@ -152,10 +152,30 @@ public abstract class VirtualKioskScenario
             throw new VirtualKioskException($"There's no {program} in {_clientFolder}. {ClientFolderVariable} should be the folder the kiosk app was published to.");
         }
 
-        KioskProcess kiosk = KioskProcess.Start(path, Cable.Url, NewLog("kiosk"));
+        KioskProcess kiosk = KioskProcess.Start(path, Cable.Url, NewLog("kiosk"), settings);
         _started.Add(kiosk);
 
         return kiosk;
+    }
+
+    // A camera plugged into this kiosk (see FakeCamera), ready before anything asks to show it.
+    private protected async Task<FakeCamera> PlugInCameraAsync(Guid clientId)
+    {
+        int soFar = _logs["server"].Count;
+        FakeCamera camera = FakeCamera.Start(Server, clientId);
+        _started.Add(camera);
+        await _logs["server"].WaitForAsync($"Video publisher registered for client {clientId}", TimeSpan.FromSeconds(60), soFar);
+
+        return camera;
+    }
+
+    // Closes the camera's window, and comes back once the server has let go of it. Screens showing it
+    // are told at once, and try again a few seconds later.
+    private protected async Task UnplugCameraAsync(FakeCamera camera, Guid clientId)
+    {
+        int soFar = _logs["server"].Count;
+        camera.CloseWindow();
+        await _logs["server"].WaitForAsync($"Video publisher unregistered for client {clientId}", TimeSpan.FromSeconds(15), soFar);
     }
 
     // What a release does to a kiosk: every connection drops at once, there's no server while the new
@@ -220,7 +240,7 @@ public abstract class VirtualKioskScenario
     // A show the kiosk could be given, without giving it. Returns its id.
     private protected Task<Guid> SaveShowAsync(params TestScene[] scenes) => SaveShowAsync(ScenesFrom(scenes));
 
-    private static List<ShowScene> ScenesFrom(TestScene[] scenes) =>
+    private protected static List<ShowScene> ScenesFrom(TestScene[] scenes) =>
         [.. scenes.Select((scene, index) => new ShowScene
         {
             SortOrder = index,
@@ -281,7 +301,7 @@ public abstract class VirtualKioskScenario
         }]);
     }
 
-    private async Task ShowScenesAsync(Guid clientId, List<ShowScene> scenes)
+    private protected async Task ShowScenesAsync(Guid clientId, List<ShowScene> scenes)
     {
         Guid programId = await SaveShowAsync(scenes);
 

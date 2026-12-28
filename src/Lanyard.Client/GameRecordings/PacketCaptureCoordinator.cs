@@ -538,7 +538,7 @@ public sealed class PacketCaptureCoordinator(
             SetMessage(null, false);
         }
 
-        logger.LogInformation("Replaying {Name}: {Packets} packets at {Speed}x.", name, capture.Packets.Count, speed);
+        logger.LogInformation("Replaying a recording: {Packets} packets at {Speed}x.", capture.Packets.Count, speed);
 
         // Reported on the replay's own thread, in order: a Progress<T> would post each one to the
         // thread pool, where they can land out of order or after the replay has been cleared.
@@ -558,7 +558,7 @@ public sealed class PacketCaptureCoordinator(
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "The replay of {Name} failed.", name);
+                logger.LogWarning(ex, "The replay failed.");
 
                 if (ReplayStillWanted(cancel))
                 {
@@ -570,7 +570,7 @@ public sealed class PacketCaptureCoordinator(
                 return;
             }
 
-            logger.LogInformation("Replay of {Name} ended ({End}) after {Played} of {Total} packets.", name, outcome.End, outcome.PacketsPlayed, outcome.TotalPackets);
+            logger.LogInformation("The replay ended ({End}) after {Played} of {Total} packets.", outcome.End, outcome.PacketsPlayed, outcome.TotalPackets);
 
             switch (outcome.End)
             {
