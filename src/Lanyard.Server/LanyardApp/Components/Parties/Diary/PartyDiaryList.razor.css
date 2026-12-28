@@ -33,6 +33,7 @@
 .pl :is(.pl-main > span, .pl-room) { color: var(--ly-text-2); }
 .pl-main > .pl-allergy { display: flex; align-items: baseline; gap: 5px; color: var(--ly-warning); }
 .pl-allergy ::deep .ly-icon { flex: none; transform: translateY(1px); }
+.pl-room { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .pl-pay { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; color: var(--ly-text-2); }
 .pl .is-cancelled .pl-main b { text-decoration: line-through; }
 .pl .is-cancelled { color: var(--ly-text-3); }
@@ -40,6 +41,6 @@
 @media (max-width: 767.98px) {
     .pl ul { margin: 0 -12px; border-inline: 0; border-radius: 0; }
     .pl a { grid-template-columns: 48px minmax(0, 1fr) auto; gap: 4px 10px; padding: 12px; }
-    .pl-room { max-width: 110px; text-align: right; }
+    .pl-room { align-items: flex-end; max-width: 110px; text-align: right; }
     .pl-pay { grid-column: 2 / 4; justify-content: flex-start; }
 }

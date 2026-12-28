@@ -36,6 +36,10 @@ public record PartyDayParty
     public int Guests { get; init; }
     public int? Adults { get; init; }
     public string? Room { get; init; }
+    public bool TakesWholeVenue { get; init; }
+
+    // Where it is: "Party room 2", "Whole venue" or "No room".
+    public string Place => Room ?? (TakesWholeVenue ? "Whole venue" : "No room");
     public string? HostUserId { get; init; }
     public string? HostName { get; init; }
     public PartyMenuType? MenuType { get; init; }

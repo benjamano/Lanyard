@@ -20,7 +20,13 @@
                                 <span class="pl-allergy"><LyIcon Name="triangle-exclamation-point" Size="12" />@item.AllergyNotes</span>
                             }
                         </span>
-                        <span class="pl-room">@(PartyRooms.Normalise(item.Room) ?? (item.TakesWholeVenue ? "Whole venue" : "No room"))</span>
+                        <span class="pl-room">
+                            @(PartyRooms.Normalise(item.Room) ?? (item.TakesWholeVenue ? "Whole venue" : "No room"))
+                            @if (party.HasAutomaticRoom)
+                            {
+                                <LyBadge>Automatic</LyBadge>
+                            }
+                        </span>
                         <span class="pl-pay">
                             @if (item.IsCancelled)
                             {

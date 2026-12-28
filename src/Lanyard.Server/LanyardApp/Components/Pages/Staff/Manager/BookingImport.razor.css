@@ -186,6 +186,24 @@
 
 /* Preview look ------------------------------------------------------------------------------- */
 
+.bi-section {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 760px;
+}
+
+.bi-card {
+    padding: 18px 20px 20px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+}
+
+.bi-card h2 { margin: 0 0 14px; font-size: 16px; font-weight: 620; }
+.bi-card--flush { padding: 18px 0 0; }
+.bi-card--flush h2 { padding: 0 20px; }
+
 .bi-new {
     display: flex;
     flex-direction: column;
@@ -221,10 +239,7 @@
     gap: 12px;
 }
 
-/* The save row sits under the settings, not after the run history, so it isn't lost below a long list. */
-.bi-actions {
-    margin-top: -8px;
-}
+.bi-actions { margin-top: 0; }
 
 .bi-actions-buttons {
     display: flex;

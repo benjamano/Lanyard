@@ -78,6 +78,11 @@ public sealed class PartyDraft
     private bool _roomChosen;
     private bool RoomChosen => _roomChosen || PartyRooms.Normalise(Room) != PartyRooms.Normalise(_saved?.Room);
 
+    public bool TakesWholeVenue => Date is not null && ToBooking().TakesWholeVenue;
+
+    /// <summary>Leaving the room blank gets this party one automatically when it's saved.</summary>
+    public bool RoomIsAutomatic => _timings?.AutoRoomEnabled == true && _saved is null && HireKind != PrivateHireKind.LaserTagAndPlay;
+
     /// <summary>The other location's rooms are different rooms, so it only has one back where it was saved.</summary>
     public void MoveTo(int locationId)
     {
@@ -362,14 +367,14 @@ public sealed class PartyDraft
     }
 
     // How it's drawn in the diary while it's being booked. Null until it has a day and a length.
-    public WhatsOnItem? ToItem()
+    public WhatsOnItem? ToItem(PartyRoomSetup? roomRules = null)
     {
         if (Date is null || End <= Start)
         {
             return null;
         }
 
-        WhatsOnItem item = PartyWhatsOnSource.ToItem(ToBooking());
+        WhatsOnItem item = PartyWhatsOnSource.ToItem(ToBooking(), roomRules);
         string blank = Hire ? "New hire" : "New party";
         bool named = !string.IsNullOrWhiteSpace(Hire ? ContactName : ChildName);
 
