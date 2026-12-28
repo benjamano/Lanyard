@@ -367,5 +367,26 @@ public class PartyRoomAssignerTests
         BookingImportRunView same = await RunAsync(Row("play", 10, "Play Party."), Row("laser", 10, "Lazer, Play and Inflatable Party"), Row("second", 15, "Laser party"));
 
         Assert.AreEqual(BookingImportRunStatus.NoChanges, same.Status);
+
+        async Task<string[]> PartiesAsync()
+        {
+            await using ApplicationDbContext ctx = new(options);
+
+            return [.. (await ctx.PartyBookings.AsNoTracking().OrderBy(x => x.ExternalRef).ToListAsync())
+                .Select(x => $"{x.ExternalRef} {x.Status} {x.Room} {x.RoomSource} {x.StartUtc:O} {x.UpdateDate:O}")];
+        }
+
+        string[] before = await PartiesAsync();
+
+        foreach (string unreadable in new[] { JustStepClient.ReportChangedMessage, JustStepClient.PageTooLongMessage })
+        {
+            client.Setup(c => c.FetchBookingsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Result<IReadOnlyList<ExternalBookingDto>>.Fail(unreadable));
+
+            BookingImportRunView failed = await import.RunImportAsync(company.Id, location.Id, BookingImportTrigger.Scheduled);
+
+            Assert.AreEqual(BookingImportRunStatus.Failed, failed.Status);
+            CollectionAssert.AreEqual(before, await PartiesAsync(), "a report that can't be read changes no booking and no room");
+        }
     }
 }
