@@ -38,7 +38,7 @@
             <Description>
                 <span class="py-summary">
                     <b>@RotaFormat.LocalTime(_party.StartUtc) – @RotaFormat.LocalTime(_party.EndUtc)</b>
-                    <span>@(_party.Room ?? "No room yet")</span>
+                    <span>@(_party.Room ?? (_party.TakesWholeVenue ? "Whole venue" : "No room yet"))</span>
                     <span><b>@_party.ExpectedChildren</b> @(_party.IsPrivateHire ? _party.ExpectedChildren == 1 ? "guest" : "guests" : _party.ExpectedChildren == 1 ? "child" : "children")</span>
                     @if (_party.ExpectedAdults is int adults)
                     {
@@ -106,7 +106,7 @@
                         <div>
                             <dt>Room</dt>
                             <dd>
-                                @(_party.Room ?? "No room yet")
+                                @(_party.Room ?? (_party.TakesWholeVenue ? "Whole venue" : "No room yet"))
                                 @if (_party.HasAutomaticRoom)
                                 {
                                     <LyBadge>Automatic</LyBadge>

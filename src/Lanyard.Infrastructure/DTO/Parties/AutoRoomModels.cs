@@ -1,18 +1,33 @@
+using Lanyard.Infrastructure.Enum;
+
 namespace Lanyard.Infrastructure.DTO.Parties;
 
 /// <summary>
-/// A location's automatic party rooms. LaserRoomName is there even when the room has been removed, which
-/// stops them until another is chosen. CoversBooked is false when it's only for parties booked since it
-/// was switched on. NeedRoom are the coming parties it has found no room for.
+/// A location's automatic party rooms. Rules are in order, highest priority first, and the last is always
+/// the one for all other parties. Rooms has the removed ones that a rule still names too. Types are what the
+/// coming parties are, for counting what a rule matches. NeedRoom are the coming parties without a room.
 /// </summary>
-public record AutoRooms(bool IsOn, string LaserWords, Guid? LaserRoomId, string? LaserRoomName, bool LaserRoomRemoved, bool CoversBooked, List<PartyNeedingRoom> NeedRoom);
+public record AutoRooms(bool IsOn, int ClearMinutes, List<AutoRoomRule> Rules, bool CoversBooked, DateTime? UpdateDate,
+    List<AutoRoomOption> Rooms, List<UpcomingPartyType> Types, List<PartyNeedingRoom> NeedRoom);
+
+/// <summary>One rule. Id is empty until it's saved. ForMinutes null is until they leave.</summary>
+public record AutoRoomRule(Guid Id, string? Words, bool AnyPrivateHire, bool AllOthers, bool WholeVenue, List<Guid> RoomIds, int FromMinutes = 0, int? ForMinutes = null);
+
+public record AutoRoomOption(Guid Id, string Name, bool Removed = false);
+
+public record UpcomingPartyType(string PartyType, PrivateHireKind? HireKind, int Parties);
 
 public record PartyNeedingRoom(Guid Id, string Name, DateTime StartUtc);
 
-/// <summary>What to save. IncludeBooked only matters when switching on: whether to place the parties already booked too.</summary>
-public record AutoRoomsInput(bool IsOn, string? LaserWords, Guid? LaserRoomId, bool IncludeBooked = false);
+/// <summary>What to save. IncludeBooked sets the rooms of the parties already booked too.</summary>
+public record AutoRoomsInput(bool IsOn, int ClearMinutes, List<AutoRoomRule> Rules, bool IncludeBooked = false);
 
-/// <summary>Where the coming parties would go, by room in the diary's order, and the ones that wouldn't fit.</summary>
-public record AutoRoomsPreview(List<AutoRoomCount> Rooms, List<PartyNeedingRoom> NoRoom);
+/// <summary>What saving for the parties already booked too would do: how many have each room now and after,
+/// the parties whose room would change, and the ones that would still have none.</summary>
+public record AutoRoomsPreview(List<AutoRoomCount> Rooms, List<AutoRoomChange> Changes);
 
-public record AutoRoomCount(string Room, int Parties);
+/// <summary>Room is a room's name, "Whole venue" or "No room".</summary>
+public record AutoRoomCount(string Room, int Now, int After);
+
+/// <summary>From and To are a room's name or "Whole venue", and null for no room.</summary>
+public record AutoRoomChange(Guid Id, string Name, DateTime StartUtc, string? From, string? To);

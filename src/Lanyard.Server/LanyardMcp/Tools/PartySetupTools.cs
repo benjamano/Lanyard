@@ -23,24 +23,9 @@ public record PartyMenuItemInfo(Guid Id, string Kind, string Name, string? Descr
 
 public record PartyStaffingRuleInfo(Guid Id, string AppliesTo, string? PartyType, string? PrivateHireKind, Guid PositionId, string? Position, int Staff);
 
-public record PartyNeedingRoomInfo(Guid Id, string Name, string Date, string StartTime);
-
-public record PartyAutoRoomsInfo(
-    bool On,
-    [property: Description("A party is a laser party when its type contains one of these.")] string LaserWords,
-    Guid? LaserRoomId, string? LaserRoom,
-    [property: Description("Automatic rooms have stopped until another laser room is chosen.")] bool LaserRoomRemoved,
-    [property: Description("False when it's only for parties booked since it was switched on.")] bool CoversPartiesAlreadyBooked,
-    [property: Description("Coming parties it found no room for.")] List<PartyNeedingRoomInfo> NeedRoom);
-
-public record PartyAutoRoomsPreviewInfo(
-    [property: Description("How many coming parties would go in each room.")] List<PartyRoomCountInfo> Rooms, List<PartyNeedingRoomInfo> NoRoomFree);
-
-public record PartyRoomCountInfo(string Room, int Parties);
-
 public record PartySetup(
     int LocationId, int LengthMinutes, int? EatAfterMinutes, int? LaserTagAfterMinutes, List<PartyRoomInfo> Rooms,
-    [property: Description("Rooms written on bookings that aren't in the list.")] List<UnlistedRoomInfo> RoomsNotListed, PartyAutoRoomsInfo AutomaticRooms,
+    [property: Description("Rooms written on bookings that aren't in the list.")] List<UnlistedRoomInfo> RoomsNotListed,
     List<PartyMenuItemInfo> Menu, List<PartyStaffingRuleInfo> Staffing, bool ShowNamesOnScreens, bool SayNamesInAnnouncements);
 
 public record PartyPrintoutBox(
@@ -68,7 +53,7 @@ public record PartySetupDone(string Message);
 [RequiresFeature(CompanyFeature.Parties)]
 public class PartySetupTools(
     IPartyRoomService rooms, IPartySettingsService settings, IPartyStaffingService staffing, IPartyBookingService parties, IPartyDocumentService documents,
-    IPartyAutoRoomService autoRooms, AgentCaller caller, AgentLookups lookups)
+    AgentCaller caller, AgentLookups lookups)
 {
     [McpServerTool(Name = "lanyard_party_settings_get", Title = "Party settings", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("How a location's parties are set up: usual times, rooms, menu, how many staff each kind of party needs, and where children's names may be used.")]
@@ -81,7 +66,6 @@ public class PartySetupTools(
         return new PartySetup(location, times.DefaultLengthMinutes, times.EatTimeOffsetMinutes, times.LaserTagOffsetMinutes,
             [.. AgentCaller.Unwrap(await rooms.GetRoomsAsync(scope, location)).Select(x => new PartyRoomInfo(x.Id, x.Name))],
             [.. AgentCaller.Unwrap(await rooms.GetUnlistedRoomsAsync(scope, location)).Select(x => new UnlistedRoomInfo(x.Name, x.Bookings))],
-            Describe(AgentCaller.Unwrap(await autoRooms.GetAsync(scope, location))),
             [.. AgentCaller.Unwrap(await settings.GetMenuAsync(scope, location)).Select(x => new PartyMenuItemInfo(x.Id, x.Kind.ToString(), x.Name, x.Description, x.AllergenText))],
             [.. AgentCaller.Unwrap(await staffing.GetRulesAsync(scope, location)).Select(Describe)],
             AgentCaller.Unwrap(await settings.GetShowNamesOnScreensAsync(scope, Company(scope))),
@@ -136,45 +120,6 @@ public class PartySetupTools(
 
         return new PartySetupDone("Room moved.");
     }
-
-    [McpServerTool(Name = "lanyard_party_auto_rooms_preview", Title = "Preview automatic party rooms", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Which rooms the parties already booked would go in if automatic rooms were switched on for them. Changes nothing.")]
-    public async Task<PartyAutoRoomsPreviewInfo> PreviewAutoRoomsAsync(
-        [Description("The room laser parties go in, from lanyard_party_settings_get. Leave out for the one already set.")] Guid? laserRoomId = null,
-        [Description("Words that laser party types contain, separated by commas. Leave out for the ones already set.")] string? laserWords = null,
-        [Description("Leave out for your current location.")] int? locationId = null)
-    {
-        int location = await caller.ResolveLocationAsync(locationId);
-        LocationScope scope = await caller.GetScopeAsync();
-        AutoRooms saved = AgentCaller.Unwrap(await autoRooms.GetAsync(scope, location));
-        AutoRoomsPreview preview = AgentCaller.Unwrap(await autoRooms.PreviewAsync(scope, location, laserWords ?? saved.LaserWords, laserRoomId ?? saved.LaserRoomId));
-
-        return new PartyAutoRoomsPreviewInfo([.. preview.Rooms.Select(x => new PartyRoomCountInfo(x.Room, x.Parties))], [.. preview.NoRoom.Select(Describe)]);
-    }
-
-    [McpServerTool(Name = "lanyard_party_auto_rooms_set", Title = "Set party rooms automatically", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Switches automatic party rooms on or off at a location, or changes the laser room or words. Rooms a person chose never change. "
-        + "Before switching on for parties already booked, show the person lanyard_party_auto_rooms_preview. Switching off leaves parties in the rooms they have.")]
-    public async Task<PartyAutoRoomsInfo> SetAutoRoomsAsync(
-        bool on,
-        [Description("The room laser parties go in, from lanyard_party_settings_get. Leave out to keep the one already set.")] Guid? laserRoomId = null,
-        [Description("Words that laser party types contain, separated by commas. Leave out to keep the ones already set.")] string? laserWords = null,
-        [Description("Only when switching on: also place the parties already booked. Otherwise it's for new bookings only.")] bool includePartiesAlreadyBooked = false,
-        [Description("Leave out for your current location.")] int? locationId = null)
-    {
-        int location = await caller.ResolveLocationAsync(locationId);
-        LocationScope scope = await caller.GetScopeAsync();
-        AutoRooms saved = AgentCaller.Unwrap(await autoRooms.GetAsync(scope, location));
-
-        return Describe(AgentCaller.Unwrap(await autoRooms.SaveAsync(scope, location,
-            new AutoRoomsInput(on, laserWords ?? saved.LaserWords, laserRoomId ?? saved.LaserRoomId, includePartiesAlreadyBooked), await caller.GetUserIdAsync())));
-    }
-
-    private static PartyAutoRoomsInfo Describe(AutoRooms x) =>
-        new(x.IsOn, x.LaserWords, x.LaserRoomId, x.LaserRoomName, x.LaserRoomRemoved, x.CoversBooked, [.. x.NeedRoom.Select(Describe)]);
-
-    private static PartyNeedingRoomInfo Describe(PartyNeedingRoom x) =>
-        new(x.Id, x.Name, RotaTime.LocalDate(x.StartUtc).ToString("yyyy-MM-dd"), RotaTime.LocalTime(x.StartUtc).ToString("HH:mm"));
 
     [McpServerTool(Name = "lanyard_party_menu_save", Title = "Add or change a menu item", Destructive = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Adds something to a location's party menu, or changes it if you pass its id. The allergens are printed on the food sheets exactly as written, so only use wording the person gave you.")]

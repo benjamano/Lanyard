@@ -20,6 +20,7 @@
 @inject IVideoStreamSignalingService _signalingService
 @inject IOptions<VideoStreamingOptions> _videoStreamingOptions
 @inject ILogger<LiveCameraView> _logger
+@inject Lanyard.App.Services.ICircuitConnection _connection
 
 <div class="live-camera @(FixedAspect ? "live-camera-fixed" : "live-camera-fill")">
     <video id="@_videoElementId"
@@ -361,7 +362,15 @@
             }
 
             _sessionId = null;
+            int generation = _generation;
             await StopViewerAsync(sessionId);
+
+            // That can take a minute when the browser is away, and a new start may have taken over.
+            if (generation != _generation)
+            {
+                return;
+            }
+
             await SetLiveAsync(false);
 
             if (!_autoRetried && !_disposeCts.IsCancellationRequested)
@@ -406,7 +415,10 @@
     {
         try
         {
-            await Task.Delay(delay, _disposeCts.Token);
+            CancellationToken disposed = _disposeCts.Token;
+            await Task.Delay(delay, disposed);
+            // A page whose browser has gone runs on for minutes, and mustn't hold the camera meanwhile.
+            await _connection.WhenConnectedAsync(disposed);
         }
         catch (OperationCanceledException)
         {
@@ -499,6 +511,8 @@
             }
         }
         catch (JSDisconnectedException) { }
+        // The browser is away, so the call timed out. The retry still has to happen, for when it's back.
+        catch (OperationCanceledException) { }
         catch (ObjectDisposedException) { }
         catch (InvalidOperationException) { }
     }
@@ -522,6 +536,7 @@
             }
         }
         catch (JSDisconnectedException) { }
+        catch (OperationCanceledException) { }
 
         _selfRef?.Dispose();
         _disposeCts.Dispose();

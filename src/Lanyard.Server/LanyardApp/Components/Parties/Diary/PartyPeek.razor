@@ -40,7 +40,7 @@
                         <LyBadge>Automatic</LyBadge>
                     }
                 </h3>
-                <PartyRoomPicker Rooms="@Rooms" Items="@Items" StartUtc="@_party.StartUtc" EndUtc="@_party.EndUtc" Except="@_party.Id"
+                <PartyRoomPicker Rooms="@Rooms" Items="@Items" StartUtc="@Item.InRoomFromUtc" EndUtc="@Item.InRoomUntilUtc" Except="@_party.Id" NoneLabel="@(_party.TakesWholeVenue ? "Whole venue" : "No room yet")"
                                  Value="@_party.Room" Disabled="@_busy" ValueChanged="@SetRoomAsync" />
             }
 
@@ -164,8 +164,10 @@
         return party.BalanceDue is decimal due ? $"{deposit}, {PartyDiaryText.Money(due)} to pay" : deposit;
     }
 
-    private Task SetRoomAsync(string? room) =>
-        RunAsync(userId => _partyBookingService.SetRoomAsync(Scope, _party!.Id, room, userId), room is null ? "Room cleared." : $"Moved to {room}.");
+    // Choosing "Whole venue" again isn't choosing no room.
+    private Task SetRoomAsync(string? room) => room is null && _party!.TakesWholeVenue
+        ? Task.CompletedTask
+        : RunAsync(userId => _partyBookingService.SetRoomAsync(Scope, _party!.Id, room, userId), room is null ? "Room cleared." : $"Moved to {room}.");
 
     private Task MarkPaidAsync() =>
         RunAsync(userId => _partyBookingService.SetBalancePaidAsync(Scope, _party!.Id, true, userId), "Marked as paid in full.");

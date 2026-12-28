@@ -1725,5 +1725,19 @@
       "A kiosk's Sign-in settings show who is signed in now, with a Sign out button, and who did what there in the last 90 days. A checklist task ticked on the kiosk is recorded with the name of whoever is signed in.",
       "AI agents can turn kiosk sign-in on and off, choose the ways to sign in and which screens ask for it, and which widgets show before that."
     ]
+  },
+  {
+    "version": "1.5.4",
+    "releaseDate": "2026-12-27",
+    "summary": "Lanyard can set party rooms for you, using rules you choose. A camera on a kiosk screen stays on after the kiosk restarts.",
+    "details": [
+      "Fixed: for a few minutes after a kiosk restarted, its live camera could keep dropping back to \"Starting camera…\".",
+      "Admins can have Lanyard choose the room for each party. The rules are set for each location under Party rooms on the Booking import page, and are off until you switch them on.",
+      "A rule matches words in the party type, or any private hire, and gives those parties a room or the whole venue. You choose which rooms to try first, and whether a party has its room the whole time or only for part of it.",
+      "Choose whether the rules are for new bookings only or for parties already booked too, and see what would change before saving. A room somebody chose is never changed.",
+      "The diary says when a party has no free room, and shows a party that has the whole venue across every room.",
+      "Booking import is split into sections in the new look: Just Step Online, Party rooms and Import runs.",
+      "AI agents acting for an Admin can look up, preview and change the room rules."
+    ]
   }
 ]

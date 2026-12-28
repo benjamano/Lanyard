@@ -1,3 +1,4 @@
+using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.Parties;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
@@ -21,7 +22,8 @@ public class PartyAutoRoomServiceTests
 
     private DbContextOptions<ApplicationDbContext> _options = null!;
     private Location _location = null!;
-    private Guid _laserRoom;
+    private Guid _one;
+    private Guid _two;
 
     [TestInitialize]
     public async Task SetUpAsync()
@@ -30,23 +32,34 @@ public class PartyAutoRoomServiceTests
         (_, _location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
 
         await using ApplicationDbContext ctx = new(_options);
-        PartyRoom two = new() { Id = Guid.NewGuid(), LocationId = _location.Id, Name = Two, SortOrder = 1 };
-        ctx.PartyRooms.AddRange(new PartyRoom { Id = Guid.NewGuid(), LocationId = _location.Id, Name = One }, two);
+        (_one, _two) = (Guid.NewGuid(), Guid.NewGuid());
+        ctx.PartyRooms.AddRange(new PartyRoom { Id = _one, LocationId = _location.Id, Name = One }, new PartyRoom { Id = _two, LocationId = _location.Id, Name = Two, SortOrder = 1 });
         await ctx.SaveChangesAsync();
-        _laserRoom = two.Id;
     }
 
     private static PartyRoomAssigner Assigner() => new(TimeProvider.System, NullLogger<PartyRoomAssigner>.Instance);
 
     private PartyAutoRoomService Service() => new(SchedulingTestHelpers.GetFactory(_options), Assigner(), TimeProvider.System, NullLogger<PartyAutoRoomService>.Instance);
 
-    private async Task<AutoRooms> SaveAsync(bool on, bool includeBooked = false, string? words = PartyRoomRules.DefaultWords)
+    private LocationScope Admin => SchedulingTestHelpers.AdminScope with { CompanyId = _location.CompanyId };
+
+    private static AutoRoomRule WholeVenue(string words) => new(Guid.Empty, words, false, false, WholeVenue: true, []);
+
+    private AutoRoomRule Laser(string words = "laser") => new(Guid.Empty, words, false, false, false, [_two, _one]);
+
+    private AutoRoomRule Others() => new(Guid.Empty, null, false, AllOthers: true, false, [_one]);
+
+    private AutoRoomsInput Input(bool includeBooked = false, params AutoRoomRule[] rules) => new(true, 30, rules.Length == 0 ? [WholeVenue("shoot"), Laser(), Others()] : [.. rules], includeBooked);
+
+    private async Task<AutoRooms> SaveAsync(AutoRoomsInput input)
     {
-        Result<AutoRooms> result = await Service().SaveAsync(SchedulingTestHelpers.AdminScope, _location.Id, new AutoRoomsInput(on, words, _laserRoom, includeBooked), ActingUser);
+        Result<AutoRooms> result = await Service().SaveAsync(Admin, _location.Id, input, ActingUser);
         Assert.IsTrue(result.IsSuccess, result.Error);
 
         return result.Data!;
     }
+
+    private async Task<AutoRooms> GetAsync() => (await Service().GetAsync(Admin, _location.Id)).Data!;
 
     private async Task<Guid> BookedAsync(string type, int hour, string? room = null, PartyRoomSource source = PartyRoomSource.NotChosen, PrivateHireKind? hire = null)
     {
@@ -99,38 +112,63 @@ public class PartyAutoRoomServiceTests
     }
 
     [TestMethod]
-    public async Task Get_IsOffToStartWith_WithTheUsualWords()
+    public async Task Get_IsOffToStartWith_WithEveryRoomForAllParties()
     {
-        AutoRooms rooms = (await Service().GetAsync(SchedulingTestHelpers.AdminScope, _location.Id)).Data!;
+        AutoRooms rooms = await GetAsync();
 
         Assert.IsFalse(rooms.IsOn);
-        Assert.AreEqual("laser, lazer, shoot", rooms.LaserWords);
-        Assert.IsNull(rooms.LaserRoomId);
-        Assert.IsFalse(rooms.LaserRoomRemoved);
+        Assert.AreEqual(30, rooms.ClearMinutes);
+        AutoRoomRule only = rooms.Rules.Single();
+        Assert.IsTrue(only.AllOthers);
+        CollectionAssert.AreEqual(new[] { _one, _two }, only.RoomIds);
+        Assert.IsNull(await Service().GetSetupAsync(_location.Id));
     }
 
     [TestMethod]
-    public async Task Preview_SaysWhereTheyWouldGo_AndMatchesWhatSwitchingOnDoes()
+    public async Task Get_CountsWhatTheComingPartiesAre()
     {
-        Guid laser = await BookedAsync("Laser + Play", 10);
-        Guid slide = await BookedAsync("Shoot & Slide", 11);
-        Guid play = await BookedAsync("Play", 10);
-        Guid chosen = await BookedAsync("Play", 15, Two, PartyRoomSource.Person);
+        await BookedAsync("Laser + Play", 10);
+        await BookedAsync("Laser + Play ", 14);
+        await BookedAsync("Play", 10);
+        await BookedAsync("", 16, hire: PrivateHireKind.PlayOnly);
         await BookedAsync("", 18, hire: PrivateHireKind.LaserTagAndPlay);
 
-        AutoRoomsPreview preview = (await Service().PreviewAsync(SchedulingTestHelpers.AdminScope, _location.Id, PartyRoomRules.DefaultWords, _laserRoom)).Data!;
+        CollectionAssert.AreEqual(new[]
+        {
+            new UpcomingPartyType("Laser + Play", null, 2),
+            new UpcomingPartyType("", PrivateHireKind.PlayOnly, 1),
+            new UpcomingPartyType("Play", null, 1)
+        }, (await GetAsync()).Types);
+    }
 
-        CollectionAssert.AreEqual(new[] { new AutoRoomCount(One, 1), new AutoRoomCount(Two, 1) }, preview.Rooms);
-        Assert.AreEqual(play, preview.NoRoom.Single().Id, "the whole-venue hire doesn't need one");
+    [TestMethod]
+    public async Task Preview_SaysWhatWouldChange_AndMatchesWhatSavingDoes()
+    {
+        Guid laser = await BookedAsync("Laser + Play", 10);
+        Guid second = await BookedAsync("Laser", 11);
+        Guid play = await BookedAsync("Play", 10);
+        Guid slide = await BookedAsync("Shoot & Slide", 18);
+        Guid chosen = await BookedAsync("Play", 15, Two, PartyRoomSource.Person);
+
+        AutoRoomsPreview preview = (await Service().PreviewAsync(Admin, _location.Id, Input())).Data!;
+
+        CollectionAssert.AreEqual(new[]
+        {
+            new AutoRoomCount(One, 0, 1), new AutoRoomCount(Two, 1, 2), new AutoRoomCount("Whole venue", 0, 1), new AutoRoomCount("No room", 4, 1)
+        }, preview.Rooms);
+        CollectionAssert.AreEquivalent(new (Guid, string?)[] { (laser, Two), (second, One), (play, null), (slide, "Whole venue") },
+            preview.Changes.Select(x => (x.Id, x.To)).ToArray());
         Assert.IsNull(await RoomAsync(laser), "only a preview");
+        Assert.AreEqual(0, (await GetAsync()).Rules.Count(x => !x.AllOthers));
 
-        AutoRooms on = await SaveAsync(on: true, includeBooked: true);
+        AutoRooms on = await SaveAsync(Input(includeBooked: true));
 
         Assert.AreEqual(Two, await RoomAsync(laser));
-        Assert.AreEqual(One, await RoomAsync(slide));
+        Assert.AreEqual(One, await RoomAsync(second));
         Assert.AreEqual(Two, await RoomAsync(chosen));
         Assert.IsTrue(on.CoversBooked);
-        Assert.AreEqual(play, on.NeedRoom.Single().Id);
+        Assert.AreEqual(play, on.NeedRoom.Single().Id, "the whole-venue party doesn't need one");
+        Assert.AreEqual(1, (await Service().PreviewAsync(Admin, _location.Id, Input())).Data!.Changes.Count, "only the one that still has none");
     }
 
     [TestMethod]
@@ -139,12 +177,11 @@ public class PartyAutoRoomServiceTests
         Guid older = await BookedAsync("Laser + Play", 10);
         Guid leftWithout = await BookedAsync("Play", 10, source: PartyRoomSource.Automatic);
 
-        AutoRooms on = await SaveAsync(on: true);
+        AutoRooms on = await SaveAsync(Input());
         Assert.IsFalse(on.CoversBooked);
-        Assert.AreEqual(0, on.NeedRoom.Count);
+        Assert.AreEqual(2, on.NeedRoom.Count, "they still have to be given one by hand");
 
         Guid added = await BookNowAsync("Laser + Play", 14);
-        await SaveAsync(on: true, words: "laser");
 
         Assert.AreEqual(Two, await RoomAsync(added));
         Assert.IsNull(await RoomAsync(older));
@@ -152,75 +189,102 @@ public class PartyAutoRoomServiceTests
     }
 
     [TestMethod]
-    public async Task ChangingTheWords_PlacesThemAgain()
+    public async Task ChangingTheRules_KeepsReordersAndRemovesThem()
     {
-        Guid party = await BookedAsync("Quasar", 10);
-        await SaveAsync(on: true, includeBooked: true);
-        Assert.AreEqual(One, await RoomAsync(party));
+        AutoRooms first = await SaveAsync(Input());
+        AutoRoomRule laser = first.Rules[1];
 
-        await SaveAsync(on: true, words: " quasar ,, laser");
+        AutoRooms changed = await SaveAsync(Input(false, laser with { Words = " quasar ,, laser", FromMinutes = 25 }, new(Guid.Empty, null, AnyPrivateHire: true, false, true, []), first.Rules[2]));
 
-        Assert.AreEqual(Two, await RoomAsync(party));
-        Assert.AreEqual("quasar, laser", (await Service().GetAsync(SchedulingTestHelpers.AdminScope, _location.Id)).Data!.LaserWords);
+        CollectionAssert.AreEqual(new string?[] { "quasar, laser", null, null }, changed.Rules.Select(x => x.Words).ToArray());
+        Assert.AreEqual(laser.Id, changed.Rules[0].Id);
+        Assert.AreEqual(25, changed.Rules[0].FromMinutes);
+        Assert.IsTrue(changed.Rules[1].AnyPrivateHire);
+        CollectionAssert.AreEqual(new[] { _two, _one }, changed.Rules[0].RoomIds);
+
+        await using ApplicationDbContext ctx = new(_options);
+        Assert.AreEqual("shoot", (await ctx.PartyRoomRules.SingleAsync(x => !x.IsActive)).Words);
     }
 
     [TestMethod]
-    public async Task SwitchingOff_LeavesRoomsAndKeepsTheSetting()
+    public async Task SavingForBookedPartiesToo_OnlyMovesTheOnesTheNewRulesMove()
+    {
+        Guid quasar = await BookedAsync("Quasar", 10);
+        Guid play = await BookedAsync("Play", 14);
+        await SaveAsync(Input(includeBooked: true));
+        Assert.AreEqual(One, await RoomAsync(quasar));
+
+        await SaveAsync(Input(includeBooked: true, WholeVenue("shoot"), Laser("laser, quasar"), Others() with { RoomIds = [_one, _two] }));
+
+        Assert.AreEqual(Two, await RoomAsync(quasar));
+        Assert.AreEqual(One, await RoomAsync(play));
+    }
+
+    [TestMethod]
+    public async Task SwitchingOff_LeavesRoomsAndKeepsTheRules()
     {
         Guid party = await BookedAsync("Laser + Play", 10);
-        await SaveAsync(on: true, includeBooked: true, words: "laser");
+        await SaveAsync(Input(includeBooked: true));
 
-        AutoRooms off = await SaveAsync(on: false, words: null);
+        AutoRooms off = await SaveAsync(new AutoRoomsInput(false, 0, []));
         Guid added = await BookNowAsync("Laser + Play", 14);
 
         Assert.IsFalse(off.IsOn);
-        Assert.AreEqual("laser", off.LaserWords);
-        Assert.AreEqual(_laserRoom, off.LaserRoomId);
+        Assert.AreEqual(3, off.Rules.Count);
+        Assert.AreEqual(30, off.ClearMinutes);
         Assert.AreEqual(Two, await RoomAsync(party));
         Assert.IsNull(await RoomAsync(added));
     }
 
     [TestMethod]
-    public async Task ARemovedLaserRoom_IsReported()
+    public async Task ARemovedRoom_IsStillNamed_AndGoesOnTheNextSave()
     {
-        await SaveAsync(on: true);
+        AutoRooms saved = await SaveAsync(Input());
 
         await using (ApplicationDbContext ctx = new(_options))
         {
-            (await ctx.PartyRooms.SingleAsync(x => x.Id == _laserRoom)).IsActive = false;
+            (await ctx.PartyRooms.SingleAsync(x => x.Id == _two)).IsActive = false;
             await ctx.SaveChangesAsync();
         }
 
-        AutoRooms rooms = (await Service().GetAsync(SchedulingTestHelpers.AdminScope, _location.Id)).Data!;
+        AutoRooms rooms = await GetAsync();
+        CollectionAssert.AreEqual(new[] { new AutoRoomOption(_one, One), new AutoRoomOption(_two, Two, Removed: true) }, rooms.Rooms);
 
-        Assert.IsTrue(rooms.LaserRoomRemoved);
-        Assert.IsNull(rooms.LaserRoomId);
-        Assert.AreEqual(Two, rooms.LaserRoomName);
+        AutoRooms again = await SaveAsync(new AutoRoomsInput(true, 30, rooms.Rules));
+        CollectionAssert.AreEqual(new[] { _one }, again.Rules[1].RoomIds);
+        Assert.AreEqual(1, again.Rooms.Count);
+        Assert.AreEqual(saved.Rules[1].Id, again.Rules[1].Id);
     }
 
     [TestMethod]
-    public async Task Save_NeedsAWordAndARoomFromThisLocation()
+    public async Task Save_ChecksEachRule()
     {
-        async Task FailsAsync(string? words, Guid? room, string message)
+        async Task FailsAsync(string message, int clear, params AutoRoomRule[] rules)
         {
-            Result<AutoRooms> result = await Service().SaveAsync(SchedulingTestHelpers.AdminScope, _location.Id, new AutoRoomsInput(true, words, room), ActingUser);
+            Result<AutoRooms> result = await Service().SaveAsync(Admin, _location.Id, new AutoRoomsInput(true, clear, [.. rules]), ActingUser);
             Assert.IsFalse(result.IsSuccess);
             StringAssert.Contains(result.Error, message);
+            Assert.IsFalse((await GetAsync()).IsOn);
         }
 
-        await FailsAsync(" , ", _laserRoom, "at least one word");
-        await FailsAsync("laser", null, "laser room");
-        await FailsAsync("laser", Guid.NewGuid(), "laser room");
-        await FailsAsync(new string('x', 201), _laserRoom, "200");
+        await FailsAsync("Rule 1: Enter at least one word", 30, Laser(" , "), Others());
+        await FailsAsync("Rule 2: Choose at least one room", 30, Laser(), Others() with { RoomIds = [Guid.NewGuid()] });
+        await FailsAsync("200", 30, Laser(new string('x', 201)), Others());
+        await FailsAsync("after arrival", 30, Laser() with { FromMinutes = -1 }, Others());
+        await FailsAsync("length", 30, Laser() with { ForMinutes = 0 }, Others());
+        await FailsAsync("clear a room", -1, Laser(), Others());
+        await FailsAsync("last rule", 30, Others(), Laser());
+        await FailsAsync("last rule", 30);
     }
 
     [TestMethod]
-    public async Task AnotherLocationsManager_IsRefused()
+    public async Task OnlyAnAdminOfThatCompany_CanSeeOrChangeThem()
     {
-        LocationScopeCheck(await Service().GetAsync(SchedulingTestHelpers.ManagerScopeFor(new Location { Id = _location.Id + 1, CompanyId = _location.CompanyId, Name = "Other" }), _location.Id));
-        LocationScopeCheck(await Service().PreviewAsync(SchedulingTestHelpers.ManagerScopeFor(new Location { Id = _location.Id + 1, CompanyId = _location.CompanyId, Name = "Other" }), _location.Id, "laser", _laserRoom));
-        LocationScopeCheck(await Service().SaveAsync(SchedulingTestHelpers.ManagerScopeFor(new Location { Id = _location.Id + 1, CompanyId = _location.CompanyId, Name = "Other" }), _location.Id, new AutoRoomsInput(true, "laser", _laserRoom), ActingUser));
+        foreach (LocationScope scope in new[] { SchedulingTestHelpers.ManagerScopeFor(_location), Admin with { CompanyId = _location.CompanyId + 1 } })
+        {
+            Assert.IsFalse((await Service().GetAsync(scope, _location.Id)).IsSuccess);
+            Assert.IsFalse((await Service().PreviewAsync(scope, _location.Id, Input())).IsSuccess);
+            Assert.IsFalse((await Service().SaveAsync(scope, _location.Id, Input(), ActingUser)).IsSuccess);
+        }
     }
-
-    private static void LocationScopeCheck<T>(Result<T> result) => Assert.AreEqual("You can only change party settings for your own location.", result.Error);
 }

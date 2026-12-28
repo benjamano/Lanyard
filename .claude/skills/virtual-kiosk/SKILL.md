@@ -62,6 +62,7 @@ What there is to use, all in `VirtualKioskScenario`:
 - `Cable.Unplug()` is the network going quiet, which takes the kiosk up to 30 seconds to notice. `Cable.Cut()` drops every connection at once. `Cable.PlugIn()` puts it back. `ReleaseNewServerAsync` swaps the server for a new one, after a set time or once something has happened on the kiosk without one.
 - A full-screen show behaves like a screen saver: it stays in front of everything until somebody uses the PC, and covers everything again two minutes after they stop. `Desktop.MoveTheMouse()` is somebody sitting down at the PC, so a scenario that needs something in front of the show has to call it first. `Desktop.PutAboveEverything(window)` makes another program's window always-on-top, which is as far forward as a program can put one by itself. `Desktop.PutOnTop(window)` only works on the kiosk app's own log window: Windows ignores it for a program nobody is using. `Desktop.CanBeSeen(window)` says whether a window has nothing in front of it.
 - `kiosk.Output.WaitForAsync("words from its log", timeout, after)` is for timing, not for proof. The log says what the kiosk thinks it did.
+- `PlugInCameraAsync(clientId)` gives the kiosk a pretend camera that shows plain grey (`FakeCamera.Colour`), through the real publisher page and WebRTC. It opens that page itself, so it doesn't test the kiosk app opening it.
 - `Note(...)` puts a measurement in the comment.
 
 Three rules keep scenarios worth having:
@@ -80,7 +81,7 @@ A scenario marked `[Ignore]` is a fault the kiosk app has today, not a flaky tes
 
 ## What it can't see
 
-The machine has one 1920x1080 screen and a pretend sound card, with the server on the same PC. It has no lighting adapter, laser tag system, camera or second screen, and its graphics are done in software. So DMX lights, game data, video publishing, several displays and how smooth animation looks still need trying at a venue. Say so in the PR when your change touches them.
+The machine has one 1920x1080 screen and a pretend sound card, with the server on the same PC. It has no lighting adapter, laser tag system, real camera or second screen, and its graphics are done in software. So DMX lights, game data, real cameras and capture cards, the kiosk app starting its own camera window, several displays and how smooth animation looks still need trying at a venue. Say so in the PR when your change touches them.
 
 It also starts from an empty PC each time, with the kiosk app built from the branch. It doesn't update from the last release the way a venue's kiosk does.
 

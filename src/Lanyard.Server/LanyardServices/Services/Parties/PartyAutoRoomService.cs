@@ -1,5 +1,4 @@
 using Lanyard.Application.Services.Locations;
-using Lanyard.Application.Services.Scheduling;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.DTO.Parties;
@@ -17,8 +16,13 @@ public class PartyAutoRoomService(
     ILogger<PartyAutoRoomService> logger,
     IPartyScheduleProvider? partySchedule = null) : IPartyAutoRoomService
 {
-    private const string NoAccess = "You can only change party settings for your own location.";
-    private const int MaxWordsLength = 200;
+    public const string WholeVenue = "Whole venue";
+    public const string NoRoom = "No room";
+
+    // The longest a party can be.
+    public const int MaxMinutes = 1440;
+
+    private const string NoAccess = "Only an Admin can change the room rules.";
 
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
     private readonly IPartyRoomAssigner _roomAssigner = roomAssigner;
@@ -32,45 +36,79 @@ public class PartyAutoRoomService(
     {
         try
         {
-            if (!SchedulingAccess.CanManageLocation(scope, locationId))
-            {
-                return Result<AutoRooms>.Fail(NoAccess);
-            }
-
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            return Result<AutoRooms>.Ok(await DescribeAsync(ctx, locationId));
+            return await FindLocationAsync(ctx, scope, locationId) is null
+                ? Result<AutoRooms>.Fail(NoAccess)
+                : Result<AutoRooms>.Ok(await DescribeAsync(ctx, locationId));
         }
         catch (Exception ex)
         {
-            return Result<AutoRooms>.Fail($"Failed to load automatic rooms: {ex.Message}");
+            return Result<AutoRooms>.Fail($"Failed to load the room rules: {ex.Message}");
         }
     }
 
-    public async Task<Result<AutoRoomsPreview>> PreviewAsync(LocationScope scope, int locationId, string? laserWords, Guid? laserRoomId)
+    public async Task<PartyRoomSetup?> GetSetupAsync(int locationId)
     {
         try
         {
-            if (!SchedulingAccess.CanManageLocation(scope, locationId))
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            return await PartyRoomAssigner.LoadSetupAsync(ctx, locationId, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            // The diary still works without it: parties then show as having their room the whole time.
+            _logger.LogError(ex, "Couldn't load the party room rules at location {LocationId}", locationId);
+
+            return null;
+        }
+    }
+
+    public async Task<Result<AutoRoomsPreview>> PreviewAsync(LocationScope scope, int locationId, AutoRoomsInput input)
+    {
+        try
+        {
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            if (await FindLocationAsync(ctx, scope, locationId) is not Location location)
             {
                 return Result<AutoRoomsPreview>.Fail(NoAccess);
             }
 
-            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
-            List<PartyRoom> rooms = await LoadRoomsAsync(ctx, locationId);
+            List<PartyRoom> rooms = [.. (await LoadRoomsAsync(ctx, locationId)).Where(x => x.IsActive)];
 
-            if (Problem(laserWords, laserRoomId, rooms) is string problem)
+            if (Problem(input, rooms) is string problem)
             {
                 return Result<AutoRoomsPreview>.Fail(problem);
             }
 
             List<PartyBooking> bookings = await ComingAsync(ctx, locationId);
-            PartyRoomRule rule = new(PartyRoomRules.ParseWords(laserWords), rooms.First(x => x.Id == laserRoomId).Name, [.. rooms.Select(x => x.Name)], null);
-            Dictionary<Guid, string?> plan = PartyRoomRules.Plan(rule, bookings, Days(bookings), new HashSet<Guid>(), Now, startAgain: true);
+            PartyRoomSetup setup = PartyRoomRules.Setup(
+                new PartyLocationSettings { LocationId = locationId, AutoRoomClearMinutes = input.ClearMinutes },
+                input.Rules.Select((rule, i) => Onto(new PartyRoomRule { CompanyId = location.CompanyId, LocationId = locationId }, rule, i, rooms)), rooms);
+            HashSet<DateOnly> days = [.. bookings.Select(x => RotaTime.LocalDate(x.StartUtc)).Where(x => x >= RotaTime.Today(Now))];
+            Dictionary<Guid, PartyPlace> plan = PartyRoomRules.Plan(setup, bookings, days, new HashSet<Guid>(), new HashSet<Guid>(), Now);
+
+            List<AutoRoomChange> places = [.. bookings
+                .Where(x => x.StartUtc > Now)
+                .Select(x => new AutoRoomChange(x.Id, Name(x), x.StartUtc, Place(x),
+                    plan.TryGetValue(x.Id, out PartyPlace? place) ? place.WholeVenue ? WholeVenue : place.Room : Place(x)))];
+            List<string> names = [.. rooms.Select(x => x.Name)];
+            names.AddRange(places.SelectMany(x => new[] { x.From, x.To }).OfType<string>()
+                .Where(x => x != WholeVenue && !names.Any(name => PartyRooms.Matches(name, x)))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Order(StringComparer.OrdinalIgnoreCase));
+
+            AutoRoomCount Count(string name, Func<string?, bool> isIt) => new(name, places.Count(x => isIt(x.From)), places.Count(x => isIt(x.To)));
 
             return Result<AutoRoomsPreview>.Ok(new AutoRoomsPreview(
-                [.. rooms.Select(room => new AutoRoomCount(room.Name, plan.Values.Count(x => x is not null && PartyRooms.Matches(x, room.Name))))],
-                [.. bookings.Where(x => plan.TryGetValue(x.Id, out string? room) && room is null && !PartyRoomRules.TakesEveryRoom(x)).Select(Describe)]));
+                [
+                    .. names.Select(name => Count(name, x => x is not null && PartyRooms.Matches(name, x))),
+                    Count(WholeVenue, x => x == WholeVenue),
+                    Count(NoRoom, x => x is null)
+                ],
+                [.. places.Where(x => !IsSame(x.From, x.To) || (x.To is null && plan.ContainsKey(x.Id)))]));
         }
         catch (Exception ex)
         {
@@ -82,16 +120,11 @@ public class PartyAutoRoomService(
     {
         try
         {
-            if (!SchedulingAccess.CanManageLocation(scope, locationId))
-            {
-                return Result<AutoRooms>.Fail(NoAccess);
-            }
-
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            if (input.IsOn && Problem(input.LaserWords, input.LaserRoomId, await LoadRoomsAsync(ctx, locationId)) is string problem)
+            if (await FindLocationAsync(ctx, scope, locationId) is not Location location)
             {
-                return Result<AutoRooms>.Fail(problem);
+                return Result<AutoRooms>.Fail(NoAccess);
             }
 
             PartyLocationSettings? settings = await ctx.PartyLocationSettings
@@ -105,10 +138,7 @@ public class PartyAutoRoomService(
                 ctx.PartyLocationSettings.Add(settings);
             }
 
-            bool switchedOn = input.IsOn && !settings.AutoRoomEnabled;
             settings.AutoRoomEnabled = input.IsOn;
-            settings.UpdateDate = Now;
-            settings.UpdatedByUserId = actingUserId;
 
             if (!input.IsOn)
             {
@@ -116,44 +146,86 @@ public class PartyAutoRoomService(
             }
             else
             {
-                settings.AutoRoomWords = string.Join(", ", PartyRoomRules.ParseWords(input.LaserWords));
-                settings.AutoRoomId = input.LaserRoomId;
+                List<PartyRoom> rooms = [.. (await LoadRoomsAsync(ctx, locationId)).Where(x => x.IsActive)];
 
-                if (switchedOn)
+                if (Problem(input, rooms) is string problem)
                 {
-                    settings.AutoRoomSinceUtc = input.IncludeBooked ? null : Now;
+                    return Result<AutoRooms>.Fail(problem);
                 }
 
-                if (switchedOn && !input.IncludeBooked)
+                settings.AutoRoomClearMinutes = input.ClearMinutes;
+                settings.AutoRoomSinceUtc = input.IncludeBooked ? null : Now;
+                await SaveRulesAsync(ctx, location, input.Rules, rooms, actingUserId);
+
+                if (input.IncludeBooked)
                 {
-                    await ForgetUnplacedAsync(ctx, locationId);
-                    await ctx.SaveChangesAsync();
+                    await _roomAssigner.SaveAndPlaceAllAsync(ctx, locationId);
                 }
                 else
                 {
-                    await _roomAssigner.SaveAndPlaceAllAsync(ctx, locationId, startAgain: true);
+                    await ForgetUnplacedAsync(ctx, locationId);
+                    await ctx.SaveChangesAsync();
                 }
 
                 _partySchedule?.Invalidate(locationId);
             }
 
-            _logger.LogInformation("User {UserId} set automatic party rooms to {IsOn} at location {LocationId} (parties already booked: {IncludeBooked})",
-                actingUserId, input.IsOn, locationId, settings.AutoRoomSinceUtc is null);
+            _logger.LogInformation("User {UserId} set automatic party rooms to {IsOn} at location {LocationId} with {Count} rule(s) (parties already booked: {IncludeBooked})",
+                actingUserId, input.IsOn, locationId, input.Rules.Count, input.IncludeBooked);
 
             return Result<AutoRooms>.Ok(await DescribeAsync(ctx, locationId));
         }
         catch (Exception ex)
         {
-            return Result<AutoRooms>.Fail($"Failed to save automatic rooms: {ex.Message}");
+            return Result<AutoRooms>.Fail($"Failed to save the room rules: {ex.Message}");
         }
     }
 
-    // A party left without a room the last time this was on would otherwise still be waiting for one,
-    // and get it although only new bookings were asked for.
+    private async Task SaveRulesAsync(ApplicationDbContext ctx, Location location, List<AutoRoomRule> rules, List<PartyRoom> rooms, string actingUserId)
+    {
+        Dictionary<Guid, PartyRoomRule> saved = await ctx.PartyRoomRules
+            .TagWith("A location's party room rules, tracked to change them")
+            .TagWithCallSite()
+            .Where(x => x.LocationId == location.Id && x.IsActive)
+            .ToDictionaryAsync(x => x.Id);
+
+        for (int i = 0; i < rules.Count; i++)
+        {
+            if (!saved.Remove(rules[i].Id, out PartyRoomRule? row))
+            {
+                row = new PartyRoomRule { Id = Guid.NewGuid(), CompanyId = location.CompanyId, LocationId = location.Id };
+                ctx.PartyRoomRules.Add(row);
+            }
+
+            Onto(row, rules[i], i, rooms);
+            (row.UpdateDate, row.UpdatedByUserId) = (Now, actingUserId);
+        }
+
+        foreach (PartyRoomRule removed in saved.Values)
+        {
+            (removed.IsActive, removed.UpdateDate, removed.UpdatedByUserId) = (false, Now, actingUserId);
+        }
+    }
+
+    private static PartyRoomRule Onto(PartyRoomRule row, AutoRoomRule rule, int order, List<PartyRoom> rooms)
+    {
+        row.SortOrder = order;
+        row.AllOthers = rule.AllOthers;
+        row.Words = rule.AllOthers || PartyRoomRules.ParseWords(rule.Words) is not { Count: > 0 } words ? null : string.Join(", ", words);
+        row.AnyPrivateHire = !rule.AllOthers && rule.AnyPrivateHire;
+        row.WholeVenue = rule.WholeVenue;
+        row.RoomIds = rule.WholeVenue ? [] : [.. rule.RoomIds.Distinct().Where(id => rooms.Any(x => x.Id == id))];
+        (row.FromMinutes, row.ForMinutes) = rule.WholeVenue ? (0, null) : (rule.FromMinutes, rule.ForMinutes);
+
+        return row;
+    }
+
+    // A party the rules left without a room before would otherwise still be waiting for one, and get it
+    // although only new bookings were asked for.
     private async Task ForgetUnplacedAsync(ApplicationDbContext ctx, int locationId)
     {
         List<PartyBooking> unplaced = await ctx.PartyBookings
-            .TagWith("Coming parties automatic rooms once left without a room, tracked to leave them alone now")
+            .TagWith("Coming parties automatic rooms left without a room, tracked to leave them alone now")
             .TagWithCallSite()
             .Where(x => x.LocationId == locationId && x.EndUtc > Now && x.Room == null && x.RoomSource == PartyRoomSource.Automatic)
             .ToListAsync();
@@ -164,41 +236,106 @@ public class PartyAutoRoomService(
         }
     }
 
-    private static string? Problem(string? laserWords, Guid? laserRoomId, List<PartyRoom> rooms)
+    // Says which rule, counting from 1 as the page does.
+    private static string? Problem(AutoRoomsInput input, List<PartyRoom> rooms)
     {
-        IReadOnlyList<string> words = PartyRoomRules.ParseWords(laserWords);
+        if (input.ClearMinutes is < 0 or > MaxMinutes)
+        {
+            return $"The time to clear a room must be between 0 and {MaxMinutes} minutes.";
+        }
 
-        return words.Count == 0 ? "Enter at least one word that laser party types contain."
-            : string.Join(", ", words).Length > MaxWordsLength ? $"Keep the words under {MaxWordsLength} characters."
-            : !rooms.Any(x => x.Id == laserRoomId) ? "Choose the laser room."
+        if (input.Rules.Count(x => x.AllOthers) != 1 || !input.Rules[^1].AllOthers)
+        {
+            return "The last rule must be the one for all other parties, and there can only be one.";
+        }
+
+        for (int i = 0; i < input.Rules.Count; i++)
+        {
+            if (Problem(input.Rules[i], rooms.Select(x => x.Id)) is string problem)
+            {
+                return $"Rule {i + 1}: {problem}";
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>What's wrong with one rule, or null. Rooms are the ones that haven't been removed.</summary>
+    public static string? Problem(AutoRoomRule rule, IEnumerable<Guid> rooms)
+    {
+        IReadOnlyList<string> words = PartyRoomRules.ParseWords(rule.Words);
+
+        return !rule.AllOthers && words.Count == 0 && !rule.AnyPrivateHire ? "Enter at least one word, or choose any private hire."
+            : string.Join(", ", words).Length > PartyRoomRule.WordsMaxLength ? $"Keep the words under {PartyRoomRule.WordsMaxLength} characters."
+            : rule.WholeVenue ? null
+            : !rooms.Any(rule.RoomIds.Contains) ? "Choose at least one room."
+            : rule.FromMinutes is < 0 or > MaxMinutes ? $"The minutes after arrival must be between 0 and {MaxMinutes}."
+            : rule.ForMinutes is < 1 or > MaxMinutes ? $"The length must be between 1 and {MaxMinutes} minutes."
             : null;
     }
 
     private async Task<AutoRooms> DescribeAsync(ApplicationDbContext ctx, int locationId)
     {
-        PartyLocationSettings? settings = await ctx.PartyLocationSettings
+        PartyLocationSettings settings = await ctx.PartyLocationSettings
             .AsNoTracking()
-            .TagWith("A location's automatic party rooms setting and its laser room")
+            .TagWith("Whether a location's party rooms are set automatically")
             .TagWithCallSite()
-            .Include(x => x.AutoRoom)
-            .FirstOrDefaultAsync(x => x.LocationId == locationId);
+            .FirstOrDefaultAsync(x => x.LocationId == locationId) ?? new PartyLocationSettings { LocationId = locationId };
 
-        PartyRoom? room = settings?.AutoRoom;
-        bool isOn = settings?.AutoRoomEnabled == true;
-        DateTime? sinceUtc = settings?.AutoRoomSinceUtc;
+        List<PartyRoomRule> rows = await ctx.PartyRoomRules
+            .AsNoTracking()
+            .TagWith("A location's party room rules in order, for the Booking import page")
+            .TagWithCallSite()
+            .Where(x => x.LocationId == locationId && x.IsActive)
+            .OrderBy(x => x.AllOthers)
+            .ThenBy(x => x.SortOrder)
+            .ToListAsync();
 
-        List<PartyNeedingRoom> needRoom = !isOn || room?.IsActive != true ? [] :
-            [.. (await ComingAsync(ctx, locationId)).Where(x => x.EndUtc > Now && PartyRoomRules.NeedsRoom(x, sinceUtc)).Select(Describe)];
+        List<PartyRoom> rooms = await LoadRoomsAsync(ctx, locationId);
+        List<AutoRoomRule> rules = [.. rows.Select(x => new AutoRoomRule(x.Id, x.Words, x.AnyPrivateHire, x.AllOthers, x.WholeVenue, x.RoomIds, x.FromMinutes, x.ForMinutes))];
 
-        return new AutoRooms(isOn, settings?.AutoRoomWords ?? PartyRoomRules.DefaultWords, room?.IsActive == true ? room.Id : null, room?.Name,
-            LaserRoomRemoved: isOn && room?.IsActive != true, CoversBooked: isOn && sinceUtc is null, needRoom);
+        // There is always one for everyone else, so the page has something to start from.
+        if (rules.LastOrDefault()?.AllOthers != true)
+        {
+            rules.Add(new AutoRoomRule(Guid.Empty, null, false, AllOthers: true, false, [.. rooms.Where(x => x.IsActive).Select(x => x.Id)]));
+        }
+
+        List<PartyBooking> coming = [.. (await ComingAsync(ctx, locationId)).Where(x => x.StartUtc > Now)];
+
+        return new AutoRooms(
+            settings.AutoRoomEnabled,
+            settings.AutoRoomClearMinutes,
+            rules,
+            settings.AutoRoomSinceUtc is null,
+            rows.Count == 0 ? null : rows.Max(x => x.UpdateDate),
+            [.. rooms.Where(x => x.IsActive || rules.Any(rule => rule.RoomIds.Contains(x.Id))).Select(x => new AutoRoomOption(x.Id, x.Name, !x.IsActive))],
+            [.. coming
+                .Where(x => x.HireKind != PrivateHireKind.LaserTagAndPlay)
+                .GroupBy(x => (Type: x.PartyType.Trim(), x.HireKind))
+                .Select(x => new UpcomingPartyType(x.Key.Type, x.Key.HireKind, x.Count()))
+                .OrderByDescending(x => x.Parties)
+                .ThenBy(x => x.PartyType)],
+            !settings.AutoRoomEnabled ? [] :
+            [
+                .. coming
+                    .Where(x => PartyRooms.Normalise(x.Room) is null && !x.TakesWholeVenue && x.RoomSource != PartyRoomSource.Person)
+                    .Select(x => new PartyNeedingRoom(x.Id, Name(x), x.StartUtc))
+            ]);
     }
+
+    // The scope check, and the company the rules belong to. An Admin's own company only.
+    private static async Task<Location?> FindLocationAsync(ApplicationDbContext ctx, LocationScope scope, int locationId) =>
+        !scope.IsAdmin ? null : await ctx.Locations
+            .AsNoTracking()
+            .TagWith("The location whose party room rules are being opened or changed")
+            .TagWithCallSite()
+            .FirstOrDefaultAsync(x => x.Id == locationId && x.CompanyId == scope.CompanyId && x.IsActive);
 
     private static Task<List<PartyRoom>> LoadRoomsAsync(ApplicationDbContext ctx, int locationId) => ctx.PartyRooms
         .AsNoTracking()
-        .TagWith("Active party rooms at a location in the diary's order, for the automatic rooms setting")
+        .TagWith("A location's party rooms in the diary's order, with removed ones, for its room rules")
         .TagWithCallSite()
-        .Where(x => x.LocationId == locationId && x.IsActive)
+        .Where(x => x.LocationId == locationId)
         .OrderBy(x => x.SortOrder)
         .ThenBy(x => x.Name)
         .ToListAsync();
@@ -210,20 +347,19 @@ public class PartyAutoRoomService(
 
         return ctx.PartyBookings
             .AsNoTracking()
-            .TagWith("Coming parties at a location, to say which rooms they would get or still need")
+            .TagWith("Coming parties at a location, to say which rooms its rules would give them")
             .TagWithCallSite()
             .Where(x => x.LocationId == locationId && x.Status == PartyBookingStatus.Booked && x.StartUtc >= fromUtc)
             .OrderBy(x => x.StartUtc)
             .ToListAsync();
     }
 
-    private HashSet<DateOnly> Days(List<PartyBooking> bookings) =>
-        [.. bookings.Select(x => RotaTime.LocalDate(x.StartUtc)).Where(x => x >= RotaTime.Today(Now))];
+    private static string? Place(PartyBooking party) => PartyRooms.Normalise(party.Room) ?? (party.TakesWholeVenue ? WholeVenue : null);
 
-    private static PartyNeedingRoom Describe(PartyBooking party) => new(
-        party.Id,
+    private static bool IsSame(string? from, string? to) => from is null || to is null ? from == to : PartyRooms.Matches(from, to);
+
+    private static string Name(PartyBooking party) =>
         party.IsPrivateHire ? string.IsNullOrWhiteSpace(party.ContactName) ? "Private hire" : party.ContactName
-            : string.IsNullOrWhiteSpace(party.ChildName) ? "Party"
-            : party.ChildAgeTurning is int age ? $"{party.ChildName}, turning {age}" : party.ChildName,
-        party.StartUtc);
+        : string.IsNullOrWhiteSpace(party.ChildName) ? "Party"
+        : party.ChildAgeTurning is int age ? $"{party.ChildName}, turning {age}" : party.ChildName;
 }

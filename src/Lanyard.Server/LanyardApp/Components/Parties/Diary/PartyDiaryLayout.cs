@@ -15,7 +15,10 @@ public enum PartyDiaryColumnKind
     Room,
 
     // Hires that have no room of their own and aren't drawn across the whole day.
-    Hire
+    Hire,
+
+    // Parties that take the whole venue on a day something else overlaps one.
+    WholeVenue
 }
 
 // Where everything on one day of the Parties diary goes: the hours down the side, a column for each
@@ -47,7 +50,15 @@ public static class PartyDiaryLayout
     public record Clash(WhatsOnItem First, WhatsOnItem Second, string? Room, DateTime FromUtc, DateTime ToUtc);
 
     // Whole: hires that take the whole venue, drawn across every column.
-    public record Day(DateOnly Date, TimelineLayout.Window Window, List<Column> Columns, List<Block> Whole, List<Clash> Clashes);
+    public record Day(DateOnly Date, TimelineLayout.Window Window, List<Column> Columns, List<Block> Whole, List<Clash> Clashes)
+    {
+        // Parties the room rules found nowhere for. One that's on with a whole-venue hire has a clash that says so.
+        public IEnumerable<WhatsOnItem> NeedRoom => Columns
+            .SelectMany(x => x.Blocks)
+            .Where(x => x.Item.NeedsRoom && !x.Overlaps)
+            .Select(x => x.Item)
+            .OrderBy(x => x.StartUtc);
+    }
 
     // nowMinute is null unless Date is today; past is true for a day that's over. Neither offers a
     // gap that has already gone.
@@ -59,7 +70,8 @@ public static class PartyDiaryLayout
 
         // Across every column only while nothing else is on: anything underneath would be hidden.
         List<WhatsOnItem> whole = [.. items.Where(x => x.TakesWholeVenue && !items.Any(other => other.Id != x.Id && Overlap(x, other, date)))];
-        List<WhatsOnItem> loose = [.. items.Where(x => PartyRooms.Normalise(x.Room) is null && !whole.Contains(x))];
+        List<WhatsOnItem> loose = [.. items.Where(x => PartyRooms.Normalise(x.Room) is null && !x.TakesWholeVenue)];
+        List<WhatsOnItem> beside = [.. items.Where(x => x.TakesWholeVenue && !whole.Contains(x))];
         List<WhatsOnItem> unplaced = [.. loose.Where(x => !x.CountsGuests)];
         List<WhatsOnItem> hires = [.. loose.Where(x => x.CountsGuests)];
         List<string> named = AllRooms(rooms, items);
@@ -74,6 +86,11 @@ public static class PartyDiaryLayout
         {
             columns.Add(new Column(PartyDiaryColumnKind.Unplaced, null, Blocks(unplaced, date, clashing),
                 named.Count == 0 ? GapsIn([.. items.Where(x => !x.IsCancelled || unplaced.Contains(x)), .. everywhere], date, window, nowMinute, past) : []));
+        }
+
+        if (beside.Count > 0)
+        {
+            columns.Add(new Column(PartyDiaryColumnKind.WholeVenue, null, Blocks(beside, date, clashing), []));
         }
 
         if (hires.Count > 0)
@@ -106,23 +123,24 @@ public static class PartyDiaryLayout
 
     public record Availability(bool IsFree, string Text);
 
-    // What a room's button says for a party between these times: "Free until 15:00", "Taken until 14:00".
+    // What a room's button says for a party that would have it between these times: "Free until 15:00",
+    // "Taken until 14:00".
     public static Availability ForRoom(string room, DateTime startUtc, DateTime endUtc, IEnumerable<WhatsOnItem> items, Guid? except = null)
     {
         List<WhatsOnItem> blocking = [.. items
             .Where(x => !x.IsCancelled && x.Id != except && (x.TakesWholeVenue || IsIn(room, x)))
-            .OrderBy(x => x.StartUtc)];
+            .OrderBy(x => x.InRoomFromUtc)];
 
-        List<WhatsOnItem> taken = [.. blocking.Where(x => x.StartUtc < endUtc && x.EndUtc > startUtc)];
+        List<WhatsOnItem> taken = [.. blocking.Where(x => x.InRoomFromUtc < endUtc && x.InRoomUntilUtc > startUtc)];
 
         if (taken.Count > 0)
         {
-            DateTime until = taken.Max(x => x.EndUtc);
+            DateTime until = taken.Max(x => x.InRoomUntilUtc);
 
             // Straight on to the next one, if that starts before there would be time for a gap.
-            while (blocking.FirstOrDefault(x => x.EndUtc > until && x.StartUtc <= until) is WhatsOnItem next)
+            while (blocking.FirstOrDefault(x => x.InRoomUntilUtc > until && x.InRoomFromUtc <= until) is WhatsOnItem next)
             {
-                until = next.EndUtc;
+                until = next.InRoomUntilUtc;
             }
 
             return new Availability(false, $"Taken until {RotaFormat.LocalTime(until)}");
@@ -130,8 +148,8 @@ public static class PartyDiaryLayout
 
         DateOnly day = RotaTime.LocalDate(startUtc);
 
-        return blocking.FirstOrDefault(x => x.StartUtc >= endUtc && x.LocalDate == day) is WhatsOnItem later
-            ? new Availability(true, $"Free until {RotaFormat.LocalTime(later.StartUtc)}")
+        return blocking.FirstOrDefault(x => x.InRoomFromUtc >= endUtc && x.LocalDate == day) is WhatsOnItem later
+            ? new Availability(true, $"Free until {RotaFormat.LocalTime(later.InRoomFromUtc)}")
             : new Availability(true, "Free");
     }
 
@@ -198,6 +216,10 @@ public static class PartyDiaryLayout
         return gaps;
     }
 
+    private static DateTime Earlier(DateTime a, DateTime b) => a < b ? a : b;
+
+    private static DateTime Later(DateTime a, DateTime b) => a > b ? a : b;
+
     // Two live bookings in one room at once, or anything else on while the whole venue is hired out.
     private static List<Clash> ClashesIn(IEnumerable<WhatsOnItem> items)
     {
@@ -213,10 +235,19 @@ public static class PartyDiaryLayout
                 string? room = PartyRooms.Normalise(first.Room);
                 bool sameRoom = room is not null && IsIn(room, second);
 
-                if (second.StartUtc < first.EndUtc && (sameRoom || first.TakesWholeVenue || second.TakesWholeVenue))
+                if (!sameRoom && !first.TakesWholeVenue && !second.TakesWholeVenue)
                 {
-                    clashes.Add(new Clash(first, second, sameRoom ? room : null, second.StartUtc,
-                        first.EndUtc < second.EndUtc ? first.EndUtc : second.EndUtc));
+                    continue;
+                }
+
+                // Two parties can be on at once and still have the same room one after the other.
+                (DateTime fromUtc, DateTime toUtc) = sameRoom
+                    ? (Later(first.InRoomFromUtc, second.InRoomFromUtc), Earlier(first.InRoomUntilUtc, second.InRoomUntilUtc))
+                    : (second.StartUtc, Earlier(first.EndUtc, second.EndUtc));
+
+                if (fromUtc < toUtc)
+                {
+                    clashes.Add(new Clash(first, second, sameRoom ? room : null, fromUtc, toUtc));
                 }
             }
         }

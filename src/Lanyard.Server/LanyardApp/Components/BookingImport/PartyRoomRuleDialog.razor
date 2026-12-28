@@ -1,0 +1,177 @@
+@using Lanyard.Application.Services.Parties
+@using Lanyard.Infrastructure.DTO.Parties
+@using Lanyard.Infrastructure.Enum
+
+@* One room rule: which parties it's for, and what they get. Closes with the changed rule, which the page
+   saves with the others. *@
+<FluentDialogBody>
+    <ChildContent>
+        <div class="prd">
+            @if (!Rule.AllOthers)
+            {
+                <LyTextField Label="Party type contains" Value="@_words" ValueChanged="@(x => _words = x)" maxlength="200" autocomplete="off"
+                             @oninput="@((ChangeEventArgs e) => _words = e.Value?.ToString())" />
+                <LyCheckbox @bind-Value="_anyHire" Label="Any private hire" />
+
+                List<UpcomingPartyType> matches = Matches();
+
+                <dl class="prd-matches">
+                    <dt>Matches</dt>
+                    <dd>
+                        @if (matches.Count == 0)
+                        {
+                            <i>No upcoming parties</i>
+                        }
+                        @foreach (UpcomingPartyType type in matches)
+                        {
+                            <span>@TypeName(type)<b>@type.Parties</b></span>
+                        }
+                    </dd>
+                </dl>
+            }
+
+            <div class="prd-group">
+                <span class="prd-label">These parties get</span>
+                <LySegmented TValue="bool" Fill="true" AriaLabel="These parties get" Options="@Gets" @bind-Value="_wholeVenue" />
+            </div>
+
+            @if (!_wholeVenue)
+            {
+                <div class="prd-group">
+                    <span class="prd-label">Rooms, first choice first</span>
+                    @if (_rooms.Count > 0)
+                    {
+                        <ol aria-label="Rooms, first choice first">
+                            @for (int i = 0; i < _rooms.Count; i++)
+                            {
+                                AutoRoomOption room = _rooms[i];
+                                int index = i;
+
+                                <li @key="room.Id">
+                                    <span class="prd-number" aria-hidden="true">@(i + 1)</span>
+                                    <b>@room.Name</b>
+                                    <LyButton Variant="LyVariant.Ghost" Icon="arrow-up" AriaLabel="@($"Move {room.Name} up")" Title="Move up" Disabled="@(index == 0)" OnClick="@(() => Move(index, -1))" />
+                                    <LyButton Variant="LyVariant.Ghost" Icon="arrow-down" AriaLabel="@($"Move {room.Name} down")" Title="Move down" Disabled="@(index == _rooms.Count - 1)" OnClick="@(() => Move(index, 1))" />
+                                    <LyButton Variant="LyVariant.Ghost" Icon="trash" AriaLabel="@($"Remove {room.Name}")" Title="Remove" OnClick="@(() => _rooms.Remove(room))" />
+                                </li>
+                            }
+                        </ol>
+                    }
+                    @if (Unused.Count > 0)
+                    {
+                        <LySelect @key="_rooms.Count" TItem="AutoRoomOption" Items="@Unused" OptionText="@(x => x.Name)" OptionValue="@(x => x.Id.ToString())"
+                                  Placeholder="Add a room" aria-label="Add a room" SelectedValueChanged="@Add" />
+                    }
+                </div>
+
+                <div class="prd-group">
+                    <span class="prd-label">Has the room for</span>
+                    <LySegmented TValue="bool" Fill="true" AriaLabel="Has the room for" Options="@Lengths" @bind-Value="_part" />
+                    @if (_part)
+                    {
+                        <div class="prd-times">
+                            <LyTextField Type="number" Label="From (minutes after arrival)" @bind-Value="_from" min="0" max="@PartyAutoRoomService.MaxMinutes" inputmode="numeric" />
+                            <LySelect TItem="string" Label="Until" Items="@Untils" OptionText="@(x => x)" OptionValue="@(x => x)"
+                                      SelectedValue="@(_setLength ? Untils[1] : Untils[0])" SelectedValueChanged="@(x => _setLength = x == Untils[1])" />
+                            @if (_setLength)
+                            {
+                                <LyTextField Type="number" Label="For (minutes)" @bind-Value="_for" min="1" max="@PartyAutoRoomService.MaxMinutes" inputmode="numeric" />
+                            }
+                        </div>
+                    }
+                </div>
+            }
+
+            @if (_problem is not null)
+            {
+                <LyAlert Tone="LyTone.Danger">@_problem</LyAlert>
+            }
+        </div>
+    </ChildContent>
+    <ActionTemplate>
+        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="@DoneAsync">Done</FluentButton>
+        <FluentButton OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
+    </ActionTemplate>
+</FluentDialogBody>
+
+@code {
+    private static readonly (bool, string, string?)[] Gets = [(false, "A room", null), (true, "The whole venue", null)];
+    private static readonly (bool, string, string?)[] Lengths = [(false, "The whole party", null), (true, "Part of the party", null)];
+    private static readonly string[] Untils = ["They leave", "A set length"];
+
+    [CascadingParameter] public required IDialogInstance Dialog { get; set; }
+
+    [Parameter, EditorRequired] public AutoRoomRule Rule { get; set; } = default!;
+
+    /// <summary>The location's rooms, without the removed ones.</summary>
+    [Parameter, EditorRequired] public List<AutoRoomOption> Rooms { get; set; } = [];
+
+    /// <summary>What the coming parties are, to show what the rule matches.</summary>
+    [Parameter, EditorRequired] public List<UpcomingPartyType> Types { get; set; } = [];
+
+    private string? _words;
+    private bool _anyHire;
+    private bool _wholeVenue;
+    private List<AutoRoomOption> _rooms = [];
+    private bool _part;
+    private string? _from;
+    private bool _setLength;
+    private string? _for;
+    private string? _problem;
+
+    private List<AutoRoomOption> Unused => [.. Rooms.Where(x => !_rooms.Contains(x))];
+
+    protected override void OnInitialized()
+    {
+        (_words, _anyHire, _wholeVenue) = (Rule.Words, Rule.AnyPrivateHire, Rule.WholeVenue);
+        _rooms = [.. Rule.RoomIds.Select(id => Rooms.FirstOrDefault(x => x.Id == id)).OfType<AutoRoomOption>()];
+        _part = Rule.FromMinutes > 0 || Rule.ForMinutes is not null;
+        _from = Rule.FromMinutes.ToString();
+        _setLength = Rule.ForMinutes is not null;
+        _for = Rule.ForMinutes?.ToString();
+    }
+
+    private List<UpcomingPartyType> Matches()
+    {
+        PartyRoomPick pick = new(PartyRoomRules.ParseWords(_words), _anyHire, false, false, []);
+
+        return [.. Types.Where(x => PartyRoomRules.Matches(pick, x.PartyType, x.HireKind))];
+    }
+
+    private static string TypeName(UpcomingPartyType type) =>
+        type.HireKind is not PrivateHireKind kind ? string.IsNullOrWhiteSpace(type.PartyType) ? "No party type" : type.PartyType
+        : string.IsNullOrWhiteSpace(type.PartyType) ? $"Private hire: {kind.Label()}" : type.PartyType;
+
+    private void Move(int index, int direction) => (_rooms[index], _rooms[index + direction]) = (_rooms[index + direction], _rooms[index]);
+
+    private void Add(string? id)
+    {
+        if (Unused.FirstOrDefault(x => x.Id.ToString() == id) is AutoRoomOption room)
+        {
+            _rooms.Add(room);
+        }
+    }
+
+    private async Task DoneAsync()
+    {
+        bool part = _part && !_wholeVenue;
+
+        // Something that isn't a number is out of range, and is refused as that.
+        AutoRoomRule rule = Rule with
+        {
+            Words = string.Join(", ", PartyRoomRules.ParseWords(_words)) is { Length: > 0 } words ? words : null,
+            AnyPrivateHire = _anyHire,
+            WholeVenue = _wholeVenue,
+            RoomIds = _wholeVenue ? [] : [.. _rooms.Select(x => x.Id)],
+            FromMinutes = part ? int.TryParse(_from, out int from) ? from : -1 : 0,
+            ForMinutes = part && _setLength ? int.TryParse(_for, out int length) ? length : -1 : null
+        };
+
+        _problem = PartyAutoRoomService.Problem(rule, Rooms.Select(x => x.Id));
+
+        if (_problem is null)
+        {
+            await Dialog.CloseAsync(rule);
+        }
+    }
+}

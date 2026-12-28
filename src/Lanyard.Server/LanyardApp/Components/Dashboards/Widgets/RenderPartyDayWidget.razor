@@ -52,7 +52,7 @@
                         <time>@RotaFormat.LocalTime(next.DueUtc)</time>
                         <div class="ly-widget-party-name">
                             <b>@PartyDayText.Name(next.Kind)</b>
-                            <span class="ly-widget-small ly-widget-muted">@string.Join(", ", new[] { Who(party), party.Room ?? "No room", PartyDayText.People(party) }.OfType<string>())</span>
+                            <span class="ly-widget-small ly-widget-muted">@string.Join(", ", new[] { Who(party), party.Place, PartyDayText.People(party) }.OfType<string>())</span>
                         </div>
                     }
                     @if (party.HasAllergies || late || party.IsProvisional)
