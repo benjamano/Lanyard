@@ -288,6 +288,11 @@
     {
         await InvokeAsync(async () =>
         {
+            if (_connectedSessionId == sessionId)
+            {
+                _connectedSessionId = null;
+            }
+
             if (_sessionId != sessionId)
             {
                 await StopViewerAsync(sessionId);
@@ -357,28 +362,30 @@
 
     private async Task StopCurrentAsync()
     {
+        // All taken before anything is awaited: by then they can be a newer camera's.
+        int generation = _startGeneration;
+        Guid? sessionId = _sessionId;
         Guid? connectedSessionId = _connectedSessionId;
+        _sessionId = null;
         _connectedSessionId = null;
 
-        if (connectedSessionId is Guid connected && connected != _sessionId)
+        if (sessionId is Guid current)
+        {
+            // Not awaited: it takes a minute when the camera's page has gone. A page that's still
+            // there gets this before it's asked for the next camera.
+            _ = _signalingService.EndSessionAsync(current);
+
+            await StopViewerAsync(current);
+        }
+
+        if (connectedSessionId is Guid connected && connected != sessionId)
         {
             await StopViewerAsync(connected);
         }
 
-        if (_sessionId is Guid previousSessionId)
-        {
-            _sessionId = null;
-
-            // Not awaited: it takes a minute when the camera's page has gone. A page that's still
-            // there gets this before it's asked for the next camera.
-            _ = _signalingService.EndSessionAsync(previousSessionId);
-
-            await StopViewerAsync(previousSessionId);
-        }
-
         try
         {
-            if (_captureModule is not null)
+            if (_captureModule is not null && generation == _startGeneration)
             {
                 await _captureModule.InvokeVoidAsync("stopLiveCapture", VideoElementId);
             }

@@ -1,5 +1,6 @@
 using Lanyard.App.Components.Clients;
 using Lanyard.App.Components.Kiosk.Templates;
+using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.DTO.VideoDevices;
 using Microsoft.AspNetCore.Components;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -348,6 +349,64 @@ public class LiveCameraViewTests
         await stage.RemoveAsync();
 
         CollectionAssert.Contains(stage.Browser.Calls, $"videoViewer.stop {first.SessionId}");
+    }
+
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    public async Task View_OldCameraTidiedUpLate_LeavesTheNewOneRunning()
+    {
+        await using CameraStage<LiveCameraView> stage = new(_factory, Kiosk);
+        await stage.ShowAsync(ViewOf("First"));
+        CameraStage.Ask first = await stage.AskedAsync("First");
+        await first.Viewer.ReceiveOfferAsync(first.SessionId, "offer");
+        TaskCompletionSource tidied = stage.Browser.HoldNext("videoViewer.stop");
+
+        await stage.ShowAsync(ViewOf("Second"));
+        await stage.ShowAsync(ViewOf("Third"));
+        CameraStage.Ask third = await stage.AskedAsync("Third");
+        await stage.GoLiveAsync(third);
+        tidied.SetResult();
+        await stage.SettleAsync();
+
+        CollectionAssert.DoesNotContain(stage.Browser.Calls, $"videoViewer.stop {third.SessionId}");
+    }
+
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    public async Task FullScreen_OldCameraTidiedUpLate_LeavesTheNewOneRunning()
+    {
+        await using CameraStage<KioskLiveCaptureTemplate> stage = new(_factory, Kiosk);
+        await stage.ShowAsync(FullScreen("First"));
+        CameraStage.Ask first = await stage.AskedAsync("First");
+        await first.Viewer.ReceiveOfferAsync(first.SessionId, "offer");
+        TaskCompletionSource tidied = stage.Browser.HoldNext("videoViewer.stop");
+
+        await stage.ShowAsync(FullScreen("Second"));
+        await stage.ShowAsync(FullScreen("Third"));
+        CameraStage.Ask third = await stage.AskedAsync("Third");
+        await stage.GoLiveAsync(third);
+        tidied.SetResult();
+        await stage.SettleAsync();
+
+        CollectionAssert.DoesNotContain(stage.Browser.Calls, $"videoViewer.stop {third.SessionId}");
+    }
+
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    public async Task View_FailsAfterItsPictureArrived_IsNotCalledLive()
+    {
+        List<bool> live = [];
+        await using CameraStage<LiveCameraView> stage = new(_factory, Kiosk);
+        await stage.ShowAsync(ViewOf("First", live.Add));
+        CameraStage.Ask first = await stage.AskedAsync("First");
+        await first.Viewer.ReceiveOfferAsync(first.SessionId, "offer");
+        Assert.IsTrue(live.LastOrDefault());
+
+        first.Answer.SetResult(Result<Guid>.Fail("Video source disconnected."));
+        await stage.SettleAsync();
+
+        Assert.IsFalse(stage.ShowsPicture());
+        Assert.IsFalse(live.LastOrDefault(), "It says it's live under the camera's error.");
     }
 
     // Without its viewer token, a full-screen camera is opened by the page itself.

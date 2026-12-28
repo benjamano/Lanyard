@@ -43,7 +43,7 @@
             {
                 <FluentButton Appearance="ButtonAppearance.Primary"
                               IconStart="@(new Icons.Regular.Size20.ArrowClockwise())"
-                              OnClick="RetryAsync">
+                              OnClick="Retry">
                     Try again
                 </FluentButton>
             }
@@ -205,7 +205,7 @@
             {
                 // Not a connection problem, so retrying won't help: say so and stop.
                 _generation++;
-                SetError(refused, retry: false);
+                await SetErrorAsync(refused, retry: false);
                 return;
             }
 
@@ -240,7 +240,7 @@
             if (!session.IsSuccess)
             {
                 // A refused viewer token won't fix itself by asking again every few seconds.
-                SetError(FriendlyError(session.Error), retry: session.Error != NotAuthorisedError);
+                await SetErrorAsync(FriendlyError(session.Error), retry: session.Error != NotAuthorisedError);
                 return;
             }
 
@@ -259,7 +259,7 @@
                 return;
             }
 
-            SetError(FriendlyError(ex.Message), retry: true);
+            await SetErrorAsync(FriendlyError(ex.Message), retry: true);
         }
     }
 
@@ -283,10 +283,8 @@
         return null;
     }
 
-    private async Task RetryAsync()
+    private void Retry()
     {
-        await StopCurrentAsync();
-
         _autoRetried = false;
         _generation++;
         _state = ViewState.Connecting;
@@ -369,6 +367,11 @@
     {
         await InvokeAsync(async () =>
         {
+            if (_connectedSessionId == sessionId)
+            {
+                _connectedSessionId = null;
+            }
+
             if (_sessionId != sessionId)
             {
                 await StopViewerAsync(sessionId);
@@ -397,7 +400,7 @@
                 return;
             }
 
-            SetError(FriendlyError(error ?? "The camera stopped."), retry: true);
+            await SetErrorAsync(FriendlyError(error ?? "The camera stopped."), retry: true);
         });
     }
 
@@ -422,7 +425,7 @@
             // Bumping the generation makes StartAsync end the session if it does come back late.
             _generation++;
             // Before tidying up, which can take another minute when the browser is away.
-            SetError("The kiosk's camera didn't respond. Check it's online, then try again.", retry: true);
+            await SetErrorAsync("The kiosk's camera didn't respond. Check it's online, then try again.", retry: true);
             await StopCurrentAsync();
         });
     }
@@ -445,8 +448,13 @@
         {
             if (generation == _generation && !_disposeCts.IsCancellationRequested)
             {
+                int next = ++_generation;
                 await StopCurrentAsync();
-                await StartAsync(++_generation);
+
+                if (next == _generation && !_disposeCts.IsCancellationRequested)
+                {
+                    await StartAsync(next);
+                }
             }
         });
     }
@@ -486,7 +494,7 @@
         };
     }
 
-    private void SetError(string message, bool retry)
+    private async Task SetErrorAsync(string message, bool retry)
     {
         _error = message;
         _state = ViewState.Error;
@@ -497,6 +505,9 @@
         {
             _ = RetryAfterDelayAsync(_generation, UnattendedRetryDelay);
         }
+
+        // A start can fail after its picture arrived.
+        await SetLiveAsync(false);
     }
 
     private async Task SetLiveAsync(bool live)
@@ -509,23 +520,24 @@
 
     private async Task StopCurrentAsync()
     {
+        // Both are taken before anything is awaited: by then they can be a newer camera's.
+        Guid? sessionId = _sessionId;
         Guid? connectedSessionId = _connectedSessionId;
+        _sessionId = null;
         _connectedSessionId = null;
 
-        if (connectedSessionId is Guid connected && connected != _sessionId)
+        if (sessionId is Guid current)
         {
-            await StopViewerAsync(connected);
-        }
-
-        if (_sessionId is Guid sessionId)
-        {
-            _sessionId = null;
-
             // Not awaited: it takes a minute when the camera's page has gone. A page that's still
             // there gets this before it's asked for the next camera.
-            _ = _signalingService.EndSessionAsync(sessionId);
+            _ = _signalingService.EndSessionAsync(current);
 
-            await StopViewerAsync(sessionId);
+            await StopViewerAsync(current);
+        }
+
+        if (connectedSessionId is Guid connected && connected != sessionId)
+        {
+            await StopViewerAsync(connected);
         }
     }
 
