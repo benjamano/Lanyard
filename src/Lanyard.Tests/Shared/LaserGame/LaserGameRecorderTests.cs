@@ -351,6 +351,7 @@ public class LaserGameRecorderTests
     [DataRow("2,0,100", true, "Team score")]
     [DataRow("5,11,1,2,0,0,0,0", true, "Hit")]
     [DataRow("4,0170@01615@004@001,0", true, "Game settings")]
+    [DataRow("4,@004   @01610  @0172,0", true, "Game settings")]
     [DataRow("4, ,0", true, "Game status")]
     [DataRow("4,@099,0", false, "Not recognised")]
     [DataRow("3,1,0", false, "Not recognised")]

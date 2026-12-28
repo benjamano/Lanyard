@@ -55,7 +55,7 @@ public class WidgetDashboardScenario : VirtualKioskScenario
     // The time left is a line across the tile in a grey nothing else that wide is drawn in. The game
     // is said again each time round, as the kiosk says there's none on while it connects.
     [TestMethod(DisplayName = "Counts down a laser game on a dashboard")]
-    public Task LaserGame() => RunAsync(async () =>
+    public Task LaserGameCountdown() => RunAsync(async () =>
     {
         KioskProcess kiosk = StartKiosk();
         Guid clientId = await PairAsync(kiosk);
