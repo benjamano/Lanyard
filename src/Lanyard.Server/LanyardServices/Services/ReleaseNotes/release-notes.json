@@ -1728,8 +1728,8 @@
   },
   {
     "version": "1.5.4",
-    "releaseDate": "2026-12-27",
-    "summary": "Lanyard can set party rooms for you, using rules you choose. A camera on a kiosk screen stays on after the kiosk restarts.",
+    "releaseDate": "2026-12-28",
+    "summary": "Lanyard can set party rooms for you, bring in more from Just Step Online, including how full each session is, and show Admins what happened on a kiosk. Live cameras are more reliable too.",
     "details": [
       "Fixed: for a few minutes after a kiosk restarted, its live camera could keep dropping back to \"Starting camera…\".",
       "Fixed: a live camera could sometimes fail to start, or be replaced by \"The kiosk's camera didn't respond\" just after you switched to another camera.",
