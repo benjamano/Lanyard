@@ -7,6 +7,17 @@ public enum PartyBookingStatus
     Cancelled = 1
 }
 
+// Who decided a party's room. Automatic rooms only ever move parties that aren't Person, so a room (or
+// "no room yet") that someone chose stays as they left it. WholeVenue is a party that one of the location's
+// rules gives every room to, so it has no room of its own. Stored as ints - never renumber.
+public enum PartyRoomSource
+{
+    NotChosen = 0,
+    Automatic = 1,
+    Person = 2,
+    WholeVenue = 3
+}
+
 // What a private hire is for. A booking with no hire kind is a kids' party. Stored as ints - never
 // renumber.
 public enum PrivateHireKind

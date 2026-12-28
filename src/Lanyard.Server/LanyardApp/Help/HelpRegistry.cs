@@ -379,11 +379,12 @@ public static class HelpRegistry
 
         new(BookingImport,
             "Booking import",
-            "Bringing party bookings in automatically from Just Step Online, per location, and the record of each import run.",
+            "Bringing party bookings in automatically from Just Step Online, setting their rooms, and the record of each import run.",
             HelpAudience.Admins,
             () => new Icons.Regular.Size20.CloudArrowDown(),
             [
                 new("setup", "Setting it up"),
+                new("rooms", "Party rooms"),
                 new("runs", "Import runs & alerts")
             ],
             ["/manage/booking-import"],

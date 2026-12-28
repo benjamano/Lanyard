@@ -71,6 +71,11 @@
                 yield return (named.Count == 0 ? "Parties" : "No room", named.Count > 0, IsUnplaced);
             }
 
+            if (all.Any(x => x.TakesWholeVenue))
+            {
+                yield return ("Whole venue", false, x => x.TakesWholeVenue);
+            }
+
             foreach (string room in named)
             {
                 yield return (room, false, x => PartyDiaryLayout.IsIn(room, x));
@@ -83,9 +88,9 @@
         }
     }
 
-    private static bool IsUnplaced(WhatsOnItem item) => PartyRooms.Normalise(item.Room) is null && !item.CountsGuests;
+    private static bool IsUnplaced(WhatsOnItem item) => PartyRooms.Normalise(item.Room) is null && !item.TakesWholeVenue && !item.CountsGuests;
 
-    private static bool IsRoomlessHire(WhatsOnItem item) => PartyRooms.Normalise(item.Room) is null && item.CountsGuests;
+    private static bool IsRoomlessHire(WhatsOnItem item) => PartyRooms.Normalise(item.Room) is null && !item.TakesWholeVenue && item.CountsGuests;
 
     private static string Count(WhatsOnDay day) => day.Totals.Items == 0 ? "No parties" : WhatsOnFormat.Plural(day.Totals.Items, "party", "parties");
 

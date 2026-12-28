@@ -1,0 +1,62 @@
+<HelpTab>
+    <FluentText>
+        Lanyard can choose the room for each party, using rules you set for each location. Open <strong>Party rooms</strong> on
+        <a href="/manage/booking-import?section=rooms">Booking import</a> and switch on <strong>Set party rooms automatically</strong>.
+        This is in the new look, and it's off until you switch it on. It works for imported bookings and for parties booked by hand. The rooms themselves are added in
+        <a href="/manage/parties/settings">Party settings</a>.
+    </FluentText>
+
+    <HelpSection Title="Rules">
+        <FluentText>
+            Each party follows the first rule that matches it, so put the most important rule at the top. When two parties want the
+            same room, the one with the higher rule gets it. The number beside a rule is how many upcoming parties it's for.
+        </FluentText>
+        <ul>
+            <li>Press <strong>Add a rule</strong>. Under <strong>Party type contains</strong>, type one or more words with commas
+                between them, such as <em>laser, lazer</em>. <strong>Matches</strong> shows the upcoming party types that have
+                them. Tick <strong>Any private hire</strong> to catch every private hire, whatever its type.</li>
+            <li>Under <strong>These parties get</strong>, choose <strong>A room</strong> or <strong>The whole venue</strong>. A party
+                with the whole venue needs no room, and no other party is given one at the same time.</li>
+            <li>List the <strong>Rooms, first choice first</strong>. The next one is used when the first is taken.</li>
+            <li><strong>Has the room for</strong>: choose <strong>Part of the party</strong> if they only need the room for some of it,
+                such as from 25 minutes after arrival, when the laser tag is over. Another party can have the room before that.</li>
+            <li><strong>All other parties</strong> is always last, for every party no other rule matches.</li>
+        </ul>
+        <FluentText>
+            <strong>Time to clear a room</strong> is kept free after each party before the next one goes in. The table beside it shows what
+            each rule means for a party from 11:00 to 13:00.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Saving">
+        <FluentText>
+            Press <strong>Save</strong>, then choose which parties the rules are for:
+        </FluentText>
+        <ul>
+            <li><strong>New bookings only</strong> leaves every party that's already booked as it is.</li>
+            <li><strong>New bookings and parties already booked</strong> sets those rooms too. You see how many parties each room has
+                now and after, and every party that changes, before you save.</li>
+        </ul>
+        <FluentText>
+            Switching off takes effect at once. Parties stay in the rooms they have, and your rules are kept.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="What never changes">
+        <ul>
+            <li>A room somebody chose for a party stays. So does a party somebody left without a room.</li>
+            <li>On the day itself, no party changes room, unless someone changes its time or type.</li>
+            <li>A <strong>Private hire: Laser tag + Play</strong> always takes every room.</li>
+        </ul>
+        <FluentText>
+            Before the day, a party can move to another room when bookings change, so a higher rule still gets its first choice.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="When no room is free">
+        <FluentText>
+            The party is left without a room. It's listed under <strong>Need a room</strong>, and a message above that day's diary says
+            so. Press <strong>Choose room</strong> to pick one yourself.
+        </FluentText>
+    </HelpSection>
+</HelpTab>

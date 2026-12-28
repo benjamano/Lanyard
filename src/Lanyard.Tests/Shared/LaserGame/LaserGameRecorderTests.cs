@@ -321,6 +321,22 @@ public class LaserGameRecorderTests
         Assert.AreEqual(GameStatus.NotStarted, _state.GetGameStatus());
     }
 
+    // The box sends one about every four seconds, whatever is going on.
+    [TestMethod]
+    public void ABlankStatus_IsKept_ButIsntAPacketLanyardCouldntRead()
+    {
+        LaserGameRecorder recorder = NewRecorder();
+        Live(recorder, 0, Start);
+        Live(recorder, 4, "4, ,0");
+        Live(recorder, 8, "4, ,0");
+        Live(recorder, 600, End);
+        Close(recorder);
+
+        RecordedLaserGameDTO game = Games().Single();
+        Assert.AreEqual((4L, 0L), (game.Packets, game.Unrecognised));
+        Assert.AreEqual(Now.AddSeconds(600), game.EndedUtc);
+    }
+
     [TestMethod]
     [DataRow("../laser-games/game-20261228-120000")]
     [DataRow("20261228-120000/..")]
@@ -335,6 +351,7 @@ public class LaserGameRecorderTests
     [DataRow("2,0,100", true, "Team score")]
     [DataRow("5,11,1,2,0,0,0,0", true, "Hit")]
     [DataRow("4,0170@01615@004@001,0", true, "Game settings")]
+    [DataRow("4, ,0", true, "Game status")]
     [DataRow("4,@099,0", false, "Not recognised")]
     [DataRow("3,1,0", false, "Not recognised")]
     [DataRow("8,1", false, "Not recognised")]
