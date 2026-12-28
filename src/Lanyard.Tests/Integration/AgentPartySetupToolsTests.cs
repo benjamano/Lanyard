@@ -88,6 +88,7 @@ public class AgentPartySetupToolsTests : AgentWorkTestBase
         Assert.AreEqual(3, Items(off, "rules").Count());
 
         await RefusalAsync(admin, "lanyard_party_room_rules_set", new { on = true, rules = rules.Take(2) });
+        await RefusalAsync(admin, "lanyard_party_room_rules_set", new { on = false, rules });
         Assert.IsFalse((await manager.ListToolsAsync()).Any(x => x.Name.StartsWith("lanyard_party_room_rules", StringComparison.Ordinal)));
     }
 

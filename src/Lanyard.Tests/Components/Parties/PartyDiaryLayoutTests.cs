@@ -132,6 +132,8 @@ public class PartyDiaryLayoutTests
         WhatsOnItem early = Party("Early", "11:00", "13:00", null) with { NeedsRoom = true };
 
         CollectionAssert.AreEqual(new[] { "Early", "Late" }, Build([late, early, Party("Not placed", "11:00", "13:00", null)]).NeedRoom.Select(x => x.Title).ToArray());
+        Assert.AreEqual("Late", Build([late, early], now: "12:00").NeedRoom.Single().Title);
+        Assert.IsEmpty(Build([late, early], past: true).NeedRoom);
         Assert.IsEmpty(Build([early, Party("Whole", "11:00", "13:00", null, whole: true)]).NeedRoom, "The clash with the whole-venue party already says so.");
     }
 

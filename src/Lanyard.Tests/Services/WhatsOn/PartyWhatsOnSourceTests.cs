@@ -113,8 +113,8 @@ public class PartyWhatsOnSourceTests
         Mock<ICompanyFeatureService> features = new();
         features.Setup(x => x.IsEnabledForLocationAsync(It.IsAny<int>(), CompanyFeature.Parties)).ReturnsAsync(true);
         Mock<IPartyAutoRoomService> rules = new();
-        rules.Setup(x => x.GetSetupAsync(location.Id)).ReturnsAsync(new PartyRoomSetup(
-            [new(["laser"], false, false, false, ["Room 1"], FromMinutes: 25), new([], false, true, false, ["Room 1"])], ["Room 1"], 30, null));
+        rules.Setup(x => x.GetSetupAsync(location.Id)).ReturnsAsync(Result<PartyRoomSetup?>.Ok(new PartyRoomSetup(
+            [new(["laser"], false, false, false, ["Room 1"], FromMinutes: 25), new([], false, true, false, ["Room 1"])], ["Room 1"], 30, null)));
 
         Result<List<WhatsOnItem>> result = await new PartyWhatsOnSource(new PartyBookingService(SchedulingTestHelpers.GetFactory(options)), features.Object, rules.Object)
             .GetItemsAsync(SchedulingTestHelpers.ManagerScopeFor(location), location.CompanyId, location.Id, Day, Day, includeCancelled: false);

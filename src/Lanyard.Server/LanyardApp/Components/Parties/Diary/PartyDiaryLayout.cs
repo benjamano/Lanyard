@@ -50,12 +50,12 @@ public static class PartyDiaryLayout
     public record Clash(WhatsOnItem First, WhatsOnItem Second, string? Room, DateTime FromUtc, DateTime ToUtc);
 
     // Whole: hires that take the whole venue, drawn across every column.
-    public record Day(DateOnly Date, TimelineLayout.Window Window, List<Column> Columns, List<Block> Whole, List<Clash> Clashes)
+    public record Day(DateOnly Date, TimelineLayout.Window Window, List<Column> Columns, List<Block> Whole, List<Clash> Clashes, int? NowMinute = null, bool Past = false)
     {
-        // Parties the room rules found nowhere for. One that's on with a whole-venue hire has a clash that says so.
+        // Coming parties the room rules found nowhere for. One that's on with a whole-venue hire has a clash that says so.
         public IEnumerable<WhatsOnItem> NeedRoom => Columns
             .SelectMany(x => x.Blocks)
-            .Where(x => x.Item.NeedsRoom && !x.Overlaps)
+            .Where(x => x.Item.NeedsRoom && !x.Overlaps && !Past && !(x.Start <= NowMinute))
             .Select(x => x.Item)
             .OrderBy(x => x.StartUtc);
     }
@@ -106,7 +106,7 @@ public static class PartyDiaryLayout
                 GapsIn([.. inRoom, .. everywhere], date, window, nowMinute, past)));
         }
 
-        return new Day(date, window, columns, Blocks(whole, date, clashing), clashes);
+        return new Day(date, window, columns, Blocks(whole, date, clashing), clashes, nowMinute, past);
     }
 
     // The location's rooms in their own order, then any others typed on these bookings.

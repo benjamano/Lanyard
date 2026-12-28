@@ -353,7 +353,7 @@
         }
 
         Result<List<PartyBooking>> parties = await _partyBookingService.GetBookingsAsync(Scope, location, day, day, includeCancelled: false);
-        PartyRoomSetup? roomRules = await _partyAutoRoomService.GetSetupAsync(location);
+        PartyRoomSetup? roomRules = (await _partyAutoRoomService.GetSetupAsync(location)).Data;
 
         if (_loadedDay == (location, date))
         {

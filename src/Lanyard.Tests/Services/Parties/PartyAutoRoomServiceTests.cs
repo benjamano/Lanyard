@@ -121,7 +121,9 @@ public class PartyAutoRoomServiceTests
         AutoRoomRule only = rooms.Rules.Single();
         Assert.IsTrue(only.AllOthers);
         CollectionAssert.AreEqual(new[] { _one, _two }, only.RoomIds);
-        Assert.IsNull(await Service().GetSetupAsync(_location.Id));
+        Result<PartyRoomSetup?> setup = await Service().GetSetupAsync(_location.Id);
+        Assert.IsTrue(setup.IsSuccess);
+        Assert.IsNull(setup.Data);
     }
 
     [TestMethod]

@@ -78,7 +78,7 @@ public sealed class PartyDraft
     private bool _roomChosen;
     private bool RoomChosen => _roomChosen || PartyRooms.Normalise(Room) != PartyRooms.Normalise(_saved?.Room);
 
-    public bool TakesWholeVenue => ToBooking().TakesWholeVenue;
+    public bool TakesWholeVenue => Date is not null && ToBooking().TakesWholeVenue;
 
     /// <summary>Leaving the room blank gets this party one automatically when it's saved.</summary>
     public bool RoomIsAutomatic => _timings?.AutoRoomEnabled == true && _saved is null && HireKind != PrivateHireKind.LaserTagAndPlay;

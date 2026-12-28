@@ -17,5 +17,5 @@ public interface IPartyAutoRoomService
     Task<Result<AutoRooms>> SaveAsync(LocationScope scope, int locationId, AutoRoomsInput input, string actingUserId);
 
     // The rules as they are now, for showing when each party has its room. Null while they're off.
-    Task<PartyRoomSetup?> GetSetupAsync(int locationId);
+    Task<Result<PartyRoomSetup?>> GetSetupAsync(int locationId);
 }

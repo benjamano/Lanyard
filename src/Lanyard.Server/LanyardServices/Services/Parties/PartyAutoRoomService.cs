@@ -48,20 +48,19 @@ public class PartyAutoRoomService(
         }
     }
 
-    public async Task<PartyRoomSetup?> GetSetupAsync(int locationId)
+    public async Task<Result<PartyRoomSetup?>> GetSetupAsync(int locationId)
     {
         try
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            return await PartyRoomAssigner.LoadSetupAsync(ctx, locationId, CancellationToken.None);
+            return Result<PartyRoomSetup?>.Ok(await PartyRoomAssigner.LoadSetupAsync(ctx, locationId, CancellationToken.None));
         }
         catch (Exception ex)
         {
-            // The diary still works without it: parties then show as having their room the whole time.
             _logger.LogError(ex, "Couldn't load the party room rules at location {LocationId}", locationId);
 
-            return null;
+            return Result<PartyRoomSetup?>.Fail($"Failed to load the room rules: {ex.Message}");
         }
     }
 
@@ -139,6 +138,7 @@ public class PartyAutoRoomService(
             }
 
             settings.AutoRoomEnabled = input.IsOn;
+            (settings.UpdateDate, settings.UpdatedByUserId) = (Now, actingUserId);
 
             if (!input.IsOn)
             {

@@ -32,7 +32,8 @@ public class PartyWhatsOnSource(IPartyBookingService partyBookingService, ICompa
             return Result<List<WhatsOnItem>>.Fail($"Parties couldn't be loaded: {bookings.Error}");
         }
 
-        PartyRoomSetup? rooms = _autoRooms is null || bookings.Data.Count == 0 ? null : await _autoRooms.GetSetupAsync(locationId);
+        // Without the rules the parties still show, as having their room the whole time.
+        PartyRoomSetup? rooms = _autoRooms is null || bookings.Data.Count == 0 ? null : (await _autoRooms.GetSetupAsync(locationId)).Data;
 
         return Result<List<WhatsOnItem>>.Ok([.. bookings.Data.Select(x => ToItem(x, rooms))]);
     }

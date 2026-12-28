@@ -302,7 +302,8 @@
         }
     }
 
-    // On waits for Save, so the rules can be set first.
+    // On waits for Save, so the rules can be set first. Off keeps what has been changed and not saved, for
+    // switching on again.
     private async Task SwitchAsync(bool on)
     {
         if (on)
@@ -313,11 +314,17 @@
 
         if (_saved is { IsOn: false })
         {
-            Show(_saved);
+            _on = false;
             return;
         }
 
-        if (!await SaveAsync(new AutoRoomsInput(false, _saved!.ClearMinutes, _saved.Rules), "Party rooms are no longer set automatically."))
+        (List<Row> rules, string? clear) = (_rules, _clear);
+
+        if (await SaveAsync(new AutoRoomsInput(false, _saved!.ClearMinutes, _saved.Rules), "Party rooms are no longer set automatically."))
+        {
+            (_rules, _clear) = (rules, clear);
+        }
+        else
         {
             // The switch has moved on screen, so it's drawn again as it is.
             _switchKey++;

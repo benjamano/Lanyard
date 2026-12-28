@@ -81,6 +81,11 @@ public class PartyRoomRuleTools(IPartyAutoRoomService autoRooms, AgentCaller cal
         [Description("Also set the rooms of parties already booked. Otherwise the rules are for new bookings only.")] bool includePartiesAlreadyBooked = false,
         [Description("Leave out for your current location.")] int? locationId = null)
     {
+        if (!on && (rules is not null || minutesToClearRoom is not null))
+        {
+            throw new ModelContextProtocol.McpException("Rules and the time to clear a room can only be saved with the rules switched on. To switch them off, leave both out.");
+        }
+
         int location = await caller.ResolveLocationAsync(locationId);
         LocationScope scope = await caller.GetScopeAsync();
         AutoRoomsInput input = await InputAsync(scope, location, on, rules, minutesToClearRoom, includePartiesAlreadyBooked);
