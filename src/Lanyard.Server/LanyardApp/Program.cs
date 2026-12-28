@@ -320,6 +320,9 @@ builder.Services.AddScoped<Lanyard.App.Components.Layout.Staff.Shell.ShellNavSta
 // for Undo is carried out when its circuit closes or the app stops, not dropped.
 builder.Services.AddScoped<IUndoService, UndoService>();
 builder.Services.AddScoped<CircuitHandler, UndoCircuitHandler>();
+builder.Services.AddScoped<Lanyard.App.Services.CircuitConnection>();
+builder.Services.AddScoped<Lanyard.App.Services.ICircuitConnection>(sp => sp.GetRequiredService<Lanyard.App.Services.CircuitConnection>());
+builder.Services.AddScoped<CircuitHandler>(sp => sp.GetRequiredService<Lanyard.App.Services.CircuitConnection>());
 builder.Services.AddSingleton<UndoShutdownFlush>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<UndoShutdownFlush>());
 builder.Services.AddScoped<IClockInTerminalService, ClockInTerminalService>();
