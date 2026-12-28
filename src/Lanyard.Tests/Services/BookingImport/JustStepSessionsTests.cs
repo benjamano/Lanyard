@@ -43,10 +43,16 @@ public class JustStepSessionsTests
                 return redirect;
             }
 
+            // As on the real one, which only has its home page at the address with the slash.
+            if (path == "/admin")
+            {
+                return new(HttpStatusCode.MovedPermanently) { Content = new StringContent("Moved") };
+            }
+
             return Html(path switch
             {
                 "/admin/login" => """<input name="_token" value="t">""",
-                "/admin" => Home,
+                "/admin/" => Home,
                 "/admin/other-booking-reports" => $"<script>TOKEN = 'abc'</script><select id=\"event_id\"><option>All</option>{Options}</select>",
                 "/admin/other-booking-report-list" when fields["report_type"] == "3" => Tickets ?? TicketReport(),
                 "/admin/other-booking-report-list" when DailyBreaks => throw new HttpRequestException("Dropped"),

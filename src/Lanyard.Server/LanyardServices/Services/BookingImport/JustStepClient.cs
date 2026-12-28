@@ -21,7 +21,8 @@ public sealed partial class JustStepClient(IHttpClientFactory httpClientFactory,
     private const string ReportDataPath = "/admin/booking-report-list";
     private const string TicketPagePath = "/admin/other-booking-reports";
     private const string TicketDataPath = "/admin/other-booking-report-list";
-    private const string HomePath = "/admin";
+    // Without the slash it only forwards here, and redirects aren't followed.
+    private const string HomePath = "/admin/";
 
     // Shown when Just Step turns down the email/password. The import records these runs as
     // Login failed, so it matches on this exact text rather than a loose substring.
