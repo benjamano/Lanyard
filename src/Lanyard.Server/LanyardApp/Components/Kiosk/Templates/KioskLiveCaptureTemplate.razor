@@ -52,6 +52,8 @@
     private bool _isRemote;
     private Guid _sourceClientId;
     private Guid? _sessionId;
+    // The last session with a connection in the browser. It has one before its start returns its id.
+    private Guid? _connectedSessionId;
     private int _startGeneration;
 
     private DotNetObjectReference<KioskLiveCaptureTemplate>? _selfRef;
@@ -153,6 +155,11 @@
             _videoModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./video-stream.js");
             int[] targetDimensions = await _videoModule.InvokeAsync<int[]>("videoViewer.getTargetDimensions");
 
+            if (generation != _startGeneration || _disposeCts.IsCancellationRequested)
+            {
+                return;
+            }
+
             Result<Guid> sessionResult = await _signalingService.CreateSessionAsync(
                 _sourceClientId, ClientId, ViewerToken, _deviceName, _enableAudio,
                 targetDimensions[0], targetDimensions[1],
@@ -241,6 +248,7 @@
                 return;
             }
 
+            _connectedSessionId = sessionId;
             answerSdp = await _videoModule!.InvokeAsync<string>("videoViewer.receiveOffer", VideoElementId, sessionId, sdpOffer, _enableAudio, _selfRef, _videoStreamingOptions.Value.ToIceServersJson());
 
             if (generation == _startGeneration)
@@ -272,6 +280,7 @@
         {
             if (_sessionId != sessionId)
             {
+                await StopViewerAsync(sessionId);
                 return;
             }
 
@@ -338,6 +347,14 @@
 
     private async Task StopCurrentAsync()
     {
+        Guid? connectedSessionId = _connectedSessionId;
+        _connectedSessionId = null;
+
+        if (connectedSessionId is Guid connected && connected != _sessionId)
+        {
+            await StopViewerAsync(connected);
+        }
+
         if (_sessionId is Guid previousSessionId)
         {
             _sessionId = null;

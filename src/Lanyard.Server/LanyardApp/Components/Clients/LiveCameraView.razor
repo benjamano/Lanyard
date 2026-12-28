@@ -210,6 +210,12 @@
 
             _selfRef ??= DotNetObjectReference.Create(this);
             _videoModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./video-stream.js");
+
+            if (generation != _generation || _disposeCts.IsCancellationRequested)
+            {
+                return;
+            }
+
             VideoStart start = new(generation, ReceiveOfferAsync, ReceiveIceCandidateAsync, SessionEndedAsync);
 
             Result<Guid> session = Kiosk is not null

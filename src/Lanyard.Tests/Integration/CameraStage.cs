@@ -157,6 +157,9 @@ internal sealed class CameraStage<TComponent> : IAsyncDisposable where TComponen
 
     public bool ShowsMessage() => _renderer.Any(x => x.FrameType == RenderTreeFrameType.Component && x.ComponentType == typeof(FluentText));
 
+    // Takes it off the page, which is what a show does with a camera when its scene ends.
+    public ValueTask RemoveAsync() => _renderer.DisposeAsync();
+
     public async ValueTask DisposeAsync()
     {
         await _renderer.DisposeAsync();

@@ -122,6 +122,66 @@ public class LiveCameraViewTests
 
     [TestMethod]
     [Timeout(TestTimeout)]
+    public async Task View_ReplacedWhileLoading_AsksForTheNewCameraOnce()
+    {
+        await using CameraStage<LiveCameraView> stage = new(_factory, Kiosk);
+        TaskCompletionSource loading = stage.Browser.HoldNext("import");
+        await stage.ShowAsync(ViewOf("First"));
+        await stage.ShowAsync(ViewOf("Second"));
+        await stage.AskedAsync("Second");
+
+        loading.SetResult();
+        await stage.SettleAsync();
+
+        Assert.AreEqual(1, stage.Asks.Count);
+    }
+
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    public async Task FullScreen_ReplacedWhileLoading_AsksForTheNewCameraOnce()
+    {
+        await using CameraStage<KioskLiveCaptureTemplate> stage = new(_factory, Kiosk);
+        TaskCompletionSource loading = stage.Browser.HoldNext("videoViewer.getTargetDimensions");
+        await stage.ShowAsync(FullScreen("First"));
+        await stage.ShowAsync(FullScreen("Second"));
+        await stage.AskedAsync("Second");
+
+        loading.SetResult();
+        await stage.SettleAsync();
+
+        Assert.AreEqual(1, stage.Asks.Count);
+    }
+
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    public async Task FullScreen_TakenAwayWhileStarting_ClosesItsConnection()
+    {
+        await using CameraStage<KioskLiveCaptureTemplate> stage = new(_factory, Kiosk);
+        await stage.ShowAsync(FullScreen("First"));
+        CameraStage.Ask first = await stage.AskedAsync("First");
+        await first.Viewer.ReceiveOfferAsync(first.SessionId, "offer");
+
+        await stage.RemoveAsync();
+
+        CollectionAssert.Contains(stage.Browser.Calls, $"videoViewer.stop {first.SessionId}");
+    }
+
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    public async Task FullScreen_FailsWhileStarting_ClosesItsConnection()
+    {
+        await using CameraStage<KioskLiveCaptureTemplate> stage = new(_factory, Kiosk);
+        await stage.ShowAsync(FullScreen("First"));
+        CameraStage.Ask first = await stage.AskedAsync("First");
+        await first.Viewer.ReceiveOfferAsync(first.SessionId, "offer");
+
+        await first.Viewer.SessionEndedAsync(first.SessionId, "The camera stopped.");
+
+        CollectionAssert.Contains(stage.Browser.Calls, $"videoViewer.stop {first.SessionId}");
+    }
+
+    [TestMethod]
+    [Timeout(TestTimeout)]
     public async Task FullScreen_ReplacedStart_ClosesItsConnection()
     {
         await using CameraStage<KioskLiveCaptureTemplate> stage = new(_factory, Kiosk);
