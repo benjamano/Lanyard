@@ -5,7 +5,8 @@ public record InsightsWeekValue(DateOnly From, DateOnly To, decimal Value);
 
 // Something added up by week. Before is the same days of the period before, null when it isn't all known.
 // Since is the first day it's known for, when that's part-way through the period; the weeks before it are left out.
-public record InsightsWeekly(decimal Total, decimal? Before, DateOnly? Since, List<InsightsWeekValue> Weeks);
+// Unknown is how many parties or sessions of the period aren't in it, because their date or takings couldn't be read.
+public record InsightsWeekly(decimal Total, decimal? Before, DateOnly? Since, List<InsightsWeekValue> Weeks, int Unknown = 0);
 
 public record InsightsLeadBand(string Label, int Parties);
 

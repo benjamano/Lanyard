@@ -631,6 +631,8 @@ public class DemandInsightsServiceTests
                 Party(f.Ipswich, Local(Monday.AddDays(-60), 11), "JustStepOnline", null),
                 Party(f.Ipswich, later, "JustStepOnline", Local(Monday, 20)),
                 Party(f.Ipswich, later, null, null),
+                Party(f.Ipswich, Local(Monday.AddDays(-300), 11), null, null),
+                Party(f.Ipswich, later, "JustStepOnline", null),
                 Party(f.Ipswich, later, "JustStepOnline", Local(Monday, 20), PartyBookingStatus.Cancelled),
                 Party(f.Wisbech, later, "JustStepOnline", Local(Monday, 20)),
                 Party(f.OtherLocation, later, "JustStepOnline", Local(Monday, 20)));
@@ -639,7 +641,7 @@ public class DemandInsightsServiceTests
         }
 
         InsightsBookings bookings = (await ServiceFor(f).GetReportAsync(AdminScope(f), Week)).Data!.Bookings!;
-        Assert.AreEqual((2m, 250m), (bookings.PartiesMade!.Total, bookings.Takings!.Total));
+        Assert.AreEqual((3m, 1, 250m), (bookings.PartiesMade!.Total, bookings.PartiesMade.Unknown, bookings.Takings!.Total));
         Assert.AreEqual(50, bookings.Fullness!.Times.Single().Percent);
 
         await SwitchOffAsync(f, CompanyFeature.Parties);

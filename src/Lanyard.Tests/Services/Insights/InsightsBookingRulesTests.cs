@@ -16,7 +16,7 @@ public class InsightsBookingRulesTests
 
     private static DateTime At(DateOnly day, int hour = 14, int minute = 30) => RotaTime.ToUtc(day, new TimeOnly(hour, minute));
     private static PartyMadeFact Made(DateOnly on, int daysAhead) => new(At(on), At(on.AddDays(daysAhead), 11));
-    private static SessionSalesFact Sale(DateOnly on, decimal? takings = 100, int? people = 150, int? places = 300, int hour = 14) => new(At(on, hour), takings, people, places);
+    private static SessionSalesFact Sale(DateOnly on, decimal? takings = 100, int people = 150, int? places = 300, int hour = 14) => new(At(on, hour), takings, people, places);
 
     private static InsightsBookings Calculate(IReadOnlyList<PartyMadeFact> parties, IReadOnlyList<SessionSalesFact> sessions, DateOnly? parties1 = null, DateOnly? takings = null, DateOnly? places = null, DateOnly? to = null) =>
         InsightsBookingRules.Calculate(From, to ?? To, parties, sessions, new BookingsKnownFrom(parties1 ?? LongAgo, takings ?? LongAgo, places ?? LongAgo), Now);
@@ -43,14 +43,30 @@ public class InsightsBookingRulesTests
         Assert.AreEqual(1, bookings.LeadTimes!.Bands.Sum(x => x.Parties), "Both cards count the same bookings.");
     }
 
+    // From is a Saturday, so with nothing on until Thursday no days are missing.
     [TestMethod]
-    public void KnownFromTheFirstWeekend_IsTheWholePeriod_ButNotForAShortOne()
+    public void KnownAFewDaysIn_IsTheWholePeriod_OnlyWhenNothingIsOnInThoseDays()
     {
-        DateOnly known = From.AddDays(5);
+        DateOnly thursday = From.AddDays(5);
 
-        Assert.IsNull(Calculate([], [Sale(known)], takings: known).Takings!.Since);
-        Assert.AreEqual(known, Calculate([], [Sale(known)], takings: known, to: From.AddDays(6)).Takings!.Since);
+        Assert.IsNull(Calculate([], [Sale(thursday)], takings: thursday).Takings!.Since);
+        Assert.AreEqual(thursday, Calculate([], [Sale(thursday), Sale(From.AddDays(7))], takings: thursday).Takings!.Since);
     }
+
+    [TestMethod]
+    public void Unknown_IsCounted_AndStopsTheComparisonWhenItsMoreThanAFew()
+    {
+        List<PartyMadeFact> parties = [.. Enumerable.Range(0, 20).Select(x => Made(From.AddDays(x), 30)), Made(From.AddDays(-3), 30), new(null, At(To.AddDays(9)))];
+        InsightsWeekly few = Calculate(parties, []).PartiesMade!;
+        InsightsWeekly many = Calculate([.. parties, new(null, At(To))], []).PartiesMade!;
+
+        Assert.AreEqual((20m, (decimal?)1m, 1), (few.Total, few.Before, few.Unknown));
+        Assert.AreEqual((20m, (decimal?)null, 2), (many.Total, many.Before, many.Unknown));
+    }
+
+    [TestMethod]
+    public void EndingToday_ComparesNothing() =>
+        Assert.IsNull(InsightsBookingRules.Calculate(From.AddDays(1), To.AddDays(1), [], [Sale(To), Sale(From.AddDays(-5))], new BookingsKnownFrom(LongAgo, LongAgo, LongAgo), Now).Takings!.Before);
 
     [TestMethod]
     [DataRow(0, "Under 2 weeks")]
@@ -70,9 +86,9 @@ public class InsightsBookingRulesTests
     [TestMethod]
     public void Takings_CountInTheWeekOfTheSession_AndLeaveOutTheUnknown()
     {
-        InsightsWeekly takings = Calculate([], [Sale(From, 120.5m), Sale(From.AddDays(1), 30), Sale(From.AddDays(7), null), Sale(To, 10), Sale(From.AddDays(-7), 99)]).Takings!;
+        InsightsWeekly takings = Calculate([], [Sale(From, 120.5m), Sale(From.AddDays(1), 30), Sale(From.AddDays(7), null), Sale(From.AddDays(8), null, people: 0), Sale(To, 10)]).Takings!;
 
-        Assert.AreEqual((160.5m, (decimal?)99m), (takings.Total, takings.Before));
+        Assert.AreEqual((160.5m, 1), (takings.Total, takings.Unknown));
         CollectionAssert.AreEqual(new[] { 150.5m, 0, 0, 10 }, takings.Weeks.Select(x => x.Value).ToList());
     }
 
@@ -82,7 +98,7 @@ public class InsightsBookingRulesTests
         InsightsFullness fullness = Calculate([],
         [
             Sale(From, people: 300), Sale(From.AddDays(7), people: 150), Sale(From, people: 30, hour: 10),
-            Sale(From.AddDays(1), people: null), Sale(From.AddDays(1), places: null), Sale(From.AddDays(-7), people: 0)
+            Sale(From.AddDays(1), places: null), Sale(From.AddDays(-7), people: 0)
         ]).Fullness!;
 
         Assert.AreEqual(2, fullness.Times.Count);

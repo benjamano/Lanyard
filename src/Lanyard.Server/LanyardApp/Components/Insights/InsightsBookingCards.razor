@@ -10,6 +10,10 @@
             <p class="booking-big">@Count(made.Total) @(made.Total == 1 ? "booking" : "bookings") made</p>
             <p class="booking-sub">@Sub(made, Count)</p>
             <InsightsWeekChart Label="Party bookings made each week" Weeks="@made.Weeks" Format="@Count" />
+            @if (made.Unknown > 0)
+            {
+                <p class="booking-note">@(made.Unknown == 1 ? "1 party has" : $"{Count(made.Unknown)} parties have") no booking date, so may be missing here</p>
+            }
         </LyCard>
     }
     @if (Bookings.LeadTimes is InsightsLeadTimes lead)
@@ -34,12 +38,16 @@
             <p class="booking-sub">@Sub(takings, InsightsDisplay.Pounds)</p>
             <InsightsWeekChart Label="Online ticket takings each week" Weeks="@takings.Weeks" Format="@InsightsDisplay.Pounds" />
             <p class="booking-note">Online bookings only, without walk-ins or refunds</p>
+            @if (takings.Unknown > 0)
+            {
+                <p class="booking-note">Not known for @(takings.Unknown == 1 ? "1 session" : $"{Count(takings.Unknown)} sessions")</p>
+            }
         </LyCard>
     }
     @if (Bookings.Fullness is InsightsFullness fullness)
     {
         <LyCard Title="How full sessions were">
-            <p class="booking-big">@Name(fullness.Times[0]) @(fullness.Times.Count == 1 ? $"was {Share(fullness.Times[0].Percent)} full" : "is the fullest")</p>
+            <p class="booking-big">@(fullness.Times[0].Percent == 0 ? "None booked online" : Name(fullness.Times[0])) @(fullness.Times[0].Percent == 0 ? null : fullness.Times.Count == 1 ? $"was {Share(fullness.Times[0].Percent)} full" : "is the fullest")</p>
             <p class="booking-sub">Average of places booked online@(fullness.Since is DateOnly since ? $", from {LongDate(since)}" : null)</p>
             <ul class="booking-rows">
                 @foreach (InsightsFullTime time in fullness.Times.Take(MaxTimes))

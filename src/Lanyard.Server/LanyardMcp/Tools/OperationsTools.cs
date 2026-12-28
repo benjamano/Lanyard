@@ -58,7 +58,8 @@ public record InsightsWeekInfo(string From, string To, decimal Value);
 
 public record InsightsWeeklyInfo(
     decimal Total, [property: Description("The same days before. Left out when it isn't all known.")] decimal? Before,
-    [property: Description("Only counted from this day, because it isn't known for the days before. Left out when it covers them all.")] string? CountedFrom, List<InsightsWeekInfo> Weeks);
+    [property: Description("Only counted from this day, because it isn't known for the days before. Left out when it covers them all.")] string? CountedFrom, List<InsightsWeekInfo> Weeks,
+    [property: Description("Parties with no booking date, or sessions with no takings, that may be missing from the total.")] int NotKnown);
 
 public record InsightsLeadBandInfo(string HowFarAhead, int Parties);
 
@@ -220,10 +221,10 @@ public class InsightsTools(IDemandInsightsService insights, AgentCaller caller, 
 
     private static InsightsWeeklyInfo? Describe(InsightsWeekly? weekly) => weekly is null ? null : new(
         weekly.Total, weekly.Before, weekly.Since is DateOnly since ? AgentText.Date(since) : null,
-        weekly.Weeks.ConvertAll(x => new InsightsWeekInfo(AgentText.Date(x.From), AgentText.Date(x.To), x.Value)));
+        weekly.Weeks.ConvertAll(x => new InsightsWeekInfo(AgentText.Date(x.From), AgentText.Date(x.To), x.Value)), weekly.Unknown);
 
     [McpServerTool(Name = "lanyard_insights_export", Title = "Export insights as CSV", ReadOnly = true, OpenWorld = false)]
-    [Description("The same figures as a CSV with a row for every hour of every day. Counts and hours only, no names. Up to 93 days.")]
+    [Description("The demand and staffing figures as a CSV with a row for every hour of every day. When parties were booked, ticket takings and how full sessions were aren't in it. Counts and hours only, no names. Up to 93 days.")]
     public async Task<List<ContentBlock>> ExportAsync(
         [Description("First day, yyyy-MM-dd. Leave out for the last 28 days.")] string? from = null,
         [Description("Last day, yyyy-MM-dd. Leave out for yesterday.")] string? to = null,

@@ -366,13 +366,13 @@ public class DemandInsightsService(
             .TagWithCallSite()
             .Where(x => x.CompanyId == companyId && x.LocationId == locationId);
 
-        // One entered here was booked when it was entered. An imported one without its date is left out.
+        // One entered here was booked when it was entered. An imported one can still be waiting for its date.
         List<PartyMadeFact> made = [.. (await parties
             .Where(x => x.Status == PartyBookingStatus.Booked)
             .Select(x => new { BookedAtUtc = x.ExternalSource == null ? x.CreateDate : x.ExternalBookedAtUtc, x.StartUtc })
-            .Where(x => x.BookedAtUtc >= fromUtc && x.BookedAtUtc < toUtc)
+            .Where(x => (x.BookedAtUtc >= fromUtc && x.BookedAtUtc < toUtc) || (x.BookedAtUtc == null && x.StartUtc >= fromUtc))
             .ToListAsync(ct))
-            .Select(x => new PartyMadeFact(x.BookedAtUtc!.Value, x.StartUtc))];
+            .Select(x => new PartyMadeFact(x.BookedAtUtc, x.StartUtc))];
 
         IQueryable<BookedSession> sessions = ctx.BookedSessions
             .AsNoTracking()
@@ -382,13 +382,14 @@ public class DemandInsightsService(
 
         List<SessionSalesFact> sales = await sessions
             .Where(x => x.StartUtc >= fromUtc && x.StartUtc < toUtc)
-            .Select(x => new SessionSalesFact(x.StartUtc, x.Takings, x.Children + x.Adults, x.Places))
+            .Select(x => new SessionSalesFact(x.StartUtc, x.Takings, x.Children + (x.Adults ?? 0), x.Places))
             .ToListAsync(ct);
 
         static DateOnly? Day(DateTime? utc) => utc is DateTime at ? RotaTime.LocalDate(at) : null;
 
+        // A party typed in here can be from long before the import began.
         BookingsKnownFrom known = new(
-            Day(await parties.MinAsync(x => (DateTime?)x.StartUtc, ct)),
+            Day(await parties.Where(x => x.ExternalSource != null).MinAsync(x => (DateTime?)x.StartUtc, ct) ?? await parties.MinAsync(x => (DateTime?)x.StartUtc, ct)),
             Day(await sessions.Where(x => x.Takings != null).MinAsync(x => (DateTime?)x.StartUtc, ct)),
             Day(await sessions.Where(x => x.Places != null).MinAsync(x => (DateTime?)x.StartUtc, ct)));
 
