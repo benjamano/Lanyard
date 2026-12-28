@@ -22,6 +22,7 @@ public class PartyRoomAssigner(TimeProvider timeProvider, ILogger<PartyRoomAssig
         List<(PartyRoomDays Changed, PartyRoomSetup Setup)> ruled = await LoadSetupsAsync(ctx, changed, cancellationToken);
 
         ForgetWholeVenue(ctx, ruled);
+        KeepWholeVenue(ctx, ruled);
 
         if (ruled.Count == 0)
         {
@@ -160,11 +161,31 @@ public class PartyRoomAssigner(TimeProvider timeProvider, ILogger<PartyRoomAssig
         }
     }
 
+    // Picking a room for a party that has them all, or choosing no room for it, doesn't take it out of the whole venue while its
+    // rule says it has it. Not even once it has started, when no rule looks at it again.
+    private static void KeepWholeVenue(ApplicationDbContext ctx, List<(PartyRoomDays Changed, PartyRoomSetup Setup)> ruled)
+    {
+        foreach (EntityEntry<PartyBooking> entry in ctx.ChangeTracker.Entries<PartyBooking>().Where(x => x.State == EntityState.Modified).ToList())
+        {
+            PartyBooking party = entry.Entity;
+            bool hadIt = PartyRooms.Normalise(entry.Property(x => x.Room).OriginalValue) is null
+                && (entry.Property(x => x.RoomSource).OriginalValue == PartyRoomSource.WholeVenue
+                    || entry.Property(x => x.HireKind).OriginalValue == PrivateHireKind.LaserTagAndPlay);
+
+            if (hadIt && party.RoomSource == PartyRoomSource.Person
+                && ruled.FirstOrDefault(x => x.Changed.LocationId == party.LocationId).Setup is PartyRoomSetup setup
+                && PartyRoomRules.GivesWholeVenue(party.PartyType, party.HireKind, setup.Rules))
+            {
+                (party.Room, party.RoomSource) = (null, PartyRoomSource.WholeVenue);
+            }
+        }
+    }
+
     private async Task SetRoomsAsync(ApplicationDbContext ctx, PartyRoomDays changed, PartyRoomSetup setup, CancellationToken cancellationToken)
     {
         List<PartyBooking> bookings = await LoadBookingsAsync(ctx, changed.LocationId, changed.Days, cancellationToken);
         HashSet<Guid> moved = [.. bookings.Where(x => HasMoved(ctx.Entry(x))).Select(x => x.Id)];
-        HashSet<Guid> retyped = [.. bookings.Where(x => HasNewType(ctx.Entry(x)) || LeavesWholeVenue(ctx.Entry(x))).Select(x => x.Id)];
+        HashSet<Guid> retyped = [.. bookings.Where(x => HasNewType(ctx.Entry(x))).Select(x => x.Id)];
         Dictionary<Guid, PartyPlace> plan = PartyRoomRules.Plan(setup, bookings, changed.Days.ToHashSet(), moved, retyped, _timeProvider.GetUtcNow().UtcDateTime);
         int count = 0;
 
@@ -295,14 +316,6 @@ public class PartyRoomAssigner(TimeProvider timeProvider, ILogger<PartyRoomAssig
         || entry.Property(x => x.EndUtc).IsModified
         || entry.Property(x => x.LocationId).IsModified
         || entry.Property(x => x.Status).IsModified;
-
-    // Someone has just picked a room for a party that had them all. Its rule says whether it can have one.
-    private static bool LeavesWholeVenue(EntityEntry<PartyBooking> entry) =>
-        entry.State == EntityState.Modified
-        && entry.Entity.RoomSource == PartyRoomSource.Person
-        && PartyRooms.Normalise(entry.Property(x => x.Room).OriginalValue) is null
-        && (entry.Property(x => x.RoomSource).OriginalValue == PartyRoomSource.WholeVenue
-            || entry.Property(x => x.HireKind).OriginalValue == PrivateHireKind.LaserTagAndPlay);
 
     // Its own details now say it's another kind of party, so another rule may be the one for it.
     private static bool HasNewType(EntityEntry<PartyBooking> entry) =>

@@ -93,6 +93,36 @@ public class PartyDraftTests
     }
 
     [TestMethod]
+    public void TheRuleIsPickedByWhatWillBeSaved_NotATypeLeftFromBeforeItWasAHire()
+    {
+        PartyDraft draft = FutureDraft();
+        draft.UseRoomRules(RoomRules with { Rules = [new PartyRoomPick(["shoot"], false, false, WholeVenue: true, []), RoomRules.Rules[1]] });
+        draft.PartyType = "Shoot & Slide";
+        Assert.IsTrue(draft.IsWholeVenueByRule);
+
+        draft.HireKind = PrivateHireKind.PlayOnly;
+
+        Assert.IsFalse(draft.IsWholeVenueByRule);
+        Assert.AreEqual("Party room 1", draft.ToBooking().Room);
+    }
+
+    [TestMethod]
+    public void AWholeVenueParty_ThatBecomesAnotherType_IsShownGivingItBack()
+    {
+        PartyBooking saved = Saved();
+        DateOnly day = RotaTime.Today(DateTime.UtcNow).AddDays(30);
+        (saved.StartUtc, saved.EndUtc) = (RotaTime.ToUtc(day, new TimeOnly(12, 0)), RotaTime.ToUtc(day, new TimeOnly(14, 0)));
+        (saved.PartyType, saved.RoomSource) = ("Shoot & Slide", PartyRoomSource.WholeVenue);
+        PartyDraft draft = PartyDraft.From(saved);
+        draft.UseRoomRules(RoomRules);
+        Assert.IsTrue(draft.TakesWholeVenue);
+
+        draft.PartyType = "Play";
+
+        Assert.IsFalse(draft.TakesWholeVenue);
+    }
+
+    [TestMethod]
     public void AHireThatHasStarted_KeepsTheRoomItHas()
     {
         PartyBooking saved = Saved();

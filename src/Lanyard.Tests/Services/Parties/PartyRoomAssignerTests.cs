@@ -315,6 +315,28 @@ public class PartyRoomAssignerTests
     }
 
     [TestMethod]
+    public async Task AWholeVenueParty_ThatHasStarted_KeepsIt_WhateverIsSavedOnIt()
+    {
+        (DbContextOptions<ApplicationDbContext> options, Location location) = await SeedAsync();
+        PartyBooking hire = await SaveAsync(options, NewParty(location, "Shoot & Slide", 10));
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            PartyBooking started = await ctx.PartyBookings.SingleAsync();
+            (started.StartUtc, started.EndUtc) = (DateTime.UtcNow.AddMinutes(-10), DateTime.UtcNow.AddMinutes(110));
+            await ctx.SaveChangesAsync();
+        }
+
+        Assert.IsTrue((await Bookings(options).SetRoomAsync(SchedulingTestHelpers.AdminScope, hire.Id, null, ActingUser)).IsSuccess);
+        await ExpectAsync(options, hire.Id, null, PartyRoomSource.WholeVenue);
+
+        PartyBooking typed = await ReadAsync(options, hire.Id);
+        (typed.Room, typed.RoomSource) = (One, PartyRoomSource.Person);
+        await SaveAsync(options, typed);
+        await ExpectAsync(options, hire.Id, null, PartyRoomSource.WholeVenue);
+    }
+
+    [TestMethod]
     public async Task SwitchedOff_AHireTakesTheRoomAPersonChooses()
     {
         (DbContextOptions<ApplicationDbContext> options, Location location) = await SeedAsync(on: false);

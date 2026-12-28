@@ -429,8 +429,9 @@ public class PartyRoomRulesTests
         Assert.AreEqual(WholeVenue, plan[hire.Id]);
         Assert.AreEqual(WholeVenue, Plan([hire], rule: Rule with { Rules = [WholeVenueRule] })[hire.Id], "with no rule for it");
         Assert.IsNull(plan[laser.Id]);
-        Assert.AreEqual(WholeVenue, Plan([byRule], now: At("09:30"))[byRule.Id], "on the day too");
-        Assert.IsFalse(Plan([byRule], now: At("11:00")).ContainsKey(byRule.Id), "but not once it has started");
+        Assert.IsFalse(Plan([byRule], now: At("09:30")).ContainsKey(byRule.Id), "no party changes room on the day");
+        Assert.AreEqual(WholeVenue, Plan([byRule], moved: [byRule], now: At("09:30"))[byRule.Id], "unless it's booked or moved then");
+        Assert.IsFalse(Plan([byRule], moved: [byRule], now: At("11:00")).ContainsKey(byRule.Id), "and never once it has started");
     }
 
     [TestMethod]

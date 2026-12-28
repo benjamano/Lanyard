@@ -345,6 +345,7 @@ public sealed class PartyDraft
     {
         DateOnly day = Date ?? throw new InvalidOperationException("The party has no date yet.");
         bool wholeVenue = IsWholeVenueByRule;
+        string type = Hire ? string.Empty : PartyType;
 
         return new PartyBooking
         {
@@ -357,8 +358,11 @@ public sealed class PartyDraft
             EatTimeUtc = Eat is TimeOnly eat ? RotaTime.ToUtc(day, eat) : null,
             LaserTagTimeUtc = Laser is TimeOnly laser ? RotaTime.ToUtc(day, laser) : null,
             Room = wholeVenue ? null : Room,
-            RoomSource = wholeVenue ? PartyRoomSource.WholeVenue : RoomChosen ? PartyRoomSource.Person : _saved?.RoomSource ?? PartyRoomSource.NotChosen,
-            PartyType = PartyType,
+            RoomSource = wholeVenue ? PartyRoomSource.WholeVenue : RoomChosen ? PartyRoomSource.Person
+                // It had the whole venue for being another type.
+                : _saved is { RoomSource: PartyRoomSource.WholeVenue } && (_saved.PartyType != type || _saved.HireKind != HireKind) ? PartyRoomSource.Automatic
+                : _saved?.RoomSource ?? PartyRoomSource.NotChosen,
+            PartyType = type,
             MenuType = Menu,
             PartyHostUserId = HostUserId,
             ChildName = ChildName,

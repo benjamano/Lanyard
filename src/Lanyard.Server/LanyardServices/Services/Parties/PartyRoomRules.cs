@@ -59,10 +59,25 @@ public static class PartyRoomRules
     /// Whether a party being booked or changed will have the whole venue whatever room is picked for it, so there's
     /// none to offer. <paramref name="saved"/> is the party as it was, or null for a new one.
     /// </summary>
-    public static bool WillTakeWholeVenue(string partyType, PrivateHireKind? hireKind, DateTime startUtc, PartyBooking? saved, PartyRoomSetup? setup, DateTime nowUtc) =>
-        setup is not null && GivesWholeVenue(partyType, hireKind, setup.Rules)
-        && (saved?.TakesWholeVenue == true
-            || (startUtc > nowUtc && (saved is null || !(saved.CreateDate < setup.SinceUtc) || saved.PartyType != partyType || saved.HireKind != hireKind)));
+    public static bool WillTakeWholeVenue(string partyType, PrivateHireKind? hireKind, DateTime startUtc, PartyBooking? saved, PartyRoomSetup? setup, DateTime nowUtc)
+    {
+        // A hire is saved without a party type.
+        string type = hireKind is null ? partyType : string.Empty;
+
+        if (setup is null || !GivesWholeVenue(type, hireKind, setup.Rules))
+        {
+            return false;
+        }
+
+        if (saved?.TakesWholeVenue == true)
+        {
+            return true;
+        }
+
+        return startUtc > nowUtc
+            && (saved is null || saved.PartyType != type || saved.HireKind != hireKind
+                || (!(saved.CreateDate < setup.SinceUtc) && (saved.StartUtc != startUtc || RotaTime.LocalDate(startUtc) != RotaTime.Today(nowUtc))));
+    }
 
     /// <summary>Whether the rules look after this party and found it no room.</summary>
     public static bool NeedsRoom(PartyBooking party, PartyRoomSetup setup) =>
@@ -72,8 +87,7 @@ public static class PartyRoomRules
     /// <summary>
     /// The place for every party the rules look after on these days. A party that isn't in the result is to be
     /// left as it is. <paramref name="moved"/> are the parties whose own times have just changed: they give way
-    /// to the ones already in a room. <paramref name="retyped"/> are the ones that are now another type, or that
-    /// had the whole venue until someone picked a room just now.
+    /// to the ones already in a room. <paramref name="retyped"/> are the ones that are now another type.
     /// </summary>
     public static Dictionary<Guid, PartyPlace> Plan(PartyRoomSetup setup, IReadOnlyCollection<PartyBooking> bookings, IReadOnlySet<DateOnly> days,
         IReadOnlySet<Guid> moved, IReadOnlySet<Guid> retyped, DateTime nowUtc)
@@ -90,11 +104,12 @@ public static class PartyRoomRules
         bool Settled(PartyBooking party) => party.CreateDate < setup.SinceUtc && !retyped.Contains(party.Id)
             && (Room(party) is not null || party.RoomSource == PartyRoomSource.WholeVenue);
 
-        // Picking a room doesn't take a party out of the whole venue. One booked before the rules keeps its room.
+        // Its rule comes before the room somebody picked, unless it was booked before the rules or it's the day itself.
         bool LosesPersonsRoom(PartyBooking party) =>
             (party.RoomSource == PartyRoomSource.Person || (party.RoomSource == PartyRoomSource.NotChosen && Room(party) is not null))
             && GivesWholeVenue(party.PartyType, party.HireKind, setup.Rules)
-            && (!(party.CreateDate < setup.SinceUtc) || retyped.Contains(party.Id));
+            && (retyped.Contains(party.Id)
+                || (!(party.CreateDate < setup.SinceUtc) && (moved.Contains(party.Id) || RotaTime.LocalDate(party.StartUtc) != today)));
 
         bool GetsWholeVenue(PartyBooking party) => TakesEveryRoom(party) || LosesPersonsRoom(party)
             || (Settled(party) ? party.TakesWholeVenue : rules[party.Id]!.WholeVenue);

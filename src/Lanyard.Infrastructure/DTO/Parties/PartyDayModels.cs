@@ -60,6 +60,11 @@ public record PartyDayParty
 
     public DateTime NeedsRoomUtc => RoomFromUtc.AddMinutes(DelayMinutes);
 
+    public DateTime LeavesRoomUtc => RoomUntilUtc.AddMinutes(DelayMinutes);
+
+    // It only has its room for the first part of the party, and that part is over.
+    public bool IsDoneWithRoom(DateTime nowUtc) => RoomUntilUtc < EndUtc && nowUtc >= LeavesRoomUtc;
+
     // Still to come, or here but playing laser tag first, say.
     public bool IsWaitingForRoom(DateTime nowUtc) => !HasArrived || (RoomFromUtc > StartUtc && nowUtc < NeedsRoomUtc);
 

@@ -383,6 +383,37 @@ public class PartyDayServiceTests
     }
 
     [TestMethod]
+    public async Task Rooms_FollowTheRoomTimes_WhenPartiesOnlyHaveTheRoomForPartOfTheirTime()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        await SetRoomRuleAsync(location);
+
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            // Laser parties have it from 75 minutes in, and the others for their first 45.
+            (await ctx.PartyRoomRules.SingleAsync(x => !x.AllOthers)).FromMinutes = 75;
+            (await ctx.PartyRoomRules.SingleAsync(x => x.AllOthers)).ForMinutes = 45;
+            await ctx.SaveChangesAsync();
+        }
+
+        LocationScope staff = SchedulingTestHelpers.StaffScopeFor(location);
+        PartyBooking laser = await AddPartyAsync(location, Noon, x => (x.Room, x.PartyType) = ("Room 1", "Laser"));
+        PartyBooking first = await AddPartyAsync(location, Noon.AddMinutes(15), x => x.Room = "Room 1");
+        await Service().MarkAsync(staff, laser.Id, PartyDayStepKind.Arrival, Host);
+        await Service().MarkAsync(staff, first.Id, PartyDayStepKind.Arrival, Host);
+        PartyDayBoard board = Ok(await Service().GetTodayAsync(staff, location.Id));
+        PartyDayParty there = board.Parties.Single(x => x.Id == first.Id);
+
+        (Guid?, Guid?) At(int minutes) => PartyDayRules.Rooms(board, Noon.AddMinutes(minutes)).Single() is PartyDayRoom room ? (room.Current?.Id, room.Next?.Id) : default;
+
+        Assert.AreEqual((first.Id, laser.Id), At(20), "the one that arrived first has the room second");
+        Assert.AreEqual((null, laser.Id), At(65), "the room is free once the first is done with it");
+        Assert.AreEqual((laser.Id, null), At(80));
+        Assert.IsNull(PartyDayRules.RoomClash(board, there, 14, Noon.AddMinutes(20)));
+        Assert.AreEqual(laser.Id, PartyDayRules.RoomClash(board, there, 30, Noon.AddMinutes(20))?.Id);
+    }
+
+    [TestMethod]
     public async Task AWholeVenueParty_IsInEveryRoom()
     {
         (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
