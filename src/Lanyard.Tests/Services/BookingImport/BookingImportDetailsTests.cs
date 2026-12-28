@@ -211,6 +211,45 @@ public class BookingImportDetailsTests
     }
 
     [TestMethod]
+    public async Task Food_TakenOffThenOrderedAgain_SetsTheMenu()
+    {
+        await ChooseAsync(food: true);
+        await ImportAsync(Booking(food: ImportedPartyFood.Cold));
+        await ImportAsync(Booking());
+        await ImportAsync(Booking(food: ImportedPartyFood.Hot));
+
+        Assert.AreEqual(PartyMenuType.Hot, (await PartyAsync()).MenuType, "The cold menu came from the import, not from a person.");
+    }
+
+    [TestMethod]
+    public async Task Hires_LoseTheTimesOnlyPartiesHave_ButKeepAllergiesSomeoneTyped()
+    {
+        await ImportAsync(Booking(type: Hire));
+        await ChangeAsync(x => (x.EatTimeUtc, x.LaserTagTimeUtc, x.AllergyNotes) = (x.StartUtc, x.StartUtc, "Nuts"));
+        await ChooseAsync(hires: true, hireAs: PrivateHireKind.PlayOnly);
+        await ImportAsync(Booking(type: Hire));
+
+        PartyBooking party = await PartyAsync();
+        Assert.IsNull(party.EatTimeUtc);
+        Assert.IsNull(party.LaserTagTimeUtc);
+        Assert.AreEqual("Nuts", party.AllergyNotes);
+    }
+
+    [TestMethod]
+    public async Task Hires_EditedByHand_KeepTheirPartyType()
+    {
+        await ChooseAsync(hires: true, hireAs: PrivateHireKind.PlayOnly);
+        await ImportAsync(Booking(type: Hire));
+        PartyBooking party = await PartyAsync();
+        party.ContactPhone = "07700900002";
+
+        Result<PartyBooking> saved = await new PartyBookingService(SchedulingTestHelpers.GetFactory(_options)).SaveBookingAsync(SchedulingTestHelpers.AdminScope, party, User);
+
+        Assert.IsTrue(saved.IsSuccess, saved.Error);
+        Assert.AreEqual(Hire, (await PartyAsync()).PartyType, "Room rules match on it.");
+    }
+
+    [TestMethod]
     public async Task Food_ColdChosenBeforeTheSwitch_IsLeftAlone()
     {
         await ImportAsync(Booking());
@@ -371,6 +410,42 @@ public class BookingImportDetailsTests
         Assert.IsNull((await RequestAsync())!.Text);
     }
 
+    [TestMethod]
+    public async Task Request_SwitchedOffWhileJustStepIsAnswering_IsNotBroughtBack()
+    {
+        await ChooseAsync(requests: true);
+        await ImportAsync(Booking(request: Typed));
+        _client.Setup(c => c.FetchBookingsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .Returns(async () =>
+            {
+                await ChooseAsync(requests: false);
+                return Result<IReadOnlyList<ExternalBookingDto>>.Ok([Booking(request: Typed)]);
+            });
+
+        await _service.RunImportAsync(_company.Id, _location.Id, BookingImportTrigger.Scheduled);
+
+        Assert.IsNull((await RequestAsync())!.Text);
+    }
+
+    [TestMethod]
+    public async Task Request_LeftOverAfterSwitchingOff_IsDeletedByTheNextRun()
+    {
+        await ImportAsync(Booking());
+        Guid party = (await PartyAsync()).Id;
+
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            PartyBookingRequest leftOver = new() { PartyBookingId = party, CompanyId = _company.Id };
+            leftOver.SetText(Typed);
+            ctx.PartyBookingRequests.Add(leftOver);
+            await ctx.SaveChangesAsync();
+        }
+
+        await ImportAsync(Booking());
+
+        Assert.IsNull((await RequestAsync())!.Text);
+    }
+
     // Kiosks, printouts, the parent's page, notifications and agents must never have the text, so the only
     // code that may name it is the import, the clean-ups and the party's own page.
     [TestMethod]
@@ -380,7 +455,8 @@ public class BookingImportDetailsTests
         string[] allowed =
         [
             "ApplicationDbContext.cs", "PartyModels.cs", "ExternalBookingDto.cs", "JustStepReportParser.cs", "BookingImportService.cs", "DemoDataWiper.cs",
-            "AllergyRetentionHostedService.cs", "PartyBookingService.cs", "IPartyRequestService.cs", "PartyRequestService.cs", "Program.cs", "PartyPage.razor", "PartyTools.cs"
+            "AllergyRetentionHostedService.cs", "PartyBookingService.cs", "IPartyRequestService.cs", "PartyRequestService.cs", "Program.cs", "PartyPage.razor", "PartyTools.cs",
+            "ClassicPartyEditor.razor", "GdprService.cs"
         ];
         string[] files = [.. new[] { "Lanyard.Server", "Lanyard.Infrastructure", "Lanyard.Client", "Lanyard.Shared" }
             .SelectMany(x => Directory.EnumerateFiles(Path.Combine(src, x), "*.*", SearchOption.AllDirectories))
@@ -389,6 +465,7 @@ public class BookingImportDetailsTests
             .Select(x => Path.GetFileName(x))];
 
         CollectionAssert.AreEquivalent(Array.Empty<string>(), files.Except(allowed).ToArray(), "Something new can reach the requests customers typed.");
+        Assert.IsFalse(File.ReadAllText(Path.Combine(src, "Lanyard.Server", "LanyardServices", "Services", "Gdpr", "GdprService.cs")).Contains("request.Text"), "Erasing someone only takes their name off.");
         CollectionAssert.Contains(files, "PartyPage.razor");
         Assert.IsFalse(File.ReadAllText(Path.Combine(src, "Lanyard.Server", "LanyardMcp", "Tools", "PartyTools.cs")).Contains("request.Text"), "An agent may only be told there is one.");
     }

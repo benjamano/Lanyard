@@ -165,6 +165,10 @@ public class JustStepReportParserTests
     [DataRow("Choose Food Type", "Hot Food~!Cold Food~!", 1, ImportedPartyFood.Both)]
     [DataRow("Hot food", "", 5, ImportedPartyFood.Hot)]
     [DataRow("Cold lunch box", "", 9, ImportedPartyFood.Cold)]
+    [DataRow("Hot &amp; Cold Food", "", 1, ImportedPartyFood.Both)]
+    [DataRow("Choose Food Type", "Hot and cold food", 1, ImportedPartyFood.Both)]
+    [DataRow("Choose hot or cold food", "Hot Food~!", 1, ImportedPartyFood.Hot)]
+    [DataRow("Choose hot or cold food", "", 1, null)]
     [DataRow("Hot food", "", 0, null)]
     [DataRow("Balloons", "Red", 2, null)]
     public void Parse_ReadsTheFoodOrdered(string title, string options, int qty, ImportedPartyFood? expected)

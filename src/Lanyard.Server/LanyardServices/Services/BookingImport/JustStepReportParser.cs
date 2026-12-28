@@ -206,12 +206,14 @@ public static partial class JustStepReportParser
     }
 
     // "Choose Food Type" with "Hot Food~!" chosen, or a line that is itself "Hot food" or "Cold lunch box".
+    // The title only counts when the option doesn't say: "Choose hot or cold food" isn't an answer.
     private static ImportedPartyFood? ParseFood(List<List<string>> lines)
     {
         HashSet<string> kinds = [.. lines
             .Where(x => ParseInt(x[ExtraQty]) > 0)
-            .SelectMany(x => Food().Matches($"{x[ExtraTitle]}; {x[ExtraOptions]}"))
-            .Select(m => m.Groups["kind"].Value.ToLowerInvariant())];
+            .SelectMany(x => Food().Matches(x[ExtraOptions]) is { Count: > 0 } chosen ? chosen : Food().Matches(x[ExtraTitle]))
+            .SelectMany(m => m.Groups["kind"].Captures)
+            .Select(c => c.Value.ToLowerInvariant())];
 
         return (kinds.Contains("hot"), kinds.Contains("cold")) switch
         {
@@ -345,7 +347,7 @@ public static partial class JustStepReportParser
     [GeneratedRegex(@"(?<h>\d{1,2})[:.](?<m>\d{2})\s*(?<ap>am|pm)?", RegexOptions.IgnoreCase)]
     private static partial Regex TimeToken();
 
-    [GeneratedRegex(@"\b(?<kind>hot|cold)\s+(?:food|lunch|meal)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<!\b(?:hot|cold)\s*(?:\bor\b|/)\s*)\b(?:(?<kind>hot|cold)\s*(?:\band\b|&|\+)\s*)?(?<kind>hot|cold)\s+(?:food|lunch|meal)", RegexOptions.IgnoreCase)]
     private static partial Regex Food();
 
     [GeneratedRegex(@"[^\s/,;<>]+@[^\s/,;<>]+")]

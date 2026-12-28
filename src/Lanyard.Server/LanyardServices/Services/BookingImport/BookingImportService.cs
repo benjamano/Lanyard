@@ -264,13 +264,7 @@ public sealed class BookingImportService : IBookingImportService
 
             if (!input.Requests)
             {
-                List<PartyBookingRequest> requests = await ctx.PartyBookingRequests
-                    .TagWith("Typed requests at a location, to delete now that they're switched off")
-                    .TagWithCallSite()
-                    .Where(x => x.Text != null && x.PartyBooking!.LocationId == input.LocationId)
-                    .ToListAsync();
-
-                requests.ForEach(x => x.SetText(null));
+                await DeleteRequestsAsync(ctx, input.LocationId, CancellationToken.None);
             }
 
             await ctx.SaveChangesAsync();
@@ -282,6 +276,14 @@ public sealed class BookingImportService : IBookingImportService
             return Result<BookingImportChoicesView>.Fail($"Failed to save what to bring in: {ex.Message}");
         }
     }
+
+    private static async Task DeleteRequestsAsync(ApplicationDbContext ctx, int locationId, CancellationToken ct) =>
+        (await ctx.PartyBookingRequests
+            .TagWith("Typed requests at a location, to delete because they're switched off")
+            .TagWithCallSite()
+            .Where(x => x.Text != null && x.PartyBooking!.LocationId == locationId)
+            .ToListAsync(ct))
+        .ForEach(x => x.SetText(null));
 
     private async Task<BookingImportChoicesView> LoadChoicesAsync(ApplicationDbContext ctx, int locationId)
     {
@@ -560,6 +562,19 @@ public sealed class BookingImportService : IBookingImportService
         run.BookingsSeen = bookings.Count;
         HashSet<DateOnly> touchedDays = [];
 
+        // Reading the report can take most of a minute, so go by what's switched on now and not when the run began.
+        settings = await ctx.BookingImportSettings
+            .AsNoTracking()
+            .TagWith("What to bring in, read again once Just Step has answered")
+            .TagWithCallSite()
+            .FirstOrDefaultAsync(x => x.LocationId == locationId, ct) ?? settings;
+
+        // Somebody can still switch requests off while a run is saving them, so the next run deletes any left over.
+        if (!settings.ImportRequests)
+        {
+            await DeleteRequestsAsync(ctx, locationId, ct);
+        }
+
         // Just Step can list the same reference more than once in a window; keep the last and count
         // each ref once, so the run's totals are honest and we never insert the same booking twice.
         List<ExternalBookingDto> unique = [.. bookings
@@ -633,13 +648,18 @@ public sealed class BookingImportService : IBookingImportService
                     ApplyHireKind(booking, types.GetValueOrDefault(PartyStaffingRule.Normalise(dto.PartyType) ?? string.Empty)?.HireKind);
                 }
 
-                // A hire has no birthday child.
+                // A hire has no birthday child, eating time or laser tag time. Allergies typed here are left for a person to clear.
                 booking.ChildName = booking.IsPrivateHire ? string.Empty : dto.ChildName;
                 booking.ChildAgeTurning = booking.IsPrivateHire ? null : AgeTurning(dto.PartyDate, dto.ChildDob);
 
+                if (booking.IsPrivateHire)
+                {
+                    (booking.EatTimeUtc, booking.LaserTagTimeUtc) = (null, null);
+                }
+
                 if (settings.ImportFood && !booking.IsPrivateHire)
                 {
-                    ApplyFood(booking, dto.Food, isNew);
+                    ApplyFood(booking, dto.Food ?? ImportedPartyFood.None, isNew);
                 }
 
                 if (settings.ImportEmail && string.IsNullOrWhiteSpace(booking.ContactEmail))
@@ -732,8 +752,8 @@ public sealed class BookingImportService : IBookingImportService
         booking.ExternalHireKind = kind;
     }
 
-    // The same for the food. Every party starts on Hot, so before the first import only Cold was chosen.
-    private static void ApplyFood(PartyBooking booking, ImportedPartyFood? food, bool isNew)
+    // The same for the food. Every party starts on Hot, so before the first look only Cold was chosen.
+    private static void ApplyFood(PartyBooking booking, ImportedPartyFood food, bool isNew)
     {
         if (booking.ExternalFood == food)
         {

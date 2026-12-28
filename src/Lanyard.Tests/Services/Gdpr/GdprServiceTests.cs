@@ -765,6 +765,10 @@ public class GdprServiceTests
             ctx.YoungWorkerStatuses.Add(new YoungWorkerStatus { Id = Guid.NewGuid(), CompanyId = 1, UserId = target.Id, DateOfBirth = new DateOnly(2010, 3, 1), UpdatedByUserId = admin.Id });
             ctx.YoungWorkerStatuses.Add(new YoungWorkerStatus { Id = Guid.NewGuid(), CompanyId = 2, UserId = target.Id, DateOfBirth = new DateOnly(2010, 3, 1) });
             ctx.YoungWorkerStatuses.Add(new YoungWorkerStatus { Id = setByTarget, CompanyId = 1, UserId = admin.Id, DateOfBirth = new DateOnly(2010, 3, 1), UpdatedByUserId = target.Id });
+            ctx.BookingImportPartyTypes.Add(new BookingImportPartyType { Id = Guid.NewGuid(), CompanyId = 2, LocationId = 1, PartyType = "Exclusive Hire", UpdatedByUserId = target.Id });
+            PartyBookingRequest request = new() { PartyBookingId = Guid.NewGuid(), CompanyId = 2 };
+            request.MarkRead(new DateTime(2026, 12, 1, 9, 0, 0, DateTimeKind.Utc), target.Id);
+            ctx.PartyBookingRequests.Add(request);
 
             await ctx.SaveChangesAsync();
         }
@@ -782,6 +786,10 @@ public class GdprServiceTests
         YoungWorkerStatus kept = await verifyCtx.YoungWorkerStatuses.IgnoreQueryFilters().SingleAsync(x => x.Id == setByTarget);
         Assert.IsNull(kept.UpdatedByUserId);
         Assert.AreEqual(new DateOnly(2010, 3, 1), kept.DateOfBirth);
+        Assert.IsNull((await verifyCtx.BookingImportPartyTypes.IgnoreQueryFilters().SingleAsync()).UpdatedByUserId);
+        PartyBookingRequest read = await verifyCtx.PartyBookingRequests.IgnoreQueryFilters().SingleAsync();
+        Assert.IsNull(read.ReadByUserId);
+        Assert.IsNotNull(read.ReadUtc);
     }
 
     [TestMethod]

@@ -97,7 +97,7 @@
                     </div>
                 </LySection>
                 <LySection Id="bring-in" Label="What to bring in">
-                    <BookingImportChoicesSection Scope="@scope" LocationId="@locationId.Value" OnStay="@KeepLocation" />
+                    <BookingImportChoicesSection Scope="@scope" LocationId="@locationId.Value" Version="@_importsRun" OnStay="@KeepLocation" />
                 </LySection>
                 <LySection Id="rooms" Label="Party rooms">
                     <PartyRoomRulesSection Scope="@scope" LocationId="@locationId.Value" OnStay="@KeepLocation" />
@@ -395,6 +395,8 @@ else
     // They chose another location, then stayed to save their changes. The box shows the one they're on again.
     private void KeepLocation() => _locationKey++;
 
+    private int _importsRun;
+
     private async Task LoadAsync(int location)
     {
         Result<BookingImportSettingsView> result = await _bookingImportService.GetSettingsAsync(scope!, location);
@@ -522,6 +524,7 @@ else
             }
 
             BookingImportRunView run = result.Data;
+            _importsRun++;
 
             if (run.Status is BookingImportRunStatus.Success or BookingImportRunStatus.PartialSuccess or BookingImportRunStatus.NoChanges)
             {

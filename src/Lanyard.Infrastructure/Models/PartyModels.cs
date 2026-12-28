@@ -157,6 +157,9 @@ namespace Lanyard.Infrastructure.Models
         }
 
         public void MarkRead(DateTime now, string userId) => (ReadUtc, ReadByUserId) = (now, userId);
+
+        // It has still been read, once the account of whoever read it is erased.
+        public void ForgetReader() => ReadByUserId = null;
     }
 
     // Something that happened at a party on the day ("arrived at 10:41"), marked from Party day. Kept

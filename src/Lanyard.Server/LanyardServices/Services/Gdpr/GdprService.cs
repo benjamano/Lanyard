@@ -565,6 +565,30 @@ public class GdprService : IGdprService
                 rule.UpdatedByUserId = null;
             }
 
+            List<BookingImportPartyType> importTypesSetByUser = await ctx.BookingImportPartyTypes
+                .IgnoreQueryFilters()
+                .TagWith("Imported party types last set by the user, in every company, to anonymise on erasure")
+                .TagWithCallSite()
+                .Where(x => x.UpdatedByUserId == userId)
+                .ToListAsync();
+
+            foreach (BookingImportPartyType type in importTypesSetByUser)
+            {
+                type.UpdatedByUserId = null;
+            }
+
+            List<PartyBookingRequest> requestsReadByUser = await ctx.PartyBookingRequests
+                .IgnoreQueryFilters()
+                .TagWith("Typed party requests the user marked as read, in every company, to anonymise on erasure")
+                .TagWithCallSite()
+                .Where(x => x.ReadByUserId == userId)
+                .ToListAsync();
+
+            foreach (PartyBookingRequest request in requestsReadByUser)
+            {
+                request.ForgetReader();
+            }
+
             // Operations alerts they acknowledged or resolved stay as history, without their name.
             // Every company's: the alert rows aren't theirs, only the attribution.
             List<OperationsAlert> alertsHandledByUser = await ctx.OperationsAlerts

@@ -71,12 +71,15 @@
     [Parameter, EditorRequired] public LocationScope Scope { get; set; } = default!;
     [Parameter, EditorRequired] public int LocationId { get; set; }
 
+    /// <summary>Change this after an import, which can bring in party types that weren't listed before.</summary>
+    [Parameter] public int Version { get; set; }
+
     /// <summary>They tried to leave with changes unsaved, and chose to stay.</summary>
     [Parameter] public EventCallback OnStay { get; set; }
 
     private BookingImportChoicesView? _saved;
     private string? _error;
-    private int _loadedFor;
+    private (int Location, int Version) _loadedFor;
     private bool _busy;
 
     private bool _hires;
@@ -90,26 +93,41 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (_loadedFor == LocationId)
+        if (_loadedFor == (LocationId, Version))
         {
             return;
         }
 
-        int location = _loadedFor = LocationId;
-        _saved = null;
+        bool sameLocation = _loadedFor.Location == LocationId;
+        (int location, int version) = _loadedFor = (LocationId, Version);
+
+        if (!sameLocation)
+        {
+            _saved = null;
+        }
 
         Result<BookingImportChoicesView> result = await _bookingImportService.GetChoicesAsync(Scope, location);
 
-        if (location != LocationId)
+        if ((location, version) != _loadedFor)
         {
             return;
         }
 
         _error = result.Error;
 
-        if (result.Data is not null)
+        if (result.Data is null)
         {
-            Show(result.Data);
+            return;
+        }
+
+        bool keepChanges = IsDirty;
+        var changed = (_hires, _food, _requests, _email, Types: _types.Where(x => x.Value != x.Saved).ToDictionary(x => x.PartyType, x => x.Value, StringComparer.OrdinalIgnoreCase));
+        Show(result.Data);
+
+        if (keepChanges)
+        {
+            (_hires, _food, _requests, _email, _) = changed;
+            _types.ForEach(x => x.Value = changed.Types.GetValueOrDefault(x.PartyType, x.Value));
         }
     }
 

@@ -299,7 +299,7 @@ public sealed partial class JustStepClient(IHttpClientFactory httpClientFactory,
         byte[] chunk = new byte[32 * 1024];
         int read;
 
-        while ((read = await stream.ReadAsync(chunk, ct)) > 0)
+        while ((read = await ReadAsync(stream, chunk, ct)) > 0)
         {
             // Never hand back part of a page: bookings past the cut would look cancelled.
             if (buffer.Length + read > MaxResponseBytes)
@@ -311,6 +311,19 @@ public sealed partial class JustStepClient(IHttpClientFactory httpClientFactory,
         }
 
         return System.Text.Encoding.UTF8.GetString(buffer.ToArray());
+    }
+
+    // A connection dropped partway through a page throws an IOException, which nothing else here expects.
+    private static async Task<int> ReadAsync(Stream stream, byte[] chunk, CancellationToken ct)
+    {
+        try
+        {
+            return await stream.ReadAsync(chunk, ct);
+        }
+        catch (IOException ex)
+        {
+            throw new HttpRequestException("The connection dropped partway through a page.", ex);
+        }
     }
 
     // True when Just Step has sent us to its "Verify your email address" page instead of the page we

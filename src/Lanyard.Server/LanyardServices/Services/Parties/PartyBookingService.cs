@@ -207,6 +207,13 @@ public class PartyBookingService(
                 existing.UpdateDate = now;
                 existing.UpdateByUserId = actingUserId;
                 CopyEditableFields(booking, existing);
+
+                // A hire's form has no party type, but room rules and the import go by the one from Just Step.
+                if (existing.ExternalRef is not null && existing.IsPrivateHire)
+                {
+                    existing.PartyType = oldType ?? string.Empty;
+                }
+
                 SetRoom(booking, existing, movedLocation: existing.LocationId != previousLocationId);
 
                 staffingChanged = existing.LocationId != previousLocationId || existing.StartUtc != previousStartUtc
