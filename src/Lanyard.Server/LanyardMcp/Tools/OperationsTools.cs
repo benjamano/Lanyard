@@ -42,11 +42,13 @@ public record WhatsOnSessionInfo(
 public record WhatsOnInfo(int LocationId, List<WhatsOnDayInfo> Days, WhatsOnTotals Totals, List<string> Warnings);
 
 public record InsightsTotalsInfo(
-    int Games, int WalkInGames, int Players, int Parties, int ExpectedChildren, decimal? ClockedHours, decimal? RotaHours, decimal? LabourHoursPerGame, decimal? GamesPerStaffHour);
+    int Games, int WalkInGames, int Players, int Parties, int ExpectedChildren, decimal? ClockedHours, decimal? RotaHours, decimal? LabourHoursPerGame, decimal? GamesPerStaffHour,
+    [property: Description("People booked online into sessions such as open play. Walk-ins aren't counted. Left out when it isn't known.")] int? BookedIntoSessions);
 
-public record InsightsDayInfo(string Date, int Games, int Players, int Parties, decimal? ClockedHours, decimal? RotaHours);
+public record InsightsDayInfo(string Date, int Games, int Players, int Parties, decimal? ClockedHours, decimal? RotaHours, int? BookedIntoSessions);
 
-public record InsightsHourInfo(string Day, string Hour, decimal AverageGames, decimal AveragePlayers, decimal? AverageStaff, decimal? AverageRotaStaff, string? Flag);
+public record InsightsHourInfo(string Day, string Hour, decimal AverageGames, decimal AveragePlayers, decimal? AverageStaff, decimal? AverageRotaStaff, string? Flag,
+    [property: Description("People booked online into the sessions on in that hour. Left out when it isn't known.")] int? AverageBookedIntoSessions);
 
 public record InsightsDaypartInfo(string Name, int Games, int Players, decimal? ClockedHours, decimal? RotaHours);
 
@@ -175,18 +177,20 @@ public class InsightsTools(IDemandInsightsService insights, AgentCaller caller, 
 
         // As on the page: no staff figures without scheduling.
         bool staffing = await lookups.IsFeatureOnAsync(CompanyFeature.StaffScheduling);
+        bool sessions = summary.HasSessionData;
 
         return new InsightsInfo(
             summary.LocationId, summary.LocationName, AgentText.Date(summary.From), AgentText.Date(summary.To),
-            Describe(figures.Totals, staffing), Describe(report.Previous.Totals, staffing),
+            Describe(figures.Totals, staffing, sessions), Describe(report.Previous.Totals, staffing, report.HasSessionsBefore),
             new InsightsComparisonInfo(report.Comparison.Measure.ToString(), report.Comparison.Verdict.ToString(),
                 AgentText.Date(report.Comparison.PreviousFrom), AgentText.Date(report.Comparison.PreviousTo), report.Comparison.Now, report.Comparison.Before, report.Comparison.PercentChange),
             [.. figures.Days.Select(x => new InsightsDayInfo(
-                AgentText.Date(x.Date), x.Games, x.Players, x.Parties, If(staffing, x.ClockedHours), If(staffing, x.RotaHours)))],
-            [.. figures.Cells.Where(x => x.Samples > 0 && (x.Games > 0 || x.Players > 0 || x.ClockedHours > 0 || x.RotaHours > 0)).Select(x => new InsightsHourInfo(
+                AgentText.Date(x.Date), x.Games, x.Players, x.Parties, If(staffing, x.ClockedHours), If(staffing, x.RotaHours), sessions ? x.BookedPeople : null))],
+            [.. figures.Cells.Where(x => x.Samples > 0 && (x.Games > 0 || x.Players > 0 || x.ClockedHours > 0 || x.RotaHours > 0 || x.BookedPeople > 0)).Select(x => new InsightsHourInfo(
                 x.Day.ToString(), $"{x.Hour:00}:00", Math.Round(x.AverageGames, 1), Math.Round(x.AveragePlayers, 1),
                 If(staffing, x.AverageStaff), If(staffing, x.AverageRotaStaff),
-                staffing && x.Flag is StaffingFlag.Understaffed or StaffingFlag.Overstaffed or StaffingFlag.NoClockIns ? x.Flag.ToString() : null))],
+                staffing && x.Flag is StaffingFlag.Understaffed or StaffingFlag.Overstaffed or StaffingFlag.NoClockIns ? x.Flag.ToString() : null,
+                sessions ? (int)Math.Round(x.AverageBookedPeople) : null))],
             [.. figures.Dayparts.Select(x => new InsightsDaypartInfo(x.Name, x.Games, x.Players, If(staffing, x.ClockedHours), If(staffing, x.RotaHours)))],
             staffing && !figures.FlagsAvailable ? figures.FlagsUnavailableReason : null);
     }
@@ -213,7 +217,7 @@ public class InsightsTools(IDemandInsightsService insights, AgentCaller caller, 
 
     private static decimal? If(bool shown, decimal? value) => shown && value is decimal number ? Math.Round(number, 1) : null;
 
-    private static InsightsTotalsInfo Describe(InsightsTotals x, bool staffing) => new(
+    private static InsightsTotalsInfo Describe(InsightsTotals x, bool staffing, bool sessions) => new(
         x.Games, x.WalkInGames, x.Players, x.Parties, x.ExpectedChildren,
-        If(staffing, x.ClockedHours), If(staffing, x.RotaHours), If(staffing, x.LabourHoursPerGame), If(staffing, x.GamesPerStaffHour));
+        If(staffing, x.ClockedHours), If(staffing, x.RotaHours), If(staffing, x.LabourHoursPerGame), If(staffing, x.GamesPerStaffHour), sessions ? x.BookedPeople : null);
 }

@@ -53,7 +53,8 @@ public record InsightsQuery(int? LocationId, DateOnly From, DateOnly To)
 // One venue-local hour (Hour 14 is 14:00-15:00 UK time). Hours are not money: no pay is reported.
 // Games counts every game; PartyGames is the part of it put down to a party (see
 // InsightsRules.ClaimPartyGames). Parties is how many booked parties were on at some point in the hour
-// and ExpectedChildren the children booked for them - counts only, never who.
+// and ExpectedChildren the children booked for them - counts only, never who. BookedPeople is everyone
+// booked online into the sessions on in the hour, adults included; walk-ins aren't known.
 public record InsightsSlot(
     DateOnly Date,
     int Hour,
@@ -65,11 +66,12 @@ public record InsightsSlot(
     decimal RotaHours,
     int PartyGames = 0,
     int Parties = 0,
-    int ExpectedChildren = 0)
+    int ExpectedChildren = 0,
+    int BookedPeople = 0)
 {
     public bool HasParty => Parties > 0;
     public int WalkInGames => Games - PartyGames;
-    public bool HasActivity => Games > 0 || ClockedHours > 0 || RotaHours > 0 || Parties > 0;
+    public bool HasActivity => Games > 0 || ClockedHours > 0 || RotaHours > 0 || Parties > 0 || BookedPeople > 0;
 }
 
 // One weekday-hour across the whole range, e.g. "Saturdays 14:00". Samples is how many open
@@ -100,12 +102,14 @@ public record InsightsCell(
     int RateSamples,
     int RateGames,
     decimal RateClockedHours,
-    decimal RateRotaHours)
+    decimal RateRotaHours,
+    int BookedPeople = 0)
 {
     public decimal AverageGames => Samples == 0 ? 0 : (decimal)Games / Samples;
     public decimal AveragePlayers => Samples == 0 ? 0 : (decimal)Players / Samples;
     public decimal AveragePartyGames => Samples == 0 ? 0 : (decimal)PartyGames / Samples;
     public decimal AverageExpectedChildren => Samples == 0 ? 0 : (decimal)ExpectedChildren / Samples;
+    public decimal AverageBookedPeople => Samples == 0 ? 0 : (decimal)BookedPeople / Samples;
 
     // Clocked hours in a one-hour slot are the number of people on, on average.
     public decimal AverageStaff => Samples == 0 ? 0 : ClockedHours / Samples;
@@ -118,7 +122,8 @@ public record InsightsCell(
     public decimal? GamesPerStaffHour => RateAverageStaff >= InsightsLimits.MinAverageStaffForRate ? RateGames / RateClockedHours : null;
 }
 
-// Parties and ExpectedChildren count the parties that start on this (UK) day.
+// Parties and ExpectedChildren count the parties that start on this (UK) day, and Sessions and
+// BookedPeople the sessions that do.
 public record InsightsDay(
     DateOnly Date,
     int Games,
@@ -128,7 +133,9 @@ public record InsightsDay(
     int OpenHours,
     int PartyGames = 0,
     int Parties = 0,
-    int ExpectedChildren = 0)
+    int ExpectedChildren = 0,
+    int Sessions = 0,
+    int BookedPeople = 0)
 {
     public int WalkInGames => Games - PartyGames;
 }
@@ -150,7 +157,9 @@ public record InsightsTotals(
     int PartyGames = 0,
     int Parties = 0,
     int ExpectedChildren = 0,
-    int PartiesWithoutLaserTime = 0)
+    int PartiesWithoutLaserTime = 0,
+    int Sessions = 0,
+    int BookedPeople = 0)
 {
     public int WalkInGames => Games - PartyGames;
 
@@ -259,7 +268,12 @@ public record InsightsComparison(
 }
 
 // What the Insights page opens with: the period, the one before it, and how they compare.
-public record InsightsReport(InsightsSummary Summary, InsightsFigures Previous, InsightsComparison Comparison);
+public record InsightsReport(InsightsSummary Summary, InsightsFigures Previous, InsightsComparison Comparison)
+{
+    // Sessions brought in only since part-way through the period before would make it look empty. A week's
+    // grace, because a venue may only run them at weekends.
+    public bool HasSessionsBefore => Summary.HasSessionData && Summary.SessionsSince <= Comparison.PreviousFrom.AddDays(6);
+}
 
 public record InsightsSummary(
     int LocationId,
@@ -273,4 +287,11 @@ public record InsightsSummary(
     InsightsFigures Figures,
     // False when the company doesn't use Parties: every party figure is then zero and the page and
     // export leave the party parts out.
-    bool HasPartyData = false);
+    bool HasPartyData = false,
+    // The day of the first session people booked tickets for. Null when none have ever been brought in,
+    // or the company doesn't use Parties.
+    DateOnly? SessionsSince = null)
+{
+    // False leaves the session parts out, as HasPartyData does for parties.
+    public bool HasSessionData => SessionsSince <= To;
+}

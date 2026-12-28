@@ -129,7 +129,7 @@
             {
                 <LyCard Title="Typical week">
                     <Actions>
-                        <LySelect TItem="InsightsMetric" Items="@InsightsDisplay.MetricsFor(report.Summary.HasPartyData, hasGames)" OptionText="@InsightsDisplay.MetricLabel"
+                        <LySelect TItem="InsightsMetric" Items="@InsightsDisplay.MetricsFor(report.Summary.HasPartyData, report.Summary.HasSessionData, hasGames)" OptionText="@InsightsDisplay.MetricLabel"
                                   OptionValue="@(x => x.ToString())" SelectedValue="@_metric.ToString()" SelectedValueChanged="@OnMetricChanged" aria-label="Shade by" />
                     </Actions>
                     <ChildContent>
@@ -251,6 +251,14 @@
                     <span class="insights-kpi-note is-definition">Expected, as booked</span>
                 </div>
             }
+            @if (_summary.HasSessionData)
+            {
+                <div class="insights-kpi">
+                    <span class="insights-kpi-label">Booked into sessions</span>
+                    <span class="insights-kpi-value">@figures.Totals.BookedPeople.ToString("#,0", RotaFormat.Uk)</span>
+                    <span class="insights-kpi-note is-definition">Online only</span>
+                </div>
+            }
             <div class="insights-kpi">
                 <span class="insights-kpi-label">Players</span>
                 <span class="insights-kpi-value">@figures.Totals.Players.ToString("#,0", RotaFormat.Uk)</span>
@@ -283,7 +291,7 @@
         <section class="insights-card" aria-labelledby="insights-week">
             <div class="insights-card-header">
                 <h2 id="insights-week" class="insights-card-title">Typical week</h2>
-                <FluentSelect TOption="InsightsMetric" TValue="string" Items="@InsightsDisplay.MetricsFor(_summary.HasPartyData)" OptionText="@InsightsDisplay.MetricLabel"
+                <FluentSelect TOption="InsightsMetric" TValue="string" Items="@InsightsDisplay.MetricsFor(_summary.HasPartyData, _summary.HasSessionData)" OptionText="@InsightsDisplay.MetricLabel"
                               OptionValue="@(x => x.ToString())" Value="@_metric.ToString()" ValueChanged="@OnMetricChanged"
                               Label="Shade by" Width="210px" />
             </div>
@@ -543,7 +551,7 @@
         _error = null;
         _summary = result.Data;
 
-        List<InsightsMetric> metrics = InsightsDisplay.MetricsFor(_summary.HasPartyData, _report?.Comparison.Measure != InsightsMeasure.Parties);
+        List<InsightsMetric> metrics = InsightsDisplay.MetricsFor(_summary.HasPartyData, _summary.HasSessionData, _report?.Comparison.Measure != InsightsMeasure.Parties);
 
         if (!metrics.Contains(_metric))
         {

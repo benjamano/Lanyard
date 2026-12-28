@@ -681,6 +681,44 @@ public class InsightsRulesTests
         Assert.AreEqual(1, figures.Totals.Parties);
     }
 
+    // Uses Calculate directly because sessions are the last thing it takes.
+    private static InsightsFigures WithSessions(DateOnly from, DateOnly to, params SessionFact[] sessions) =>
+        InsightsRules.Calculate(from, to, [], [], [], [Hours(DayOfWeek.Monday, 10, 18)], [], sessions: sessions);
+
+    [TestMethod]
+    public void Calculate_PutsBookedPeopleInEveryHourOfTheirSession_AndOnceInTheTotals()
+    {
+        InsightsFigures figures = WithSessions(Monday, Monday,
+            new SessionFact(Local(Monday, 10), Local(Monday, 12), 40),
+            new SessionFact(Local(Monday, 11, 30), Local(Monday, 13), 25));
+
+        CollectionAssert.AreEqual(new[] { 40, 65, 25, 0 }, figures.Slots.Where(x => x.Hour is >= 10 and <= 13).Select(x => x.BookedPeople).ToArray());
+        Assert.AreEqual((2, 65), (figures.Totals.Sessions, figures.Totals.BookedPeople));
+        Assert.AreEqual((2, 65), (figures.Days.Single().Sessions, figures.Days.Single().BookedPeople));
+        Assert.AreEqual(0, figures.Totals.Parties);
+    }
+
+    [TestMethod]
+    public void Calculate_AveragesBookedPeopleOverEveryWeek_IncludingOnesWithNoSession()
+    {
+        InsightsFigures figures = WithSessions(Monday, Monday.AddDays(27),
+            new SessionFact(Local(Monday, 10), Local(Monday, 11), 40),
+            new SessionFact(Local(Monday.AddDays(7), 10), Local(Monday.AddDays(7), 11), 60));
+
+        InsightsCell cell = figures.Cells.Single(x => x.Hour == 10);
+        Assert.AreEqual(25m, cell.AverageBookedPeople);
+        Assert.AreEqual(4, cell.RateSamples, "A session isn't a party, so the hour still counts towards the typical rate.");
+    }
+
+    [TestMethod]
+    public void Calculate_CountsASessionOnceInTheRepeatedHourWhenTheClocksGoBack()
+    {
+        InsightsFigures figures = WithSessions(ClocksBack, ClocksBack,
+            new SessionFact(new(2026, 10, 24, 23, 30, 0, DateTimeKind.Utc), new(2026, 10, 25, 2, 30, 0, DateTimeKind.Utc), 9));
+
+        Assert.AreEqual(9, figures.Slots.Single(x => x.Hour == 1).BookedPeople);
+    }
+
     // Four Mondays, 14:00, two walk-in games and one person on each week; one Monday also has a
     // party that played its two games at 14:20 and 14:33 with three party staff.
     private static InsightsFigures FourMondays(bool withParty)

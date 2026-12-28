@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Lanyard.Application.Services.Insights;
 
-// Demand (games played on the location's kiosks, and booked parties) against staffing (clocked and
+// Demand (games played on the location's kiosks, booked parties and booked sessions) against staffing (clocked and
 // rota hours) for one location, bucketed by UK venue hour. The sums live in InsightsRules; this class only decides who
 // may ask and loads the facts.
 //
@@ -245,6 +245,8 @@ public class DemandInsightsService(
                 .ToListAsync(cancellationToken);
 
             List<PartyFact> parties = [];
+            List<SessionFact> sessions = [];
+            DateOnly? sessionsSince = null;
             int? laserTagOffsetMinutes = null;
 
             if (partiesEnabled)
@@ -276,10 +278,33 @@ public class DemandInsightsService(
                         .Select(x => x.LaserTagOffsetMinutes)
                         .FirstOrDefaultAsync(cancellationToken);
                 }
+
+                // Sessions come from the same booking import, and like What's on they follow the Parties switch.
+                sessions = await ctx.BookedSessions
+                    .AsNoTracking()
+                    .TagWith("Sessions people booked tickets for at the location overlapping the range, for demand insights")
+                    .TagWithCallSite()
+                    .Where(x => x.CompanyId == companyId
+                        && x.LocationId == location.Id
+                        && x.IsActive
+                        && x.StartUtc >= shiftsFromUtc
+                        && x.StartUtc < rangeEndUtc
+                        && x.EndUtc > rangeStartUtc)
+                    .Select(x => new SessionFact(x.StartUtc, x.EndUtc, x.Children + (x.Adults ?? 0)))
+                    .ToListAsync(cancellationToken);
+
+                DateTime? firstSessionUtc = await ctx.BookedSessions
+                    .AsNoTracking()
+                    .TagWith("The location's first booked session, to know if insights has sessions to show and compare")
+                    .TagWithCallSite()
+                    .Where(x => x.CompanyId == companyId && x.LocationId == location.Id && x.IsActive)
+                    .MinAsync(x => (DateTime?)x.StartUtc, cancellationToken);
+
+                sessionsSince = firstSessionUtc is DateTime firstSession ? RotaTime.LocalDate(firstSession) : null;
             }
 
             InsightsFigures Figures(DateOnly from, DateOnly to) => InsightsRules.Calculate(from, to, games, clocked, rota,
-                openingHours, dayparts, parties, laserTagOffsetMinutes, closedDays);
+                openingHours, dayparts, parties, laserTagOffsetMinutes, closedDays, sessions);
 
             InsightsSummary summary = new(
                 location.Id,
@@ -291,7 +316,8 @@ public class DemandInsightsService(
                 openingHours.Count > 0,
                 dayparts.Count > 0,
                 Figures(query.From, query.To),
-                partiesEnabled);
+                partiesEnabled,
+                sessionsSince);
 
             if (!compare)
             {

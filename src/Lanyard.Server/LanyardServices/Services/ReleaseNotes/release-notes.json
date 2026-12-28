@@ -1753,5 +1753,13 @@
       "Admins can have their AI agent say what happened to a kiosk around a given time, for the last 90 days: restarts, lost connections, updates, camera drops, screen changes and laser games.",
       "A kiosk's page has three new sections for Admins: Timeline shows what happened to it each day, Logs searches its log, and Laser games shows what the laser tag system sent in each game. They replace the Diagnostics window, except in the classic look."
     ]
+  },
+  {
+    "version": "1.5.5",
+    "releaseDate": "2026-12-28",
+    "summary": "Insights shows how many people booked into sessions.",
+    "details": [
+      "Insights counts the people booked online into sessions such as open play, where Booking import brings them in. Choose Booked into sessions in Typical week to see them hour by hour. The CSV has them too, and AI agents can read them."
+    ]
   }
 ]

@@ -20,8 +20,27 @@
         </ul>
         <FluentText>
             Insights shows counts only: no child's name, contact details, allergies or prices. <strong>Export CSV</strong>
-            adds four columns at the end: Walk-in games, Party games, Parties on and Expected children.
+            adds four columns: Walk-in games, Party games, Parties on and Expected children.
         </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="People booked into sessions">
+        <FluentText>
+            When <a href="/manage/booking-import">Booking import</a> brings in sessions such as open play, Insights also counts
+            the people booked into them. It's children and adults together, booked online only, so walk-ins aren't in it.
+        </FluentText>
+        <ul>
+            <li><strong>@(Look.IsNew ? "Booked into sessions online" : "Booked into sessions")</strong>: everyone booked into the sessions starting in the range.</li>
+            <li>In <strong>Typical week</strong>, choose <strong>Booked into sessions</strong> to see how many are booked in for
+                each hour, on average. A session counts in every hour it's on.</li>
+            <li><strong>Export CSV</strong> adds a Booked into sessions column at the end.</li>
+            @if (Look.IsNew)
+            {
+                <li>A dash for the earlier period means its sessions weren't all brought in. <strong>Bring in past sessions</strong> on
+                    Booking import can fill them in.</li>
+            }
+        </ul>
+        <FluentText>These numbers don't change which hours are flagged.</FluentText>
     </HelpSection>
 
     <HelpSection Title="How a game is matched to a party">
