@@ -76,3 +76,6 @@ IWhatsOnService.GetKioskDayAsync | The same day for a signed-out kiosk. lanyard_
 IWhatsOnService.GetDashboardDayAsync | Feeds the What's on widget and TV screens. lanyard_whats_on gives the day.
 IDemandInsightsService.GetSummaryAsync | Feeds the Insights widget. lanyard_insights_report includes it.
 IBookingImportService.RunImportAsync | Background job. lanyard_booking_import_run imports now.
+
+# Parties
+IPartyAutoRoomService.GetSetupAsync | The diary uses it to know when a party has its room. lanyard_party_room_rules_get gives the rules.

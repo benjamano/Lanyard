@@ -325,6 +325,21 @@ public class PartyDayServiceTests
     }
 
     [TestMethod]
+    public async Task AWholeVenueParty_IsInEveryRoom()
+    {
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);
+        LocationScope staff = SchedulingTestHelpers.StaffScopeFor(location);
+        PartyBooking first = await AddPartyAsync(location, Noon, x => x.Room = "Room 1");
+        PartyBooking whole = await AddPartyAsync(location, Noon.AddMinutes(130), x => x.RoomSource = PartyRoomSource.WholeVenue);
+        await Service().MarkAsync(staff, first.Id, PartyDayStepKind.Arrival, Host);
+        PartyDayBoard board = Ok(await Service().GetTodayAsync(staff, location.Id));
+
+        Assert.AreEqual("Whole venue", board.Parties.Single(x => x.Id == whole.Id).Place);
+        Assert.AreEqual(whole.Id, PartyDayRules.Rooms(board, Noon).Single(x => x.Name == "Room 1").Next!.Id);
+        Assert.AreEqual(whole.Id, PartyDayRules.RoomClash(board, board.Parties.Single(x => x.Id == first.Id), 15, Noon)!.Id);
+    }
+
+    [TestMethod]
     public async Task ADelay_IsDroppedWhenThePartyIsBookedForALaterTimeTheSameDay()
     {
         (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(_options);

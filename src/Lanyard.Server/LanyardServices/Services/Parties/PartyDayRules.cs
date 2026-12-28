@@ -56,6 +56,7 @@ public static class PartyDayRules
             Guests = booking.ExpectedChildren,
             Adults = booking.ExpectedAdults,
             Room = PartyRooms.Normalise(booking.Room),
+            TakesWholeVenue = booking.TakesWholeVenue,
             HostUserId = booking.PartyHostUserId,
             HostName = booking.PartyHost is null ? null : RotaNames.For(booking.PartyHost),
             MenuType = booking.IsPrivateHire ? null : booking.MenuType,
@@ -147,7 +148,7 @@ public static class PartyDayRules
 
         return [.. names.Select(name =>
         {
-            List<PartyDayParty> here = [.. parties.Where(x => string.Equals(x.Room, name, StringComparison.OrdinalIgnoreCase))];
+            List<PartyDayParty> here = [.. parties.Where(x => x.TakesWholeVenue || string.Equals(x.Room, name, StringComparison.OrdinalIgnoreCase))];
             // Whoever is in it, or failing that whoever left it to be cleared.
             PartyDayParty? current = here.FirstOrDefault(x => x.HasArrived && !x.HasLeft) ?? here.FirstOrDefault(x => x.HasArrived);
             PartyDayParty? next = here.FirstOrDefault(x => !x.HasArrived && (current is null || x.StartUtc >= current.StartUtc));
@@ -158,10 +159,10 @@ public static class PartyDayRules
         })];
     }
 
-    /// <summary>The party due in the same room before this one would be out of it, if what's left of this one moved.</summary>
+    /// <summary>The party due in the same room, or any of them when one has the whole venue, before this one would be out of it, if what's left of this one moved.</summary>
     public static PartyDayParty? RoomClash(PartyDayBoard board, PartyDayParty party, int delayMinutes, DateTime nowUtc)
     {
-        if (party.Room is null || party.HasLeft)
+        if ((party.Room is null && !party.TakesWholeVenue) || party.HasLeft)
         {
             return null;
         }
@@ -169,7 +170,7 @@ public static class PartyDayRules
         DateTime finish = party.EndUtc.AddMinutes(delayMinutes);
 
         return board.Parties.FirstOrDefault(x => x.Id != party.Id && !x.HasArrived && IsOnList(x, nowUtc)
-            && string.Equals(x.Room, party.Room, StringComparison.OrdinalIgnoreCase)
+            && (party.TakesWholeVenue || x.TakesWholeVenue || string.Equals(x.Room, party.Room, StringComparison.OrdinalIgnoreCase))
             && x.StartUtc >= party.StartUtc && x.Steps[0].DueUtc < finish);
     }
 
