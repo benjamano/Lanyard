@@ -80,6 +80,12 @@ public static class LaserPacketDescriber
 
     private static LaserPacketDescription Status(string[] fields)
     {
+        // The box sends one with nothing in it every few seconds.
+        if (string.IsNullOrWhiteSpace(fields[1]))
+        {
+            return new(true, "Game status", [new("status", "Blank")]);
+        }
+
         string[] parts = fields[1].Split('@');
 
         if (LaserGameActions.LooksLikeSettings(parts))
