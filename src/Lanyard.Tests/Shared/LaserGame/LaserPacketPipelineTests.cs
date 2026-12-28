@@ -3,8 +3,10 @@ using Lanyard.Shared.DTO;
 using Lanyard.Shared.Enum;
 using Lanyard.Shared.LaserGame.Capture;
 using Lanyard.Shared.LaserGame.Pipeline;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Moq;
 
 namespace Lanyard.Tests.Shared.LaserGame;
 
@@ -90,6 +92,23 @@ public class LaserPacketPipelineTests
         Assert.HasCount(1, _hits);
         Assert.AreEqual(11, _hits[0].ShotGunId);
         Assert.AreEqual(1, _hits[0].ShotByGunId);
+    }
+
+    [TestMethod]
+    [DataRow("4,Zoë Smith,0")]
+    [DataRow("3,Smith,0,30,1,30,3,10,0")]
+    [DataRow("5,1,Smith,0")]
+    [DataRow("1,1,\"@004\",Smith,1")]
+    public void TextWhereANumberShouldBe_IsHiddenInTheLog(string payload)
+    {
+        Mock<ILogger<LaserGameActions>> logger = new();
+        LaserPacketPipeline pipeline = new(new LaserGameActions(logger.Object, _state), _state, NullLogger<LaserPacketPipeline>.Instance);
+
+        pipeline.Process(LaserPacketSource.Live, Ascii(payload));
+
+        string logged = string.Join('\n', logger.Invocations.Where(x => x.Method.Name == nameof(ILogger.Log)).Select(x => x.Arguments[2].ToString()));
+        StringAssert.Contains(logged, "xxxxx");
+        Assert.IsFalse(logged.Contains("Smith"), logged);
     }
 
     [TestMethod]

@@ -11,6 +11,10 @@ public class LaserGameActions(ILogger<LaserGameActions> logger, IGameStateServic
 
     private readonly IGameStateService _gameStateService = _gameStateService;
 
+    // Warnings are kept on the kiosk's disk, and text where a number should be could be a player's name.
+    private static string Hide(string field) =>
+        string.Concat(field.Select(x => char.IsLetter(x) || x >= 0x80 ? 'x' : x));
+
     public void HandleTimingPacket(string[] packetData)
     {
         // Field 2 is the game mode, e.g. "@004". Read it before the start/end handling below so
@@ -54,7 +58,7 @@ public class LaserGameActions(ILogger<LaserGameActions> logger, IGameStateServic
         }
         else
         {
-            _logger.LogWarning("Invalid data parsed for the time left figure! Value: {timeleftValue}", packetData[3]);
+            _logger.LogWarning("Invalid data parsed for the time left figure! Value: {timeleftValue}", Hide(packetData[3]));
         }
     }
 
@@ -62,26 +66,26 @@ public class LaserGameActions(ILogger<LaserGameActions> logger, IGameStateServic
     {
         if (int.TryParse(packetData[1], out int GunId) == false)
         {
-            _logger.LogWarning("Invalid data parsed for the Gun ID figure! Value: {gunIdValue}", packetData[1]);
+            _logger.LogWarning("Invalid data parsed for the Gun ID figure! Value: {gunIdValue}", Hide(packetData[1]));
 
             return;
         }
 
         if (int.TryParse(packetData[3], out int Score) == false)
         {
-            _logger.LogWarning("Invalid data parsed for the Score figure! Value: {scoreValue}", packetData[3]);
+            _logger.LogWarning("Invalid data parsed for the Score figure! Value: {scoreValue}", Hide(packetData[3]));
             return;
         }
 
         if (int.TryParse(packetData[7], out int Accuracy) == false)
         {
-            _logger.LogWarning("Invalid data parsed for the Accuracy figure! Value: {accuracyValue}", packetData[7]);
+            _logger.LogWarning("Invalid data parsed for the Accuracy figure! Value: {accuracyValue}", Hide(packetData[7]));
             return;
         }
 
         if (int.TryParse(packetData[2], out int TeamId) == false)
         {
-            _logger.LogWarning("Invalid data parsed for the Team ID figure! Value: {teamIdValue}", packetData[2]);
+            _logger.LogWarning("Invalid data parsed for the Team ID figure! Value: {teamIdValue}", Hide(packetData[2]));
             return;
         }
 
@@ -119,7 +123,7 @@ public class LaserGameActions(ILogger<LaserGameActions> logger, IGameStateServic
 
         if (parts.Length == 4 && !looksLikeSettingsPacket)
         {
-            _logger.LogWarning("Game status packet had 4 '@'-delimited parts but didn't match known settings-packet prefixes; treating as a status packet. Raw: {RawValue}", packetData[1]);
+            _logger.LogWarning("Game status packet had 4 '@'-delimited parts but didn't match known settings-packet prefixes; treating as a status packet. Raw: {RawValue}", Hide(packetData[1]));
         }
 
         if (looksLikeSettingsPacket)
@@ -190,7 +194,7 @@ public class LaserGameActions(ILogger<LaserGameActions> logger, IGameStateServic
         }
         else
         {
-            _logger.LogWarning("Invalid data parsed for the Game Status figure! Value: {rawValue}", packetData[1]);
+            _logger.LogWarning("Invalid data parsed for the Game Status figure! Value: {rawValue}", Hide(packetData[1]));
         }
 
     }
@@ -199,14 +203,14 @@ public class LaserGameActions(ILogger<LaserGameActions> logger, IGameStateServic
     {
         if (int.TryParse(packetData[1], out int shotGunId) == false)
         {
-            _logger.LogWarning("Invalid data parsed for the Shot Gun ID figure! Value: {shooterGunIdValue}", packetData[1]);
+            _logger.LogWarning("Invalid data parsed for the Shot Gun ID figure! Value: {shooterGunIdValue}", Hide(packetData[1]));
 
             return;
         }
 
         if (int.TryParse(packetData[2], out int shotByGunId) == false)
         {
-            _logger.LogWarning("Invalid data parsed for the Shot by Gun ID figure! Value: {shotGunId}", packetData[2]);
+            _logger.LogWarning("Invalid data parsed for the Shot by Gun ID figure! Value: {shotGunId}", Hide(packetData[2]));
             return;
         }
 

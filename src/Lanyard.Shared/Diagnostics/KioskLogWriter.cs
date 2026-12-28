@@ -58,6 +58,7 @@ public sealed class KioskLogWriter
     private DateTime? _pausedUntilUtc;
     private DateTime? _housekeptUtc;
     private DateTime? _flushedUtc;
+    private bool _unflushed;
     private bool _diskFull;
 
     /// <param name="prepareDirectory">Makes the folder, with whatever access rights it needs. Nothing is written if it throws.</param>
@@ -110,9 +111,24 @@ public sealed class KioskLogWriter
 
     private async Task RunAsync()
     {
-        while (await _queue.Reader.WaitToReadAsync())
+        Task<bool> waiting = _queue.Reader.WaitToReadAsync().AsTask();
+
+        while (true)
         {
+            // With something written but not yet on the disk, a quiet kiosk mustn't leave it there.
+            if (_unflushed && await Task.WhenAny(waiting, Task.Delay(FlushEvery)) != waiting)
+            {
+                FlushToDisk();
+                continue;
+            }
+
+            if (!await waiting)
+            {
+                break;
+            }
+
             WriteQueued();
+            waiting = _queue.Reader.WaitToReadAsync().AsTask();
         }
 
         CloseFile();
@@ -149,18 +165,16 @@ public sealed class KioskLogWriter
                 {
                     Write(line);
                     urgent |= IsProblem(line.Level);
+                    _unflushed = true;
                 }
 
                 taken = 0;
             }
 
-            DateTime now = _time.GetUtcNow().UtcDateTime;
-
             // Problems straight away, as the power may be about to go. The rest now and then: it's slow.
-            if (urgent || !(now - _flushedUtc < FlushEvery))
+            if (urgent || !(_time.GetUtcNow().UtcDateTime - _flushedUtc < FlushEvery))
             {
-                _file?.Flush(flushToDisk: true);
-                _flushedUtc = now;
+                FlushToDisk();
             }
         }
         catch (Exception)
@@ -169,6 +183,21 @@ public sealed class KioskLogWriter
             Interlocked.Add(ref _lost, taken);
             CloseFile();
             _pausedUntilUtc = _time.GetUtcNow().UtcDateTime + _options.RetryAfterFailure;
+        }
+    }
+
+    private void FlushToDisk()
+    {
+        _unflushed = false;
+        _flushedUtc = _time.GetUtcNow().UtcDateTime;
+
+        try
+        {
+            _file?.Flush(flushToDisk: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // It's still in Windows' own cache, which writes it when it can.
         }
     }
 
