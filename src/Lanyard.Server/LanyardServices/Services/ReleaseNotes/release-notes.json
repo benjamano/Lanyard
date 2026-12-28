@@ -1731,7 +1731,8 @@
     "releaseDate": "2026-12-27",
     "summary": "A camera on a kiosk screen stays on after the kiosk restarts.",
     "details": [
-      "Fixed: for a few minutes after a kiosk restarted, its live camera could keep dropping back to \"Starting camera…\"."
+      "Fixed: for a few minutes after a kiosk restarted, its live camera could keep dropping back to \"Starting camera…\".",
+      "Fixed: if Just Step Online changes its booking report or sends one too long to read in full, the import now fails and raises an alert. Before, it could say No changes or cancel parties that were still booked."
     ]
   }
 ]
