@@ -33,6 +33,7 @@ public class JustStepReportParserTests
               <td>8400</td><td>4.30pm to 6.30pm</td><td>Chris Moss</td><td>07000000003</td>
               <td>Pat Moss,1970-01-01,Boy</td><td>Adventure Play Party</td><td>12</td><td>216.00</td><td>0.00</td><td>50.00</td><td>166.00</td><td>Confirmed</td>
             </tr>
+            <tr><td colspan="5">Totals for Saturday   03-01-2026</td><td>22</td><td>0.00</td><td>50</td><td>346</td><td></td></tr>
           </tbody>
         </table>
         """;
@@ -148,16 +149,42 @@ public class JustStepReportParserTests
         Assert.IsNull(JustStepReportParser.Parse(changed));
     }
 
+    // One unreadable booking among good ones would be cancelled if it were skipped.
     [TestMethod]
-    public void Parse_DaysListedButNoBookingRecognised_ReturnsNull()
+    public void Parse_OneReferenceInANewFormat_ReturnsNull()
     {
-        string changed = Fixture;
-        foreach (string partyRef in new[] { "8388", "8322", "9107", "8400" })
-        {
-            changed = changed.Replace($"<td>{partyRef}</td>", $"<td>#{partyRef}</td>");
-        }
+        Assert.IsNull(JustStepReportParser.Parse(Fixture.Replace("<td>8322</td>", "<td>#8322</td>")));
+    }
 
-        Assert.IsNull(JustStepReportParser.Parse(changed));
+    [TestMethod]
+    public void Parse_DayWithNoBookingWeCanRead_ReturnsNull()
+    {
+        string shorter = Fixture.Replace("<td>200.00</td><td>Confirmed</td>", "<td>200.00</td>").Replace("<td>160.00</td><td>Confirmed</td>", "<td>160.00</td>");
+
+        Assert.IsNull(JustStepReportParser.Parse(shorter));
+    }
+
+    [TestMethod]
+    [DataRow("Totals for Friday")]
+    [DataRow("Totals for Saturday")]
+    public void Parse_DayWithoutItsTotals_ReturnsNull(string totals)
+    {
+        Assert.IsNull(JustStepReportParser.Parse(Fixture.Replace(totals, "Other")));
+    }
+
+    [TestMethod]
+    public void Parse_ReportThatStopsPartway_ReturnsNull()
+    {
+        Assert.IsNull(JustStepReportParser.Parse(Fixture[..Fixture.IndexOf("<td>8400</td>", StringComparison.Ordinal)]));
+    }
+
+    [TestMethod]
+    public void Parse_OtherTotalsInsideADay_StillReads()
+    {
+        string subtotal = Fixture.Replace("<td colspan=\"12\">Friday   02-01-2026</td></tr>",
+            "<td colspan=\"12\">Friday   02-01-2026</td></tr><tr><td>Totals for extras</td><td>5.00</td></tr>");
+
+        Assert.AreEqual(4, JustStepReportParser.Parse(subtotal)!.Count);
     }
 
     [TestMethod]

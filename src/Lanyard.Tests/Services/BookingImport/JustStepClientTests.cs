@@ -156,6 +156,7 @@ public class JustStepClientTests
           <tr><th>Party Ref</th><th>Party Time</th><th>Contact</th><th>Tel No</th><th>Child Name</th><th>Party Type / Comments</th><th>No.Of children</th><th>Total Due</th><th>Discount</th><th>Paid</th><th>Balance Due</th><th>Book Type</th></tr>
           <tr><td colspan="12">Friday 04-12-2026</td></tr>
           <tr><td>101</td><td>10:30AM - 12:30PM</td><td>Alex Carter</td><td>07700900001</td><td>Robin Carter,2020-12-04,</td><td>Play Party</td><td>10</td><td>180.00</td><td>0.00</td><td>50.00</td><td>130.00</td><td>Confirmed</td></tr>
+          <tr><td colspan="6">Totals for Friday 04-12-2026</td><td>10</td><td>0.00</td><td>50</td><td>130</td><td></td></tr>
         </table>
         """;
 
@@ -184,7 +185,15 @@ public class JustStepClientTests
         var result = await Fetch(GetClientWithReport(OneBooking + new string(' ', JustStepClient.MaxResponseBytes)));
 
         Assert.IsFalse(result.IsSuccess);
-        Assert.AreEqual(JustStepClient.ReportTooLongMessage, result.Error);
+        Assert.AreEqual(JustStepClient.PageTooLongMessage, result.Error);
+    }
+
+    [TestMethod]
+    public async Task TestLogin_SignInPageOverTheSizeLimit_Fails()
+    {
+        var result = await GetClient(_ => Html(new string(' ', JustStepClient.MaxResponseBytes + 1))).TestLoginAsync("user@example.com", "pw");
+
+        Assert.IsFalse(result.IsSuccess);
     }
 
     [TestMethod]

@@ -49,7 +49,7 @@ public static partial class JustStepReportParser
 
         DateOnly? currentDate = null;
         bool headingsSeen = false;
-        bool daySeen = false;
+        bool dayHasBooking = false;
 
         foreach (AngleSharp.Dom.IElement row in document.QuerySelectorAll("tr"))
         {
@@ -73,27 +73,43 @@ public static partial class JustStepReportParser
             Match header = DayHeader().Match(joined);
             if (header.Success)
             {
+                // The day before never reached its totals.
+                if (currentDate is not null)
+                {
+                    return null;
+                }
+
                 currentDate = ParseUkDate(header.Groups["date"].Value);
-                daySeen = true;
+                dayHasBooking = false;
                 continue;
             }
 
             // A day ends at its totals, so a booking after them without a new day heading has no date.
-            if (joined.StartsWith("Totals for", StringComparison.OrdinalIgnoreCase))
+            // A day is only listed when it has bookings, so one without any wasn't read properly.
+            if (DayTotals().IsMatch(joined))
             {
+                if (!dayHasBooking)
+                {
+                    return null;
+                }
+
                 currentDate = null;
                 continue;
             }
 
-            if (cells.Count < MinCells || !AllDigits().IsMatch(cells[ColRef]))
+            if (cells.Count < MinCells)
             {
                 continue;
             }
 
-            if (currentDate is null)
+            // As wide as a booking, but with no reference or day we can read. Leaving it out would
+            // cancel that party.
+            if (currentDate is null || !AllDigits().IsMatch(cells[ColRef]))
             {
                 return null;
             }
+
+            dayHasBooking = true;
 
             (TimeOnly? start, TimeOnly? end) = ParseTimes(cells[ColTime]);
             (string childName, DateOnly? dob) = ParseChild(cells[ColChild]);
@@ -117,8 +133,8 @@ public static partial class JustStepReportParser
                 IsProvisional: cells[ColBookType].Contains("Provision", StringComparison.OrdinalIgnoreCase)));
         }
 
-        // A day is only listed when it has bookings, so days without any mean the rows weren't recognised.
-        return headingsSeen && (bookings.Count > 0 || !daySeen) ? bookings : null;
+        // A day still open means the report stopped partway.
+        return headingsSeen && currentDate is null ? bookings : null;
     }
 
     private static string LettersOnly(string value) => string.Concat(value.Where(char.IsAsciiLetter)).ToLowerInvariant();
@@ -216,6 +232,9 @@ public static partial class JustStepReportParser
 
     [GeneratedRegex(@"^(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\s+(?<date>\d{2}-\d{2}-\d{4})$", RegexOptions.IgnoreCase)]
     private static partial Regex DayHeader();
+
+    [GeneratedRegex(@"^Totals for (?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex DayTotals();
 
     [GeneratedRegex(@"^\d+$")]
     private static partial Regex AllDigits();

@@ -32,8 +32,8 @@ public sealed partial class JustStepClient(IHttpClientFactory httpClientFactory,
     public const string ReportChangedMessage =
         "Just Step Online's booking report looked different than expected, so nothing was imported.";
 
-    public const string ReportTooLongMessage =
-        "Just Step Online's booking report was too long to read in full, so nothing was imported.";
+    public const string PageTooLongMessage =
+        "Just Step Online sent a page that was too long to read in full, so nothing was imported.";
 
     public const int MaxResponseBytes = 8 * 1024 * 1024;
     private static readonly TimeSpan OverallTimeout = TimeSpan.FromSeconds(45);
@@ -49,6 +49,10 @@ public sealed partial class JustStepClient(IHttpClientFactory httpClientFactory,
             Dictionary<string, string> cookies = [];
             Result<bool> login = await SignInAsync(client, cookies, username, password, timeout.Token);
             return login.IsSuccess ? Result<bool>.Ok(true) : Result<bool>.Fail(login.Error!);
+        }
+        catch (ResponseTooLongException)
+        {
+            return Result<bool>.Fail("Couldn't read Just Step Online's sign-in page.");
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -128,7 +132,7 @@ public sealed partial class JustStepClient(IHttpClientFactory httpClientFactory,
         }
         catch (ResponseTooLongException)
         {
-            return Result<IReadOnlyList<ExternalBookingDto>>.Fail(ReportTooLongMessage);
+            return Result<IReadOnlyList<ExternalBookingDto>>.Fail(PageTooLongMessage);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
