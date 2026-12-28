@@ -17,6 +17,7 @@ namespace Lanyard.Tests.VirtualKiosk;
 public class SelfTestScenario : VirtualKioskScenario
 {
     private const string Camera = "fake_device_0";
+    private const string Unplugged = "Unplugged webcam";
     private const int Beep = 880;
 
     [TestMethod(DisplayName = "Tests itself at night: beeps only when that was picked, and leaves a camera on screen alone")]
@@ -28,10 +29,18 @@ public class SelfTestScenario : VirtualKioskScenario
 
         await using (ApplicationDbContext ctx = await Server.OpenDatabaseAsync())
         {
-            // An app that was published but not installed doesn't know its version, and the kiosk app only
-            // lists cameras that are really there.
+            // The kiosk app sends the cameras Windows has before each test of them. The pretend one is only
+            // in a browser, so the app never lists it: the database keeps it listed.
+            await ctx.Database.ExecuteSqlRawAsync("""
+                CREATE FUNCTION keep_fake_camera() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW."IsActive" := true; RETURN NEW; END $$;
+                CREATE TRIGGER keep_fake_camera BEFORE UPDATE ON "ClientAvailableVideoDevices"
+                    FOR EACH ROW WHEN (NEW."DeviceName" = 'fake_device_0') EXECUTE FUNCTION keep_fake_camera();
+                """);
+
+            // An app that was published but not installed doesn't know its version.
             (await ctx.Clients.SingleAsync(x => x.Id == clientId)).ReportedClientVersion = SelfTestPicks.MinimumClientVersion;
-            ctx.ClientAvailableVideoDevices.Add(new ClientAvailableVideoDevice { Id = Guid.NewGuid(), ClientId = clientId, DeviceName = Camera, IsActive = true });
+            ctx.ClientAvailableVideoDevices.AddRange(new[] { Camera, Unplugged }.Select(x =>
+                new ClientAvailableVideoDevice { Id = Guid.NewGuid(), ClientId = clientId, DeviceName = x, IsActive = true }));
             await ctx.SaveChangesAsync();
         }
 
@@ -71,6 +80,12 @@ public class SelfTestScenario : VirtualKioskScenario
             nightly.Groups.Select(x => x.Group).ToArray());
         Assert.AreEqual(0, nightly.Count(SelfTestOutcome.Fail), "Nothing is wrong with this PC.");
         Assert.AreEqual(SelfTestOutcome.Pass, nightly.Groups.Single(x => x.Group == SelfTestCheckKeys.GroupCamera).Checks.Single().Outcome);
+
+        await using (ApplicationDbContext ctx = await Server.OpenDatabaseAsync())
+        {
+            Assert.IsFalse((await ctx.ClientAvailableVideoDevices.SingleAsync(x => x.ClientId == clientId && x.DeviceName == Unplugged)).IsActive,
+                "The kiosk should send which cameras are plugged in before they're tested.");
+        }
 
         await Task.Delay(TimeSpan.FromSeconds(5));
         Assert.IsTrue(ShowsCamera(), "The camera's picture went away after the test.");
