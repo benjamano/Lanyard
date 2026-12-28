@@ -95,12 +95,14 @@
                     <WhatsOnTotalsStrip Totals="@day.Totals" StaffCount="@day.Staff.Select(x => x.UserId).Distinct().Count()" AriaLabel="Totals for the day" />
                 }
 
+                <BookedSessions Sessions="@day.Sessions" />
+
                 <div class="wo-day">
                     <div class="wo-day-main">
                         @if (day.Items.Count == 0)
                         {
                             <FluentCard Height="auto" Class="wo-empty">
-                                <FluentText>Nothing booked on @date.ToString("dddd d MMMM", RotaFormat.Uk).</FluentText>
+                                <FluentText>@(day.Sessions.Count > 0 ? "No parties" : "Nothing booked") on @date.ToString("dddd d MMMM", RotaFormat.Uk).</FluentText>
                             </FluentCard>
                         }
                         else

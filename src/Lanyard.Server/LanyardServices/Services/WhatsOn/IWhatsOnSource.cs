@@ -4,8 +4,8 @@ using Lanyard.Infrastructure.DTO.WhatsOn;
 
 namespace Lanyard.Application.Services.WhatsOn;
 
-// One kind of thing that can appear on What's on. Parties are the only source today; ordinary
-// bookings will be another class implementing this plus one line in Program.cs. A source returns
+// One kind of thing that can appear on What's on, each with somebody's name on it. Parties are the only
+// source today. Booked sessions are only totals, so they're WhatsOnDay.Sessions instead. A source returns
 // nothing (not a failure) when the company doesn't have the feature it belongs to.
 public interface IWhatsOnSource
 {

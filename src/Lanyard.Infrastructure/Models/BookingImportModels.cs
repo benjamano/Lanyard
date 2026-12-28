@@ -41,6 +41,7 @@ namespace Lanyard.Infrastructure.Models
         public bool ImportFood { get; set; }
         public bool ImportRequests { get; set; }
         public bool ImportEmail { get; set; }
+        public bool ImportSessions { get; set; }
 
         public DateTime? UpdateDate { get; set; }
         public string? UpdatedByUserId { get; set; }
@@ -101,6 +102,55 @@ namespace Lanyard.Infrastructure.Models
         [StringLength(500)]
         public string? Error { get; set; }
 
+        // The same for booked sessions, which are read on their own: how many bookings were counted, how
+        // many sessions changed, and what went wrong.
+        public int SessionsSeen { get; set; }
+        public int SessionsChanged { get; set; }
+
+        [StringLength(500)]
+        public string? SessionsError { get; set; }
+
         public TimeSpan? Duration => CompletedAtUtc is DateTime done ? done - StartedAtUtc : null;
+    }
+
+    // One session at a location (open play, a disco) and how many are booked into it on the external
+    // system. Totals only: who booked is never kept, so nothing about a person may be added here.
+    public class BookedSession : ICompanyOwned
+    {
+        public const int NameMaxLength = 200;
+
+        public Guid Id { get; set; }
+
+        public required int CompanyId { get; set; }
+        public Company? Company { get; set; }
+
+        public required int LocationId { get; set; }
+        public Location? Location { get; set; }
+
+        [StringLength(50)]
+        public required string ExternalSource { get; set; }
+
+        // From the venue's own list of events, never from a booking.
+        [StringLength(NameMaxLength)]
+        public required string Name { get; set; }
+
+        public required DateTime StartUtc { get; set; }
+        public required DateTime EndUtc { get; set; }
+
+        public int Bookings { get; set; }
+        public int Children { get; set; }
+
+        // Null when the reports didn't agree on it.
+        public int? Adults { get; set; }
+
+        // How many people can be booked in online. The external system only says for today onwards, so it's
+        // kept from the last time it was read. Null when it never was.
+        public int? Places { get; set; }
+        public DateTime? PlacesCheckedUtc { get; set; }
+
+        // False once it's no longer on the external system.
+        public bool IsActive { get; set; } = true;
+
+        public DateTime LastImportedUtc { get; set; }
     }
 }

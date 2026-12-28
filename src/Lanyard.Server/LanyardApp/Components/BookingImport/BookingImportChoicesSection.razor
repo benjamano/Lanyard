@@ -50,7 +50,25 @@
             <LyCheckbox Switch="true" @bind-Value="_food" Label="Party food choice" />
             <LyCheckbox Switch="true" @bind-Value="_requests" Label="Requests typed on bookings" />
             <LyCheckbox Switch="true" @bind-Value="_email" Label="Parent’s email" />
+            <LyCheckbox Switch="true" @bind-Value="_sessions">
+                Booked sessions
+                @if (_saved is { Sessions: true, UpcomingSessionBookings: > 0 })
+                {
+                    <small>@(_saved.UpcomingSessionBookings == 1 ? "1 booking" : $"{_saved.UpcomingSessionBookings:N0} bookings") upcoming</small>
+                }
+            </LyCheckbox>
         </section>
+
+        @if (_saved.Sessions)
+        {
+            <section class="bic-card">
+                <h2>Past sessions</h2>
+                <div class="bic-past">
+                    <LyTextField Label="From" Type="date" @bind-Value="_pastFrom" />
+                    <LyButton Icon="refresh-cw" Loading="@_bringingIn" Disabled="@(_bringingIn || _busy)" OnClick="@BringInPastAsync">Bring in past sessions</LyButton>
+                </div>
+            </section>
+        }
 
         <LySaveBar Dirty="@IsDirty" Saving="@_busy" SaveLabel="Save" DirtyText="Unsaved changes" CleanText="Saved" GuardLeaving="false"
                    OnSave="@SaveAsync" OnDiscard="@(() => Show(_saved))" />
@@ -74,6 +92,9 @@
     /// <summary>Change this after an import, which can bring in party types that weren't listed before.</summary>
     [Parameter] public int Version { get; set; }
 
+    /// <summary>Past sessions were brought in, so there's a new run to list.</summary>
+    [Parameter] public EventCallback OnImported { get; set; }
+
     /// <summary>They tried to leave with changes unsaved, and chose to stay.</summary>
     [Parameter] public EventCallback OnStay { get; set; }
 
@@ -86,10 +107,14 @@
     private bool _food;
     private bool _requests;
     private bool _email;
+    private bool _sessions;
     private List<TypeRow> _types = [];
 
+    private string? _pastFrom = "2025-01-01";
+    private bool _bringingIn;
+
     private bool IsDirty => _saved is not null
-        && ((_hires, _food, _requests, _email) != (_saved.Hires, _saved.Food, _saved.Requests, _saved.Email) || _types.Any(x => x.Value != x.Saved));
+        && ((_hires, _food, _requests, _email, _sessions) != (_saved.Hires, _saved.Food, _saved.Requests, _saved.Email, _saved.Sessions) || _types.Any(x => x.Value != x.Saved));
 
     protected override async Task OnParametersSetAsync()
     {
@@ -121,12 +146,12 @@
         }
 
         bool keepChanges = IsDirty;
-        var changed = (_hires, _food, _requests, _email, Types: _types.Where(x => x.Value != x.Saved).ToDictionary(x => x.PartyType, x => x.Value, StringComparer.OrdinalIgnoreCase));
+        var changed = (_hires, _food, _requests, _email, _sessions, Types: _types.Where(x => x.Value != x.Saved).ToDictionary(x => x.PartyType, x => x.Value, StringComparer.OrdinalIgnoreCase));
         Show(result.Data);
 
         if (keepChanges)
         {
-            (_hires, _food, _requests, _email, _) = changed;
+            (_hires, _food, _requests, _email, _sessions, _) = changed;
             _types.ForEach(x => x.Value = changed.Types.GetValueOrDefault(x.PartyType, x.Value));
         }
     }
@@ -134,7 +159,7 @@
     private void Show(BookingImportChoicesView saved)
     {
         _saved = saved;
-        (_hires, _food, _requests, _email) = (saved.Hires, saved.Food, saved.Requests, saved.Email);
+        (_hires, _food, _requests, _email, _sessions) = (saved.Hires, saved.Food, saved.Requests, saved.Email, saved.Sessions);
         _types = [.. saved.Types.Select(x => new TypeRow(x))];
     }
 
@@ -157,7 +182,7 @@
                 return;
             }
 
-            BookingImportChoicesInput input = new(LocationId, _hires, _food, _requests, _email,
+            BookingImportChoicesInput input = new(LocationId, _hires, _food, _requests, _email, _sessions,
                 [.. _types.Where(x => x.Value != x.Saved).Select(x => new BookingImportTypeInput(x.PartyType, x.HireKind))]);
             Result<BookingImportChoicesView> result = await _bookingImportService.SaveChoicesAsync(Scope, input, actingUser.Data);
 
@@ -168,11 +193,56 @@
             }
 
             Show(result.Data);
-            _toastService.ShowSuccess("Saved. Parties change at the next import.");
+            _toastService.ShowSuccess("Saved. It takes effect at the next import.");
         }
         finally
         {
             _busy = false;
+        }
+    }
+
+    private async Task BringInPastAsync()
+    {
+        if (_bringingIn)
+        {
+            return;
+        }
+
+        if (!DateOnly.TryParseExact(_pastFrom, "yyyy-MM-dd", out DateOnly from))
+        {
+            _toastService.ShowError("Pick the day to start from.");
+            return;
+        }
+
+        _bringingIn = true;
+        int location = LocationId;
+
+        try
+        {
+            Result<BookingImportRunView> result = await _bookingImportService.BringInPastSessionsAsync(Scope, location, from);
+
+            if (result.Data is not BookingImportRunView run)
+            {
+                _toastService.ShowError(result.Error ?? "Couldn't bring in past sessions.");
+            }
+            else if (BookingImportDisplay.Problems(run) is string problem)
+            {
+                _toastService.ShowError(run.Status == BookingImportRunStatus.PartialSuccess
+                    ? $"Past sessions: {BookingImportDisplay.Counts(run)}. {problem}" : $"Couldn't bring in past sessions. {problem}");
+            }
+            else
+            {
+                _toastService.ShowSuccess($"Past sessions finished: {BookingImportDisplay.Counts(run)}.");
+            }
+
+            if (location == LocationId)
+            {
+                await OnImported.InvokeAsync();
+            }
+        }
+        finally
+        {
+            _bringingIn = false;
         }
     }
 

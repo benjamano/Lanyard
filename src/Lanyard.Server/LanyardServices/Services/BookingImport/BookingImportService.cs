@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Lanyard.Application.Services.Features;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.Parties;
@@ -34,6 +35,19 @@ public sealed class BookingImportService : IBookingImportService
     // at least this many, and over one in this many of them.
     private const int TooManyMissing = 5;
     private const int MissingOneIn = 4;
+
+    private const string PasswordUnreadable = "The stored password couldn't be read. Re-enter it on the booking import page.";
+
+    internal static bool IsTooManyMissing(int missing, int upcoming) => missing >= TooManyMissing && missing * MissingOneIn > upcoming;
+
+    // Just Step's oldest tickets, and so the furthest back past sessions go.
+    private static readonly DateOnly FirstPastDay = new(2021, 1, 1);
+
+    // Past sessions are read a month at a time with a rest between, to go gently on their server.
+    private static readonly TimeSpan PastPause = TimeSpan.FromSeconds(2);
+
+    // The locations bringing past sessions in at the moment.
+    private static readonly ConcurrentDictionary<int, bool> _bringingInPast = [];
 
     private readonly IDbContextFactory<ApplicationDbContext> _factory;
     private readonly ISystemDbContextFactory _systemFactory;
@@ -80,6 +94,7 @@ public sealed class BookingImportService : IBookingImportService
     }
 
     private static string DedupKey(int locationId) => $"juststep-import:{locationId}";
+    private static string SessionsDedupKey(int locationId) => $"juststep-sessions:{locationId}";
 
     public async Task<Result<BookingImportSettingsView>> GetSettingsAsync(LocationScope scope, int locationId)
     {
@@ -234,7 +249,8 @@ public sealed class BookingImportService : IBookingImportService
                 ctx.BookingImportSettings.Add(settings);
             }
 
-            (settings.ImportHires, settings.ImportFood, settings.ImportRequests, settings.ImportEmail) = (input.Hires, input.Food, input.Requests, input.Email);
+            (settings.ImportHires, settings.ImportFood, settings.ImportRequests, settings.ImportEmail, settings.ImportSessions) =
+                (input.Hires, input.Food, input.Requests, input.Email, input.Sessions);
             settings.UpdateDate = now;
             settings.UpdatedByUserId = actingUserId;
 
@@ -265,6 +281,11 @@ public sealed class BookingImportService : IBookingImportService
             if (!input.Requests)
             {
                 await DeleteRequestsAsync(ctx, input.LocationId, CancellationToken.None);
+            }
+
+            if (!input.Sessions)
+            {
+                await BookedSessionImport.HideUpcomingAsync(ctx, input.LocationId, now, CancellationToken.None);
             }
 
             await ctx.SaveChangesAsync();
@@ -315,8 +336,15 @@ public sealed class BookingImportService : IBookingImportService
             .Where(x => x.HireKind is not null && !types.Any(t => string.Equals(t.PartyType, x.PartyType, StringComparison.OrdinalIgnoreCase)))
             .Select(x => new BookingImportTypeView(x.PartyType, x.HireKind, 0)));
 
+        int sessionBookings = await ctx.BookedSessions
+            .AsNoTracking()
+            .TagWith("How many bookings a location's upcoming sessions have, beside the switch for them")
+            .TagWithCallSite()
+            .Where(x => x.LocationId == locationId && x.IsActive && x.StartUtc >= now)
+            .SumAsync(x => x.Bookings);
+
         return new BookingImportChoicesView(locationId, settings?.ImportHires ?? false, settings?.ImportFood ?? false,
-            settings?.ImportRequests ?? false, settings?.ImportEmail ?? false,
+            settings?.ImportRequests ?? false, settings?.ImportEmail ?? false, settings?.ImportSessions ?? false, sessionBookings,
             [.. types.OrderByDescending(x => x.Upcoming).ThenBy(x => x.PartyType, StringComparer.OrdinalIgnoreCase)]);
     }
 
@@ -457,6 +485,7 @@ public sealed class BookingImportService : IBookingImportService
                 run.Status = BookingImportRunStatus.Skipped;
                 run.Error = "Parties is switched off at this location.";
                 await ResolveAlertAsync(companyId, locationId, cancellationToken);
+                await ResolveAlertAsync(companyId, locationId, cancellationToken, SessionsDedupKey(locationId));
                 return await SaveRunAsync(ctx, run, cancellationToken);
             }
 
@@ -471,6 +500,7 @@ public sealed class BookingImportService : IBookingImportService
                 run.Status = BookingImportRunStatus.Skipped;
                 run.Error = "Import is off or has no credentials for this location.";
                 await ResolveAlertAsync(companyId, locationId, cancellationToken);
+                await ResolveAlertAsync(companyId, locationId, cancellationToken, SessionsDedupKey(locationId));
                 return await SaveRunAsync(ctx, run, cancellationToken);
             }
 
@@ -478,17 +508,58 @@ public sealed class BookingImportService : IBookingImportService
             if (string.IsNullOrEmpty(password))
             {
                 run.Status = BookingImportRunStatus.Failed;
-                run.Error = "The stored password couldn't be read. Re-enter it on the booking import page.";
+                run.Error = PasswordUnreadable;
                 _logger.LogWarning("Booking import for location {LocationId} couldn't read its stored password", locationId);
                 await RaiseAlertAsync(companyId, locationId, run.Error, cancellationToken);
                 return await SaveRunAsync(ctx, run, cancellationToken);
             }
 
-            DateOnly today = RotaTime.Today(startedAt);
+            JustStepVisit visit = new(settings.Username, password);
+            await ImportPartiesAsync(settings, visit, run, cancellationToken);
+
+            // Not after a sign-in that failed: trying again at once could lock the account.
+            if (settings.ImportSessions && (visit.SignedIn || run.Status is not (BookingImportRunStatus.Failed or BookingImportRunStatus.LoginFailed)))
+            {
+                await ImportSessionsAsync(visit, run, cancellationToken);
+            }
+            else if (!settings.ImportSessions)
+            {
+                await ResolveAlertAsync(companyId, locationId, cancellationToken, SessionsDedupKey(locationId));
+            }
+
+            await using ApplicationDbContext runs = await _systemFactory.CreateDbContextAsync(cancellationToken);
+            return await SaveRunAsync(runs, run, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            await FailPartiesAsync(run, ex, cancellationToken);
+
+            try
+            {
+                await using ApplicationDbContext ctx = await _systemFactory.CreateDbContextAsync(cancellationToken);
+                return await SaveRunAsync(ctx, run, cancellationToken);
+            }
+            catch (Exception saveEx)
+            {
+                _logger.LogError(saveEx, "Couldn't record the failed booking import run for location {LocationId}", locationId);
+                return ToView(run);
+            }
+        }
+    }
+
+    // Reads and saves the parties, and sets how the run went. Trouble here is recorded rather than thrown,
+    // so it doesn't stop the sessions.
+    private async Task ImportPartiesAsync(BookingImportSettings settings, JustStepVisit visit, BookingImportRun run, CancellationToken cancellationToken)
+    {
+        (int companyId, int locationId) = (run.CompanyId, run.LocationId);
+
+        try
+        {
+            await using ApplicationDbContext ctx = await _systemFactory.CreateDbContextAsync(cancellationToken);
+            DateOnly today = RotaTime.Today(run.StartedAtUtc);
             DateOnly from = today.AddDays(-WindowBackDays);
             DateOnly to = today.AddDays(WindowForwardDays);
-            Result<IReadOnlyList<ExternalBookingDto>> fetch = await _client.FetchBookingsAsync(
-                settings.Username, password, from, to, settings.ImportEmail, cancellationToken);
+            Result<IReadOnlyList<ExternalBookingDto>> fetch = await _client.FetchBookingsAsync(visit, from, to, settings.ImportEmail, cancellationToken);
 
             if (!fetch.IsSuccess)
             {
@@ -497,10 +568,10 @@ public sealed class BookingImportService : IBookingImportService
                 run.Status = badLogin ? BookingImportRunStatus.LoginFailed : BookingImportRunStatus.Failed;
                 run.Error = Truncate(fetch.Error);
                 await RaiseAlertAsync(companyId, locationId, fetch.Error, cancellationToken);
-                return await SaveRunAsync(ctx, run, cancellationToken);
+                return;
             }
 
-            HashSet<DateOnly> touchedDays = await ApplyBookingsAsync(ctx, settings, fetch.Data!, from, to, startedAt, run, cancellationToken);
+            HashSet<DateOnly> touchedDays = await ApplyBookingsAsync(ctx, settings, fetch.Data!, from, to, run.StartedAtUtc, run, cancellationToken);
             _partySchedule?.Invalidate(locationId);
 
             if (_staffingWatch is not null && touchedDays.Count > 0)
@@ -525,26 +596,197 @@ public sealed class BookingImportService : IBookingImportService
             {
                 await ResolveAlertAsync(companyId, locationId, cancellationToken);
             }
-
-            return await SaveRunAsync(ctx, run, cancellationToken);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Booking import failed for location {LocationId}", locationId);
-            run.Status = BookingImportRunStatus.Failed;
-            run.Error = Truncate($"The import hit an error: {ex.Message}");
+            await FailPartiesAsync(run, ex, cancellationToken);
+        }
+    }
 
-            try
+    private async Task FailPartiesAsync(BookingImportRun run, Exception ex, CancellationToken ct)
+    {
+        _logger.LogError(ex, "Booking import failed for location {LocationId}", run.LocationId);
+        run.Status = BookingImportRunStatus.Failed;
+        run.Error = Truncate($"The import hit an error: {ex.Message}");
+        await RaiseAlertAsync(run.CompanyId, run.LocationId, run.Error, ct);
+    }
+
+    // Counts who is booked into sessions, for the same days as the parties. Recorded and alerted on its own.
+    private async Task ImportSessionsAsync(JustStepVisit visit, BookingImportRun run, CancellationToken ct)
+    {
+        DateOnly today = RotaTime.Today(run.StartedAtUtc);
+        IReadOnlyList<DateOnly> placesDays = [];
+
+        try
+        {
+            await using ApplicationDbContext ctx = await _systemFactory.CreateDbContextAsync(ct);
+            placesDays = await BookedSessionImport.PlacesDaysAsync(ctx, run.LocationId, today, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Couldn't choose which days to read session places for at location {LocationId}", run.LocationId);
+        }
+
+        await CountSessionsAsync(visit, run, today.AddDays(-WindowBackDays), today.AddDays(WindowForwardDays), placesDays, ct);
+
+        if (run.SessionsError is string problem)
+        {
+            if (run.Status is BookingImportRunStatus.Success or BookingImportRunStatus.NoChanges)
             {
-                await using ApplicationDbContext ctx = await _systemFactory.CreateDbContextAsync(cancellationToken);
-                await RaiseAlertAsync(companyId, locationId, run.Error, cancellationToken);
-                return await SaveRunAsync(ctx, run, cancellationToken);
+                run.Status = BookingImportRunStatus.PartialSuccess;
             }
-            catch (Exception saveEx)
+
+            await RaiseAlertAsync(run.CompanyId, run.LocationId, problem, ct, SessionsDedupKey(run.LocationId), "Booked sessions import failed");
+            return;
+        }
+
+        run.Status = run.Status switch
+        {
+            BookingImportRunStatus.NoChanges when run.SessionsChanged > 0 => BookingImportRunStatus.Success,
+
+            // The parties went wrong and the sessions didn't.
+            BookingImportRunStatus.Failed => BookingImportRunStatus.PartialSuccess,
+            _ => run.Status
+        };
+
+        await ResolveAlertAsync(run.CompanyId, run.LocationId, ct, SessionsDedupKey(run.LocationId));
+    }
+
+    private enum SessionsRead { Done, Failed, SwitchedOff }
+
+    // Reads and saves the sessions between two days, and adds to the run's counts. When it fails, the reason
+    // is on the run.
+    private async Task<SessionsRead> CountSessionsAsync(JustStepVisit visit, BookingImportRun run, DateOnly from, DateOnly to, IReadOnlyList<DateOnly> placesDays, CancellationToken ct)
+    {
+        try
+        {
+            Result<ExternalSessionsDto> fetch = await _client.FetchSessionsAsync(visit, from, to, placesDays, ct);
+
+            if (fetch.Data is not ExternalSessionsDto sessions)
             {
-                _logger.LogError(saveEx, "Couldn't record the failed booking import run for location {LocationId}", locationId);
-                return ToView(run);
+                run.SessionsError = Truncate(fetch.Error);
+                _logger.LogWarning("Just Step session import failed for location {LocationId}: {Error}", run.LocationId, fetch.Error);
+                return SessionsRead.Failed;
             }
+
+            await using ApplicationDbContext ctx = await _systemFactory.CreateDbContextAsync(ct);
+
+            // Reading can take a while, so go by what's switched on now and not when the run began.
+            bool stillOn = await ctx.BookingImportSettings
+                .AsNoTracking()
+                .TagWith("Whether booked sessions are still switched on, once Just Step has answered")
+                .TagWithCallSite()
+                .AnyAsync(x => x.LocationId == run.LocationId && x.ImportSessions, ct);
+
+            if (!stillOn)
+            {
+                return SessionsRead.SwitchedOff;
+            }
+
+            BookedSessionImport.Outcome outcome = await BookedSessionImport.ApplyAsync(ctx, run.CompanyId, run.LocationId, sessions, from, to, run.StartedAtUtc, ct);
+            run.SessionsSeen += outcome.Seen;
+            run.SessionsChanged += outcome.Changed;
+            run.SessionsError ??= Truncate(outcome.Problem);
+
+            return SessionsRead.Done;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Session import failed for location {LocationId}", run.LocationId);
+            run.SessionsError = Truncate($"The import hit an error: {ex.Message}");
+            return SessionsRead.Failed;
+        }
+    }
+
+    public async Task<Result<BookingImportRunView>> BringInPastSessionsAsync(LocationScope scope, int locationId, DateOnly from)
+    {
+        if (!SchedulingAccess.CanManageLocation(scope, locationId))
+        {
+            return Result<BookingImportRunView>.Fail(NoAccess);
+        }
+
+        if (!_bringingInPast.TryAdd(locationId, true))
+        {
+            return Result<BookingImportRunView>.Fail("Past sessions are already being brought in for this location.");
+        }
+
+        try
+        {
+            DateTime startedAt = _timeProvider.GetUtcNow().UtcDateTime;
+
+            // The ordinary import looks after the days since.
+            DateOnly last = RotaTime.Today(startedAt).AddDays(-WindowBackDays - 1);
+
+            if (from < FirstPastDay || from > last)
+            {
+                return Result<BookingImportRunView>.Fail($"Pick a day from {FirstPastDay:d MMMM yyyy} to {last:d MMMM yyyy}.");
+            }
+
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            // The company filter means a location in another company simply isn't found.
+            BookingImportSettings? settings = await ctx.BookingImportSettings
+                .AsNoTracking()
+                .TagWith("Import settings for the location, to bring in past sessions (company filter applies)")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.LocationId == locationId);
+
+            if (settings is null || !settings.Enabled || !settings.ImportSessions || !settings.HasPassword || string.IsNullOrWhiteSpace(settings.Username)
+                || !await CompanyFeatureQueries.IsEnabledForLocationAsync(ctx, locationId, CompanyFeature.Parties))
+            {
+                return Result<BookingImportRunView>.Fail("Switch on the import and booked sessions for this location first.");
+            }
+
+            string password = TryUnprotect(settings.PasswordProtected);
+            if (string.IsNullOrEmpty(password))
+            {
+                return Result<BookingImportRunView>.Fail(PasswordUnreadable);
+            }
+
+            BookingImportRun run = new()
+            {
+                Id = Guid.NewGuid(),
+                CompanyId = settings.CompanyId,
+                LocationId = locationId,
+                StartedAtUtc = startedAt,
+                Trigger = BookingImportTrigger.PastSessions
+            };
+
+            JustStepVisit visit = new(settings.Username, password);
+            SessionsRead read = SessionsRead.Done;
+
+            // Newest first, so if it stops partway the days people look at most are in.
+            for (DateOnly month = new(last.Year, last.Month, 1); read == SessionsRead.Done && month.AddMonths(1) > from; month = month.AddMonths(-1))
+            {
+                if (month.Month != last.Month || month.Year != last.Year)
+                {
+                    await Task.Delay(PastPause, _timeProvider);
+                }
+
+                DateOnly monthEnd = month.AddMonths(1).AddDays(-1);
+                read = await CountSessionsAsync(visit, run, month < from ? from : month, monthEnd > last ? last : monthEnd, [], CancellationToken.None);
+            }
+
+            if (read == SessionsRead.SwitchedOff)
+            {
+                run.SessionsError = "Booked sessions were switched off before all of the past ones were in.";
+            }
+
+            // Reading everything but a booking or two isn't a failure, even when nothing had changed.
+            run.Status = run.SessionsError is null
+                ? run.SessionsChanged > 0 ? BookingImportRunStatus.Success : BookingImportRunStatus.NoChanges
+                : run.SessionsChanged > 0 || read != SessionsRead.Failed ? BookingImportRunStatus.PartialSuccess
+                : run.SessionsError == JustStepClient.RejectedSignInMessage ? BookingImportRunStatus.LoginFailed : BookingImportRunStatus.Failed;
+
+            return Result<BookingImportRunView>.Ok(await SaveRunAsync(ctx, run, CancellationToken.None));
+        }
+        catch (Exception ex)
+        {
+            return Result<BookingImportRunView>.Fail($"Couldn't bring in past sessions: {ex.Message}");
+        }
+        finally
+        {
+            _bringingInPast.TryRemove(locationId, out _);
         }
     }
 
@@ -832,7 +1074,7 @@ public sealed class BookingImportService : IBookingImportService
                 .CountAsync(x => x.LocationId == locationId && x.ExternalSource == Source && x.Status == PartyBookingStatus.Booked
                     && x.StartUtc >= now && x.StartUtc < windowToUtc, ct);
 
-            if (missing * MissingOneIn > upcoming)
+            if (IsTooManyMissing(missing, upcoming))
             {
                 run.Error = $"{missing} of {upcoming} upcoming parties are missing from Just Step Online's report, so none were cancelled. "
                     + "Check them in Just Step Online. If any are off, cancel them in Lanyard.";
@@ -893,13 +1135,13 @@ public sealed class BookingImportService : IBookingImportService
         return ToView(run);
     }
 
-    private async Task RaiseAlertAsync(int companyId, int locationId, string? detail, CancellationToken ct)
+    private async Task RaiseAlertAsync(int companyId, int locationId, string? detail, CancellationToken ct, string? key = null, string title = "Booking import failed")
     {
         try
         {
             Result<OperationsAlertRaiseOutcome> result = await _alertWriter.RaiseAsync(new OperationsAlertRaise(
                 companyId, locationId, OperationsAlertType.PartyBookingImportFailed, OperationsAlertSeverity.Warning,
-                DedupKey(locationId), "Booking import failed", Truncate(detail), AlertUrl,
+                key ?? DedupKey(locationId), title, Truncate(detail), AlertUrl,
                 NotifyTopic: NotificationTopic.PartyBookingImportFailed), ct);
 
             if (!result.IsSuccess)
@@ -914,11 +1156,11 @@ public sealed class BookingImportService : IBookingImportService
         }
     }
 
-    private async Task ResolveAlertAsync(int companyId, int locationId, CancellationToken ct)
+    private async Task ResolveAlertAsync(int companyId, int locationId, CancellationToken ct, string? key = null)
     {
         try
         {
-            await _alertWriter.ResolveAsync(companyId, DedupKey(locationId), "The booking import ran successfully.", ct);
+            await _alertWriter.ResolveAsync(companyId, key ?? DedupKey(locationId), "The booking import ran successfully.", ct);
         }
         catch (Exception ex)
         {
@@ -956,5 +1198,10 @@ public sealed class BookingImportService : IBookingImportService
 
     private static BookingImportRunView ToView(BookingImportRun run) =>
         new(run.Id, run.LocationId, run.StartedAtUtc, run.CompletedAtUtc, run.Status, run.Trigger,
-            run.BookingsSeen, run.Imported, run.Updated, run.Skipped, run.Failed, run.Error);
+            run.BookingsSeen, run.Imported, run.Updated, run.Skipped, run.Failed, run.Error)
+        {
+            SessionsSeen = run.SessionsSeen,
+            SessionsChanged = run.SessionsChanged,
+            SessionsError = run.SessionsError
+        };
 }

@@ -33,6 +33,8 @@ public sealed record BookingImportChoicesView(
     bool Food,
     bool Requests,
     bool Email,
+    bool Sessions,
+    int UpcomingSessionBookings,
     IReadOnlyList<BookingImportTypeView> Types);
 
 // HireKind is null for an ordinary party. Upcoming is how many booked parties still to come have the type.
@@ -45,6 +47,7 @@ public sealed record BookingImportChoicesInput(
     bool Food,
     bool Requests,
     bool Email,
+    bool Sessions,
     IReadOnlyList<BookingImportTypeInput> Types);
 
 public sealed record BookingImportTypeInput(string PartyType, PrivateHireKind? HireKind);
@@ -64,6 +67,11 @@ public sealed record BookingImportRunView(
     int Failed,
     string? Error)
 {
+    // Booked sessions: how many bookings were counted, how many sessions changed, and what went wrong.
+    public int SessionsSeen { get; init; }
+    public int SessionsChanged { get; init; }
+    public string? SessionsError { get; init; }
+
     public TimeSpan? Duration => CompletedAtUtc is DateTime done ? done - StartedAtUtc : null;
 }
 
@@ -82,7 +90,7 @@ public interface IBookingImportService
     Task<Result<BookingImportChoicesView>> GetChoicesAsync(LocationScope scope, int locationId);
 
     // Parties already imported change at the next import. Switching requests off deletes the ones stored
-    // at the location.
+    // at the location, and switching sessions off hides the ones still to come.
     Task<Result<BookingImportChoicesView>> SaveChoicesAsync(LocationScope scope, BookingImportChoicesInput input, string actingUserId);
 
     // Signs in with the given username and password (or, when password is null, the stored one) to
@@ -91,6 +99,10 @@ public interface IBookingImportService
 
     // Runs the import for a location now (Trigger = Manual), returning the run that was recorded.
     Task<Result<BookingImportRunView>> RunNowAsync(LocationScope scope, int locationId);
+
+    // Counts who was booked into sessions from this day up to where the ordinary import starts, a month at a
+    // time. Can take a few minutes. Safe to run again. Totals only, and no parties.
+    Task<Result<BookingImportRunView>> BringInPastSessionsAsync(LocationScope scope, int locationId, DateOnly from);
 
     // The most recent runs for a location, newest first.
     Task<Result<List<BookingImportRunView>>> GetHistoryAsync(LocationScope scope, int locationId, int take = 20);

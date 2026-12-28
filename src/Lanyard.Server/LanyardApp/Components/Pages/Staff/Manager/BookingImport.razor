@@ -97,7 +97,8 @@
                     </div>
                 </LySection>
                 <LySection Id="bring-in" Label="What to bring in">
-                    <BookingImportChoicesSection Scope="@scope" LocationId="@locationId.Value" Version="@_importsRun" OnStay="@KeepLocation" />
+                    <BookingImportChoicesSection Scope="@scope" LocationId="@locationId.Value" Version="@_importsRun" OnStay="@KeepLocation"
+                                                OnImported="@(() => LoadRunsAsync(locationId.Value))" />
                 </LySection>
                 <LySection Id="rooms" Label="Party rooms">
                     <PartyRoomRulesSection Scope="@scope" LocationId="@locationId.Value" OnStay="@KeepLocation" />
@@ -129,9 +130,9 @@
                                                 <span class="ly-list-meta bi-wrap">
                                                     @RotaTime.ToVenueLocal(run.StartedAtUtc).ToString("d MMM, HH:mm", RotaFormat.Uk), @BookingImportDisplay.TriggerLabel(run.Trigger)
                                                 </span>
-                                                @if (!string.IsNullOrWhiteSpace(run.Error))
+                                                @if (BookingImportDisplay.Problems(run) is string problem)
                                                 {
-                                                    <span class="bi-error">@run.Error</span>
+                                                    <span class="bi-error">@problem</span>
                                                 }
                                             </div>
                                         </li>
@@ -259,9 +260,9 @@ else
                             </TemplateColumn>
                             <TemplateColumn Title="Bookings">
                                 @BookingImportDisplay.Counts(context)
-                                @if (!string.IsNullOrWhiteSpace(context.Error))
+                                @if (BookingImportDisplay.Problems(context) is string problem)
                                 {
-                                    <FluentIcon Value="@(new Icons.Regular.Size16.Info())" Color="Color.Error" Title="@context.Error" Class="runs-error-icon" />
+                                    <FluentIcon Value="@(new Icons.Regular.Size16.Info())" Color="Color.Error" Title="@problem" Class="runs-error-icon" />
                                 }
                             </TemplateColumn>
                             <TemplateColumn Title="Took">
@@ -283,9 +284,9 @@ else
                                     <span>@BookingImportDisplay.TriggerLabel(run.Trigger)</span>
                                     <span>@BookingImportDisplay.Counts(run)</span>
                                 </div>
-                                @if (!string.IsNullOrWhiteSpace(run.Error))
+                                @if (BookingImportDisplay.Problems(run) is string problem)
                                 {
-                                    <div class="runs-phone-error">@run.Error</div>
+                                    <div class="runs-phone-error">@problem</div>
                                 }
                             </div>
                         }
@@ -532,7 +533,7 @@ else
             }
             else
             {
-                _toastService.ShowError($"Import {BookingImportDisplay.StatusLabel(run.Status).ToLowerInvariant()}: {run.Error}");
+                _toastService.ShowError($"Import {BookingImportDisplay.StatusLabel(run.Status).ToLowerInvariant()}: {BookingImportDisplay.Problems(run)}");
             }
 
             await LoadRunsAsync(location);

@@ -86,6 +86,89 @@ public class WhatsOnServiceTests
         Assert.AreEqual(WhatsOnTotals.Empty, result.Data.Days[2].Totals);
     }
 
+    private static BookedSession Session(Location location, DateTime startUtc, int? adults = 48, int? places = 300, bool active = true) => new()
+    {
+        Id = Guid.NewGuid(),
+        CompanyId = location.CompanyId,
+        LocationId = location.Id,
+        ExternalSource = "JustStepOnline",
+        Name = "Open play",
+        StartUtc = startUtc,
+        EndUtc = startUtc.AddHours(3),
+        Bookings = 42,
+        Children = 71,
+        Adults = adults,
+        Places = places,
+        IsActive = active
+    };
+
+    [TestMethod]
+    public async Task GetRangeAsync_HasBookedSessions_ApartFromTheParties()
+    {
+        DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(options);
+        DateTime start = RotaTime.ToUtc(Day, new TimeOnly(10, 0));
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.BookedSessions.AddRange(Session(location, start.AddHours(4)), Session(location, start), Session(location, start.AddDays(1)),
+                Session(location, start.AddHours(1), active: false));
+            await ctx.SaveChangesAsync();
+        }
+
+        WhatsOnRange range = (await GetService(options, Source(Item(start, children: 10))).GetRangeAsync(SchedulingTestHelpers.ManagerScopeFor(location), location.Id, Day, Day.AddDays(2))).Data!;
+
+        CollectionAssert.AreEqual(new[] { start, start.AddHours(4) }, range.Days[0].Sessions.Select(x => x.StartUtc).ToArray());
+        CollectionAssert.AreEqual(new[] { 2, 1, 0 }, range.Days.Select(x => x.Sessions.Count).ToArray());
+        Assert.AreEqual((119, 181), (range.Days[0].Sessions[0].Booked, range.Days[0].Sessions[0].PlacesLeft));
+        Assert.AreEqual(10, range.Totals.Children, "Party guests only.");
+    }
+
+    [TestMethod]
+    public async Task GetRangeAsync_PartiesSwitchedOff_HasNoSessions()
+    {
+        DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(options);
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.BookedSessions.Add(Session(location, RotaTime.ToUtc(Day, new TimeOnly(10, 0))));
+            (await ctx.LocationFeatureSettings.SingleAsync(x => x.LocationId == location.Id && x.Feature == CompanyFeature.Parties)).IsEnabled = false;
+            await ctx.SaveChangesAsync();
+        }
+
+        Result<WhatsOnRange> result = await GetService(options).GetRangeAsync(SchedulingTestHelpers.ManagerScopeFor(location), location.Id, Day, Day);
+
+        Assert.AreEqual(0, result.Data!.Days.Single().Sessions.Count);
+    }
+
+    // Places can't be worked out from the children alone.
+    [TestMethod]
+    public void Session_AdultsNotKnown_DoesntSayHowManyPlacesAreLeft()
+    {
+        Assert.IsNull(new WhatsOnSession(Guid.NewGuid(), "Open play", DateTime.UtcNow, DateTime.UtcNow, 42, 71, null, 300).PlacesLeft);
+    }
+
+    [TestMethod]
+    public async Task ScreensNobodyIsSignedInTo_NeverGetSessions()
+    {
+        DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
+        (Company company, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(options);
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.BookedSessions.Add(Session(location, RotaTime.ToUtc(Day, new TimeOnly(10, 0))));
+            await ctx.SaveChangesAsync();
+        }
+
+        WhatsOnService service = GetService(options);
+        Result<WhatsOnDay> signedOut = await service.GetDashboardDayAsync(null, company.Id, location.Id, Day);
+        Result<WhatsOnDay> kiosk = await service.GetKioskDayAsync(new WhatsOnScreen(Guid.NewGuid(), KioskId, GoodToken, StaffMaySee: true), company.Id, location.Id, Day);
+
+        Assert.AreEqual(0, signedOut.Data!.Sessions.Count);
+        Assert.AreEqual(0, kiosk.Data!.Sessions.Count);
+    }
+
     [TestMethod]
     public async Task GetRangeAsync_TotalsSkipCancelledEntries()
     {

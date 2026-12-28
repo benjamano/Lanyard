@@ -12,7 +12,12 @@ public interface IJustStepClient
     // can record it separately. withEmails reads a second report for the contacts' emails; the bookings
     // still come back, without emails, when that one can't be read.
     Task<Result<IReadOnlyList<ExternalBookingDto>>> FetchBookingsAsync(
-        string username, string password, DateOnly from, DateOnly to, bool withEmails, CancellationToken cancellationToken = default);
+        JustStepVisit visit, DateOnly from, DateOnly to, bool withEmails, CancellationToken cancellationToken = default);
+
+    // Who is booked into sessions between the two dates (inclusive), as totals only, and how many places
+    // there are on each of placesDays that could be read (Just Step has none for days that have passed).
+    Task<Result<ExternalSessionsDto>> FetchSessionsAsync(
+        JustStepVisit visit, DateOnly from, DateOnly to, IReadOnlyCollection<DateOnly> placesDays, CancellationToken cancellationToken = default);
 
     // Signs in only, for the "Test connection" button. Ok(true) when the credentials work.
     Task<Result<bool>> TestLoginAsync(string username, string password, CancellationToken cancellationToken = default);

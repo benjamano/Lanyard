@@ -80,13 +80,13 @@ public class BookingImportDetailsTests
     private async Task ChooseAsync(bool hires = false, bool food = false, bool requests = false, bool email = false, PrivateHireKind? hireAs = null)
     {
         Result<BookingImportChoicesView> saved = await _service.SaveChoicesAsync(SchedulingTestHelpers.AdminScope,
-            new BookingImportChoicesInput(_location.Id, hires, food, requests, email, hires ? [new BookingImportTypeInput(Hire, hireAs)] : []), User);
+            new BookingImportChoicesInput(_location.Id, hires, food, requests, email, false, hires ? [new BookingImportTypeInput(Hire, hireAs)] : []), User);
         Assert.IsTrue(saved.IsSuccess, saved.Error);
     }
 
     private async Task<BookingImportRunView> ImportAsync(params ExternalBookingDto[] bookings)
     {
-        _client.Setup(c => c.FetchBookingsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+        _client.Setup(c => c.FetchBookingsAsync(It.IsAny<JustStepVisit>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result<IReadOnlyList<ExternalBookingDto>>.Ok(bookings));
         return await _service.RunImportAsync(_company.Id, _location.Id, BookingImportTrigger.Scheduled);
     }
@@ -124,7 +124,7 @@ public class BookingImportDetailsTests
         Assert.AreEqual(PartyMenuType.Hot, party.MenuType);
         Assert.IsNull(party.ContactEmail);
         Assert.IsNull(await RequestAsync());
-        _client.Verify(c => c.FetchBookingsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), true, It.IsAny<CancellationToken>()), Times.Never);
+        _client.Verify(c => c.FetchBookingsAsync(It.IsAny<JustStepVisit>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), true, It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [TestMethod]
@@ -267,7 +267,7 @@ public class BookingImportDetailsTests
         await ChooseAsync(email: true);
         await ImportAsync(Booking(email: "alex@example.com"));
         Assert.AreEqual("alex@example.com", (await PartyAsync()).ContactEmail);
-        _client.Verify(c => c.FetchBookingsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), true, It.IsAny<CancellationToken>()), Times.Once);
+        _client.Verify(c => c.FetchBookingsAsync(It.IsAny<JustStepVisit>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), true, It.IsAny<CancellationToken>()), Times.Once);
 
         await ChangeAsync(x => x.ContactEmail = "typed-here@example.com");
         await ImportAsync(Booking(email: "alex@example.com"));
@@ -288,7 +288,7 @@ public class BookingImportDetailsTests
 
         LocationScope elsewhere = ManagerAt(_location.Id + 1);
         Assert.IsFalse((await _service.GetChoicesAsync(elsewhere, _location.Id)).IsSuccess);
-        Assert.IsFalse((await _service.SaveChoicesAsync(elsewhere, new BookingImportChoicesInput(_location.Id, true, true, true, true, []), User)).IsSuccess);
+        Assert.IsFalse((await _service.SaveChoicesAsync(elsewhere, new BookingImportChoicesInput(_location.Id, true, true, true, true, true, []), User)).IsSuccess);
     }
 
     [TestMethod]
@@ -415,7 +415,7 @@ public class BookingImportDetailsTests
     {
         await ChooseAsync(requests: true);
         await ImportAsync(Booking(request: Typed));
-        _client.Setup(c => c.FetchBookingsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+        _client.Setup(c => c.FetchBookingsAsync(It.IsAny<JustStepVisit>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .Returns(async () =>
             {
                 await ChooseAsync(requests: false);

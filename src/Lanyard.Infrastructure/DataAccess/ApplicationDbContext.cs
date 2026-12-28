@@ -183,6 +183,7 @@ namespace Lanyard.Infrastructure.DataAccess
         public DbSet<BookingImportRun> BookingImportRuns { get; set; }
         public DbSet<BookingImportPartyType> BookingImportPartyTypes { get; set; }
         public DbSet<PartyBookingRequest> PartyBookingRequests { get; set; }
+        public DbSet<BookedSession> BookedSessions { get; set; }
         public DbSet<ChatConversation> ChatConversations { get; set; }
         public DbSet<ChatMember> ChatMembers { get; set; }
         public DbSet<ChatMessage> ChatMessages { get; set; }
@@ -1164,6 +1165,17 @@ namespace Lanyard.Infrastructure.DataAccess
                 .IsUnique();
 
             modelBuilder.Entity<BookingImportPartyType>()
+                .HasOne(x => x.Location)
+                .WithMany()
+                .HasForeignKey(x => x.LocationId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // One row per session, so importing again changes it. Also serves reading a location's days.
+            modelBuilder.Entity<BookedSession>()
+                .HasIndex(x => new { x.LocationId, x.StartUtc, x.EndUtc, x.Name, x.ExternalSource })
+                .IsUnique();
+
+            modelBuilder.Entity<BookedSession>()
                 .HasOne(x => x.Location)
                 .WithMany()
                 .HasForeignKey(x => x.LocationId)
