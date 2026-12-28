@@ -33,6 +33,7 @@ public class JustStepReportParserTests
               <td>8400</td><td>4.30pm to 6.30pm</td><td>Chris Moss</td><td>07000000003</td>
               <td>Pat Moss,1970-01-01,Boy</td><td>Adventure Play Party</td><td>12</td><td>216.00</td><td>0.00</td><td>50.00</td><td>166.00</td><td>Confirmed</td>
             </tr>
+            <tr><td colspan="5">Totals for Saturday   03-01-2026</td><td>22</td><td>0.00</td><td>50</td><td>346</td><td></td></tr>
           </tbody>
         </table>
         """;
@@ -40,7 +41,7 @@ public class JustStepReportParserTests
     [TestMethod]
     public void Parse_ReadsEveryBookingRowAndSkipsHeadersAndTotals()
     {
-        IReadOnlyList<ExternalBookingDto> bookings = JustStepReportParser.Parse(Fixture);
+        IReadOnlyList<ExternalBookingDto> bookings = JustStepReportParser.Parse(Fixture)!;
 
         Assert.AreEqual(4, bookings.Count);
         CollectionAssert.AreEquivalent(new[] { "8388", "8322", "9107", "8400" }, bookings.Select(b => b.Ref).ToArray());
@@ -49,7 +50,7 @@ public class JustStepReportParserTests
     [TestMethod]
     public void Parse_AttachesTheDayHeaderDateToEachBooking()
     {
-        IReadOnlyList<ExternalBookingDto> bookings = JustStepReportParser.Parse(Fixture);
+        IReadOnlyList<ExternalBookingDto> bookings = JustStepReportParser.Parse(Fixture)!;
 
         Assert.AreEqual(new DateOnly(2026, 1, 2), bookings.Single(b => b.Ref == "8388").PartyDate);
         Assert.AreEqual(new DateOnly(2026, 1, 3), bookings.Single(b => b.Ref == "9107").PartyDate);
@@ -58,7 +59,7 @@ public class JustStepReportParserTests
     [TestMethod]
     public void Parse_ReadsStartAndEndTimesAcrossFormats()
     {
-        IReadOnlyList<ExternalBookingDto> bookings = JustStepReportParser.Parse(Fixture);
+        IReadOnlyList<ExternalBookingDto> bookings = JustStepReportParser.Parse(Fixture)!;
 
         ExternalBookingDto evening = bookings.Single(b => b.Ref == "8388");
         Assert.AreEqual(new TimeOnly(18, 30), evening.StartTime);
@@ -78,7 +79,7 @@ public class JustStepReportParserTests
     [TestMethod]
     public void Parse_ReadsChildNameAndDob_TreatingPlaceholderAsMissing()
     {
-        IReadOnlyList<ExternalBookingDto> bookings = JustStepReportParser.Parse(Fixture);
+        IReadOnlyList<ExternalBookingDto> bookings = JustStepReportParser.Parse(Fixture)!;
 
         ExternalBookingDto withDob = bookings.Single(b => b.Ref == "8322");
         Assert.AreEqual("Sam Lee", withDob.ChildName);
@@ -92,7 +93,7 @@ public class JustStepReportParserTests
     [TestMethod]
     public void Parse_ReadsMoneyQuantityAndProvisionalFlag()
     {
-        IReadOnlyList<ExternalBookingDto> bookings = JustStepReportParser.Parse(Fixture);
+        IReadOnlyList<ExternalBookingDto> bookings = JustStepReportParser.Parse(Fixture)!;
 
         ExternalBookingDto confirmed = bookings.Single(b => b.Ref == "8388");
         Assert.AreEqual(50, confirmed.Quantity);
@@ -105,9 +106,92 @@ public class JustStepReportParserTests
     }
 
     [TestMethod]
-    public void Parse_EmptyOrJunkHtml_ReturnsNothing()
+    [DataRow("")]
+    [DataRow("<html><body><p>No report here</p></body></html>")]
+    [DataRow("<table><tr><td>No party table</td></tr></table>")]
+    public void Parse_NoPartyTable_ReturnsNull(string html)
     {
-        Assert.AreEqual(0, JustStepReportParser.Parse(string.Empty).Count);
-        Assert.AreEqual(0, JustStepReportParser.Parse("<html><body><p>No report here</p></body></html>").Count);
+        Assert.IsNull(JustStepReportParser.Parse(html));
+    }
+
+    [TestMethod]
+    public void Parse_ColumnsSwappedAround_ReturnsNull()
+    {
+        string swapped = Fixture.Replace("<th>Contact</th><th>Tel No</th>", "<th>Tel No</th><th>Contact</th>");
+
+        Assert.IsNull(JustStepReportParser.Parse(swapped));
+    }
+
+    [TestMethod]
+    public void Parse_HeadingsDifferOnlyInCaseSpacingOrPunctuation_StillReads()
+    {
+        string restyled = Fixture.Replace("No.Of children", "NO. OF CHILDREN").Replace("Party Ref", " party  ref ");
+
+        Assert.AreEqual(4, JustStepReportParser.Parse(restyled)!.Count);
+    }
+
+    [TestMethod]
+    public void Parse_ExtraColumnAtTheEnd_StillReads()
+    {
+        string extra = Fixture.Replace("<th>Book Type</th>", "<th>Book Type</th><th>Channel</th>");
+
+        Assert.AreEqual(4, JustStepReportParser.Parse(extra)!.Count);
+    }
+
+    // Read against the day before, or skipped, these bookings would be moved or cancelled.
+    [TestMethod]
+    [DataRow("Friday   02-01-2026")]
+    [DataRow("Saturday   03-01-2026")]
+    public void Parse_DayHeadingInANewFormat_ReturnsNull(string heading)
+    {
+        string changed = Fixture.Replace($"<td colspan=\"12\">{heading}</td>", "<td colspan=\"12\">2 January 2026</td>");
+
+        Assert.IsNull(JustStepReportParser.Parse(changed));
+    }
+
+    // One unreadable booking among good ones would be cancelled if it were skipped.
+    [TestMethod]
+    public void Parse_OneReferenceInANewFormat_ReturnsNull()
+    {
+        Assert.IsNull(JustStepReportParser.Parse(Fixture.Replace("<td>8322</td>", "<td>#8322</td>")));
+    }
+
+    [TestMethod]
+    public void Parse_DayWithNoBookingWeCanRead_ReturnsNull()
+    {
+        string shorter = Fixture.Replace("<td>200.00</td><td>Confirmed</td>", "<td>200.00</td>").Replace("<td>160.00</td><td>Confirmed</td>", "<td>160.00</td>");
+
+        Assert.IsNull(JustStepReportParser.Parse(shorter));
+    }
+
+    [TestMethod]
+    [DataRow("Totals for Friday")]
+    [DataRow("Totals for Saturday")]
+    public void Parse_DayWithoutItsTotals_ReturnsNull(string totals)
+    {
+        Assert.IsNull(JustStepReportParser.Parse(Fixture.Replace(totals, "Other")));
+    }
+
+    [TestMethod]
+    public void Parse_ReportThatStopsPartway_ReturnsNull()
+    {
+        Assert.IsNull(JustStepReportParser.Parse(Fixture[..Fixture.IndexOf("<td>8400</td>", StringComparison.Ordinal)]));
+    }
+
+    [TestMethod]
+    public void Parse_OtherTotalsInsideADay_StillReads()
+    {
+        string subtotal = Fixture.Replace("<td colspan=\"12\">Friday   02-01-2026</td></tr>",
+            "<td colspan=\"12\">Friday   02-01-2026</td></tr><tr><td>Totals for extras</td><td>5.00</td></tr>");
+
+        Assert.AreEqual(4, JustStepReportParser.Parse(subtotal)!.Count);
+    }
+
+    [TestMethod]
+    public void Parse_PartyTableWithNoBookings_ReturnsNone()
+    {
+        string none = Fixture[..Fixture.IndexOf("<tbody>", StringComparison.Ordinal)] + "</table>";
+
+        Assert.AreEqual(0, JustStepReportParser.Parse(none)!.Count);
     }
 }

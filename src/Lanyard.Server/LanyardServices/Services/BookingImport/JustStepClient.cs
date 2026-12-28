@@ -29,7 +29,13 @@ public sealed partial class JustStepClient(IHttpClientFactory httpClientFactory,
     public const string EmailVerificationMessage =
         "Just Step Online wants this account's email address verified before it shows bookings. Sign in to Just Step Online, send the confirmation link, open it from that inbox, then press Run now.";
 
-    private const int MaxResponseBytes = 8 * 1024 * 1024;
+    public const string ReportChangedMessage =
+        "Just Step Online's booking report looked different than expected, so nothing was imported.";
+
+    public const string PageTooLongMessage =
+        "Just Step Online sent a page that was too long to read in full, so nothing was imported.";
+
+    public const int MaxResponseBytes = 8 * 1024 * 1024;
     private static readonly TimeSpan OverallTimeout = TimeSpan.FromSeconds(45);
 
     public async Task<Result<bool>> TestLoginAsync(string username, string password, CancellationToken cancellationToken = default)
@@ -43,6 +49,10 @@ public sealed partial class JustStepClient(IHttpClientFactory httpClientFactory,
             Dictionary<string, string> cookies = [];
             Result<bool> login = await SignInAsync(client, cookies, username, password, timeout.Token);
             return login.IsSuccess ? Result<bool>.Ok(true) : Result<bool>.Fail(login.Error!);
+        }
+        catch (ResponseTooLongException)
+        {
+            return Result<bool>.Fail("Couldn't read Just Step Online's sign-in page.");
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -115,8 +125,14 @@ public sealed partial class JustStepClient(IHttpClientFactory httpClientFactory,
                 return Result<IReadOnlyList<ExternalBookingDto>>.Fail($"Just Step Online's booking report returned {(int)status}.");
             }
 
-            IReadOnlyList<ExternalBookingDto> bookings = JustStepReportParser.Parse(reportHtml);
-            return Result<IReadOnlyList<ExternalBookingDto>>.Ok(bookings);
+            IReadOnlyList<ExternalBookingDto>? bookings = JustStepReportParser.Parse(reportHtml);
+            return bookings is null
+                ? Result<IReadOnlyList<ExternalBookingDto>>.Fail(ReportChangedMessage)
+                : Result<IReadOnlyList<ExternalBookingDto>>.Ok(bookings);
+        }
+        catch (ResponseTooLongException)
+        {
+            return Result<IReadOnlyList<ExternalBookingDto>>.Fail(PageTooLongMessage);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -235,6 +251,8 @@ public sealed partial class JustStepClient(IHttpClientFactory httpClientFactory,
         }
     }
 
+    private sealed class ResponseTooLongException() : Exception("Just Step Online's reply was too long to read.");
+
     private static async Task<string> ReadLimitedAsync(HttpResponseMessage response, CancellationToken ct)
     {
         await using Stream stream = await response.Content.ReadAsStreamAsync(ct);
@@ -244,13 +262,13 @@ public sealed partial class JustStepClient(IHttpClientFactory httpClientFactory,
 
         while ((read = await stream.ReadAsync(chunk, ct)) > 0)
         {
-            int take = Math.Min(read, MaxResponseBytes - (int)buffer.Length);
-            buffer.Write(chunk, 0, take);
-
-            if (buffer.Length >= MaxResponseBytes)
+            // Never hand back part of a page: bookings past the cut would look cancelled.
+            if (buffer.Length + read > MaxResponseBytes)
             {
-                break;
+                throw new ResponseTooLongException();
             }
+
+            buffer.Write(chunk, 0, read);
         }
 
         return System.Text.Encoding.UTF8.GetString(buffer.ToArray());
