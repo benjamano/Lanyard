@@ -178,6 +178,7 @@ namespace Lanyard.Infrastructure.DataAccess
         public DbSet<PartyLocationSettings> PartyLocationSettings { get; set; }
         public DbSet<PartyMenuItem> PartyMenuItems { get; set; }
         public DbSet<PartyRoom> PartyRooms { get; set; }
+        public DbSet<PartyRoomRule> PartyRoomRules { get; set; }
         public DbSet<PartyDocumentTemplate> PartyDocumentTemplates { get; set; }
         public DbSet<BookingImportSettings> BookingImportSettings { get; set; }
         public DbSet<BookingImportRun> BookingImportRuns { get; set; }
@@ -1134,6 +1135,19 @@ namespace Lanyard.Infrastructure.DataAccess
             modelBuilder.Entity<PartyLocationSettings>()
                 .HasIndex(x => x.LocationId)
                 .IsUnique();
+
+            modelBuilder.Entity<PartyRoomRule>()
+                .HasIndex(x => x.LocationId);
+
+            modelBuilder.Entity<PartyRoomRule>()
+                .Property(x => x.Words)
+                .HasMaxLength(PartyRoomRule.WordsMaxLength);
+
+            modelBuilder.Entity<PartyRoomRule>()
+                .HasOne(x => x.Location)
+                .WithMany()
+                .HasForeignKey(x => x.LocationId)
+                .OnDelete(DeleteBehavior.Restrict);
 
             // A re-import matches an existing booking on (location, source, ref), so that pair is
             // unique among imported rows. Hand-entered parties have a null ExternalRef and are

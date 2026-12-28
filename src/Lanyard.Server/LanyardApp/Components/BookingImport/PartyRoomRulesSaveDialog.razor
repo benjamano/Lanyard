@@ -1,0 +1,93 @@
+@using Lanyard.Application.Services.Parties
+@using Lanyard.Infrastructure.DTO.Parties
+
+@inject IPartyAutoRoomService _partyAutoRoomService
+
+@* Asked when room rules are saved: which parties they're for, with what would happen to the ones already
+   booked. Closes with true to set the rooms of those too. *@
+<FluentDialogBody>
+    <ChildContent>
+        <div class="prs-which" role="radiogroup" aria-label="Which parties">
+            <label><input type="radio" name="prs-which" checked="@(!_includeBooked)" @onchange="@(() => _includeBooked = false)" /><span>New bookings only</span></label>
+            <label><input type="radio" name="prs-which" checked="@_includeBooked" @onchange="@IncludeBookedAsync" /><span>New bookings and parties already booked</span></label>
+        </div>
+
+        @if (_includeBooked)
+        {
+            <div class="prs-preview" aria-live="polite">
+                @if (_error is not null)
+                {
+                    <LyAlert Tone="LyTone.Danger">@_error</LyAlert>
+                }
+                else if (_preview is null)
+                {
+                    <LySkeleton Shape="LySkeletonShape.Lines" Count="4" />
+                }
+                else
+                {
+                    <table>
+                        <thead><tr><th scope="col">Upcoming parties</th><th scope="col">Now</th><th scope="col">After</th></tr></thead>
+                        <tbody>
+                            @foreach (AutoRoomCount room in _preview.Rooms)
+                            {
+                                <tr><th scope="row">@room.Room</th><td>@room.Now</td><td class="@(room.Now == room.After ? null : "is-changed")">@room.After</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                    @if (_preview.Changes.Count > 0)
+                    {
+                        <ul aria-label="Parties that change">
+                            @foreach (AutoRoomChange party in _preview.Changes)
+                            {
+                                <li @key="party.Id">
+                                    <span class="prs-party"><b>@party.Name</b> <span>@PartyRoomRulesSection.When(party.StartUtc)</span></span>
+                                    <span class="prs-change">
+                                        @if (party.From is null && party.To is null)
+                                        {
+                                            @("Still no room")
+                                        }
+                                        else
+                                        {
+                                            <span>@(party.From ?? PartyAutoRoomService.NoRoom)</span>
+                                            <LyIcon Name="arrow-right" Size="14" />
+                                            <b>@(party.To ?? PartyAutoRoomService.NoRoom)</b>
+                                        }
+                                    </span>
+                                </li>
+                            }
+                        </ul>
+                    }
+                }
+            </div>
+        }
+    </ChildContent>
+    <ActionTemplate>
+        <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@(_includeBooked && _preview is null)" OnClick="@(() => Dialog.CloseAsync(_includeBooked))">Save</FluentButton>
+        <FluentButton OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
+    </ActionTemplate>
+</FluentDialogBody>
+
+@code {
+    [CascadingParameter] public required IDialogInstance Dialog { get; set; }
+
+    [Parameter, EditorRequired] public LocationScope Scope { get; set; } = default!;
+    [Parameter, EditorRequired] public int LocationId { get; set; }
+
+    /// <summary>The rules that would be saved.</summary>
+    [Parameter, EditorRequired] public AutoRoomsInput Input { get; set; } = default!;
+
+    private bool _includeBooked;
+    private AutoRoomsPreview? _preview;
+    private string? _error;
+
+    private async Task IncludeBookedAsync()
+    {
+        _includeBooked = true;
+
+        if (_preview is null)
+        {
+            Result<AutoRoomsPreview> result = await _partyAutoRoomService.PreviewAsync(Scope, LocationId, Input);
+            (_preview, _error) = (result.Data, result.IsSuccess ? null : result.Error);
+        }
+    }
+}
