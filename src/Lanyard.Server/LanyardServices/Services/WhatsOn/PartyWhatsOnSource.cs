@@ -10,10 +10,13 @@ using Lanyard.Infrastructure.Models;
 namespace Lanyard.Application.Services.WhatsOn;
 
 // Party bookings (hand-entered and imported) as What's on entries.
-public class PartyWhatsOnSource(IPartyBookingService partyBookingService, ICompanyFeatureService featureService) : IWhatsOnSource
+public class PartyWhatsOnSource(IPartyBookingService partyBookingService, ICompanyFeatureService featureService, IPartyAutoRoomService? autoRooms = null) : IWhatsOnSource
 {
     private readonly IPartyBookingService _partyBookingService = partyBookingService;
     private readonly ICompanyFeatureService _featureService = featureService;
+
+    // Optional only so tests can leave it out.
+    private readonly IPartyAutoRoomService? _autoRooms = autoRooms;
 
     public async Task<Result<List<WhatsOnItem>>> GetItemsAsync(LocationScope scope, int companyId, int locationId, DateOnly from, DateOnly to, bool includeCancelled)
     {
@@ -29,11 +32,18 @@ public class PartyWhatsOnSource(IPartyBookingService partyBookingService, ICompa
             return Result<List<WhatsOnItem>>.Fail($"Parties couldn't be loaded: {bookings.Error}");
         }
 
-        return Result<List<WhatsOnItem>>.Ok(bookings.Data.Select(ToItem).ToList());
+        // Without the rules the parties still show, as having their room the whole time.
+        PartyRoomSetup? rooms = _autoRooms is null || bookings.Data.Count == 0 ? null : (await _autoRooms.GetSetupAsync(locationId)).Data;
+
+        return Result<List<WhatsOnItem>>.Ok([.. bookings.Data.Select(x => ToItem(x, rooms))]);
     }
 
-    public static WhatsOnItem ToItem(PartyBooking party)
+    public static WhatsOnItem ToItem(PartyBooking party) => ToItem(party, null);
+
+    /// <summary>With the location's room rules, it also says when the party has its room and whether it still needs one.</summary>
+    public static WhatsOnItem ToItem(PartyBooking party, PartyRoomSetup? rooms)
     {
+        (DateTime StartUtc, DateTime EndUtc)? inRoom = rooms is null || party.TakesWholeVenue ? null : PartyRoomRules.RoomTimes(party, PartyRoomRules.RuleFor(party, rooms.Rules));
         List<WhatsOnMarker> markers = [];
 
         if (party.EatTimeUtc is DateTime eat)
@@ -75,6 +85,9 @@ public class PartyWhatsOnSource(IPartyBookingService partyBookingService, ICompa
             CountsGuests = party.IsPrivateHire,
             TakesWholeVenue = party.TakesWholeVenue,
             Room = string.IsNullOrWhiteSpace(party.Room) ? null : party.Room,
+            RoomStartUtc = inRoom?.StartUtc,
+            RoomEndUtc = inRoom?.EndUtc,
+            NeedsRoom = rooms is not null && PartyRoomRules.NeedsRoom(party, rooms),
             HostName = party.PartyHost is null ? null : RotaNames.For(party.PartyHost),
             AllergyNotes = string.IsNullOrWhiteSpace(party.AllergyNotes) ? null : party.AllergyNotes,
             IsProvisional = party.ExternalIsProvisional,

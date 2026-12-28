@@ -93,7 +93,7 @@ public class PartyDiaryLayoutTests
 
         PartyDiaryLayout.Day shared = Build([hire, Party("A", "16:00", "18:00", "Room 1")]);
         Assert.IsEmpty(shared.Whole);
-        Assert.AreEqual(PartyDiaryColumnKind.Hire, shared.Columns[0].Kind);
+        Assert.AreEqual(PartyDiaryColumnKind.WholeVenue, shared.Columns[0].Kind);
         Assert.IsNull(shared.Clashes.Single().Room);
     }
 
@@ -109,6 +109,32 @@ public class PartyDiaryLayoutTests
 
         PartyDiaryLayout.Clash clash = day.Clashes.Single();
         Assert.AreEqual("A and B overlap in Room 1 from 12:30 to 13:00", string.Join(' ', PartyDiaryText.Clash(clash).Who, PartyDiaryText.Clash(clash).Where));
+    }
+
+    [TestMethod]
+    public void ARoomHeldForPartOfAParty_IsFreeForTheRest()
+    {
+        WhatsOnItem laser = Party("Laser", "12:55", "14:55", "Room 1") with { RoomStartUtc = At("13:20"), RoomEndUtc = At("14:20") };
+
+        Assert.IsEmpty(Build([Party("A", "11:00", "13:00", "Room 1"), laser, Party("B", "14:20", "16:00", "Room 1")]).Clashes);
+
+        PartyDiaryLayout.Clash clash = Build([Party("A", "11:00", "13:30", "Room 1"), laser]).Clashes.Single();
+        Assert.AreEqual((At("13:20"), At("13:30")), (clash.FromUtc, clash.ToUtc));
+
+        Assert.AreEqual(new PartyDiaryLayout.Availability(true, "Free until 13:20"), PartyDiaryLayout.ForRoom("Room 1", At("11:00"), At("13:00"), [laser]));
+        Assert.AreEqual(new PartyDiaryLayout.Availability(false, "Taken until 14:20"), PartyDiaryLayout.ForRoom("Room 1", At("14:00"), At("15:00"), [laser]));
+    }
+
+    [TestMethod]
+    public void NeedRoom_ListsPartiesTheRulesFoundNoRoomFor()
+    {
+        WhatsOnItem late = Party("Late", "15:00", "17:00", null) with { NeedsRoom = true };
+        WhatsOnItem early = Party("Early", "11:00", "13:00", null) with { NeedsRoom = true };
+
+        CollectionAssert.AreEqual(new[] { "Early", "Late" }, Build([late, early, Party("Not placed", "11:00", "13:00", null)]).NeedRoom.Select(x => x.Title).ToArray());
+        Assert.AreEqual("Late", Build([late, early], now: "12:00").NeedRoom.Single().Title);
+        Assert.IsEmpty(Build([late, early], past: true).NeedRoom);
+        Assert.IsEmpty(Build([early, Party("Whole", "11:00", "13:00", null, whole: true)]).NeedRoom, "The clash with the whole-venue party already says so.");
     }
 
     [TestMethod]

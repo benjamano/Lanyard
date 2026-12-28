@@ -250,6 +250,7 @@ builder.Services.AddScoped<IPartyRequestService, PartyRequestService>();
 builder.Services.AddScoped<IPartySettingsService, PartySettingsService>();
 builder.Services.AddScoped<IPartyRoomService, PartyRoomService>();
 builder.Services.AddScoped<IPartyRoomAssigner, PartyRoomAssigner>();
+builder.Services.AddScoped<IPartyAutoRoomService, PartyAutoRoomService>();
 builder.Services.AddScoped<IPartyStaffingService, PartyStaffingService>();
 builder.Services.AddScoped<IPartyTemplateService, PartyTemplateService>();
 builder.Services.AddScoped<IPartyDocumentService, PartyDocumentService>();

@@ -40,7 +40,7 @@ public class PartyRoomAssigner(TimeProvider timeProvider, ILogger<PartyRoomAssig
                     // In order, so two saves that both need two locations can't wait on each other. Held until the commit.
                     foreach (int locationId in ruled.Select(x => x.Changed.LocationId).Distinct().Order())
                     {
-                        await ctx.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({RoomsLock}, {locationId})", cancellationToken);
+                        await TakeTurnAsync(ctx, locationId, cancellationToken);
                     }
                 }
 
@@ -76,6 +76,45 @@ public class PartyRoomAssigner(TimeProvider timeProvider, ILogger<PartyRoomAssig
             }
         }
     }
+
+    public async Task SaveAndPlaceAllAsync(ApplicationDbContext ctx, int locationId, CancellationToken cancellationToken = default)
+    {
+        await using IDbContextTransaction? transaction = await ShowDb.BeginTransactionIfSupportedAsync(ctx, cancellationToken);
+
+        if (transaction is not null)
+        {
+            await TakeTurnAsync(ctx, locationId, cancellationToken);
+        }
+
+        await ctx.SaveChangesAsync(cancellationToken);
+
+        if (await LoadSetupAsync(ctx, locationId, cancellationToken) is PartyRoomSetup setup)
+        {
+            DateTime todayUtc = RotaTime.StartOfDayUtc(RotaTime.Today(_timeProvider.GetUtcNow().UtcDateTime));
+
+            List<DateTime> starts = await ctx.PartyBookings
+                .AsNoTracking()
+                .TagWith("When a location's coming parties start, to set all their rooms")
+                .TagWithCallSite()
+                .Where(x => x.LocationId == locationId && x.Status == PartyBookingStatus.Booked && x.StartUtc >= todayUtc)
+                .Select(x => x.StartUtc)
+                .ToListAsync(cancellationToken);
+
+            if (starts.Count > 0)
+            {
+                await SetRoomsAsync(ctx, new PartyRoomDays(locationId, [.. starts.Select(RotaTime.LocalDate).Distinct()]), setup, cancellationToken);
+                await ctx.SaveChangesAsync(cancellationToken);
+            }
+        }
+
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+    }
+
+    private static Task TakeTurnAsync(ApplicationDbContext ctx, int locationId, CancellationToken cancellationToken) =>
+        ctx.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({RoomsLock}, {locationId})", cancellationToken);
 
     private async Task<List<(PartyRoomDays Changed, PartyRoomSetup Setup)>> LoadSetupsAsync(ApplicationDbContext ctx, IReadOnlyCollection<PartyRoomDays> changed, CancellationToken cancellationToken)
     {
@@ -158,8 +197,8 @@ public class PartyRoomAssigner(TimeProvider timeProvider, ILogger<PartyRoomAssig
             && (room is null || place.Room is null ? room == place.Room : PartyRooms.Matches(room, place.Room));
     }
 
-    // Null while it's switched off or has no rules.
-    private static async Task<PartyRoomSetup?> LoadSetupAsync(ApplicationDbContext ctx, int locationId, CancellationToken cancellationToken)
+    /// <summary>A location's automatic rooms, or null while they're switched off or have no rules.</summary>
+    public static async Task<PartyRoomSetup?> LoadSetupAsync(ApplicationDbContext ctx, int locationId, CancellationToken cancellationToken)
     {
         PartyLocationSettings? settings = await ctx.PartyLocationSettings
             .AsNoTracking()

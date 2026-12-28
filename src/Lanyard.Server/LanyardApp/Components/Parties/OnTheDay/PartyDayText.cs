@@ -50,7 +50,7 @@ public static class PartyDayText
 
     // "Party room 2, 12 hot meals, Ellie T".
     public static string Line(PartyDayParty party, PartyDayStepKind step) =>
-        $"{party.Room ?? "No room"}, {(step == PartyDayStepKind.Food ? Meals(party) : People(party))}, {party.HostName ?? "no host"}";
+        $"{party.Place}, {(step == PartyDayStepKind.Food ? Meals(party) : People(party))}, {party.HostName ?? "no host"}";
 
     // The main button stands out once it's nearly time to press it.
     public static bool IsDue(PartyDayStepView step, DateTime nowUtc) => step.MinutesLate(nowUtc) >= -10;

@@ -12,9 +12,14 @@ namespace Lanyard.Mcp.Tools;
 public record PartyInfo(
     Guid Id, int LocationId, string Title, string Status, string Date, string StartTime, string EndTime, string? EatTime, string? LaserTagTime,
     string? PartyType, string? PrivateHireKind, string? ChildName, int? AgeTurning, string ContactName, string ContactPhone, string? ContactEmail,
+<<<<<<< HEAD
     int Children, int? Adults, string? Room, string Menu, string? HostUserId, string? HostName, [property: Description("Whether any are recorded. Agents can't read what they are: the person has to look in Lanyard.")] bool AllergiesGiven, string? Notes,
     decimal? TotalPrice, decimal? DepositAmount, string Payment, decimal? BalanceDue, string? PaymentNotes, string? ImportedFrom,
     [property: Description("Only from lanyard_parties_get. Unread or Read if the customer typed a request when they booked on Just Step Online, which may mention allergies. Agents can't read it: the person has to look in Lanyard.")] string? BookingRequest = null);
+=======
+    int Children, int? Adults, string? Room, [property: Description("Lanyard chose the room, rather than a person, and may move the party if the day's bookings change.")] bool RoomSetAutomatically, [property: Description("It has every room, and none of its own.")] bool WholeVenue, string Menu, string? HostUserId, string? HostName, [property: Description("Whether any are recorded. Agents can't read what they are: the person has to look in Lanyard.")] bool AllergiesGiven, string? Notes,
+    decimal? TotalPrice, decimal? DepositAmount, string Payment, decimal? BalanceDue, string? PaymentNotes, string? ImportedFrom);
+>>>>>>> origin/fix/just-step-food-table
 
 public record PartyList(int LocationId, string From, string To, List<PartyInfo> Parties);
 
@@ -286,7 +291,7 @@ public class PartyTools(IPartyBookingService parties, IPartyRequestService reque
     private static PartyInfo Describe(PartyBooking x) => new(
         x.Id, x.LocationId, x.DisplayName, x.Status.ToString(), Date(RotaTime.LocalDate(x.StartUtc)), Time(x.StartUtc), Time(x.EndUtc),
         OptionalTime(x.EatTimeUtc), OptionalTime(x.LaserTagTimeUtc), x.PartyType, x.HireKind?.ToString(), x.ChildName, x.ChildAgeTurning,
-        x.ContactName, x.ContactPhone, x.ContactEmail, x.ExpectedChildren, x.ExpectedAdults, x.Room, x.MenuType.ToString(), x.PartyHostUserId,
+        x.ContactName, x.ContactPhone, x.ContactEmail, x.ExpectedChildren, x.ExpectedAdults, x.Room, x.HasAutomaticRoom, x.TakesWholeVenue, x.MenuType.ToString(), x.PartyHostUserId,
         x.PartyHost?.GetName(), x.AllergyNotes is not null, x.Notes, x.TotalPrice, x.DepositAmount, x.PaymentStatus.ToString(), x.BalanceDue, x.PaymentNotes, x.ExternalSource);
 }
 

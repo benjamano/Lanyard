@@ -122,6 +122,20 @@
                 </div>
             }
 
+            @foreach (WhatsOnItem party in _day.NeedRoom)
+            {
+                (string who, string when) = PartyDiaryText.NeedsRoom(party);
+
+                <div class="pd-clash" role="status" @key="party.Id">
+                    <LyIcon Name="triangle-exclamation-point" Size="16" />
+                    <span><b>@who</b> @when</span>
+                    @if (!Booking)
+                    {
+                        <LyButton Size="LySize.Small" OnClick="@(() => Open(party))">Choose room</LyButton>
+                    }
+                </div>
+            }
+
             <PartyDayGrid Day="@_day" NowMinute="@NowMinute" Selected="@_picked?.Id" OnPick="@Pick" GapHref="@((room, gap) => NewHref(gap.Start, room))"
                           Booking="@Booking" OnGap="@UseGap" />
 
