@@ -129,7 +129,7 @@
         int generation = _startGeneration;
         await StopCurrentAsync();
 
-        // That can take a minute when the camera's page has gone, and a newer start may have taken over.
+        // That can take a minute when the browser is away, and a newer start may have taken over.
         if (generation != _startGeneration)
         {
             return;
@@ -142,9 +142,19 @@
         else
         {
             _captureModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/liveCapture.js");
+
+            if (generation != _startGeneration)
+            {
+                return;
+            }
+
             string error = await _captureModule.InvokeAsync<string>("startLiveCapture", VideoElementId, _deviceName, _enableAudio);
 
-            SetErrorMessage(string.IsNullOrWhiteSpace(error) ? null : error);
+            // Opening a camera takes a while, and by now another one may be showing.
+            if (generation == _startGeneration)
+            {
+                SetErrorMessage(string.IsNullOrWhiteSpace(error) ? null : error);
+            }
         }
     }
 
@@ -359,7 +369,9 @@
         {
             _sessionId = null;
 
-            await _signalingService.EndSessionAsync(previousSessionId);
+            // Not awaited: it takes a minute when the camera's page has gone. A page that's still
+            // there gets this before it's asked for the next camera.
+            _ = _signalingService.EndSessionAsync(previousSessionId);
 
             await StopViewerAsync(previousSessionId);
         }

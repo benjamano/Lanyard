@@ -65,6 +65,7 @@ internal sealed class CameraStage<TComponent> : IAsyncDisposable where TComponen
     private readonly PageRenderer _renderer;
     private readonly HeldTime _time = new();
     private readonly Dictionary<Guid, TaskCompletionSource> _heldEnds = [];
+    private readonly Dictionary<Guid, TaskCompletionSource> _heldReplies = [];
 
     public CameraStage(CustomWebApplicationFactory factory, Guid kiosk)
     {
@@ -78,6 +79,9 @@ internal sealed class CameraStage<TComponent> : IAsyncDisposable where TComponen
             .Returns((Guid _, Guid _, string? _, string camera, bool _, int _, int _, IVideoViewerHandle viewer, CancellationToken _) => AskFor(camera, viewer));
         signaling.Setup(x => x.EndSessionAsync(It.IsAny<Guid>()))
             .Returns((Guid sessionId) => _heldEnds.TryGetValue(sessionId, out TaskCompletionSource? held) ? held.Task : Task.CompletedTask);
+
+        signaling.Setup(x => x.ViewerSendAnswerAsync(It.IsAny<Guid>(), It.IsAny<string>()))
+            .Returns((Guid sessionId, string _) => _heldReplies.TryGetValue(sessionId, out TaskCompletionSource? held) ? held.Task : Task.CompletedTask);
 
         _scope = factory.Services.CreateScope();
         Services services = new(_scope.ServiceProvider, new Dictionary<Type, object>
@@ -133,7 +137,11 @@ internal sealed class CameraStage<TComponent> : IAsyncDisposable where TComponen
     public TaskCompletionSource HoldEnd(CameraStage.Ask ask) =>
         _heldEnds[ask.SessionId] = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    // The 30 seconds a camera is given, by the order they were asked for.
+    // This page's reply to the camera's offer hangs until the test lets it go.
+    public TaskCompletionSource HoldReply(CameraStage.Ask ask) =>
+        _heldReplies[ask.SessionId] = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    // The 30 seconds a camera is given and the pause before a retry, in the order they started.
     public async Task EndWaitAsync(int index)
     {
         _time.End(index);

@@ -120,6 +120,8 @@
     private bool _muted = true;
 
     private Guid? _sessionId;
+    // The last session with a connection in the browser. It has one before its start returns its id.
+    private Guid? _connectedSessionId;
     // Bumped whenever a start is superseded (camera changed, retry, dispose) so late results are dropped.
     private int _generation;
     // One quick silent retry after a dropped stream, before showing the error.
@@ -168,9 +170,10 @@
         _startPending = false;
 
         int generation = ++_generation;
+        await SetLiveAsync(false);
         await StopCurrentAsync();
 
-        // That can take a minute when the camera's page has gone, and a newer start may have taken over.
+        // That can take a minute when the browser is away, and a newer start may have taken over.
         if (generation == _generation && !_disposeCts.IsCancellationRequested)
         {
             await StartAsync(generation);
@@ -183,8 +186,6 @@
         {
             return;
         }
-
-        await SetLiveAsync(false);
 
         _state = ViewState.Connecting;
         StateHasChanged();
@@ -310,7 +311,6 @@
     private async Task ReceiveOfferAsync(int generation, Guid sessionId, string sdpOffer)
     {
         string? answerSdp = null;
-        bool wentLive = false;
 
         await InvokeAsync(async () =>
         {
@@ -320,6 +320,7 @@
                 return;
             }
 
+            _connectedSessionId = sessionId;
             answerSdp = await _videoModule.InvokeAsync<string>("videoViewer.receiveOffer", _videoElementId, sessionId, sdpOffer,
                 Audible, _selfRef, _videoStreamingOptions.Value.ToIceServersJson());
 
@@ -331,8 +332,9 @@
                 _error = null;
                 // A widget can run for days: each drop after a good stretch gets its quick retry.
                 _autoRetried = false;
-                wentLive = true;
                 StateHasChanged();
+                // Before the answer is sent: by the time that's done, this camera may have been replaced.
+                await SetLiveAsync(true);
             }
         });
 
@@ -343,11 +345,6 @@
         }
 
         await _signalingService.ViewerSendAnswerAsync(sessionId, answerSdp);
-
-        if (wentLive)
-        {
-            await InvokeAsync(() => SetLiveAsync(true));
-        }
     }
 
     private async Task ReceiveIceCandidateAsync(Guid sessionId, string candidateJson)
@@ -379,7 +376,8 @@
             }
 
             _sessionId = null;
-            int generation = _generation;
+            // Ends its 30 second wait as well, or that could call a camera that dropped one that didn't respond.
+            int generation = ++_generation;
             await StopViewerAsync(sessionId);
 
             // That can take a minute when the browser is away, and a new start may have taken over.
@@ -423,7 +421,7 @@
 
             // Bumping the generation makes StartAsync end the session if it does come back late.
             _generation++;
-            // Before tidying up, which can take another minute when the camera's page has gone.
+            // Before tidying up, which can take another minute when the browser is away.
             SetError("The kiosk's camera didn't respond. Check it's online, then try again.", retry: true);
             await StopCurrentAsync();
         });
@@ -434,7 +432,7 @@
         try
         {
             CancellationToken disposed = _disposeCts.Token;
-            await Task.Delay(delay, disposed);
+            await Task.Delay(delay, _time, disposed);
             // A page whose browser has gone runs on for minutes, and mustn't hold the camera meanwhile.
             await _connection.WhenConnectedAsync(disposed);
         }
@@ -511,10 +509,22 @@
 
     private async Task StopCurrentAsync()
     {
+        Guid? connectedSessionId = _connectedSessionId;
+        _connectedSessionId = null;
+
+        if (connectedSessionId is Guid connected && connected != _sessionId)
+        {
+            await StopViewerAsync(connected);
+        }
+
         if (_sessionId is Guid sessionId)
         {
             _sessionId = null;
-            await _signalingService.EndSessionAsync(sessionId);
+
+            // Not awaited: it takes a minute when the camera's page has gone. A page that's still
+            // there gets this before it's asked for the next camera.
+            _ = _signalingService.EndSessionAsync(sessionId);
+
             await StopViewerAsync(sessionId);
         }
     }
