@@ -121,19 +121,28 @@ public class CompanyTools(
     }
 
     [McpServerTool(Name = "lanyard_opening_hours_get", Title = "Opening hours", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("A location's usual week. A day that isn't there is closed. Bank holidays and closed days are in lanyard_rota_holidays_list.")]
-    public async Task<List<OpeningTime>> OpeningHoursAsync([Description("Leave out for your current location.")] int? locationId = null) =>
-        await DescribeHoursAsync(await FindLocationAsync(locationId));
+    [Description("A location's usual or holiday week. A day that isn't there is closed. If the whole holiday week is empty, school and bank holidays use the usual week. The holidays and closed days themselves are in lanyard_rota_holidays_list.")]
+    public async Task<List<OpeningTime>> OpeningHoursAsync(
+        [Description("Leave out for your current location.")] int? locationId = null,
+        [Description("Usual, or Holiday for the week used on school and bank holidays.")] string week = "Usual") =>
+        await DescribeHoursAsync(await FindLocationAsync(locationId), AgentCaller.ParseEnum<OpeningHoursWeek>(week, "week"));
 
     [McpServerTool(Name = "lanyard_opening_hours_set", Title = "Set opening hours", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Replaces a location's usual week. Give every open day, because a day you leave out is closed.")]
-    public async Task<List<OpeningTime>> SetOpeningHoursAsync(OpeningTime[] hours, [Description("Leave out for your current location.")] int? locationId = null)
+    [Description("Replaces a location's usual or holiday week; the other one stays as it is. Give every open day, because a day you leave out is closed. An empty holiday week removes it, so school and bank holidays use the usual week.")]
+    public async Task<List<OpeningTime>> SetOpeningHoursAsync(
+        OpeningTime[] hours,
+        [Description("Leave out for your current location.")] int? locationId = null,
+        [Description("Usual, or Holiday for the week used on school and bank holidays.")] string week = "Usual")
     {
         int location = await FindLocationAsync(locationId);
-        AgentCaller.Unwrap(await openingHours.SaveOpeningHoursAsync(location, [.. hours.Select(x => new OpeningHoursWindow(
-            AgentCaller.ParseEnum<DayOfWeek>(x.Day, "day"), AgentCaller.ParseTime(x.Opens, "opens"), AgentCaller.ParseTime(x.Closes, "closes")))]));
+        OpeningHoursWeek which = AgentCaller.ParseEnum<OpeningHoursWeek>(week, "week");
+        List<OpeningHoursWindow> windows = [.. hours.Select(x => new OpeningHoursWindow(
+            AgentCaller.ParseEnum<DayOfWeek>(x.Day, "day"), AgentCaller.ParseTime(x.Opens, "opens"), AgentCaller.ParseTime(x.Closes, "closes")))];
 
-        return await DescribeHoursAsync(location);
+        AgentCaller.Unwrap(await openingHours.SaveOpeningHoursAsync(
+            location, which == OpeningHoursWeek.Usual ? windows : null, which == OpeningHoursWeek.Holiday ? windows : null));
+
+        return await DescribeHoursAsync(location, which);
     }
 
     [McpServerTool(Name = "lanyard_features_list", Title = "Features at each location", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
@@ -186,8 +195,8 @@ public class CompanyTools(
     private async Task<int> FindLocationAsync(int? locationId) =>
         locationId is int id ? (await RequireLocationAsync(id)).Id : await caller.ResolveLocationAsync(null);
 
-    private async Task<List<OpeningTime>> DescribeHoursAsync(int locationId) =>
-        [.. AgentCaller.Unwrap(await openingHours.GetOpeningHoursAsync(locationId)).Select(x => new OpeningTime(x.DayOfWeek.ToString(), ToolFormat.Time(x.OpensAt), ToolFormat.Time(x.ClosesAt)))];
+    private async Task<List<OpeningTime>> DescribeHoursAsync(int locationId, OpeningHoursWeek week) =>
+        [.. AgentCaller.Unwrap(await openingHours.GetOpeningHoursAsync(locationId, week)).Select(x => new OpeningTime(x.DayOfWeek.ToString(), ToolFormat.Time(x.OpensAt), ToolFormat.Time(x.ClosesAt)))];
 
     private async Task<List<FeatureSwitch>> DescribeFeaturesAsync(int companyId)
     {

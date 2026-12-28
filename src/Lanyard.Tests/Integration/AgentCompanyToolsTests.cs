@@ -29,6 +29,13 @@ public class AgentCompanyToolsTests : AgentStaffTestBase
         object[] hours = [new { day = "Friday", opens = "10:00", closes = "18:00" }];
         Assert.AreEqual(1, Items(await CallAsync(admin, "lanyard_opening_hours_set", new { hours, locationId = Wisbech })).Length);
 
+        // The holiday week is its own: setting it leaves the usual one alone.
+        object[] holidayHours = [new { day = "Friday", opens = "09:00", closes = "20:00" }, new { day = "Saturday", opens = "09:00", closes = "20:00" }];
+        Assert.AreEqual(2, Items(await CallAsync(admin, "lanyard_opening_hours_set", new { hours = holidayHours, locationId = Wisbech, week = "Holiday" })).Length);
+        Assert.AreEqual(1, Items(await CallAsync(admin, "lanyard_opening_hours_get", new { locationId = Wisbech })).Length);
+        Assert.AreEqual(2, Items(await CallAsync(admin, "lanyard_opening_hours_get", new { locationId = Wisbech, week = "Holiday" })).Length);
+        await RefusalAsync(admin, "lanyard_opening_hours_get", new { locationId = Wisbech, week = "Easter" });
+
         await RefusalAsync(admin, "lanyard_companies_update", new { name = "Taken", companyId = other.CompanyId });
         await RefusalAsync(admin, "lanyard_opening_hours_get", new { locationId = other.LocationId });
         await RefusalAsync(admin, "lanyard_opening_hours_set", new { hours, locationId = other.LocationId });

@@ -52,7 +52,9 @@
         <FluentText>
             <a href="/manage/rota/holidays">Holidays</a> is where each location marks its local school holidays, bank holidays
             and the days it's closed. Lanyard never fills these in by itself, because school holidays differ from one area
-            to the next. Auto-build reads them when it decides which shift templates to use each day.
+            to the next. Auto-build reads them when it decides which shift templates to use each day. They also decide the
+            location's opening hours that day: school and bank holidays use its holiday hours, which an Admin sets on
+            <a href="/manage/companies-locations">Companies &amp; locations</a>, and a closed day has none.
         </FluentText>
         <ol>
             <li>Select <strong>Add holiday</strong>.</li>
@@ -61,7 +63,8 @@
                     <li><strong>School holiday</strong>: templates set to <strong>School holidays only</strong> run, and
                         <strong>Term time only</strong> ones don't. Templates set to <strong>Every week</strong> run as normal.</li>
                     <li><strong>Bank holiday</strong>: pick a day under <strong>Staff it like a</strong> (Sunday to start with).
-                        Auto-build uses that day's templates instead of its own. A bank holiday also counts as a school holiday.</li>
+                        Auto-build uses that day's templates instead of its own. A bank holiday also counts as a school holiday.
+                        The day you pick only affects staffing: opening hours are the holiday hours for the day it really is.</li>
                     <li><strong>Closed</strong>: Auto-build adds no shifts that day, and warns you if a party is booked on it.</li>
                 </ul>
             </li>
