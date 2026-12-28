@@ -1,3 +1,4 @@
+using System.Globalization;
 using Lanyard.Application.Services;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
@@ -16,4 +17,18 @@ public class AgentKiosks(IClientService clients)
     public static string Local(DateTime utc) => RotaTime.ToVenueLocal(utc).ToString("yyyy-MM-dd HH:mm");
 
     public static string? Local(DateTime? utc) => utc is DateTime value ? Local(value) : null;
+
+    public static string LocalToTheSecond(DateTime utc) => RotaTime.ToVenueLocal(utc).ToString("yyyy-MM-dd HH:mm:ss");
+
+    public static DateTime MinuteUtc(string value, string parameter)
+    {
+        if (!DateTime.TryParseExact(value, "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime local))
+        {
+            throw new McpException($"{parameter} must be a date and time like 2027-01-31 14:30.");
+        }
+
+        return RotaTime.ToUtc(DateOnly.FromDateTime(local), TimeOnly.FromDateTime(local));
+    }
+
+    public static DateTime EndOfMinuteUtc(string value) => MinuteUtc(value, "until").AddMinutes(1).AddTicks(-1);
 }

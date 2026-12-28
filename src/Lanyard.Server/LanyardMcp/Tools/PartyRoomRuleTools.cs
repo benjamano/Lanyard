@@ -72,7 +72,7 @@ public class PartyRoomRuleTools(IPartyAutoRoomService autoRooms, AgentCaller cal
     }
 
     [McpServerTool(Name = "lanyard_party_room_rules_set", Title = "Set party room rules", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Saves a location's room rules and switches them on or off. The rules you pass replace the saved ones, so start from lanyard_party_room_rules_get. Rooms a person chose never change. "
+    [Description("Saves a location's room rules and switches them on or off. The rules you pass replace the saved ones, so start from lanyard_party_room_rules_get. Rooms a person chose don't change, unless a rule gives the party the whole venue. "
         + "Before including parties already booked, show the person lanyard_party_room_rules_preview. Switching off keeps the rules and leaves parties in the rooms they have.")]
     public async Task<PartyRoomRules> SetAsync(
         bool on,

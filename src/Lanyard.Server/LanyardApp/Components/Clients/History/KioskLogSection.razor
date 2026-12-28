@@ -1,0 +1,330 @@
+@using System.Globalization
+@using System.Text
+@using Lanyard.Infrastructure.DTO.Scheduling
+@using Lanyard.Shared.Diagnostics
+@using Lanyard.Shared.DTO
+
+@inject IClientDiagnosticsService _diagnostics
+@inject IJSRuntime _js
+@inject TimeProvider _clock
+
+@* The log a kiosk keeps on its own disk. A kiosk too old to keep one only has what it logged since it last started. *@
+@if (Kiosk is null || !Kiosk.IsCurrentlyConnected || IsOld)
+{
+    @if (Kiosk is not null)
+    {
+        <div class="log-alert"><KioskHistoryUnavailable Kiosk="@Kiosk" What="Logs" OldWhat="Logs from before a restart" Version="@Version" /></div>
+    }
+}
+else
+{
+    <div class="log-form">
+        <LyTextField Label="Day" Type="date" Value="@Iso(Period.Day)" min="@Iso(Today.AddDays(-KioskHistoryDisplay.DaysOnKiosk))" max="@Iso(Today)" ValueChanged="PickDayAsync" />
+        <LyTextField Label="From" Type="time" Value="@Clock(Period.From)" ValueChanged="@(v => SetAsync(Period with { From = Time(v) }))" />
+        <LyTextField Label="To" Type="time" Value="@Clock(Period.To)" Error="@(IsBackwards ? "Before From" : null)" ValueChanged="@(v => SetAsync(Period with { To = Time(v) }))" />
+        <LyTextField Label="Search" Type="search" Icon="search" Class="log-search" maxlength="100" Placeholder="Camera, screen, error…" Value="@_contains"
+                     ValueChanged="SearchForAsync" />
+        <LySegmented TValue="bool" Class="log-level-choice" Options="@Levels" AriaLabel="Which lines" Value="@_errorsOnly" ValueChanged="ShowErrorsOnlyAsync" />
+    </div>
+}
+
+@if (_notSaved > 0)
+{
+    <div class="log-alert"><LyAlert Tone="LyTone.Warning">This kiosk couldn't save @_notSaved.ToString("N0", RotaFormat.Uk) @(_notSaved == 1 ? "line" : "lines"). Its disk may be full.</LyAlert></div>
+}
+
+@if (Kiosk?.IsCurrentlyConnected != true)
+{
+    return;
+}
+
+@if (_error is not null)
+{
+    <LyLoadError Message="@_error" OnRetry="@(() => LoadAsync())" />
+}
+else if (_lines is null && IsBackwards)
+{
+    @* Nothing is asked for until the times are put right. *@
+}
+else if (_lines is null)
+{
+    <LySkeleton Shape="LySkeletonShape.Rows" Count="8" Card="true" />
+}
+else if (_lines.Count == 0)
+{
+    <LyCard><LyEmptyState Icon="file-text" Title="@(IsOld ? "Nothing logged since the kiosk started" : "No lines match")" /></LyCard>
+}
+else
+{
+    <LyCard Flush="true">
+        @if (_before is not null)
+        {
+            <div class="log-more"><LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="arrow-up" Loading="@_loadingOlder" OnClick="LoadOlderAsync">Load older</LyButton></div>
+        }
+        <div class="log-lines @(_loading ? "loading" : null)" role="log" aria-label="Kiosk log" tabindex="0" @ref="_scroller">
+            @foreach (ClientLogLineDTO line in _lines)
+            {
+                <div class="@Tone(line.Level)">
+                    <span class="time">@RotaTime.ToVenueLocal(line.TimestampUtc).ToString("HH:mm:ss", RotaFormat.Uk)</span>
+                    <span class="level">@Level(line.Level)</span>
+                    <span class="category" title="@line.Category">@line.Category[(line.Category.LastIndexOf('.') + 1)..]</span>
+                    <span class="message">@line.Message</span>
+                </div>
+            }
+        </div>
+        <div class="log-foot"><LyButton Variant="LyVariant.Ghost" Size="LySize.Small" Icon="copy" OnClick="CopyAsync">Copy</LyButton></div>
+    </LyCard>
+}
+
+@code {
+    private static readonly IReadOnlyList<(bool, string, string?)> Levels = [(false, "All", null), (true, "Errors only", null)];
+
+    /// <summary>Null until the page has found it.</summary>
+    [Parameter, EditorRequired] public ClientConnectedWithCapabilitiesDTO? Kiosk { get; set; }
+    [Parameter] public string? Version { get; set; }
+
+    [Parameter, EditorRequired] public required KioskLogPeriod Period { get; set; }
+    [Parameter] public EventCallback<KioskLogPeriod> PeriodChanged { get; set; }
+
+    private List<ClientLogLineDTO>? _lines;
+    private string? _before;
+    private long _notSaved;
+    private string? _error;
+    private string? _contains;
+    private bool _errorsOnly;
+
+    private (Guid Kiosk, bool IsOld, KioskLogPeriod Period)? _loadedFor;
+    private bool _loading;
+    private bool _loadAgain;
+    private bool _loadingOlder;
+
+    private ElementReference _scroller;
+    private bool _scrollToNewest;
+    private double? _keepPlace;
+
+    private bool IsOld => KioskHistoryDisplay.NeedsUpdate(Version);
+    private DateOnly Today => RotaTime.Today(_clock.GetUtcNow().UtcDateTime);
+    private bool IsBackwards => !IsOld && KioskHistoryDisplay.Covers(Period) is var covers && covers.FromUtc > covers.ToUtc;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Drawn once on the server before the page is live, which would ask the kiosk twice.
+        if (!RendererInfo.IsInteractive)
+        {
+            return;
+        }
+
+        // The page draws this again whenever any kiosk changes, and asking makes the kiosk read its disk.
+        if (Kiosk is not { IsCurrentlyConnected: true })
+        {
+            _loadedFor = null;
+        }
+        else if (_loadedFor != (Kiosk.Id, IsOld, Period))
+        {
+            _loadedFor = (Kiosk.Id, IsOld, Period);
+            await LoadAsync();
+        }
+    }
+
+    // A kiosk answers one question at a time, so a change made while it's answering is asked next.
+    private async Task LoadAsync()
+    {
+        if (IsBackwards)
+        {
+            return;
+        }
+
+        _loadAgain = true;
+
+        if (_loading || _loadingOlder)
+        {
+            return;
+        }
+
+        _loading = true;
+
+        try
+        {
+            while (_loadAgain && Kiosk is { IsCurrentlyConnected: true })
+            {
+                _loadAgain = false;
+                _error = null;
+
+                if (IsOld)
+                {
+                    Result<ClientLogTailCapture> tail = await _diagnostics.RequestLogTailAsync(Kiosk.Id, await WhoAsync());
+
+                    // Refused when somebody fetched it seconds ago, and that copy will do. An older one would hide what's wrong.
+                    ClientLogTailCapture? copy = tail.Data ?? (await _diagnostics.GetLatestLogTailAsync(Kiosk.Id)).Data;
+                    bool isRecent = copy is not null && _clock.GetUtcNow().UtcDateTime - copy.ReceivedAtUtc <= ClientDiagnosticsStore.LogTailCooldown;
+                    Show(tail.Error, isRecent ? copy?.LogTail.Lines : null, before: null, notSaved: 0);
+                }
+                else
+                {
+                    Result<KioskLogPageDTO> page = await _diagnostics.SearchLogAsync(Kiosk.Id, Search(before: null), await WhoAsync());
+                    Show(page.Error, page.Data?.Lines, page.Data?.Before, page.Data?.LinesNotSaved ?? 0);
+                }
+
+                StateHasChanged();
+            }
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void Show(string? error, List<ClientLogLineDTO>? lines, string? before, long notSaved)
+    {
+        _error = lines is null ? error ?? "The kiosk didn't send its log. Try again." : null;
+        _lines = lines;
+        _before = before;
+        _notSaved = notSaved;
+        _scrollToNewest = lines?.Count > 0;
+    }
+
+    private async Task LoadOlderAsync()
+    {
+        if (_loading || _loadingOlder || Kiosk is null || _lines is not List<ClientLogLineDTO> shown)
+        {
+            return;
+        }
+
+        _loadingOlder = true;
+
+        try
+        {
+            Result<KioskLogPageDTO> page = await _diagnostics.SearchLogAsync(Kiosk.Id, Search(_before), await WhoAsync());
+
+            if (!page.IsSuccess)
+            {
+                _toastService.ShowError(page.Error ?? "Couldn't load older lines. Try again.");
+            }
+            else if (!_loadAgain)
+            {
+                _keepPlace = await FromEndAsync();
+                _lines = [.. page.Data!.Lines, .. shown];
+                _before = page.Data.Before;
+            }
+        }
+        finally
+        {
+            _loadingOlder = false;
+        }
+
+        // They changed what to look for in the meantime.
+        if (_loadAgain)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private KioskLogSearchDTO Search(string? before) => new()
+    {
+        FromUtc = KioskHistoryDisplay.Covers(Period).FromUtc,
+        ToUtc = KioskHistoryDisplay.Covers(Period).ToUtc,
+        MinimumLevel = _errorsOnly ? "Error" : null,
+        Contains = string.IsNullOrWhiteSpace(_contains) ? null : _contains.Trim(),
+        Before = before,
+        MaxLines = KioskLogReader.DefaultLines
+    };
+
+    private async Task<string> WhoAsync() => await _securityService.GetCurrentUserName() ?? "An Admin";
+
+    private async Task SetAsync(KioskLogPeriod period)
+    {
+        if (period != Period)
+        {
+            await PeriodChanged.InvokeAsync(period);
+        }
+    }
+
+    private async Task PickDayAsync(string? value)
+    {
+        if (DateOnly.TryParseExact(value, "yyyy-MM-dd", out DateOnly day))
+        {
+            await SetAsync(Period with { Day = day });
+        }
+    }
+
+    private async Task SearchForAsync(string? text)
+    {
+        _contains = text;
+        await LoadAsync();
+    }
+
+    private async Task ShowErrorsOnlyAsync(bool errorsOnly)
+    {
+        _errorsOnly = errorsOnly;
+        await LoadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // The newest lines are at the bottom, and older ones added above mustn't move what's being read.
+        if (_lines is not { Count: > 0 } || !_scrollToNewest && _keepPlace is null)
+        {
+            return;
+        }
+
+        double? keep = _keepPlace;
+        _scrollToNewest = false;
+        _keepPlace = null;
+
+        try
+        {
+            await (keep is double fromEnd
+                ? _js.InvokeVoidAsync("lanyardChat.keepPosition", _scroller, fromEnd)
+                : _js.InvokeVoidAsync("lanyardChat.scrollToBottom", _scroller));
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException)
+        {
+            // The log can still be read from the top.
+        }
+    }
+
+    private async Task<double?> FromEndAsync()
+    {
+        try
+        {
+            return await _js.InvokeAsync<double>("lanyardChat.distanceFromEnd", _scroller);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException)
+        {
+            return null;
+        }
+    }
+
+    private async Task CopyAsync()
+    {
+        StringBuilder text = new();
+
+        foreach (ClientLogLineDTO line in _lines ?? [])
+        {
+            text.AppendLine(CultureInfo.InvariantCulture, $"{RotaTime.ToVenueLocal(line.TimestampUtc):yyyy-MM-dd HH:mm:ss.fff} [{line.Level}] {line.Category}: {line.Message}");
+        }
+
+        if (await _js.TryCopyToClipboardAsync(text.ToString()))
+        {
+            _toastService.ShowSuccess(_lines?.Count == 1 ? "Copied 1 line." : $"Copied {_lines?.Count} lines.");
+        }
+        else
+        {
+            _toastService.ShowError("Couldn't copy to the clipboard. Your browser may have blocked it.");
+        }
+    }
+
+    private static string Iso(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private static string? Clock(TimeOnly? time) => time?.ToString("HH:mm", CultureInfo.InvariantCulture);
+    private static TimeOnly? Time(string? value) => TimeOnly.TryParse(value, CultureInfo.InvariantCulture, out TimeOnly time) ? time : null;
+
+    private static string? Tone(string level) => level switch { "Warning" => "warn", "Error" or "Critical" => "error", _ => null };
+
+    private static string Level(string level) => level switch
+    {
+        "Information" => "INFO",
+        "Warning" => "WARN",
+        "Critical" => "CRIT",
+        _ => level.ToUpperInvariant()
+    };
+}

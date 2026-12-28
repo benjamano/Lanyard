@@ -191,6 +191,22 @@ public class PartyAutoRoomServiceTests
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task AHireWithARoomSomeoneChose_ChangesToTheWholeVenue_UnlessOnlyNewBookingsAreAskedFor(bool includeBooked)
+    {
+        Guid hire = await BookedAsync("Shoot & Slide", 10, One, PartyRoomSource.Person);
+
+        AutoRoomChange change = (await Service().PreviewAsync(Admin, _location.Id, Input())).Data!.Changes.Single();
+        Assert.AreEqual((hire, One, "Whole venue"), (change.Id, change.From, change.To));
+
+        await SaveAsync(Input(includeBooked));
+        await BookNowAsync("Laser + Play", 10);
+
+        Assert.AreEqual(includeBooked ? null : One, await RoomAsync(hire));
+    }
+
+    [TestMethod]
     public async Task ChangingTheRules_KeepsReordersAndRemovesThem()
     {
         AutoRooms first = await SaveAsync(Input());

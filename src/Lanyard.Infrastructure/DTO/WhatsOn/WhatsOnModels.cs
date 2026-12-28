@@ -48,6 +48,9 @@ public record WhatsOnItem
     // alongside it.
     public bool TakesWholeVenue { get; init; }
 
+    // The location's room rules give it the whole venue, so it can't be put in a room instead.
+    public bool IsWholeVenueByRule { get; init; }
+
     public string? Room { get; init; }
 
     // When it has its room, if that isn't the whole time: a laser party that goes in after its games.

@@ -94,4 +94,15 @@ public static class ClientHubMethods
     /// stops or moves on. The server takes the kiosk from the connection, never from the DTO.
     /// </summary>
     public const string ReportPacketCaptureState = "ReportPacketCaptureState";
+
+    /// <summary>
+    /// Server to kiosk, client result: takes a <c>KioskHistoryRequestDTO</c> and returns whether the
+    /// kiosk will look for it. The answer comes separately with <see cref="SendKioskHistory"/>, because
+    /// the kiosk handles the server's messages one at a time and music and lights mustn't wait for a
+    /// search. Kiosks before 1.0.57 have no handler, which reaches the server as a HubException.
+    /// </summary>
+    public const string RequestKioskHistory = "RequestKioskHistory";
+
+    /// <summary>Kiosk to server: the <c>KioskHistoryReplyDTO</c> for a <see cref="RequestKioskHistory"/>.</summary>
+    public const string SendKioskHistory = "SendKioskHistory";
 }

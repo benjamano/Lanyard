@@ -366,9 +366,7 @@ public class PacketCaptureService(
                             ? await kiosk.InvokeAsync<PacketCaptureCommandResultDTO>(method, timeout.Token)
                             : await kiosk.InvokeAsync<PacketCaptureCommandResultDTO>(method, argument, timeout.Token);
                     }
-                    // As in KioskSelfTestService: a cancelled client result fails with a HubException,
-                    // so a time-out is told apart from a kiosk with no handler by the token.
-                    catch (Exception ex) when (ex is OperationCanceledException || (ex is HubException && timeout.IsCancellationRequested))
+                    catch (Exception ex) when (timeout.EndedKioskCall(ex))
                     {
                         onRefused?.Invoke(client);
                         logger.LogWarning("Client {ClientId} did not answer the request to {Action} in time", clientId, action);

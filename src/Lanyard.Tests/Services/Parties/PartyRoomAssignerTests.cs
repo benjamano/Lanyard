@@ -262,7 +262,7 @@ public class PartyRoomAssignerTests
     }
 
     [TestMethod]
-    public async Task AWholeVenueParty_IsMarked_AndAPersonsRoomTakesItOut()
+    public async Task AWholeVenueParty_IsMarked_AndCannotBeGivenARoom()
     {
         (DbContextOptions<ApplicationDbContext> options, Location location) = await SeedAsync();
         PartyBooking hire = await SaveAsync(options, NewParty(location, "Shoot & Slide", 10));
@@ -272,10 +272,80 @@ public class PartyRoomAssignerTests
         Assert.IsTrue((await ReadAsync(options, hire.Id)).TakesWholeVenue);
         await ExpectAsync(options, laser.Id, null, PartyRoomSource.NotChosen);
 
+        Result<PartyBooking> refused = await Bookings(options).SetRoomAsync(SchedulingTestHelpers.AdminScope, hire.Id, One, ActingUser);
+        Assert.AreEqual("This party has the whole venue, so it can't be given a room.", refused.Error);
+
+        // A whole form saved with a room on it, as an agent or a page left open would.
+        PartyBooking typed = await ReadAsync(options, hire.Id);
+        (typed.Room, typed.RoomSource) = (One, PartyRoomSource.Person);
+        await SaveAsync(options, typed);
+
+        await ExpectAsync(options, hire.Id, null, PartyRoomSource.WholeVenue);
+        await ExpectAsync(options, laser.Id, null, PartyRoomSource.NotChosen);
+    }
+
+    [TestMethod]
+    public async Task AWholeVenueParty_BookedWithARoom_StillGetsTheWholeVenue()
+    {
+        (DbContextOptions<ApplicationDbContext> options, Location location) = await SeedAsync();
+        PartyBooking byRule = await SaveAsync(options, NewParty(location, "Shoot & Slide", 10, x => x.Room = One));
+        PartyBooking hire = await SaveAsync(options, NewParty(location, "", 14, x => (x.Room, x.HireKind) = (One, PrivateHireKind.LaserTagAndPlay)));
+
+        await ExpectAsync(options, byRule.Id, null, PartyRoomSource.WholeVenue);
+        await ExpectAsync(options, hire.Id, null, PartyRoomSource.WholeVenue);
+    }
+
+    [TestMethod]
+    public async Task ForNewBookingsOnly_AWholeVenuePartyFromBefore_StillCannotBeGivenARoom()
+    {
+        (DbContextOptions<ApplicationDbContext> options, Location location) = await SeedAsync();
+        PartyBooking hire = await SaveAsync(options, NewParty(location, "Shoot & Slide", 10));
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            (await ctx.PartyLocationSettings.SingleAsync()).AutoRoomSinceUtc = DateTime.UtcNow.AddHours(1);
+            await ctx.SaveChangesAsync();
+        }
+
+        PartyBooking typed = await ReadAsync(options, hire.Id);
+        (typed.Room, typed.RoomSource) = (One, PartyRoomSource.Person);
+        await SaveAsync(options, typed);
+
+        await ExpectAsync(options, hire.Id, null, PartyRoomSource.WholeVenue);
+    }
+
+    [TestMethod]
+    public async Task AWholeVenueParty_ThatHasStarted_KeepsIt_WhateverIsSavedOnIt()
+    {
+        (DbContextOptions<ApplicationDbContext> options, Location location) = await SeedAsync();
+        PartyBooking hire = await SaveAsync(options, NewParty(location, "Shoot & Slide", 10));
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            PartyBooking started = await ctx.PartyBookings.SingleAsync();
+            (started.StartUtc, started.EndUtc) = (DateTime.UtcNow.AddMinutes(-10), DateTime.UtcNow.AddMinutes(110));
+            await ctx.SaveChangesAsync();
+        }
+
+        Assert.IsTrue((await Bookings(options).SetRoomAsync(SchedulingTestHelpers.AdminScope, hire.Id, null, ActingUser)).IsSuccess);
+        await ExpectAsync(options, hire.Id, null, PartyRoomSource.WholeVenue);
+
+        PartyBooking typed = await ReadAsync(options, hire.Id);
+        (typed.Room, typed.RoomSource) = (One, PartyRoomSource.Person);
+        await SaveAsync(options, typed);
+        await ExpectAsync(options, hire.Id, null, PartyRoomSource.WholeVenue);
+    }
+
+    [TestMethod]
+    public async Task SwitchedOff_AHireTakesTheRoomAPersonChooses()
+    {
+        (DbContextOptions<ApplicationDbContext> options, Location location) = await SeedAsync(on: false);
+        PartyBooking hire = await SaveAsync(options, NewParty(location, "", 10, x => x.HireKind = PrivateHireKind.LaserTagAndPlay));
+        Assert.IsTrue((await ReadAsync(options, hire.Id)).TakesWholeVenue);
+
         await Bookings(options).SetRoomAsync(SchedulingTestHelpers.AdminScope, hire.Id, One, ActingUser);
 
         await ExpectAsync(options, hire.Id, One, PartyRoomSource.Person);
-        await ExpectAsync(options, laser.Id, Two, PartyRoomSource.Automatic);
     }
 
     [TestMethod]
