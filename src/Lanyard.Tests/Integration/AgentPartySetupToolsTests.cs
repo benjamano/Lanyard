@@ -47,6 +47,52 @@ public class AgentPartySetupToolsTests : AgentWorkTestBase
     }
 
     [TestMethod]
+    public async Task Admin_PreviewsAndSavesRoomRules()
+    {
+        (_, McpClient admin) = await SignInAsync("roomrulesadmin", "Admin");
+        (_, McpClient manager) = await SignInAsync("roomrulesmanager", "Manager");
+        await using McpClient _a = admin;
+        await using McpClient _m = manager;
+
+        Guid jungle = Id(await CallAsync(admin, "lanyard_party_rooms_save", new { name = "Jungle" }));
+        Guid space = Id(await CallAsync(admin, "lanyard_party_rooms_save", new { name = "Space" }));
+
+        async Task BookAsync(string name, string start, string end, string type) => await CallAsync(admin, "lanyard_parties_add",
+            new { date = "2027-07-10", startTime = start, endTime = end, childName = name, contactName = "Sam", contactPhone = "01234 567890", children = 12, partyType = type });
+
+        await BookAsync("Ava", "14:00", "16:00", "Laser");
+        await BookAsync("Max", "10:00", "12:00", "Shoot & Slide");
+
+        object[] rules =
+        [
+            new { words = "shoot", wholeVenue = true, roomIds = Array.Empty<Guid>() },
+            new { words = "laser", wholeVenue = false, roomIds = new[] { space, jungle }, fromMinutes = 25 },
+            new { wholeVenue = false, roomIds = new[] { jungle } }
+        ];
+
+        JsonElement preview = await CallAsync(admin, "lanyard_party_room_rules_preview", new { rules });
+        Assert.AreEqual(1, Items(preview, "rooms").Single(x => x.GetProperty("room").GetString() == "Space").GetProperty("after").GetInt32());
+
+        JsonElement on = await CallAsync(admin, "lanyard_party_room_rules_set", new { on = true, rules, includePartiesAlreadyBooked = true });
+        Assert.IsTrue(on.GetProperty("on").GetBoolean());
+        Assert.AreEqual(25, Items(on, "rules").ElementAt(1).GetProperty("fromMinutes").GetInt32());
+
+        List<JsonElement> parties = [.. Items(await CallAsync(admin, "lanyard_parties_list", new { from = "2027-07-10" }), "parties")];
+        JsonElement ava = parties.Single(x => x.GetProperty("room").ValueKind == JsonValueKind.String);
+        Assert.AreEqual("Space", ava.GetProperty("room").GetString());
+        Assert.IsTrue(ava.GetProperty("roomSetAutomatically").GetBoolean());
+        Assert.AreEqual(1, parties.Count(x => x.GetProperty("wholeVenue").GetBoolean()));
+
+        JsonElement off = await CallAsync(admin, "lanyard_party_room_rules_set", new { on = false });
+        Assert.IsFalse(off.GetProperty("on").GetBoolean());
+        Assert.AreEqual(3, Items(off, "rules").Count());
+
+        await RefusalAsync(admin, "lanyard_party_room_rules_set", new { on = true, rules = rules.Take(2) });
+        await RefusalAsync(admin, "lanyard_party_room_rules_set", new { on = false, rules });
+        Assert.IsFalse((await manager.ListToolsAsync()).Any(x => x.Name.StartsWith("lanyard_party_room_rules", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
     public async Task StaffingLine_IsForAPartyTypeOrAPrivateHire_NeverBoth()
     {
         StaffPosition host = new() { CompanyId = ApplicationDbContext.SeedPlay2DayCompanyId, Name = "Party host" };

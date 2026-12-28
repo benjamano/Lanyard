@@ -265,6 +265,10 @@ public class PartyDraftTests
     }
 
     [TestMethod]
+    public void TakesWholeVenue_CanBeAskedBeforeThereIsADate() =>
+        Assert.IsFalse(PartyDraft.New(1, null, null, null).TakesWholeVenue);
+
+    [TestMethod]
     public void Onto_KeepsARoomSetSinceTheFormWasOpened_UnlessOneWasChosenOnIt()
     {
         PartyBooking opened = Saved();

@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations.Schema;
 using Lanyard.Infrastructure.Enum;
 
 namespace Lanyard.Infrastructure.Models
@@ -45,6 +46,9 @@ namespace Lanyard.Infrastructure.Models
 
         public string? Room { get; set; }
         public PartyRoomSource RoomSource { get; set; }
+
+        [NotMapped]
+        public bool HasAutomaticRoom => RoomSource == PartyRoomSource.Automatic && !string.IsNullOrWhiteSpace(Room);
 
         public PartyMenuType MenuType { get; set; }
 

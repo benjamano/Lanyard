@@ -53,7 +53,9 @@ public static partial class JustStepReportParser
 
         foreach (AngleSharp.Dom.IElement row in document.QuerySelectorAll("tr"))
         {
-            List<string> cells = [.. row.QuerySelectorAll("td, th").Select(c => Collapse(c.TextContent))];
+            // Only the row's own cells. Party food is a table inside a row, and counting its cells too would
+            // make that row look as wide as a booking.
+            List<string> cells = [.. row.Children.Where(c => c.LocalName is "td" or "th").Select(c => Collapse(c.TextContent))];
 
             if (cells.Count == 0)
             {
