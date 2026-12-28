@@ -1738,8 +1738,11 @@
       "A rule matches words in the party type, or any private hire, and gives those parties a room or the whole venue. You choose which rooms to try first, and whether a party has its room the whole time or only for part of it.",
       "Choose whether the rules are for new bookings only or for parties already booked too, and see what would change before saving. A room somebody chose is never changed.",
       "The diary says when a party has no free room, and shows a party that has the whole venue across every room.",
-      "Booking import is split into sections in the new look: Just Step Online, Party rooms and Import runs.",
-      "AI agents acting for an Admin can look up, preview and change the room rules."
+      "Admins can choose what else comes in from Just Step Online, under What to bring in on the Booking import page: private hires, hot or cold food, requests typed on bookings and the parent's email. All of it is off until you switch it on.",
+      "A request typed on a booking shows on the party's page to Admins and Managers, as unread until somebody marks it as read. It's deleted 30 days after the party.",
+      "If a lot of upcoming parties go missing from Just Step Online at once, the import no longer cancels them. It raises an alert so you can check.",
+      "Booking import is split into sections in the new look: Just Step Online, What to bring in, Party rooms and Import runs.",
+      "AI agents acting for an Admin can look up, preview and change the room rules, and choose what comes in from Just Step Online."
     ]
   }
 ]

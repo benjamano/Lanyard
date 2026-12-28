@@ -1,0 +1,176 @@
+@using Lanyard.App.Components.Dialogs
+@using Lanyard.Application.Services.BookingImport
+@using Lanyard.Infrastructure.DTO.Scheduling
+@using Lanyard.Infrastructure.Enum
+
+@inject IBookingImportService _bookingImportService
+
+@* What comes in with a location's parties, and which Just Step party types are private hires. New look
+   only, like Party rooms. *@
+<div class="bic">
+    @if (_error is not null)
+    {
+        <LyAlert Tone="LyTone.Danger">@_error</LyAlert>
+    }
+    else if (_saved is null)
+    {
+        <section class="bic-card"><LySkeleton Shape="LySkeletonShape.Rows" Count="4" /></section>
+    }
+    else
+    {
+        <section class="bic-card">
+            <h2>What to bring in</h2>
+            <LyCheckbox Switch="true" @bind-Value="_hires" Label="Mark exclusive hires as private hires" />
+            @if (_hires)
+            {
+                @if (_types.Count == 0)
+                {
+                    <p class="bic-none">No party types yet. They're listed here after the first import.</p>
+                }
+                else
+                {
+                    <div class="bic-types">
+                        <div class="bic-head" aria-hidden="true"><span>Party type in Just Step</span><span>Counts as</span></div>
+                        @foreach (TypeRow row in _types)
+                        {
+                            <label @key="row.PartyType">
+                                <span><b>@row.PartyType</b><small>@row.Upcoming upcoming</small></span>
+                                <select class="ly-select" aria-label="@($"{row.PartyType} counts as")" value="@row.Value" @onchange="@(e => row.Value = e.Value?.ToString() ?? string.Empty)">
+                                    <option value="">Party</option>
+                                    @foreach (PrivateHireKind kind in PrivateHireKindExtensions.All)
+                                    {
+                                        <option value="@kind">Private hire: @kind.Label()</option>
+                                    }
+                                </select>
+                            </label>
+                        }
+                    </div>
+                }
+            }
+            <LyCheckbox Switch="true" @bind-Value="_food" Label="Party food choice" />
+            <LyCheckbox Switch="true" @bind-Value="_requests" Label="Requests typed on bookings" />
+            <LyCheckbox Switch="true" @bind-Value="_email" Label="Parent’s email" />
+        </section>
+
+        <LySaveBar Dirty="@IsDirty" Saving="@_busy" SaveLabel="Save" DirtyText="Unsaved changes" CleanText="Saved" GuardLeaving="false"
+                   OnSave="@SaveAsync" OnDiscard="@(() => Show(_saved))" />
+        <LyLeaveGuard Dirty="@IsDirty" When="@(() => IsDirty)" OnStay="@OnStay" />
+    }
+</div>
+
+@code {
+    private sealed class TypeRow(BookingImportTypeView type)
+    {
+        public string PartyType { get; } = type.PartyType;
+        public int Upcoming { get; } = type.Upcoming;
+        public string Saved { get; } = type.HireKind?.ToString() ?? string.Empty;
+        public string Value { get; set; } = type.HireKind?.ToString() ?? string.Empty;
+        public PrivateHireKind? HireKind => System.Enum.TryParse(Value, out PrivateHireKind kind) ? kind : null;
+    }
+
+    [Parameter, EditorRequired] public LocationScope Scope { get; set; } = default!;
+    [Parameter, EditorRequired] public int LocationId { get; set; }
+
+    /// <summary>They tried to leave with changes unsaved, and chose to stay.</summary>
+    [Parameter] public EventCallback OnStay { get; set; }
+
+    private BookingImportChoicesView? _saved;
+    private string? _error;
+    private int _loadedFor;
+    private bool _busy;
+
+    private bool _hires;
+    private bool _food;
+    private bool _requests;
+    private bool _email;
+    private List<TypeRow> _types = [];
+
+    private bool IsDirty => _saved is not null
+        && ((_hires, _food, _requests, _email) != (_saved.Hires, _saved.Food, _saved.Requests, _saved.Email) || _types.Any(x => x.Value != x.Saved));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor == LocationId)
+        {
+            return;
+        }
+
+        int location = _loadedFor = LocationId;
+        _saved = null;
+
+        Result<BookingImportChoicesView> result = await _bookingImportService.GetChoicesAsync(Scope, location);
+
+        if (location != LocationId)
+        {
+            return;
+        }
+
+        _error = result.Error;
+
+        if (result.Data is not null)
+        {
+            Show(result.Data);
+        }
+    }
+
+    private void Show(BookingImportChoicesView saved)
+    {
+        _saved = saved;
+        (_hires, _food, _requests, _email) = (saved.Hires, saved.Food, saved.Requests, saved.Email);
+        _types = [.. saved.Types.Select(x => new TypeRow(x))];
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_busy || _saved is null || (_saved.Requests && !_requests && !await ConfirmDeletingRequestsAsync()))
+        {
+            return;
+        }
+
+        _busy = true;
+
+        try
+        {
+            Result<string> actingUser = await _securityService.GetCurrentUserIdAsync();
+
+            if (!actingUser.IsSuccess || actingUser.Data is null)
+            {
+                _toastService.ShowError($"Couldn't work out who you are: {actingUser.Error}");
+                return;
+            }
+
+            BookingImportChoicesInput input = new(LocationId, _hires, _food, _requests, _email,
+                [.. _types.Where(x => x.Value != x.Saved).Select(x => new BookingImportTypeInput(x.PartyType, x.HireKind))]);
+            Result<BookingImportChoicesView> result = await _bookingImportService.SaveChoicesAsync(Scope, input, actingUser.Data);
+
+            if (!result.IsSuccess || result.Data is null)
+            {
+                _toastService.ShowError(result.Error ?? "Couldn't save what to bring in.");
+                return;
+            }
+
+            Show(result.Data);
+            _toastService.ShowSuccess("Saved. Parties change at the next import.");
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task<bool> ConfirmDeletingRequestsAsync()
+    {
+        DialogResult answer = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
+        {
+            options.Header.Title = "Delete typed requests?";
+            options.Width = "460px";
+            options.Modal = true;
+            options.Parameters.Add(nameof(ConfirmationDialog.Message), "Switching this off deletes the requests already brought in at this location.");
+            options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Delete and save");
+            options.Parameters.Add(nameof(ConfirmationDialog.CancelText), "Cancel");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
+        });
+
+        return !answer.Cancelled && answer.Value is true;
+    }
+}

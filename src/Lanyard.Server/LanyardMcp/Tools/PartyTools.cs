@@ -12,14 +12,9 @@ namespace Lanyard.Mcp.Tools;
 public record PartyInfo(
     Guid Id, int LocationId, string Title, string Status, string Date, string StartTime, string EndTime, string? EatTime, string? LaserTagTime,
     string? PartyType, string? PrivateHireKind, string? ChildName, int? AgeTurning, string ContactName, string ContactPhone, string? ContactEmail,
-<<<<<<< HEAD
-    int Children, int? Adults, string? Room, string Menu, string? HostUserId, string? HostName, [property: Description("Whether any are recorded. Agents can't read what they are: the person has to look in Lanyard.")] bool AllergiesGiven, string? Notes,
+    int Children, int? Adults, string? Room, [property: Description("Lanyard chose the room, rather than a person, and may move the party if the day's bookings change.")] bool RoomSetAutomatically, [property: Description("It has every room, and none of its own.")] bool WholeVenue, string Menu, string? HostUserId, string? HostName, [property: Description("Whether any are recorded. Agents can't read what they are: the person has to look in Lanyard.")] bool AllergiesGiven, string? Notes,
     decimal? TotalPrice, decimal? DepositAmount, string Payment, decimal? BalanceDue, string? PaymentNotes, string? ImportedFrom,
     [property: Description("Only from lanyard_parties_get. Unread or Read if the customer typed a request when they booked on Just Step Online, which may mention allergies. Agents can't read it: the person has to look in Lanyard.")] string? BookingRequest = null);
-=======
-    int Children, int? Adults, string? Room, [property: Description("Lanyard chose the room, rather than a person, and may move the party if the day's bookings change.")] bool RoomSetAutomatically, [property: Description("It has every room, and none of its own.")] bool WholeVenue, string Menu, string? HostUserId, string? HostName, [property: Description("Whether any are recorded. Agents can't read what they are: the person has to look in Lanyard.")] bool AllergiesGiven, string? Notes,
-    decimal? TotalPrice, decimal? DepositAmount, string Payment, decimal? BalanceDue, string? PaymentNotes, string? ImportedFrom);
->>>>>>> origin/fix/just-step-food-table
 
 public record PartyList(int LocationId, string From, string To, List<PartyInfo> Parties);
 

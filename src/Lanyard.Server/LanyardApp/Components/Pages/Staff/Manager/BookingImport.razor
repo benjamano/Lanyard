@@ -96,6 +96,9 @@
                     </div>
                     </div>
                 </LySection>
+                <LySection Id="bring-in" Label="What to bring in">
+                    <BookingImportChoicesSection Scope="@scope" LocationId="@locationId.Value" OnStay="@KeepLocation" />
+                </LySection>
                 <LySection Id="rooms" Label="Party rooms">
                     <PartyRoomRulesSection Scope="@scope" LocationId="@locationId.Value" OnStay="@KeepLocation" />
                 </LySection>
@@ -389,7 +392,7 @@ else
         await LoadAsync(location);
     }
 
-    // They chose another location, then stayed to save their room rules. The box shows the one they're on again.
+    // They chose another location, then stayed to save their changes. The box shows the one they're on again.
     private void KeepLocation() => _locationKey++;
 
     private async Task LoadAsync(int location)

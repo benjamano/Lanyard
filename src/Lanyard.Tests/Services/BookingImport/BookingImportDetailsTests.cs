@@ -74,7 +74,8 @@ public class BookingImportDetailsTests
 
     private ExternalBookingDto Booking(string reference = "8388", int inDays = 30, string type = "Play Party", ImportedPartyFood? food = null, string? request = null, string? email = null) =>
         new(reference, DateOnly.FromDateTime(_clock.Now.UtcDateTime).AddDays(inDays), new TimeOnly(11, 30), new TimeOnly(13, 30), type,
-            "Alex Carter", "07700900001", "Robin", new DateOnly(2020, 1, 1), 10, 180m, 50m, 130m, false) { Food = food, Request = request, ContactEmail = email };
+            "Alex Carter", "07700900001", "Robin", new DateOnly(2020, 1, 1), 10, 180m, 50m, 130m, false)
+        { Food = food, Request = request, ContactEmail = email };
 
     private async Task ChooseAsync(bool hires = false, bool food = false, bool requests = false, bool email = false, PrivateHireKind? hireAs = null)
     {

@@ -815,7 +815,7 @@ public sealed class BookingImportService : IBookingImportService
             if (missing * MissingOneIn > upcoming)
             {
                 run.Error = $"{missing} of {upcoming} upcoming parties are missing from Just Step Online's report, so none were cancelled. "
-                    + "Check them in Just Step Online, and cancel any that are off in Lanyard.";
+                    + "Check them in Just Step Online. If any are off, cancel them in Lanyard.";
                 _logger.LogWarning("{Missing} of {Upcoming} upcoming parties are missing from the Just Step report for location {LocationId}; none cancelled", missing, upcoming, locationId);
                 return [];
             }
