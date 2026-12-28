@@ -409,6 +409,17 @@ public class PartyBookingService(
             }
 
             change(booking);
+
+            if (booking.Status == PartyBookingStatus.Cancelled)
+            {
+                PartyBookingRequest? request = await ctx.PartyBookingRequests
+                    .TagWith("Typed request of a party that is being cancelled, to delete it")
+                    .TagWithCallSite()
+                    .FirstOrDefaultAsync(x => x.PartyBookingId == bookingId);
+
+                request?.SetText(null);
+            }
+
             booking.UpdateDate = DateTime.UtcNow;
             booking.UpdateByUserId = actingUserId;
 

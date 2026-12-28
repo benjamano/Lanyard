@@ -98,6 +98,11 @@ namespace Lanyard.Infrastructure.Models
 
         public DateTime? ExternalLastImportedUtc { get; set; }
 
+        // What the external system last said, so that what a person chose here stays until it says
+        // something else. HireKind and MenuType hold what the party uses.
+        public PrivateHireKind? ExternalHireKind { get; set; }
+        public ImportedPartyFood? ExternalFood { get; set; }
+
         // How far behind the party is running on the day, set from Party day. It moves what's still to
         // come there and leaves the booked times alone. It only counts while the party still starts at
         // DelayStartUtc, so a party booked for another time is on time again.
@@ -114,6 +119,40 @@ namespace Lanyard.Infrastructure.Models
         public decimal? BalanceDue =>
             BalancePaidUtc is not null ? 0m
             : TotalPrice is decimal total ? Math.Max(0m, total - (DepositPaidUtc is not null ? DepositAmount ?? 0m : 0m)) : null;
+    }
+
+    // What a customer typed when they booked on the external system. It can mention a child's allergies
+    // or health, so only the party's own page shows it, to signed-in staff. It has its own table so that
+    // nothing that loads a PartyBooking (kiosks, printouts, the parent's page, agents) has it to show.
+    // Never log it. The text is deleted 30 days after the party, or when the party is cancelled.
+    public class PartyBookingRequest : ICompanyOwned
+    {
+        public const int MaxLength = 1000;
+
+        public required Guid PartyBookingId { get; set; }
+        public PartyBooking? PartyBooking { get; set; }
+
+        public required int CompanyId { get; set; }
+        public Company? Company { get; set; }
+
+        public string? Text { get; private set; }
+
+        public DateTime? ReadUtc { get; private set; }
+        public string? ReadByUserId { get; private set; }
+
+        // Different text hasn't been read by anyone yet. Null deletes it.
+        public bool SetText(string? text)
+        {
+            if (Text == text)
+            {
+                return false;
+            }
+
+            (Text, ReadUtc, ReadByUserId) = (text, null, null);
+            return true;
+        }
+
+        public void MarkRead(DateTime now, string userId) => (ReadUtc, ReadByUserId) = (now, userId);
     }
 
     // Something that happened at a party on the day ("arrived at 10:41"), marked from Party day. Kept

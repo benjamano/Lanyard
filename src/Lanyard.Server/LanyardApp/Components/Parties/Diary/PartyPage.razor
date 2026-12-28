@@ -4,6 +4,7 @@
 @using Lanyard.App.Components.Dialogs
 
 @inject IPartyBookingService _partyBookingService
+@inject IPartyRequestService _partyRequestService
 
 <PageTitle>@(_party is null ? "Party" : _party.DisplayName)</PageTitle>
 
@@ -89,6 +90,23 @@
 
         <div class="py-grid">
             <div>
+                @if (_request is not null)
+                {
+                    <section class="py-card">
+                        <h2 class="py-request">Request from Just Step
+                            @if (_request.ReadUtc is null)
+                            {
+                                <LyBadge Tone="LyTone.Accent">Unread</LyBadge>
+                            }
+                        </h2>
+                        <p class="py-notes">@_request.Text</p>
+                        @if (_request.ReadUtc is null)
+                        {
+                            <LyButton Class="py-read" Size="LySize.Small" Icon="check" Disabled="@_busy" OnClick="@MarkRequestReadAsync">Mark as read</LyButton>
+                        }
+                    </section>
+                }
+
                 @if (!Cancelled && !_party.IsPrivateHire)
                 {
                     <ParentPageCard @key="_party.Id" Scope="@_scope" Party="@_party" OnConfirmed="@LoadAsync" />
@@ -107,7 +125,7 @@
                         <div><dt>Type</dt><dd>@(_party.HireKind is PrivateHireKind kind ? kind.Label() : _party.PartyType.Length > 0 ? _party.PartyType : "Not set")</dd></div>
                         @if (!_party.IsPrivateHire)
                         {
-                            <div><dt>Food</dt><dd>@_party.MenuType.Label()</dd></div>
+                            <div><dt>Food</dt><dd>@_party.MenuType.Label() @if (FoodFromJustStep is string food) { <LyBadge>@food</LyBadge> }</dd></div>
                         }
                         <div><dt>Host</dt><dd>@(_party.PartyHost?.GetName() ?? "No host yet")</dd></div>
                         @if (_locations.Count > 1)
@@ -222,6 +240,7 @@
     private List<PartyLocationOption> _locations = [];
     private PartyBooking? _party;
     private PartyStaffingAlertView? _staffing;
+    private PartyRequestView? _request;
     private string? _loadError;
     private Guid? _loaded;
 
@@ -236,6 +255,14 @@
     private bool Cancelled => _party?.Status == PartyBookingStatus.Cancelled;
 
     private string CancelLabel => _party?.IsPrivateHire == true ? "Cancel hire" : "Cancel party";
+
+    // Not once someone here has changed the food to something else.
+    private string? FoodFromJustStep => (_party?.ExternalFood, _party?.MenuType) switch
+    {
+        (ImportedPartyFood.Both, _) => "Hot and cold in Just Step",
+        (ImportedPartyFood.Hot, PartyMenuType.Hot) or (ImportedPartyFood.Cold, PartyMenuType.Cold) => "From Just Step",
+        _ => null
+    };
 
     private string DiaryHref => $"/manage/parties?date={_party!.LocalDate():yyyy-MM-dd}&location={_party!.LocationId}";
 
@@ -307,6 +334,7 @@
         {
             _loaded = BookingId;
             _party = null;
+            _request = null;
             StopEditing();
             await LoadAsync();
         }
@@ -355,6 +383,29 @@
         // A failure here only hides the banner; the Alerts page still has it.
         Result<PartyStaffingAlertView?> staffing = await _partyBookingService.GetStaffingAlertAsync(_scope, id);
         _staffing = staffing.IsSuccess ? staffing.Data : null;
+
+        Result<PartyRequestView?> request = await _partyRequestService.GetAsync(_scope, id);
+
+        if (id != BookingId)
+        {
+            return;
+        }
+
+        _request = request.Data;
+
+        // Someone could need what it says, so it can't just be missing.
+        if (!request.IsSuccess)
+        {
+            _toastService.ShowError(request.Error ?? "Couldn't load the request from Just Step.");
+        }
+    }
+
+    private async Task MarkRequestReadAsync()
+    {
+        if (_scope is LocationScope scope && _request is PartyRequestView request)
+        {
+            await RunAsync(userId => _partyRequestService.MarkReadAsync(scope, BookingId, request.Text, userId), "Marked as read.");
+        }
     }
 
     private async Task StartEditAsync(Edit part)
@@ -487,7 +538,7 @@
     private Task SetBalancePaidAsync(bool paid) =>
         RunAsync(userId => _partyBookingService.SetBalancePaidAsync(_scope!, BookingId, paid, userId), paid ? "Marked as paid in full." : "Balance marked as not paid.");
 
-    private async Task<bool> RunAsync(Func<string, Task<Result<PartyBooking>>> action, string success)
+    private async Task<bool> RunAsync<T>(Func<string, Task<Result<T>>> action, string success)
     {
         if (_busy)
         {
@@ -506,7 +557,7 @@
                 return false;
             }
 
-            Result<PartyBooking> result = await action(actingUser.Data);
+            Result<T> result = await action(actingUser.Data);
 
             if (!result.IsSuccess)
             {

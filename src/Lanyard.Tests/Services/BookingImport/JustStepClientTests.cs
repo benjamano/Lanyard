@@ -36,8 +36,8 @@ public class JustStepClientTests
         return response;
     }
 
-    private static Task<Lanyard.Infrastructure.DTO.Result<IReadOnlyList<ExternalBookingDto>>> Fetch(JustStepClient client)
-        => client.FetchBookingsAsync("user@example.com", "pw", new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31));
+    private static Task<Lanyard.Infrastructure.DTO.Result<IReadOnlyList<ExternalBookingDto>>> Fetch(JustStepClient client, bool withEmails = false)
+        => client.FetchBookingsAsync("user@example.com", "pw", new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31), withEmails);
 
     [TestMethod]
     public void IsEmailVerificationGate_SpotsRedirectOrPageWording()

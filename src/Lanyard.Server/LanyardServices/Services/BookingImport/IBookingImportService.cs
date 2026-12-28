@@ -26,6 +26,29 @@ public sealed record BookingImportSettingsInput(
     int ActiveStartHour,
     int ActiveEndHour);
 
+// What else a location brings in with its parties, and what each of its Just Step party types counts as.
+public sealed record BookingImportChoicesView(
+    int LocationId,
+    bool Hires,
+    bool Food,
+    bool Requests,
+    bool Email,
+    IReadOnlyList<BookingImportTypeView> Types);
+
+// HireKind is null for an ordinary party. Upcoming is how many booked parties still to come have the type.
+public sealed record BookingImportTypeView(string PartyType, PrivateHireKind? HireKind, int Upcoming);
+
+// Types holds only the ones to change.
+public sealed record BookingImportChoicesInput(
+    int LocationId,
+    bool Hires,
+    bool Food,
+    bool Requests,
+    bool Email,
+    IReadOnlyList<BookingImportTypeInput> Types);
+
+public sealed record BookingImportTypeInput(string PartyType, PrivateHireKind? HireKind);
+
 // One run for the history list.
 public sealed record BookingImportRunView(
     Guid Id,
@@ -53,6 +76,14 @@ public interface IBookingImportService
 
     // Creates or updates the location's setup, encrypting a new password when one is given.
     Task<Result<BookingImportSettingsView>> SaveSettingsAsync(LocationScope scope, BookingImportSettingsInput input, string actingUserId);
+
+    // What to bring in: everything is off until it's switched on. The types are those of the location's
+    // upcoming imported parties and any already set to a kind of hire, most used first.
+    Task<Result<BookingImportChoicesView>> GetChoicesAsync(LocationScope scope, int locationId);
+
+    // Parties already imported change at the next import. Switching requests off deletes the ones stored
+    // at the location.
+    Task<Result<BookingImportChoicesView>> SaveChoicesAsync(LocationScope scope, BookingImportChoicesInput input, string actingUserId);
 
     // Signs in with the given username and password (or, when password is null, the stored one) to
     // check the credentials work. Doesn't import anything.

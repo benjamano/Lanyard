@@ -13,7 +13,8 @@ public record PartyInfo(
     Guid Id, int LocationId, string Title, string Status, string Date, string StartTime, string EndTime, string? EatTime, string? LaserTagTime,
     string? PartyType, string? PrivateHireKind, string? ChildName, int? AgeTurning, string ContactName, string ContactPhone, string? ContactEmail,
     int Children, int? Adults, string? Room, string Menu, string? HostUserId, string? HostName, [property: Description("Whether any are recorded. Agents can't read what they are: the person has to look in Lanyard.")] bool AllergiesGiven, string? Notes,
-    decimal? TotalPrice, decimal? DepositAmount, string Payment, decimal? BalanceDue, string? PaymentNotes, string? ImportedFrom);
+    decimal? TotalPrice, decimal? DepositAmount, string Payment, decimal? BalanceDue, string? PaymentNotes, string? ImportedFrom,
+    [property: Description("Only from lanyard_parties_get. Unread or Read if the customer typed a request when they booked on Just Step Online, which may mention allergies. Agents can't read it: the person has to look in Lanyard.")] string? BookingRequest = null);
 
 public record PartyList(int LocationId, string From, string To, List<PartyInfo> Parties);
 
@@ -21,7 +22,7 @@ public record PartyList(int LocationId, string From, string To, List<PartyInfo> 
 [McpServerToolType]
 [Authorize(Roles = "Admin,Manager")]
 [RequiresFeature(CompanyFeature.Parties)]
-public class PartyTools(IPartyBookingService parties, AgentCaller caller)
+public class PartyTools(IPartyBookingService parties, IPartyRequestService requests, AgentCaller caller)
 {
     private const int MaxDays = 92;
 
@@ -49,7 +50,13 @@ public class PartyTools(IPartyBookingService parties, AgentCaller caller)
 
     [McpServerTool(Name = "lanyard_parties_get", Title = "Get a party", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("One party booking by its id.")]
-    public async Task<PartyInfo> GetAsync(Guid partyId) => Describe(await LoadAsync(partyId));
+    public async Task<PartyInfo> GetAsync(Guid partyId)
+    {
+        PartyInfo party = Describe(await LoadAsync(partyId));
+        PartyRequestView? request = AgentCaller.Unwrap(await requests.GetAsync(await caller.GetScopeAsync(), partyId));
+
+        return party with { BookingRequest = request is null ? null : request.ReadUtc is null ? "Unread" : "Read" };
+    }
 
     [McpServerTool(Name = "lanyard_parties_options", Title = "Party types and rooms", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Party types and rooms already in use at a location. Use these spellings when adding a party.")]

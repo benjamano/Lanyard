@@ -1,4 +1,6 @@
 using Lanyard.Application.Services.BookingImport;
+using Lanyard.Infrastructure.Enum;
+using Lanyard.Infrastructure.Models;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Lanyard.Tests.Services.BookingImport;
@@ -136,6 +138,82 @@ public class JustStepReportParserTests
         Assert.IsNotNull(bookings);
         CollectionAssert.AreEqual(new[] { "8388", "8322", "9107", "8400" }, bookings.Select(b => b.Ref).ToArray());
         Assert.AreEqual("Sam Lee", bookings[1].ChildName);
+    }
+
+    private static ExternalBookingDto WithExtras(params string[] lines)
+    {
+        string food = $"""
+            <tr><td>Party Ref</td><td>Party Time</td><td>Extras</td></tr>
+            <tr><td>8322</td><td>Adventure Play Party 10:30AM - 12:30PM</td><td><table>
+              <tr><td>Title</td><td>Qty</td><td>Options</td><td>Requests</td></tr>{string.Concat(lines)}
+            </table></td></tr>
+            <tr><td colspan="12">Saturday   03-01-2026</td></tr>
+            """;
+        IReadOnlyList<ExternalBookingDto> bookings = JustStepReportParser.Parse(Fixture.Replace("""<tr><td colspan="12">Saturday   03-01-2026</td></tr>""", food))!;
+        Assert.IsTrue(bookings.Where(x => x.Ref != "8322").All(x => x.Food is null && x.Request is null), "Another party got them.");
+
+        return bookings.Single(x => x.Ref == "8322");
+    }
+
+    private static string Extra(string title, string options = "", string request = "", int qty = 1) =>
+        $"<tr><td>{title}</td><td>{qty}</td><td>{options}</td><td>{request}</td></tr>";
+
+    [TestMethod]
+    [DataRow("Choose Food Type", "Hot Food~!", 1, ImportedPartyFood.Hot)]
+    [DataRow("Choose Food Type", "Hot Food", 1, ImportedPartyFood.Hot)]
+    [DataRow("Choose Food Type", "Cold Food~!", 1, ImportedPartyFood.Cold)]
+    [DataRow("Choose Food Type", "Hot Food~!Cold Food~!", 1, ImportedPartyFood.Both)]
+    [DataRow("Hot food", "", 5, ImportedPartyFood.Hot)]
+    [DataRow("Cold lunch box", "", 9, ImportedPartyFood.Cold)]
+    [DataRow("Hot food", "", 0, null)]
+    [DataRow("Balloons", "Red", 2, null)]
+    public void Parse_ReadsTheFoodOrdered(string title, string options, int qty, ImportedPartyFood? expected)
+    {
+        Assert.AreEqual(expected, WithExtras(Extra(title, options, qty: qty)).Food);
+    }
+
+    [TestMethod]
+    public void Parse_FoodOnSeparateLines_IsBoth()
+    {
+        Assert.AreEqual(ImportedPartyFood.Both, WithExtras(Extra("Hot food"), Extra("Cold lunch box")).Food);
+    }
+
+    [TestMethod]
+    public void Parse_ReadsWhatTheCustomerTyped_AsPlainText()
+    {
+        Assert.IsNull(WithExtras(Extra("Hot food")).Request);
+        Assert.AreEqual("No nuts please\nNear the door", WithExtras(Extra("Hot food", request: " No <b>nuts</b>\n please"), Extra("Cold lunch box", request: "Near the door"), Extra("Hot food", request: "Near the door")).Request);
+
+        // Something that looks like the report's own headings or totals is still just text.
+        ExternalBookingDto odd = WithExtras(Extra("Hot food", request: "Totals for Friday 02-01-2026"));
+        Assert.AreEqual("Totals for Friday 02-01-2026", odd.Request);
+    }
+
+    [TestMethod]
+    public void Parse_LongRequest_IsCutWithoutBreakingAnEmoji()
+    {
+        Assert.AreEqual(PartyBookingRequest.MaxLength, WithExtras(Extra("Hot food", request: new string('x', 5000))).Request!.Length);
+
+        string emoji = WithExtras(Extra("Hot food", request: new string('x', PartyBookingRequest.MaxLength - 1) + "\U0001F382 and more")).Request!;
+        Assert.AreEqual(PartyBookingRequest.MaxLength - 1, emoji.Length);
+    }
+
+    [TestMethod]
+    public void ParseEmails_ReadsTheEmailForEachRef()
+    {
+        IReadOnlyDictionary<string, string> emails = JustStepReportParser.ParseEmails("""
+            <table>
+              <tr><th>Party Ref</th><th>Party Time</th><th>Contact</th><th>Tel No / Email</th><th>Party Type</th></tr>
+              <tr><td>Friday 02-01-2026</td></tr>
+              <tr><td>8388</td><td>02-01-2026</td><td>Alex Carter</td><td>07700900001 / alex@example.com</td><td>Play</td></tr>
+              <tr><td>8322</td><td>02-01-2026</td><td>Jordan Lee</td><td>07700900002 / </td><td>Play</td></tr>
+              <tr><td>Totals</td><td>2</td></tr>
+            </table>
+            """);
+
+        Assert.AreEqual(1, emails.Count);
+        Assert.AreEqual("alex@example.com", emails["8388"]);
+        Assert.AreEqual(0, JustStepReportParser.ParseEmails(Fixture).Count, "The other report has no emails.");
     }
 
     [TestMethod]

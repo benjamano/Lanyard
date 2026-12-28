@@ -66,7 +66,7 @@ public class BookingImportStaffingTests
     }
 
     private static void Fetch(Setup s, params ExternalBookingDto[] bookings) =>
-        s.Client.Setup(c => c.FetchBookingsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+        s.Client.Setup(c => c.FetchBookingsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result<IReadOnlyList<ExternalBookingDto>>.Ok(bookings));
 
     private static Task<BookingImportRunView> RunAsync(Setup s) =>

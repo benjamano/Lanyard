@@ -30,6 +30,11 @@ public sealed class BookingImportService : IBookingImportService
     private static readonly TimeOnly DefaultStart = new(9, 0);
     private static readonly TimeSpan DefaultLength = TimeSpan.FromHours(2);
 
+    // More upcoming parties than this going missing at once is more likely a bad report than cancellations:
+    // at least this many, and over one in this many of them.
+    private const int TooManyMissing = 5;
+    private const int MissingOneIn = 4;
+
     private readonly IDbContextFactory<ApplicationDbContext> _factory;
     private readonly ISystemDbContextFactory _systemFactory;
     private readonly IJustStepClient _client;
@@ -167,6 +172,159 @@ public sealed class BookingImportService : IBookingImportService
             return Result<BookingImportSettingsView>.Fail($"Failed to save booking import settings: {ex.Message}");
         }
     }
+
+    public async Task<Result<BookingImportChoicesView>> GetChoicesAsync(LocationScope scope, int locationId)
+    {
+        try
+        {
+            if (!SchedulingAccess.CanManageLocation(scope, locationId))
+            {
+                return Result<BookingImportChoicesView>.Fail(NoAccess);
+            }
+
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+            return Result<BookingImportChoicesView>.Ok(await LoadChoicesAsync(ctx, locationId));
+        }
+        catch (Exception ex)
+        {
+            return Result<BookingImportChoicesView>.Fail($"Failed to load what to bring in: {ex.Message}");
+        }
+    }
+
+    public async Task<Result<BookingImportChoicesView>> SaveChoicesAsync(LocationScope scope, BookingImportChoicesInput input, string actingUserId)
+    {
+        try
+        {
+            if (!SchedulingAccess.CanManageLocation(scope, input.LocationId))
+            {
+                return Result<BookingImportChoicesView>.Fail(NoAccess);
+            }
+
+            foreach (BookingImportTypeInput type in input.Types)
+            {
+                if (PartyStaffingRule.Normalise(type.PartyType) is not string name || name.Length > BookingImportPartyType.PartyTypeMaxLength)
+                {
+                    return Result<BookingImportChoicesView>.Fail($"A party type needs a name of up to {BookingImportPartyType.PartyTypeMaxLength} characters.");
+                }
+
+                if (type.HireKind is PrivateHireKind kind && !System.Enum.IsDefined(kind))
+                {
+                    return Result<BookingImportChoicesView>.Fail("Choose what each party type counts as.");
+                }
+            }
+
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            // The company filter means a location in another company simply isn't found.
+            Location? location = await ctx.Locations.AsNoTracking().TagWith("Location whose import choices are being saved (company filter hides other companies)").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == input.LocationId);
+            if (location is null)
+            {
+                return Result<BookingImportChoicesView>.Fail("That location wasn't found.");
+            }
+
+            DateTime now = _timeProvider.GetUtcNow().UtcDateTime;
+            BookingImportSettings? settings = await ctx.BookingImportSettings
+                .TagWith("Import settings for the location, to save what to bring in")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.LocationId == input.LocationId);
+
+            if (settings is null)
+            {
+                settings = new BookingImportSettings { CompanyId = location.CompanyId, LocationId = input.LocationId, Id = Guid.NewGuid() };
+                ctx.BookingImportSettings.Add(settings);
+            }
+
+            (settings.ImportHires, settings.ImportFood, settings.ImportRequests, settings.ImportEmail) = (input.Hires, input.Food, input.Requests, input.Email);
+            settings.UpdateDate = now;
+            settings.UpdatedByUserId = actingUserId;
+
+            Dictionary<string, BookingImportPartyType> saved = await LoadTypesAsync(ctx, input.LocationId, CancellationToken.None);
+
+            foreach (BookingImportTypeInput type in input.Types)
+            {
+                string name = PartyStaffingRule.Normalise(type.PartyType)!;
+
+                if (!saved.TryGetValue(name, out BookingImportPartyType? row))
+                {
+                    if (type.HireKind is null)
+                    {
+                        continue;
+                    }
+
+                    row = new BookingImportPartyType { Id = Guid.NewGuid(), CompanyId = location.CompanyId, LocationId = input.LocationId, PartyType = name };
+                    ctx.BookingImportPartyTypes.Add(row);
+                    saved[name] = row;
+                }
+
+                if (row.HireKind != type.HireKind)
+                {
+                    (row.HireKind, row.UpdateDate, row.UpdatedByUserId) = (type.HireKind, now, actingUserId);
+                }
+            }
+
+            if (!input.Requests)
+            {
+                List<PartyBookingRequest> requests = await ctx.PartyBookingRequests
+                    .TagWith("Typed requests at a location, to delete now that they're switched off")
+                    .TagWithCallSite()
+                    .Where(x => x.Text != null && x.PartyBooking!.LocationId == input.LocationId)
+                    .ToListAsync();
+
+                requests.ForEach(x => x.SetText(null));
+            }
+
+            await ctx.SaveChangesAsync();
+
+            return Result<BookingImportChoicesView>.Ok(await LoadChoicesAsync(ctx, input.LocationId));
+        }
+        catch (Exception ex)
+        {
+            return Result<BookingImportChoicesView>.Fail($"Failed to save what to bring in: {ex.Message}");
+        }
+    }
+
+    private async Task<BookingImportChoicesView> LoadChoicesAsync(ApplicationDbContext ctx, int locationId)
+    {
+        BookingImportSettings? settings = await ctx.BookingImportSettings
+            .AsNoTracking()
+            .TagWith("What a location brings in with its parties")
+            .TagWithCallSite()
+            .FirstOrDefaultAsync(x => x.LocationId == locationId);
+
+        DateTime now = _timeProvider.GetUtcNow().UtcDateTime;
+        var upcoming = await ctx.PartyBookings
+            .AsNoTracking()
+            .TagWith("Party types of a location's upcoming imported parties, for choosing what each counts as")
+            .TagWithCallSite()
+            .Where(x => x.LocationId == locationId && x.ExternalSource == Source && x.Status == PartyBookingStatus.Booked && x.StartUtc >= now && x.PartyType != string.Empty)
+            .GroupBy(x => x.PartyType)
+            .Select(g => new { Type = g.Key, Count = g.Count() })
+            .ToListAsync();
+
+        Dictionary<string, BookingImportPartyType> saved = await LoadTypesAsync(ctx, locationId, CancellationToken.None);
+
+        // "Play Party" and "play party " are one type.
+        List<BookingImportTypeView> types = [.. upcoming
+            .Where(x => PartyStaffingRule.Normalise(x.Type) is not null)
+            .GroupBy(x => PartyStaffingRule.Normalise(x.Type)!, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new BookingImportTypeView(g.Key, saved.GetValueOrDefault(g.Key)?.HireKind, g.Sum(x => x.Count)))];
+
+        types.AddRange(saved.Values
+            .Where(x => x.HireKind is not null && !types.Any(t => string.Equals(t.PartyType, x.PartyType, StringComparison.OrdinalIgnoreCase)))
+            .Select(x => new BookingImportTypeView(x.PartyType, x.HireKind, 0)));
+
+        return new BookingImportChoicesView(locationId, settings?.ImportHires ?? false, settings?.ImportFood ?? false,
+            settings?.ImportRequests ?? false, settings?.ImportEmail ?? false,
+            [.. types.OrderByDescending(x => x.Upcoming).ThenBy(x => x.PartyType, StringComparer.OrdinalIgnoreCase)]);
+    }
+
+    private static async Task<Dictionary<string, BookingImportPartyType>> LoadTypesAsync(ApplicationDbContext ctx, int locationId, CancellationToken ct) =>
+        (await ctx.BookingImportPartyTypes
+            .TagWith("What each imported party type counts as at a location")
+            .TagWithCallSite()
+            .Where(x => x.LocationId == locationId)
+            .ToListAsync(ct))
+        .ToDictionary(x => x.PartyType, StringComparer.OrdinalIgnoreCase);
 
     public async Task<Result<bool>> TestConnectionAsync(LocationScope scope, int locationId, string username, string? password)
     {
@@ -328,7 +486,7 @@ public sealed class BookingImportService : IBookingImportService
             DateOnly from = today.AddDays(-WindowBackDays);
             DateOnly to = today.AddDays(WindowForwardDays);
             Result<IReadOnlyList<ExternalBookingDto>> fetch = await _client.FetchBookingsAsync(
-                settings.Username, password, from, to, cancellationToken);
+                settings.Username, password, from, to, settings.ImportEmail, cancellationToken);
 
             if (!fetch.IsSuccess)
             {
@@ -340,7 +498,7 @@ public sealed class BookingImportService : IBookingImportService
                 return await SaveRunAsync(ctx, run, cancellationToken);
             }
 
-            HashSet<DateOnly> touchedDays = await ApplyBookingsAsync(ctx, companyId, locationId, fetch.Data!, from, to, startedAt, run, cancellationToken);
+            HashSet<DateOnly> touchedDays = await ApplyBookingsAsync(ctx, settings, fetch.Data!, from, to, startedAt, run, cancellationToken);
             _partySchedule?.Invalidate(locationId);
 
             if (_staffingWatch is not null && touchedDays.Count > 0)
@@ -355,7 +513,17 @@ public sealed class BookingImportService : IBookingImportService
                 ? BookingImportRunStatus.PartialSuccess
                 : anyChanges ? BookingImportRunStatus.Success : BookingImportRunStatus.NoChanges;
 
-            await ResolveAlertAsync(companyId, locationId, cancellationToken);
+            // Set when too many parties were missing to cancel them.
+            if (run.Error is string problem)
+            {
+                run.Status = BookingImportRunStatus.PartialSuccess;
+                await RaiseAlertAsync(companyId, locationId, problem, cancellationToken);
+            }
+            else
+            {
+                await ResolveAlertAsync(companyId, locationId, cancellationToken);
+            }
+
             return await SaveRunAsync(ctx, run, cancellationToken);
         }
         catch (Exception ex)
@@ -385,9 +553,10 @@ public sealed class BookingImportService : IBookingImportService
     // A booking's Lanyard status is otherwise left alone, so a local cancellation sticks.
     // Returns the venue-local days whose parties changed in a way that can change their staffing: a
     // new booking, a new time or type (both the old and the new day), or a cancellation.
-    private async Task<HashSet<DateOnly>> ApplyBookingsAsync(ApplicationDbContext ctx, int companyId, int locationId,
+    private async Task<HashSet<DateOnly>> ApplyBookingsAsync(ApplicationDbContext ctx, BookingImportSettings settings,
         IReadOnlyList<ExternalBookingDto> bookings, DateOnly from, DateOnly to, DateTime now, BookingImportRun run, CancellationToken ct)
     {
+        (int companyId, int locationId) = (run.CompanyId, run.LocationId);
         run.BookingsSeen = bookings.Count;
         HashSet<DateOnly> touchedDays = [];
 
@@ -416,6 +585,9 @@ public sealed class BookingImportService : IBookingImportService
         Dictionary<Guid, PartyParentLink> confirmed = confirmedLinks
             .GroupBy(x => x.PartyBookingId)
             .ToDictionary(x => x.Key, x => x.OrderByDescending(l => l.IsActive).ThenByDescending(l => l.TurnedOffUtc).First());
+
+        Dictionary<string, BookingImportPartyType> types = settings.ImportHires ? await LoadTypesAsync(ctx, locationId, ct) : [];
+        Dictionary<Guid, PartyBookingRequest> requests = settings.ImportRequests ? await LoadRequestsAsync(ctx, existingIds, ct) : [];
 
         foreach (ExternalBookingDto dto in unique)
         {
@@ -455,8 +627,26 @@ public sealed class BookingImportService : IBookingImportService
                 booking!.StartUtc = startUtc;
                 booking.EndUtc = endUtc;
                 booking.PartyType = dto.PartyType;
-                booking.ChildName = dto.ChildName;
-                booking.ChildAgeTurning = AgeTurning(dto.PartyDate, dto.ChildDob);
+
+                if (settings.ImportHires)
+                {
+                    ApplyHireKind(booking, types.GetValueOrDefault(PartyStaffingRule.Normalise(dto.PartyType) ?? string.Empty)?.HireKind);
+                }
+
+                // A hire has no birthday child.
+                booking.ChildName = booking.IsPrivateHire ? string.Empty : dto.ChildName;
+                booking.ChildAgeTurning = booking.IsPrivateHire ? null : AgeTurning(dto.PartyDate, dto.ChildDob);
+
+                if (settings.ImportFood && !booking.IsPrivateHire)
+                {
+                    ApplyFood(booking, dto.Food, isNew);
+                }
+
+                if (settings.ImportEmail && string.IsNullOrWhiteSpace(booking.ContactEmail))
+                {
+                    booking.ContactEmail = dto.ContactEmail;
+                }
+
                 booking.ContactName = dto.ContactName;
                 booking.ContactPhone = dto.ContactPhone;
                 // The parent's confirmed number stays until the number in Just Step changes.
@@ -473,6 +663,7 @@ public sealed class BookingImportService : IBookingImportService
                 booking.TotalPrice = dto.TotalDue;
                 booking.PaymentNotes = PaymentNote(dto);
                 booking.ExternalIsProvisional = dto.IsProvisional;
+                bool requestChanged = settings.ImportRequests && ApplyRequest(ctx, booking, dto.Request, requests, now);
 
                 if (isNew)
                 {
@@ -493,6 +684,10 @@ public sealed class BookingImportService : IBookingImportService
                     booking.ExternalLastImportedUtc = now;
                     run.Updated++;
                 }
+                else if (requestChanged)
+                {
+                    run.Updated++;
+                }
                 // Otherwise unchanged: leave the row untouched (no write, not counted).
             }
             catch (Exception ex)
@@ -502,7 +697,7 @@ public sealed class BookingImportService : IBookingImportService
             }
         }
 
-        List<PartyBooking> cancelled = await CancelDroppedBookingsAsync(ctx, locationId, refs, from, to, now, ct);
+        List<PartyBooking> cancelled = await CancelDroppedBookingsAsync(ctx, run, refs, from, to, now, ct);
         run.Updated += cancelled.Count;
         touchedDays.UnionWith(cancelled.Select(x => RotaTime.LocalDate(x.StartUtc)));
 
@@ -517,19 +712,83 @@ public sealed class BookingImportService : IBookingImportService
     private static bool AffectsStaffing(Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<PartyBooking> entry) =>
         entry.Property(x => x.StartUtc).IsModified
         || entry.Property(x => x.EndUtc).IsModified
-        || entry.Property(x => x.PartyType).IsModified;
+        || entry.Property(x => x.PartyType).IsModified
+        || entry.Property(x => x.HireKind).IsModified;
+
+    // What a person chose stays until Just Step's type counts as something else. A hire marked by hand
+    // before the import first looked at it counts as chosen.
+    private static void ApplyHireKind(PartyBooking booking, PrivateHireKind? kind)
+    {
+        if (booking.ExternalHireKind == kind)
+        {
+            return;
+        }
+
+        if (booking.ExternalHireKind is not null || booking.HireKind is null)
+        {
+            booking.HireKind = kind;
+        }
+
+        booking.ExternalHireKind = kind;
+    }
+
+    // The same for the food. Every party starts on Hot, so before the first import only Cold was chosen.
+    private static void ApplyFood(PartyBooking booking, ImportedPartyFood? food, bool isNew)
+    {
+        if (booking.ExternalFood == food)
+        {
+            return;
+        }
+
+        bool chosenHere = !isNew && booking.ExternalFood is null && booking.MenuType == PartyMenuType.Cold;
+
+        if (!chosenHere && food is ImportedPartyFood.Hot or ImportedPartyFood.Cold)
+        {
+            booking.MenuType = food == ImportedPartyFood.Cold ? PartyMenuType.Cold : PartyMenuType.Hot;
+        }
+
+        booking.ExternalFood = food;
+    }
+
+    // Only a party that is still booked and finished less than 30 days ago has its request kept, so one
+    // that has been deleted never comes back.
+    private static bool ApplyRequest(ApplicationDbContext ctx, PartyBooking booking, string? text, Dictionary<Guid, PartyBookingRequest> requests, DateTime now)
+    {
+        if (booking.Status != PartyBookingStatus.Booked || booking.EndUtc < now.AddDays(-PartyPageRules.AllergyRetentionDays))
+        {
+            text = null;
+        }
+
+        if (!requests.TryGetValue(booking.Id, out PartyBookingRequest? request))
+        {
+            if (text is null)
+            {
+                return false;
+            }
+
+            request = new PartyBookingRequest { PartyBookingId = booking.Id, CompanyId = booking.CompanyId };
+            ctx.PartyBookingRequests.Add(request);
+            requests[booking.Id] = request;
+        }
+
+        return request.SetText(text);
+    }
+
+    private static async Task<Dictionary<Guid, PartyBookingRequest>> LoadRequestsAsync(ApplicationDbContext ctx, List<Guid> bookingIds, CancellationToken ct) =>
+        await ctx.PartyBookingRequests
+            .TagWith("Typed requests of these parties, to change or delete")
+            .TagWithCallSite()
+            .Where(x => bookingIds.Contains(x.PartyBookingId))
+            .ToDictionaryAsync(x => x.PartyBookingId, ct);
 
     // Cancels still-booked imported parties inside the fetched window whose reference didn't come
     // back this time - they've been cancelled or removed in Just Step. Skips the whole step when the
-    // report came back empty, so a one-off empty response can't wipe a window of bookings.
-    private async Task<List<PartyBooking>> CancelDroppedBookingsAsync(ApplicationDbContext ctx, int locationId, List<string> seenRefs,
+    // report came back empty, so a one-off empty response can't wipe a window of bookings, or when so
+    // many upcoming parties are missing that the report is likely wrong. run.Error then says so.
+    private async Task<List<PartyBooking>> CancelDroppedBookingsAsync(ApplicationDbContext ctx, BookingImportRun run, List<string> seenRefs,
         DateOnly from, DateOnly to, DateTime now, CancellationToken ct)
     {
-        if (seenRefs.Count == 0)
-        {
-            return [];
-        }
-
+        int locationId = run.LocationId;
         DateTime windowFromUtc = RotaTime.StartOfDayUtc(from);
         DateTime windowToUtc = RotaTime.StartOfDayUtc(to.AddDays(1));
 
@@ -543,18 +802,42 @@ public sealed class BookingImportService : IBookingImportService
                 && (x.ExternalRef == null || !seenRefs.Contains(x.ExternalRef)))
             .ToListAsync(ct);
 
+        int missing = dropped.Count(x => x.StartUtc >= now);
+
+        if (missing >= TooManyMissing)
+        {
+            int upcoming = await ctx.PartyBookings
+                .TagWith("How many imported parties are still to come, to judge whether too many are missing from the report")
+                .TagWithCallSite()
+                .CountAsync(x => x.LocationId == locationId && x.ExternalSource == Source && x.Status == PartyBookingStatus.Booked
+                    && x.StartUtc >= now && x.StartUtc < windowToUtc, ct);
+
+            if (missing * MissingOneIn > upcoming)
+            {
+                run.Error = $"{missing} of {upcoming} upcoming parties are missing from Just Step Online's report, so none were cancelled. "
+                    + "Check them in Just Step Online, and cancel any that are off in Lanyard.";
+                _logger.LogWarning("{Missing} of {Upcoming} upcoming parties are missing from the Just Step report for location {LocationId}; none cancelled", missing, upcoming, locationId);
+                return [];
+            }
+        }
+
+        if (seenRefs.Count == 0 || dropped.Count == 0)
+        {
+            return [];
+        }
+
+        Dictionary<Guid, PartyBookingRequest> requests = await LoadRequestsAsync(ctx, [.. dropped.Select(x => x.Id)], ct);
+
         foreach (PartyBooking booking in dropped)
         {
+            requests.GetValueOrDefault(booking.Id)?.SetText(null);
             booking.Status = PartyBookingStatus.Cancelled;
             booking.UpdateDate = now;
             booking.UpdateByUserId = ImportUserId;
             booking.ExternalLastImportedUtc = now;
         }
 
-        if (dropped.Count > 0)
-        {
-            _logger.LogInformation("Cancelled {Count} booking(s) no longer in Just Step for location {LocationId}", dropped.Count, locationId);
-        }
+        _logger.LogInformation("Cancelled {Count} booking(s) no longer in Just Step for location {LocationId}", dropped.Count, locationId);
 
         return dropped;
     }
