@@ -9,8 +9,14 @@
         <div class="prd">
             @if (!Rule.AllOthers)
             {
-                <LyTextField Label="Party type contains" Value="@_words" ValueChanged="@(x => _words = x)" maxlength="200" autocomplete="off"
-                             @oninput="@((ChangeEventArgs e) => _words = e.Value?.ToString())" />
+                @* Not LyTextField: only @bind:event keeps up with typing while Matches follows it. *@
+                <div class="ly-field">
+                    <label class="ly-label" for="prd-words">Party type contains</label>
+                    <div class="ly-control">
+                        <input id="prd-words" class="ly-input" type="text" maxlength="@Lanyard.Infrastructure.Models.PartyRoomRule.WordsMaxLength" autocomplete="off"
+                               @bind="_words" @bind:event="oninput" />
+                    </div>
+                </div>
                 <LyCheckbox @bind-Value="_anyHire" Label="Any private hire" />
 
                 List<UpcomingPartyType> matches = Matches();
