@@ -28,10 +28,18 @@
 .bic-head { color: var(--ly-text-2); font-size: var(--ly-text-sm); }
 .bic-types b { font-weight: 600; overflow-wrap: anywhere; }
 .bic-types small { display: block; color: var(--ly-text-2); font-size: var(--ly-text-sm); }
+.bic ::deep .ly-switch small { display: block; color: var(--ly-text-2); font-size: var(--ly-text-sm); }
+.bic-past { display: flex; align-items: flex-end; gap: 12px; }
+.bic-past ::deep .ly-field { width: 220px; }
+/* The date box is a little taller than a button: level with its middle, not its foot. */
+.bic-past ::deep .ly-btn { margin-bottom: 2px; }
 .bic ::deep .ly-savebar { margin-top: 0; }
 
 @media (max-width: 767.98px) {
     .bic-card { padding: 16px; }
+    .bic-past { flex-direction: column; align-items: stretch; }
+    .bic-past ::deep .ly-field { width: 100%; }
+    .bic-past ::deep .ly-btn { margin-bottom: 0; }
     .bic-types > * { grid-template-columns: minmax(0, 1fr); gap: 8px; }
     .bic-types .bic-head { display: none; }
     .bic-types .bic-head + * { border-top: 0; }

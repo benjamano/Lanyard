@@ -409,7 +409,7 @@ public class PartyRoomAssignerTests
 
         async Task<BookingImportRunView> RunAsync(params ExternalBookingDto[] rows)
         {
-            client.Setup(c => c.FetchBookingsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            client.Setup(c => c.FetchBookingsAsync(It.IsAny<JustStepVisit>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(Result<IReadOnlyList<ExternalBookingDto>>.Ok(rows));
 
             return await import.RunImportAsync(company.Id, location.Id, BookingImportTrigger.Scheduled);
@@ -450,7 +450,7 @@ public class PartyRoomAssignerTests
 
         foreach (string unreadable in new[] { JustStepClient.ReportChangedMessage, JustStepClient.PageTooLongMessage })
         {
-            client.Setup(c => c.FetchBookingsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            client.Setup(c => c.FetchBookingsAsync(It.IsAny<JustStepVisit>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(Result<IReadOnlyList<ExternalBookingDto>>.Fail(unreadable));
 
             BookingImportRunView failed = await import.RunImportAsync(company.Id, location.Id, BookingImportTrigger.Scheduled);

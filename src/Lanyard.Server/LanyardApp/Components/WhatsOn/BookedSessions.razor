@@ -1,0 +1,64 @@
+@* A day's booked sessions and how full each one is. Totals only: Lanyard never has the names. *@
+
+@if (Sessions.Count > 0)
+{
+    <section class="bs">
+        <h2>Sessions</h2>
+        <ul>
+            @foreach (WhatsOnSession session in Sessions)
+            {
+                <li @key="session.Id">
+                    <time>@RotaFormat.LocalTime(session.StartUtc) – @RotaFormat.LocalTime(session.EndUtc)</time>
+                    <h3>@session.Name</h3>
+                    <p class="bs-booked">
+                        @* Without the adults it isn't how many people there are, so it says what it is. *@
+                        <span>
+                            <strong>@session.Booked</strong>
+                            @(session.Adults is null ? session.Children == 1 ? "child booked" : "children booked"
+                                : session.Places is int places ? $"of {places} booked" : "booked")
+                        </span>
+                        @if (session.PlacesLeft is int left && session.EndUtc > Now)
+                        {
+                            <span class="bs-left">@left left online</span>
+                        }
+                    </p>
+                    @if (session is { Places: int most, Adults: not null })
+                    {
+                        <div class="bs-meter" aria-hidden="true"><i style="width:@Percent(session.Booked, most)%"></i></div>
+                    }
+                    <p class="bs-who">
+                        @if (session.Adults is int adults)
+                        {
+                            <span>@WhatsOnFormat.Plural(session.Children, "child", "children")</span>
+                            <span>@WhatsOnFormat.Plural(adults, "adult", "adults")</span>
+                        }
+                        <span>@WhatsOnFormat.Plural(session.Bookings, "booking", "bookings")</span>
+                    </p>
+                </li>
+            }
+        </ul>
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<WhatsOnSession> Sessions { get; set; } = [];
+
+    private static DateTime Now => DateTime.UtcNow;
+
+    private static int Percent(int booked, int places) => Math.Min(100, (int)Math.Round(100.0 * booked / places));
+
+    /// <summary>"281 children, 179 adults" for all of them, or null with nobody booked.</summary>
+    public static string? Total(IEnumerable<WhatsOnSession> sessions)
+    {
+        List<WhatsOnSession> booked = [.. sessions.Where(x => x.Bookings > 0)];
+
+        if (booked.Count == 0)
+        {
+            return null;
+        }
+
+        string children = WhatsOnFormat.Plural(booked.Sum(x => x.Children), "child", "children");
+
+        return booked.All(x => x.Adults is not null) ? $"{children}, {WhatsOnFormat.Plural(booked.Sum(x => x.Adults!.Value), "adult", "adults")}" : children;
+    }
+}

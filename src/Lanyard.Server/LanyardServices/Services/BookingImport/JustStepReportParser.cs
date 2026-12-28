@@ -242,9 +242,9 @@ public static partial class JustStepReportParser
         return text.Length == 0 ? null : text;
     }
 
-    private static string LettersOnly(string value) => string.Concat(value.Where(char.IsAsciiLetter)).ToLowerInvariant();
+    internal static string LettersOnly(string value) => string.Concat(value.Where(char.IsAsciiLetter)).ToLowerInvariant();
 
-    private static string Collapse(string? value) => WhitespaceRun().Replace(value ?? string.Empty, " ").Trim();
+    internal static string Collapse(string? value) => WhitespaceRun().Replace(value ?? string.Empty, " ").Trim();
 
     // "Lewis Kelley,2016-01-02,Boy" -> name + DOB. The 1970-01-01 placeholder means "not entered".
     private static (string Name, DateOnly? Dob) ParseChild(string cell)
@@ -264,7 +264,7 @@ public static partial class JustStepReportParser
 
     // Pulls up to two clock times out of free text, e.g. "11:30AM - 01:30PM", "4.30pm to 6.30pm",
     // "Adventure Play Party10:30AM - 12:30PM". A time with no am/pm takes it from the other one.
-    private static (TimeOnly? Start, TimeOnly? End) ParseTimes(string text)
+    internal static (TimeOnly? Start, TimeOnly? End) ParseTimes(string text)
     {
         MatchCollection matches = TimeToken().Matches(text);
 
@@ -326,23 +326,23 @@ public static partial class JustStepReportParser
         return decimal.TryParse(cleaned, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal value) ? value : null;
     }
 
-    private static int ParseInt(string cell)
+    internal static int ParseInt(string cell)
     {
         string digits = NonDigits().Replace(cell, string.Empty);
         return int.TryParse(digits, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value) ? value : 0;
     }
 
-    private static DateOnly? ParseUkDate(string value) =>
+    internal static DateOnly? ParseUkDate(string value) =>
         DateOnly.TryParseExact(value, "dd-MM-yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date) ? date : null;
 
     [GeneratedRegex(@"^(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\s+(?<date>\d{2}-\d{2}-\d{4})$", RegexOptions.IgnoreCase)]
-    private static partial Regex DayHeader();
+    internal static partial Regex DayHeader();
 
     [GeneratedRegex(@"^Totals for (?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b", RegexOptions.IgnoreCase)]
-    private static partial Regex DayTotals();
+    internal static partial Regex DayTotals();
 
     [GeneratedRegex(@"^\d+$")]
-    private static partial Regex AllDigits();
+    internal static partial Regex AllDigits();
 
     [GeneratedRegex(@"(?<h>\d{1,2})[:.](?<m>\d{2})\s*(?<ap>am|pm)?", RegexOptions.IgnoreCase)]
     private static partial Regex TimeToken();

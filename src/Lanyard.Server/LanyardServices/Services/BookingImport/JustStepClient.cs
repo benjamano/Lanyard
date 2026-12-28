@@ -19,6 +19,10 @@ public sealed partial class JustStepClient(IHttpClientFactory httpClientFactory,
     private const string LoginPath = "/admin/login";
     private const string ReportPagePath = "/admin/booking-reports";
     private const string ReportDataPath = "/admin/booking-report-list";
+    private const string TicketPagePath = "/admin/other-booking-reports";
+    private const string TicketDataPath = "/admin/other-booking-report-list";
+    // Without the slash it only forwards here, and redirects aren't followed.
+    private const string HomePath = "/admin/";
 
     // Shown when Just Step turns down the email/password. The import records these runs as
     // Login failed, so it matches on this exact text rather than a loose substring.
@@ -32,11 +36,20 @@ public sealed partial class JustStepClient(IHttpClientFactory httpClientFactory,
     public const string ReportChangedMessage =
         "Just Step Online's booking report looked different than expected, so nothing was imported.";
 
+    public const string SessionsChangedMessage =
+        "Just Step Online's ticket report looked different than expected, so no sessions were changed.";
+
     public const string PageTooLongMessage =
         "Just Step Online sent a page that was too long to read in full, so nothing was imported.";
 
     public const int MaxResponseBytes = 8 * 1024 * 1024;
     private static readonly TimeSpan OverallTimeout = TimeSpan.FromSeconds(45);
+
+    // Several small pages, one after another.
+    private static readonly TimeSpan SessionsTimeout = TimeSpan.FromMinutes(2);
+
+    // How many single days are asked for when a longer report doesn't settle how many adults came.
+    private const int MaxSingleDays = 31;
 
     public async Task<Result<bool>> TestLoginAsync(string username, string password, CancellationToken cancellationToken = default)
     {
@@ -65,64 +78,21 @@ public sealed partial class JustStepClient(IHttpClientFactory httpClientFactory,
         }
     }
 
-    public async Task<Result<IReadOnlyList<ExternalBookingDto>>> FetchBookingsAsync(
-        string username, string password, DateOnly from, DateOnly to, bool withEmails, CancellationToken cancellationToken = default)
-    {
-        using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(OverallTimeout);
-
-        try
+    public Task<Result<IReadOnlyList<ExternalBookingDto>>> FetchBookingsAsync(
+        JustStepVisit visit, DateOnly from, DateOnly to, bool withEmails, CancellationToken cancellationToken = default) =>
+        ReadAsync<IReadOnlyList<ExternalBookingDto>>(visit, OverallTimeout, cancellationToken, async (client, timeout) =>
         {
-            HttpClient client = httpClientFactory.CreateClient(HttpClientName);
-            Dictionary<string, string> cookies = [];
-
-            Result<bool> login = await SignInAsync(client, cookies, username, password, timeout.Token);
-            if (!login.IsSuccess)
+            Result<Dictionary<string, string>> page = await OpenReportAsync(client, visit, ReportPagePath, null, timeout);
+            if (page.Data is not { } headers)
             {
-                return Result<IReadOnlyList<ExternalBookingDto>>.Fail(login.Error!);
+                return Result<IReadOnlyList<ExternalBookingDto>>.Fail(page.Error!);
             }
 
-            // The report page carries the CSRF token the AJAX endpoint checks.
-            (string reportPage, _, string? reportRedirect) = await SendAsync(client, HttpMethod.Get, ReportPagePath, cookies, null, null, timeout.Token);
-
-            // Checked before the token: the verify page has its own forms, so it carries a token too.
-            if (IsEmailVerificationGate(reportRedirect, reportPage))
+            Dictionary<string, string> form = ReportForm(from, to, "2", "2");
+            Result<string> report = await PostReportAsync(client, visit, ReportDataPath, form, headers, "booking report", timeout);
+            if (report.Data is not string reportHtml)
             {
-                return Result<IReadOnlyList<ExternalBookingDto>>.Fail(EmailVerificationMessage);
-            }
-
-            string? csrf = ExtractCsrfToken(reportPage);
-
-            if (csrf is null)
-            {
-                return Result<IReadOnlyList<ExternalBookingDto>>.Fail("Signed in, but Just Step Online's report page looked different than expected.");
-            }
-
-            Dictionary<string, string> form = new()
-            {
-                ["fromdate"] = from.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture),
-                ["todate"] = to.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture),
-                ["report_type"] = "2",
-                ["is_report"] = "2",
-                ["report_by"] = "-1"
-            };
-
-            Dictionary<string, string> headers = new()
-            {
-                ["X-CSRF-TOKEN"] = csrf,
-                ["X-Requested-With"] = "XMLHttpRequest"
-            };
-
-            (string reportHtml, HttpStatusCode status, string? reportDataRedirect) = await SendAsync(client, HttpMethod.Post, ReportDataPath, cookies, form, headers, timeout.Token);
-
-            if (IsEmailVerificationGate(reportDataRedirect, reportHtml))
-            {
-                return Result<IReadOnlyList<ExternalBookingDto>>.Fail(EmailVerificationMessage);
-            }
-
-            if (status != HttpStatusCode.OK || string.IsNullOrWhiteSpace(reportHtml))
-            {
-                return Result<IReadOnlyList<ExternalBookingDto>>.Fail($"Just Step Online's booking report returned {(int)status}.");
+                return Result<IReadOnlyList<ExternalBookingDto>>.Fail(report.Error!);
             }
 
             IReadOnlyList<ExternalBookingDto>? bookings = JustStepReportParser.Parse(reportHtml);
@@ -134,26 +104,226 @@ public sealed partial class JustStepClient(IHttpClientFactory httpClientFactory,
             if (withEmails && bookings.Count > 0)
             {
                 form["report_type"] = "3";
-                IReadOnlyDictionary<string, string> emails = await FetchEmailsAsync(client, cookies, form, headers, timeout.Token, cancellationToken);
+                IReadOnlyDictionary<string, string> emails = await FetchEmailsAsync(client, visit.Cookies, form, headers, timeout, cancellationToken);
                 bookings = [.. bookings.Select(x => emails.TryGetValue(x.Ref, out string? email) ? x with { ContactEmail = email } : x)];
             }
 
             return Result<IReadOnlyList<ExternalBookingDto>>.Ok(bookings);
+        });
+
+    public Task<Result<ExternalSessionsDto>> FetchSessionsAsync(
+        JustStepVisit visit, DateOnly from, DateOnly to, IReadOnlyCollection<DateOnly> placesDays, CancellationToken cancellationToken = default) =>
+        ReadAsync<ExternalSessionsDto>(visit, SessionsTimeout, cancellationToken, async (client, timeout) =>
+        {
+            IReadOnlyList<string> events = [];
+            Result<Dictionary<string, string>> page = await OpenReportAsync(client, visit, TicketPagePath, x => events = JustStepSessionParser.ParseEvents(x), timeout);
+            if (page.Data is not { } headers)
+            {
+                return Result<ExternalSessionsDto>.Fail(page.Error!);
+            }
+
+            Result<string> report = await PostReportAsync(client, visit, TicketDataPath, TicketForm(from, to, "3", "2"), headers, "ticket report", timeout);
+            if (report.Data is not string html)
+            {
+                return Result<ExternalSessionsDto>.Fail(report.Error!);
+            }
+
+            // Bookings with no list of events to name them from means that page has changed.
+            if (JustStepSessionParser.ParseTickets(html, events) is not { } tickets || (tickets.Count > 0 && events.Count == 0))
+            {
+                return Result<ExternalSessionsDto>.Fail(SessionsChangedMessage);
+            }
+
+            // Places first: they can't be read once the day has gone, and settling the adults can use up the time.
+            Dictionary<DateOnly, IReadOnlyList<JustStepSessionParser.DeskSlot>> desk = placesDays.Count == 0 || events.Count == 0 ? []
+                : await FetchPlacesAsync(client, visit, events, placesDays, timeout, cancellationToken);
+            Dictionary<string, int> adults = tickets.Count == 0 ? [] : await FetchAdultsAsync(client, visit, headers, tickets, from, to, timeout, cancellationToken);
+
+            return Result<ExternalSessionsDto>.Ok(JustStepSessionParser.Count(tickets, adults, desk));
+        });
+
+    // The daily report is the only one with adults, but it doesn't say which day each booking is for. The
+    // ones that leaves in doubt are settled by asking for their day on its own. Bookings are worth counting
+    // without it, so trouble here leaves the rest unknown rather than failing the import.
+    private async Task<Dictionary<string, int>> FetchAdultsAsync(HttpClient client, JustStepVisit visit, Dictionary<string, string> headers,
+        IReadOnlyList<JustStepSessionParser.Ticket> tickets, DateOnly from, DateOnly to, CancellationToken timeout, CancellationToken cancellationToken)
+    {
+        Dictionary<string, int> adults = [];
+
+        try
+        {
+            adults = JustStepSessionParser.MatchAdults(tickets, await DailyAsync(from, to));
+            List<DateOnly> unsettled = from == to ? []
+                : [.. tickets.Where(x => !adults.ContainsKey(x.Ref)).Select(x => x.Date).Distinct().Order().Take(MaxSingleDays)];
+
+            foreach (DateOnly day in unsettled)
+            {
+                foreach ((string reference, int count) in JustStepSessionParser.MatchAdults(tickets.Where(x => x.Date == day), await DailyAsync(day, day)))
+                {
+                    adults[reference] = count;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is ResponseTooLongException or HttpRequestException
+            || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            logger.LogInformation("Just Step daily report failed: {Error}", ex.Message);
+        }
+
+        int unknown = tickets.Count(x => !adults.ContainsKey(x.Ref));
+        if (unknown > 0)
+        {
+            logger.LogWarning("Just Step's daily report didn't settle the adults on {Unknown} of {Tickets} ticket bookings", unknown, tickets.Count);
+        }
+
+        return adults;
+
+        async Task<IReadOnlyList<JustStepSessionParser.DailyRow>> DailyAsync(DateOnly first, DateOnly last)
+        {
+            Result<string> daily = await PostReportAsync(client, visit, TicketDataPath, TicketForm(first, last, "1", "1"), headers, "daily report", timeout);
+            return (daily.Data is string html ? JustStepSessionParser.ParseDaily(html) : null) ?? [];
+        }
+    }
+
+    // How many places each session has. Bookings are worth counting without it, so trouble here never
+    // fails the import: what was read before the trouble is kept.
+    private async Task<Dictionary<DateOnly, IReadOnlyList<JustStepSessionParser.DeskSlot>>> FetchPlacesAsync(HttpClient client, JustStepVisit visit,
+        IReadOnlyList<string> events, IReadOnlyCollection<DateOnly> days, CancellationToken timeout, CancellationToken cancellationToken)
+    {
+        Dictionary<DateOnly, IReadOnlyList<JustStepSessionParser.DeskSlot>> read = [];
+
+        try
+        {
+            (string home, HttpStatusCode homeStatus, _) = await SendAsync(client, HttpMethod.Get, HomePath, visit.Cookies, null, null, timeout);
+            IReadOnlyList<string> desks = homeStatus == HttpStatusCode.OK ? JustStepSessionParser.ParseDeskPaths(home, new Uri(BaseUrl)) : [];
+
+            foreach (DateOnly day in days)
+            {
+                List<(string Desk, IReadOnlyList<JustStepSessionParser.DeskSlot> Slots)> answers = [];
+
+                foreach (string desk in desks)
+                {
+                    (string json, HttpStatusCode status, _) = await SendAsync(client, HttpMethod.Get, $"{desk}/day?date={day:yyyy-MM-dd}", visit.Cookies, null,
+                        new() { ["X-Requested-With"] = "XMLHttpRequest" }, timeout);
+
+                    if (status == HttpStatusCode.OK && JustStepSessionParser.ParseDesk(json, events) is { } slots)
+                    {
+                        answers.Add((desk, slots));
+                    }
+                }
+
+                // The other desk only sells parties, so it isn't asked again once this one is known.
+                if (answers.FirstOrDefault(x => x.Slots.Count > 0) is { Desk: string tickets })
+                {
+                    desks = [tickets];
+                }
+
+                // With no desk to ask, the day hasn't been read, which isn't the same as nothing being on sale.
+                if (answers.Count > 0 && (answers.Count == desks.Count || answers.Any(x => x.Slots.Count > 0)))
+                {
+                    read[day] = [.. answers.SelectMany(x => x.Slots)];
+                }
+            }
+        }
+        catch (Exception ex) when (ex is ResponseTooLongException or HttpRequestException
+            || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            logger.LogInformation("Just Step booking desk failed: {Error}", ex.Message);
+        }
+
+        if (read.Values.All(x => x.Count == 0))
+        {
+            logger.LogWarning("Just Step's booking desk had no session places that could be read for {Days} day(s)", days.Count);
+        }
+
+        return read;
+    }
+
+    // Signs in unless this visit already has, then reads, with one time limit for the lot.
+    private async Task<Result<T>> ReadAsync<T>(JustStepVisit visit, TimeSpan limit, CancellationToken cancellationToken, Func<HttpClient, CancellationToken, Task<Result<T>>> read)
+    {
+        using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(limit);
+
+        try
+        {
+            HttpClient client = httpClientFactory.CreateClient(HttpClientName);
+
+            if (!visit.SignedIn)
+            {
+                Result<bool> login = await SignInAsync(client, visit.Cookies, visit.Username, visit.Password, timeout.Token);
+                if (!login.IsSuccess)
+                {
+                    return Result<T>.Fail(login.Error!);
+                }
+
+                visit.SignedIn = true;
+            }
+
+            return await read(client, timeout.Token);
         }
         catch (ResponseTooLongException)
         {
-            return Result<IReadOnlyList<ExternalBookingDto>>.Fail(PageTooLongMessage);
+            return Result<T>.Fail(PageTooLongMessage);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return Result<IReadOnlyList<ExternalBookingDto>>.Fail("Just Step Online took too long to answer.");
+            return Result<T>.Fail("Just Step Online took too long to answer.");
         }
         catch (HttpRequestException ex)
         {
             logger.LogInformation("Just Step booking fetch failed: {Error}", ex.Message);
-            return Result<IReadOnlyList<ExternalBookingDto>>.Fail("Couldn't reach Just Step Online. Check the connection and try again.");
+            return Result<T>.Fail("Couldn't reach Just Step Online. Check the connection and try again.");
         }
     }
+
+    // Each report page carries the CSRF token its AJAX endpoint checks. Returns the headers to send there.
+    private async Task<Result<Dictionary<string, string>>> OpenReportAsync(HttpClient client, JustStepVisit visit, string path, Action<string>? readPage, CancellationToken ct)
+    {
+        (string page, _, string? redirect) = await SendAsync(client, HttpMethod.Get, path, visit.Cookies, null, null, ct);
+
+        // Checked before the token: the verify page has its own forms, so it carries a token too.
+        if (IsEmailVerificationGate(redirect, page))
+        {
+            return Result<Dictionary<string, string>>.Fail(EmailVerificationMessage);
+        }
+
+        if (ExtractCsrfToken(page) is not string csrf)
+        {
+            return Result<Dictionary<string, string>>.Fail("Signed in, but Just Step Online's report page looked different than expected.");
+        }
+
+        readPage?.Invoke(page);
+
+        return Result<Dictionary<string, string>>.Ok(new() { ["X-CSRF-TOKEN"] = csrf, ["X-Requested-With"] = "XMLHttpRequest" });
+    }
+
+    private async Task<Result<string>> PostReportAsync(HttpClient client, JustStepVisit visit, string path, Dictionary<string, string> form,
+        Dictionary<string, string> headers, string name, CancellationToken ct)
+    {
+        (string html, HttpStatusCode status, string? redirect) = await SendAsync(client, HttpMethod.Post, path, visit.Cookies, form, headers, ct);
+
+        if (IsEmailVerificationGate(redirect, html))
+        {
+            return Result<string>.Fail(EmailVerificationMessage);
+        }
+
+        return status != HttpStatusCode.OK || string.IsNullOrWhiteSpace(html)
+            ? Result<string>.Fail($"Just Step Online's {name} returned {(int)status}.")
+            : Result<string>.Ok(html);
+    }
+
+    private static Dictionary<string, string> ReportForm(DateOnly from, DateOnly to, string type, string isReport) => new()
+    {
+        ["fromdate"] = from.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture),
+        ["todate"] = to.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture),
+        ["report_type"] = type,
+        ["is_report"] = isReport,
+        ["report_by"] = "-1"
+    };
+
+    private static Dictionary<string, string> TicketForm(DateOnly from, DateOnly to, string type, string isReport) =>
+        new(ReportForm(from, to, type, isReport)) { ["event_id"] = string.Empty, ["event_timeslot_id"] = string.Empty };
 
     // The parties are worth having without their emails, so trouble here never fails the import.
     private async Task<IReadOnlyDictionary<string, string>> FetchEmailsAsync(HttpClient client, Dictionary<string, string> cookies,

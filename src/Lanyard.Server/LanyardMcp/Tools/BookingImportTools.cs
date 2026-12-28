@@ -8,7 +8,8 @@ using ModelContextProtocol.Server;
 
 namespace Lanyard.Mcp.Tools;
 
-public record ImportRunInfo(string Started, string? Finished, string Status, string StartedBy, int Seen, int Imported, int Updated, int Skipped, int Failed, string? Error);
+public record ImportRunInfo(string Started, string? Finished, string Status, string StartedBy, int Seen, int Imported, int Updated, int Skipped, int Failed, string? Error,
+    [property: Description("Bookings counted into sessions, how many sessions changed, and what went wrong with them.")] int SessionBookings, int SessionsChanged, string? SessionsError);
 
 public record ImportSettings(
     int LocationId, bool On,
@@ -18,7 +19,8 @@ public record ImportSettings(
 public record ImportChoices(
     bool PrivateHires, bool Food,
     [property: Description("Requests customers typed when booking, which may mention allergies. Staff read them on the party's page; agents can't.")] bool TypedRequests,
-    bool ContactEmails, List<ImportPartyType> PartyTypes);
+    bool ContactEmails,
+    [property: Description("How many people are booked into sessions, as totals without names.")] bool BookedSessions, int UpcomingSessionBookings, List<ImportPartyType> PartyTypes);
 
 public record ImportPartyType(string JustStepType, [property: Description("Party, PlayOnly, LaserTagAndPlay or LaserTagOnly. The last three are private hires.")] string CountsAs, int UpcomingParties);
 
@@ -43,16 +45,17 @@ public class BookingImportTools(IBookingImportService import, AgentCaller caller
 
         return new ImportSettings(location, saved.Enabled, saved.HasPassword && !string.IsNullOrWhiteSpace(saved.Username),
             saved.FrequencyHours, saved.ActiveStartHour, saved.ActiveEndHour, [.. runs.Select(Describe)], new ImportChoices(
-                choices.Hires, choices.Food, choices.Requests, choices.Email, [.. choices.Types.Select(x => new ImportPartyType(x.PartyType, x.HireKind?.ToString() ?? Party, x.Upcoming))]));
+                choices.Hires, choices.Food, choices.Requests, choices.Email, choices.Sessions, choices.UpcomingSessionBookings, [.. choices.Types.Select(x => new ImportPartyType(x.PartyType, x.HireKind?.ToString() ?? Party, x.Upcoming))]));
     }
 
     [McpServerTool(Name = "lanyard_booking_import_bring_in", Title = "Change what the booking import brings in", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Changes what comes in with a location's parties from Just Step Online, from the next import. Only what you pass is changed.")]
+    [Description("Changes what comes in as well as a location's parties from Just Step Online, from the next import. Only what you pass is changed.")]
     public async Task<ImportSettings> BringInAsync(
         [Description("Mark parties as private hires, by what their party type counts as.")] bool? privateHires = null,
         [Description("Set hot or cold food from what was ordered.")] bool? food = null,
         [Description("Requests customers typed when booking. Switching this off deletes the ones already brought in at the location.")] bool? typedRequests = null,
         [Description("The contact's email, where the party has none.")] bool? contactEmails = null,
+        [Description("How many people are booked into sessions, such as open play, as totals. Switching this off hides the ones still to come.")] bool? bookedSessions = null,
         [Description("One party type to change, as Just Step Online writes it. See lanyard_booking_import_get.")] string? justStepType = null,
         [Description("What that type counts as: Party, or for a private hire PlayOnly, LaserTagAndPlay or LaserTagOnly.")] string? countsAs = null,
         [Description("Leave out for your current location.")] int? locationId = null)
@@ -73,10 +76,18 @@ public class BookingImportTools(IBookingImportService import, AgentCaller caller
         }
 
         AgentCaller.Unwrap(await import.SaveChoicesAsync(await caller.GetScopeAsync(), new BookingImportChoicesInput(
-            location, privateHires ?? saved.Hires, food ?? saved.Food, typedRequests ?? saved.Requests, contactEmails ?? saved.Email, types), await caller.GetUserIdAsync()));
+            location, privateHires ?? saved.Hires, food ?? saved.Food, typedRequests ?? saved.Requests, contactEmails ?? saved.Email, bookedSessions ?? saved.Sessions, types), await caller.GetUserIdAsync()));
 
         return await GetAsync(location);
     }
+
+    [McpServerTool(Name = "lanyard_booking_import_past_sessions", Title = "Bring in past sessions", Destructive = true, Idempotent = true, OpenWorld = true, UseStructuredContent = true)]
+    [Description("Counts how many people were booked into past sessions, from a day up to a week ago, as totals only. Booked sessions must be switched on. "
+        + "A year takes about a minute. If this stops waiting it still finishes: see the runs in lanyard_booking_import_get.")]
+    public async Task<ImportRunInfo> PastSessionsAsync(
+        [Description("First day, yyyy-MM-dd. 2021-01-01 is the earliest.")] string from,
+        [Description("Leave out for your current location.")] int? locationId = null) =>
+        Describe(AgentCaller.Unwrap(await import.BringInPastSessionsAsync(await caller.GetScopeAsync(), await caller.ResolveLocationAsync(locationId), AgentCaller.ParseDate(from, nameof(from)))));
 
     [McpServerTool(Name = "lanyard_booking_import_update", Title = "Change booking import", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Switches a location's booking import on or off, changes when it runs, or saves a new Just Step Online login. Only what you pass is changed. "
@@ -117,5 +128,6 @@ public class BookingImportTools(IBookingImportService import, AgentCaller caller
     private async Task<BookingImportSettingsView> LoadAsync(int location) => AgentCaller.Unwrap(await import.GetSettingsAsync(await caller.GetScopeAsync(), location));
 
     private static ImportRunInfo Describe(BookingImportRunView x) => new(
-        AgentText.DateAndTime(x.StartedAtUtc), AgentText.DateAndTime(x.CompletedAtUtc), x.Status.ToString(), x.Trigger.ToString(), x.BookingsSeen, x.Imported, x.Updated, x.Skipped, x.Failed, x.Error);
+        AgentText.DateAndTime(x.StartedAtUtc), AgentText.DateAndTime(x.CompletedAtUtc), x.Status.ToString(), x.Trigger.ToString(), x.BookingsSeen, x.Imported, x.Updated, x.Skipped, x.Failed, x.Error,
+        x.SessionsSeen, x.SessionsChanged, x.SessionsError);
 }

@@ -1,14 +1,17 @@
 <HelpTab>
     <FluentText>
         <strong>Import runs</strong> lists the recent imports for this location, newest first: when each ran, whether
-        it was the scheduled run or a <strong>Run now</strong>, how it ended, and how many bookings it brought in.
+        it was the scheduled run, a <strong>Run now</strong> or <strong>Past sessions</strong>, how it ended, and how many bookings it
+        brought in or sessions it changed.
     </FluentText>
     <ul>
         <li><strong>Success</strong>: the import ran and bookings were created or updated. <strong>No changes</strong>
             means it ran fine but nothing had changed since last time.</li>
         <li><strong>Partial</strong>: it ran but some bookings couldn't be read; the rest still came in. It's also shown when five or
             more upcoming parties, and over a quarter of them, are missing from Just Step Online at once. None of them are cancelled:
-            check Just Step Online, then cancel any that really are off in Parties.</li>
+            check Just Step Online, then cancel any that really are off in Parties. The same goes for booked sessions: the missing ones keep
+            their numbers, and if they really are off, switching <strong>Booked sessions</strong> off and on again clears them. Parties and booked sessions are read separately, so if only one of
+            them goes wrong the run is Partial and says why.</li>
         <li><strong>Sign-in failed</strong>: the saved email or password was rejected. <strong>Failed</strong>: the
             site couldn't be reached, its booking report had changed or was cut off, or something else went wrong.
             Nothing is imported or cancelled when that happens. Point at the red <strong>i</strong> beside a run to see why it failed.</li>
