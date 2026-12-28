@@ -40,6 +40,11 @@ public static class PartyDayText
     // "Oscar" from "Oscar, 9".
     public static string FirstName(PartyDayParty party) => party.IsPrivateHire ? party.ShortTitle : party.ShortTitle.Split(',')[0];
 
+    // "Oscar is due (Party room 2) at 14:00", or when it needs the room if that's later than it arrives.
+    public static string Clash(PartyDayParty next) => next.RoomFromUtc > next.StartUtc
+        ? $"{FirstName(next)} needs {next.Place} at {RotaFormat.LocalTime(next.NeedsRoomUtc)}"
+        : $"{FirstName(next)} is due ({next.Place}) at {RotaFormat.LocalTime(next.NeedsRoomUtc)}";
+
     public static string People(PartyDayParty party) => party.IsPrivateHire
         ? WhatsOnFormat.Plural(party.Guests, "guest", "guests")
         : WhatsOnFormat.Plural(party.Guests, "child", "children");

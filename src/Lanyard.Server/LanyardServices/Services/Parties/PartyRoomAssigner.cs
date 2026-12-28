@@ -164,7 +164,7 @@ public class PartyRoomAssigner(TimeProvider timeProvider, ILogger<PartyRoomAssig
     {
         List<PartyBooking> bookings = await LoadBookingsAsync(ctx, changed.LocationId, changed.Days, cancellationToken);
         HashSet<Guid> moved = [.. bookings.Where(x => HasMoved(ctx.Entry(x))).Select(x => x.Id)];
-        HashSet<Guid> retyped = [.. bookings.Where(x => HasNewType(ctx.Entry(x))).Select(x => x.Id)];
+        HashSet<Guid> retyped = [.. bookings.Where(x => HasNewType(ctx.Entry(x)) || LeavesWholeVenue(ctx.Entry(x))).Select(x => x.Id)];
         Dictionary<Guid, PartyPlace> plan = PartyRoomRules.Plan(setup, bookings, changed.Days.ToHashSet(), moved, retyped, _timeProvider.GetUtcNow().UtcDateTime);
         int count = 0;
 
@@ -295,6 +295,14 @@ public class PartyRoomAssigner(TimeProvider timeProvider, ILogger<PartyRoomAssig
         || entry.Property(x => x.EndUtc).IsModified
         || entry.Property(x => x.LocationId).IsModified
         || entry.Property(x => x.Status).IsModified;
+
+    // Someone has just picked a room for a party that had them all. Its rule says whether it can have one.
+    private static bool LeavesWholeVenue(EntityEntry<PartyBooking> entry) =>
+        entry.State == EntityState.Modified
+        && entry.Entity.RoomSource == PartyRoomSource.Person
+        && PartyRooms.Normalise(entry.Property(x => x.Room).OriginalValue) is null
+        && (entry.Property(x => x.RoomSource).OriginalValue == PartyRoomSource.WholeVenue
+            || entry.Property(x => x.HireKind).OriginalValue == PrivateHireKind.LaserTagAndPlay);
 
     // Its own details now say it's another kind of party, so another rule may be the one for it.
     private static bool HasNewType(EntityEntry<PartyBooking> entry) =>

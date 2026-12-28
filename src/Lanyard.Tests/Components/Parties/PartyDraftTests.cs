@@ -44,6 +44,66 @@ public class PartyDraftTests
         Assert.IsFalse(draft.IsDirty);
     }
 
+    private static readonly PartyRoomSetup RoomRules = new(
+        [new PartyRoomPick(["shoot"], AnyPrivateHire: true, AllOthers: false, WholeVenue: true, []), new PartyRoomPick([], false, AllOthers: true, false, ["Party room 1"])],
+        ["Party room 1"], 30, null);
+
+    private static PartyDraft FutureDraft(string? room = "Party room 1") => PartyDraft.New(1, RotaTime.Today(DateTime.UtcNow).AddDays(30), new TimeOnly(12, 0), room);
+
+    [TestMethod]
+    public void AWholeVenueRule_ComesBeforeThePickedRoom_WhileThePartyMatchesIt()
+    {
+        PartyDraft draft = FutureDraft();
+        draft.HireKind = PrivateHireKind.PlayOnly;
+        Assert.IsFalse(draft.IsWholeVenueByRule, "automatic rooms are off");
+        Assert.AreEqual("Party room 1", draft.ToBooking().Room);
+
+        draft.UseRoomRules(RoomRules);
+
+        Assert.IsTrue(draft.IsWholeVenueByRule);
+        Assert.IsTrue(draft.TakesWholeVenue);
+        Assert.IsNull(draft.ToBooking().Room);
+        StringAssert.EndsWith(draft.Summary, "Whole venue");
+
+        draft.HireKind = null;
+        Assert.IsFalse(draft.IsWholeVenueByRule);
+        Assert.AreEqual("Party room 1", draft.ToBooking().Room, "the picked room comes back");
+
+        draft.PartyType = "Shoot & Slide";
+        Assert.IsTrue(draft.IsWholeVenueByRule);
+    }
+
+    [TestMethod]
+    public void AWholeVenueRuleForNewBookingsOnly_LeavesAnOlderHireItsRoom_UntilItsTypeChanges()
+    {
+        PartyBooking saved = Saved();
+        DateOnly day = RotaTime.Today(DateTime.UtcNow).AddDays(30);
+        (saved.StartUtc, saved.EndUtc) = (RotaTime.ToUtc(day, new TimeOnly(12, 0)), RotaTime.ToUtc(day, new TimeOnly(14, 0)));
+        (saved.HireKind, saved.Room, saved.RoomSource, saved.CreateDate) = (PrivateHireKind.PlayOnly, "Party room 1", PartyRoomSource.Person, DateTime.UtcNow.AddDays(-2));
+
+        PartyDraft draft = PartyDraft.From(saved);
+        draft.UseRoomRules(RoomRules with { SinceUtc = DateTime.UtcNow.AddDays(-1) });
+
+        Assert.IsFalse(draft.IsWholeVenueByRule);
+        Assert.AreEqual("Party room 1", draft.ToBooking().Room);
+
+        draft.HireKind = PrivateHireKind.LaserTagOnly;
+        Assert.IsTrue(draft.IsWholeVenueByRule);
+    }
+
+    [TestMethod]
+    public void AHireThatHasStarted_KeepsTheRoomItHas()
+    {
+        PartyBooking saved = Saved();
+        (saved.StartUtc, saved.EndUtc) = (DateTime.UtcNow.AddHours(-30), DateTime.UtcNow.AddHours(-28));
+        (saved.HireKind, saved.Room, saved.RoomSource) = (PrivateHireKind.LaserTagAndPlay, "Party room 1", PartyRoomSource.Person);
+
+        PartyDraft draft = PartyDraft.From(saved);
+        draft.UseRoomRules(RoomRules);
+
+        Assert.IsFalse(draft.IsWholeVenueByRule);
+    }
+
     [TestMethod]
     public void SetStart_New_MovesWhatNobodySetAndKeepsTheRestTheSameDistanceAway()
     {

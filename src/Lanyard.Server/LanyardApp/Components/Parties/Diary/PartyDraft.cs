@@ -78,6 +78,15 @@ public sealed class PartyDraft
     private bool _roomChosen;
     private bool RoomChosen => _roomChosen || PartyRooms.Normalise(Room) != PartyRooms.Normalise(_saved?.Room);
 
+    private PartyRoomSetup? _roomRules;
+
+    /// <summary>The location's room rules, once they're known.</summary>
+    public void UseRoomRules(PartyRoomSetup? rules) => _roomRules = rules;
+
+    /// <summary>The room rules give it the whole venue, whatever room was picked.</summary>
+    public bool IsWholeVenueByRule => Date is DateOnly day
+        && PartyRoomRules.WillTakeWholeVenue(PartyType, HireKind, RotaTime.ToUtc(day, Start), _saved, _roomRules, DateTime.UtcNow);
+
     public bool TakesWholeVenue => Date is not null && ToBooking().TakesWholeVenue;
 
     /// <summary>Leaving the room blank gets this party one automatically when it's saved.</summary>
@@ -89,6 +98,7 @@ public sealed class PartyDraft
         LocationId = locationId;
         Room = locationId == _saved?.LocationId ? _saved.Room : null;
         _roomChosen = false;
+        _roomRules = null;
     }
 
     public string PartyType { get; set; } = string.Empty;
@@ -334,6 +344,7 @@ public sealed class PartyDraft
     public PartyBooking ToBooking()
     {
         DateOnly day = Date ?? throw new InvalidOperationException("The party has no date yet.");
+        bool wholeVenue = IsWholeVenueByRule;
 
         return new PartyBooking
         {
@@ -345,8 +356,8 @@ public sealed class PartyDraft
             EndUtc = RotaTime.ToUtc(day, End),
             EatTimeUtc = Eat is TimeOnly eat ? RotaTime.ToUtc(day, eat) : null,
             LaserTagTimeUtc = Laser is TimeOnly laser ? RotaTime.ToUtc(day, laser) : null,
-            Room = Room,
-            RoomSource = RoomChosen ? PartyRoomSource.Person : _saved?.RoomSource ?? PartyRoomSource.NotChosen,
+            Room = wholeVenue ? null : Room,
+            RoomSource = wholeVenue ? PartyRoomSource.WholeVenue : RoomChosen ? PartyRoomSource.Person : _saved?.RoomSource ?? PartyRoomSource.NotChosen,
             PartyType = PartyType,
             MenuType = Menu,
             PartyHostUserId = HostUserId,
@@ -394,7 +405,7 @@ public sealed class PartyDraft
     {
         date.ToString("ddd d MMM", RotaFormat.Uk),
         $"{Start:HH\\:mm}–{End:HH\\:mm}",
-        PartyRooms.Normalise(Room)
+        IsWholeVenueByRule ? "Whole venue" : PartyRooms.Normalise(Room)
     }.Where(x => x is not null));
 
     public static string TimeText(TimeOnly time) => time.ToString("HH:mm", CultureInfo.InvariantCulture);

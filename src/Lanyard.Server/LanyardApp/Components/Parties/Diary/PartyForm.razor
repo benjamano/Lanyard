@@ -80,7 +80,14 @@
 
     @if (Shows(PartyPart.Room))
     {
-        @if (AllRooms.Count == 0)
+        @if (Draft.IsWholeVenueByRule)
+        {
+            <dl class="pf-group">
+                <dt class="ly-label">Room or table</dt>
+                <dd class="pf-fixed">Whole venue</dd>
+            </dl>
+        }
+        else if (AllRooms.Count == 0)
         {
             <LyTextField Label="Room or table (optional)" Value="@Draft.Room" ValueChanged="@(v => SetAsync(() => Draft.Room = PartyRooms.Normalise(v)))" maxlength="@PartyRooms.MaxLength" />
         }
@@ -358,9 +365,16 @@
         if (_loadedDay == (location, date))
         {
             _roomRules = roomRules;
+            bool wasWholeVenue = Draft.IsWholeVenueByRule;
+            Draft.UseRoomRules(roomRules);
             _items = [.. (parties.Data ?? []).Select(x => PartyWhatsOnSource.ToItem(x, roomRules))];
             _dayReady = parties.IsSuccess;
             _dayFailed = !parties.IsSuccess;
+
+            if (Draft.IsWholeVenueByRule != wasWholeVenue)
+            {
+                await OnChanged.InvokeAsync();
+            }
         }
     }
 
