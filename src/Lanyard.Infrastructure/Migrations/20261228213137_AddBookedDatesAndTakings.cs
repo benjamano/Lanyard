@@ -12,6 +12,12 @@ namespace Lanyard.Infrastructure.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<DateTime>(
+                name: "ExternalBookedAtCheckedUtc",
+                table: "PartyBookings",
+                type: "timestamp with time zone",
+                nullable: true);
+
+            migrationBuilder.AddColumn<DateTime>(
                 name: "ExternalBookedAtUtc",
                 table: "PartyBookings",
                 type: "timestamp with time zone",
@@ -29,6 +35,10 @@ namespace Lanyard.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.DropColumn(
+                name: "ExternalBookedAtCheckedUtc",
+                table: "PartyBookings");
+
             migrationBuilder.DropColumn(
                 name: "ExternalBookedAtUtc",
                 table: "PartyBookings");

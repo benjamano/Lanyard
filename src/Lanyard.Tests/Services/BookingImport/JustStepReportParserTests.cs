@@ -238,6 +238,18 @@ public class JustStepReportParserTests
     }
 
     [TestMethod]
+    [DataRow("04-07-2026 21:15", false)]
+    [DataRow("", true)]
+    [DataRow("0000-00-00 00:00:00", true)]
+    public void ParseBookedDates_WrittenAnotherWay_IsntTheSameAsNotKnown(string cell, bool understood)
+    {
+        IReadOnlyDictionary<string, DateTime>? booked = JustStepReportParser.ParseBookedDates(
+            $"<table><tr><th>Party Ref</th><th>Booked Date</th></tr><tr><td>8388</td><td>{cell}</td></tr></table>");
+
+        Assert.AreEqual(understood, booked is not null);
+    }
+
+    [TestMethod]
     public void Parse_ColumnsSwappedAround_ReturnsNull()
     {
         string swapped = Fixture.Replace("<th>Contact</th><th>Tel No</th>", "<th>Tel No</th><th>Contact</th>");

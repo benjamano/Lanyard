@@ -153,18 +153,46 @@ public class BookingImportDetailsTests
     }
 
     [TestMethod]
-    public async Task BookedDate_FinishedPartiesAreLookedUpTheFirstTimeOnly()
+    public async Task BookedDate_JustStepHasNone_IsTriedAgainAWeekLater()
     {
+        _booked["1"] = new DateTime(2027, 1, 5, 10, 0, 0);
         await ImportAsync(Booking());
-        await ChangeAsync(x => (x.StartUtc, x.EndUtc) = (x.StartUtc.AddDays(-90), x.EndUtc.AddDays(-90)));
-        _bookedAsked.Clear();
+        await ImportAsync(Booking());
+        Assert.AreEqual(1, _bookedAsked.Count);
+
+        _clock.Now = _clock.Now.AddDays(8);
+        await ImportAsync(Booking());
+        Assert.AreEqual(2, _bookedAsked.Count);
+    }
+
+    [TestMethod]
+    public async Task BookedDate_FinishedPartiesAreLookedUpOnce_AMonthARun_AfterTheNewOnes()
+    {
         DateOnly today = DateOnly.FromDateTime(_clock.Now.UtcDateTime);
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            foreach (int daysAgo in new[] { 30, 40, 100, 500 })
+            {
+                DateTime start = _clock.Now.UtcDateTime.AddDays(-daysAgo);
+                ctx.PartyBookings.Add(new PartyBooking { Id = Guid.NewGuid(), CompanyId = _company.Id, LocationId = _location.Id, StartUtc = start, EndUtc = start.AddHours(2), ExternalSource = BookingImportService.Source, ExternalRef = $"{daysAgo}" });
+            }
 
-        _booked["9001"] = new DateTime(2027, 1, 5, 10, 0, 0);
+            await ctx.SaveChangesAsync();
+        }
+
+        _booked["9001"] = _booked["40"] = _booked["100"] = new DateTime(2026, 11, 5, 10, 0, 0);
         await ImportAsync(Booking("9001", inDays: 40));
-        await ImportAsync(Booking("9001", inDays: 40), Booking("9002", inDays: 50));
+        await ImportAsync(Booking("9001", inDays: 40));
+        await ImportAsync(Booking("9001", inDays: 40));
 
-        CollectionAssert.AreEqual(new[] { (today.AddDays(-60), today.AddDays(40)), (today.AddDays(50), today.AddDays(50)) }, _bookedAsked);
+        CollectionAssert.AreEqual(new[]
+        {
+            (today.AddDays(40), today.AddDays(40)),
+            (today.AddDays(-30).AddMonths(-1), today.AddDays(-30)),
+            (today.AddDays(-100).AddMonths(-1), today.AddDays(-100))
+        }, _bookedAsked);
+        await using ApplicationDbContext after = new(_options);
+        CollectionAssert.AreEquivalent(new[] { "9001", "40", "100" }, await after.PartyBookings.Where(x => x.ExternalBookedAtUtc != null).Select(x => x.ExternalRef).ToListAsync());
     }
 
     [TestMethod]

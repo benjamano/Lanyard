@@ -1182,12 +1182,12 @@ namespace Lanyard.Infrastructure.DataAccess
 
             // One row per session, so importing again changes it. Also serves reading a location's days.
             modelBuilder.Entity<BookedSession>()
-                .Property(x => x.Takings)
-                .HasPrecision(10, 2);
-
-            modelBuilder.Entity<BookedSession>()
                 .HasIndex(x => new { x.LocationId, x.StartUtc, x.EndUtc, x.Name, x.ExternalSource })
                 .IsUnique();
+
+            modelBuilder.Entity<BookedSession>()
+                .Property(x => x.Takings)
+                .HasPrecision(10, 2);
 
             modelBuilder.Entity<BookedSession>()
                 .HasOne(x => x.Location)

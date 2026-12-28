@@ -1759,7 +1759,8 @@
     "releaseDate": "2026-12-28",
     "summary": "Insights shows how many people booked into sessions.",
     "details": [
-      "Insights counts the people booked online into sessions such as open play, where Booking import brings them in. Choose Booked into sessions in Typical week to see them hour by hour. The CSV has them too, and AI agents can read them."
+      "Insights counts the people booked online into sessions such as open play, where Booking import brings them in. Choose Booked into sessions in Typical week to see them hour by hour. The CSV has them too, and AI agents can read them.",
+      "Where Booked sessions is on, Booking import now also keeps what was paid online for each session, as one total without names. To add it to sessions already brought in, press Bring in past sessions again."
     ]
   }
 ]

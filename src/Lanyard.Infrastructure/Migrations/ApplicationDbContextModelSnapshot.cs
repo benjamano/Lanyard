@@ -4317,6 +4317,9 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Property<int>("ExpectedChildren")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime?>("ExternalBookedAtCheckedUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime?>("ExternalBookedAtUtc")
                         .HasColumnType("timestamp with time zone");
 

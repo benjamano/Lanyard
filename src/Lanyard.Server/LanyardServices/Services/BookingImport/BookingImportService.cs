@@ -606,7 +606,7 @@ public sealed class BookingImportService : IBookingImportService
                 await ResolveAlertAsync(companyId, locationId, cancellationToken);
             }
 
-            await ReadBookedDatesAsync(visit, locationId, [.. fetch.Data!.Select(x => x.Ref)], today, cancellationToken);
+            await ReadBookedDatesAsync(visit, locationId, [.. fetch.Data!.Select(x => x.Ref)], today, run.StartedAtUtc, cancellationToken);
         }
         catch (Exception ex)
         {
@@ -615,28 +615,30 @@ public sealed class BookingImportService : IBookingImportService
     }
 
     // The parties are in without these, so trouble here is only logged, and the next run tries again.
-    private async Task ReadBookedDatesAsync(JustStepVisit visit, int locationId, IReadOnlyCollection<string> refs, DateOnly today, CancellationToken ct)
+    private async Task ReadBookedDatesAsync(JustStepVisit visit, int locationId, IReadOnlyCollection<string> refs, DateOnly today, DateTime now, CancellationToken ct)
     {
         try
         {
             await using ApplicationDbContext ctx = await _systemFactory.CreateDbContextAsync(ct);
 
-            if (await PartyBookedDates.DaysToReadAsync(ctx, locationId, refs, today, ct) is not (DateOnly from, DateOnly to))
+            foreach ((DateOnly from, DateOnly to) in await PartyBookedDates.DaysToReadAsync(ctx, locationId, refs, today, WindowBackDays, now, ct))
             {
-                return;
+                Result<IReadOnlyDictionary<string, DateTime>> fetch = await _client.FetchBookedDatesAsync(visit, from, to, ct);
+
+                if (fetch.Data is not { } booked)
+                {
+                    _logger.LogWarning("Couldn't read when parties were booked for location {LocationId}: {Error}", locationId, fetch.Error);
+                    return;
+                }
+
+                await PartyBookedDates.SaveAsync(ctx, locationId, from, to, booked, now, ct);
             }
-
-            Result<IReadOnlyDictionary<string, DateTime>> fetch = await _client.FetchBookedDatesAsync(visit, from, to, ct);
-
-            if (fetch.Data is not { } booked)
-            {
-                _logger.LogWarning("Couldn't read when parties were booked for location {LocationId}: {Error}", locationId, fetch.Error);
-                return;
-            }
-
-            await PartyBookedDates.SaveAsync(ctx, locationId, booked, ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // The server is stopping. The parties are saved, so that isn't a failed import.
+        }
+        catch (Exception ex)
         {
             _logger.LogError(ex, "Couldn't save when parties were booked for location {LocationId}", locationId);
         }

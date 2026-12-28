@@ -14,7 +14,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Lanyard.Infrastructure.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20261228212336_AddBookedDatesAndTakings")]
+    [Migration("20261228213137_AddBookedDatesAndTakings")]
     partial class AddBookedDatesAndTakings
     {
         /// <inheritdoc />
@@ -4319,6 +4319,9 @@ namespace Lanyard.Infrastructure.Migrations
 
                     b.Property<int>("ExpectedChildren")
                         .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ExternalBookedAtCheckedUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime?>("ExternalBookedAtUtc")
                         .HasColumnType("timestamp with time zone");
