@@ -224,12 +224,12 @@ public class PartySetupTools(
     }
 
     [McpServerTool(Name = "lanyard_parties_set_room", Title = "Put a party in a room", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Puts a party in a room, or takes it out of one, and changes nothing else about it.")]
+    [Description("Puts a party in a room, or takes it out of one, and changes nothing else about it. A party the location's room rules give the whole venue can't be put in a room.")]
     public async Task<PartySetupDone> SetRoomAsync(Guid partyId, [Description("The room's name. Leave out for no room.")] string? room = null)
     {
         PartyBooking booking = AgentCaller.Unwrap(await parties.SetRoomAsync(await caller.GetScopeAsync(), partyId, PartyRooms.Normalise(room), await caller.GetUserIdAsync()));
 
-        return new PartySetupDone(booking.Room is null ? $"{booking.DisplayName} has no room." : $"{booking.DisplayName} is in {booking.Room}.");
+        return new PartySetupDone(booking.TakesWholeVenue ? $"{booking.DisplayName} has the whole venue." : booking.Room is null ? $"{booking.DisplayName} has no room." : $"{booking.DisplayName} is in {booking.Room}.");
     }
 
     [McpServerTool(Name = "lanyard_parties_staffing_check", Title = "Does a party's rota need changing", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]

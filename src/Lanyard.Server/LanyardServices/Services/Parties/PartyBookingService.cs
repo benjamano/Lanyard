@@ -21,6 +21,7 @@ public class PartyBookingService(
     IPartyRoomAssigner? roomAssigner = null) : IPartyBookingService
 {
     private const string NoAccess = "You can only manage parties at your own location.";
+    private const string HasWholeVenue = "This party has the whole venue, so it can't be given a room.";
     private const string ParentHasConfirmed = "The parent has confirmed numbers or allergies since you opened this. Reload the page, then make your change.";
 
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
@@ -316,7 +317,10 @@ public class PartyBookingService(
         }
 
         return await UpdateAsync(scope, bookingId, actingUserId, "change the room",
-            x => (x.Room, x.RoomSource) = (PartyRooms.Normalise(room), PartyRoomSource.Person), affectsRooms: true);
+            x => (x.Room, x.RoomSource) = (PartyRooms.Normalise(room), PartyRoomSource.Person), affectsRooms: true,
+            refuse: async (ctx, x) => PartyRooms.Normalise(room) is not null && x.TakesWholeVenue && _roomAssigner is not null
+                && await PartyRoomAssigner.LoadSetupAsync(ctx, x.LocationId, CancellationToken.None) is PartyRoomSetup setup
+                && PartyRoomRules.GivesWholeVenue(x.PartyType, x.HireKind, setup.Rules) ? HasWholeVenue : null);
     }
 
     public async Task<Result<List<string>>> GetPartyTypeSuggestionsAsync(LocationScope scope, int locationId)
@@ -390,7 +394,7 @@ public class PartyBookingService(
 
     // affectsStaffing: cancelling and reinstating change the party staffing a day needs; payments don't.
     private async Task<Result<PartyBooking>> UpdateAsync(LocationScope scope, Guid bookingId, string actingUserId, string action, Action<PartyBooking> change,
-        bool affectsStaffing = false, bool affectsRooms = false)
+        bool affectsStaffing = false, bool affectsRooms = false, Func<ApplicationDbContext, PartyBooking, Task<string?>>? refuse = null)
     {
         try
         {
@@ -406,6 +410,11 @@ public class PartyBookingService(
             if (!SchedulingAccess.CanManageLocation(scope, booking.LocationId))
             {
                 return Result<PartyBooking>.Fail(NoAccess);
+            }
+
+            if (refuse is not null && await refuse(ctx, booking) is string refusal)
+            {
+                return Result<PartyBooking>.Fail(refusal);
             }
 
             change(booking);

@@ -22,6 +22,7 @@ public class PartyRoomAssigner(TimeProvider timeProvider, ILogger<PartyRoomAssig
         List<(PartyRoomDays Changed, PartyRoomSetup Setup)> ruled = await LoadSetupsAsync(ctx, changed, cancellationToken);
 
         ForgetWholeVenue(ctx, ruled);
+        KeepWholeVenue(ctx, ruled);
 
         if (ruled.Count == 0)
         {
@@ -156,6 +157,26 @@ public class PartyRoomAssigner(TimeProvider timeProvider, ILogger<PartyRoomAssig
             if (setup is null || PartyRoomRules.RuleFor(party, setup.Rules)?.WholeVenue != true)
             {
                 party.RoomSource = PartyRoomSource.Automatic;
+            }
+        }
+    }
+
+    // Picking a room for a party that has them all, or choosing no room for it, doesn't take it out of the whole venue while its
+    // rule says it has it. Not even once it has started, when no rule looks at it again.
+    private static void KeepWholeVenue(ApplicationDbContext ctx, List<(PartyRoomDays Changed, PartyRoomSetup Setup)> ruled)
+    {
+        foreach (EntityEntry<PartyBooking> entry in ctx.ChangeTracker.Entries<PartyBooking>().Where(x => x.State == EntityState.Modified).ToList())
+        {
+            PartyBooking party = entry.Entity;
+            bool hadIt = PartyRooms.Normalise(entry.Property(x => x.Room).OriginalValue) is null
+                && (entry.Property(x => x.RoomSource).OriginalValue == PartyRoomSource.WholeVenue
+                    || entry.Property(x => x.HireKind).OriginalValue == PrivateHireKind.LaserTagAndPlay);
+
+            if (hadIt && party.RoomSource == PartyRoomSource.Person
+                && ruled.FirstOrDefault(x => x.Changed.LocationId == party.LocationId).Setup is PartyRoomSetup setup
+                && PartyRoomRules.GivesWholeVenue(party.PartyType, party.HireKind, setup.Rules))
+            {
+                (party.Room, party.RoomSource) = (null, PartyRoomSource.WholeVenue);
             }
         }
     }

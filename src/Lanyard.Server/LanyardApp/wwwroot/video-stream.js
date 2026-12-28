@@ -361,9 +361,11 @@ export const videoViewer = (() => {
             await pc.setRemoteDescription({ type: 'offer', sdp: sdpOffer });
             session.remoteDescSet = true;
 
-            const early = earlyCandidates.get(sessionId) || [];
+            // Those that came before the offer, then those that came while it was being applied.
+            const waiting = [...(earlyCandidates.get(sessionId) || []), ...session.pendingCandidates];
             earlyCandidates.delete(sessionId);
-            for (const candidate of early) {
+            session.pendingCandidates = [];
+            for (const candidate of waiting) {
                 await pc.addIceCandidate(candidate).catch(() => { });
             }
 
