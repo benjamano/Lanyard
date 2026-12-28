@@ -22,7 +22,11 @@ public enum KioskTimelineKind
 }
 
 /// <summary>One line of a kiosk's timeline. UntilUtc is null for something with no length, or that hasn't finished.</summary>
-public record KioskTimelineEntry(DateTime AtUtc, DateTime? UntilUtc, KioskTimelineKind Kind, string What, string? Detail, bool IsProblem);
+public record KioskTimelineEntry(DateTime AtUtc, DateTime? UntilUtc, KioskTimelineKind Kind, string What, string? Detail, bool IsProblem)
+{
+    /// <summary>True for a laser game nobody saw start, so AtUtc is when it ended.</summary>
+    public bool OnlyEndSeen { get; init; }
+}
 
 /// <summary>
 /// Turns a kiosk's raw events into the lines people and agents read. One thing that happened is one
@@ -39,7 +43,7 @@ public static class KioskTimelineBuilder
     private static readonly TimeSpan Around = TimeSpan.FromMinutes(2);
 
     // No game lasts anything like this.
-    private static readonly TimeSpan LongestGame = TimeSpan.FromHours(2);
+    public static readonly TimeSpan LongestGame = TimeSpan.FromHours(2);
 
     private static readonly TimeSpan CameraGroupGap = TimeSpan.FromMinutes(15);
 
@@ -301,7 +305,7 @@ public static class KioskTimelineBuilder
 
                 entries.Add(started is not null
                     ? new KioskTimelineEntry(started.AtUtc, e.AtUtc, KioskTimelineKind.LaserGame, "Laser game", $"{Length(e.AtUtc - started.AtUtc)}, {guns}", false)
-                    : new KioskTimelineEntry(e.AtUtc, null, KioskTimelineKind.LaserGame, "Laser game ended", $"{guns}. The kiosk wasn't connected when it started", false));
+                    : new KioskTimelineEntry(e.AtUtc, null, KioskTimelineKind.LaserGame, "Laser game ended", $"{guns}. The kiosk wasn't connected when it started", false) { OnlyEndSeen = true });
                 started = null;
             }
         }

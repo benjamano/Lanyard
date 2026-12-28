@@ -256,6 +256,7 @@ public class KioskTimelineBuilderTests
         At(80, KioskEventKind.GameStarted);
 
         List<KioskTimelineEntry> entries = Build(nowMinutes: 90);
+        CollectionAssert.AreEqual(new[] { true, false, false, false }, entries.Select(x => x.OnlyEndSeen).ToArray());
         CollectionAssert.AreEqual(
             new[] { "1 gun. The kiosk wasn't connected when it started", "15 minutes, 14 guns", "Its end wasn't seen", "Still playing" },
             entries.Select(x => x.Detail).ToArray());
