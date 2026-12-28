@@ -1,3 +1,4 @@
+using Lanyard.Application.Services.Clients;
 using Lanyard.Infrastructure.DTO;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -5,7 +6,7 @@ using System.Collections.Concurrent;
 
 namespace Lanyard.Application.Services.VideoStreaming;
 
-public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVideoStreamTokenService tokenService, ILogger<VideoStreamSignalingService> logger) : IVideoStreamSignalingService
+public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVideoStreamTokenService tokenService, IKioskEventLog kioskEvents, ILogger<VideoStreamSignalingService> logger) : IVideoStreamSignalingService
 {
     private static readonly TimeSpan PublisherStartTimeout = TimeSpan.FromSeconds(15);
 
@@ -73,6 +74,7 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
             if (_sessions.TryRemove(session.SessionId, out _))
             {
                 session.FailedWith = "Video source disconnected.";
+                kioskEvents.CameraLost(session.SourceClientId);
                 _ = NotifyViewerSessionEndedAsync(session, "Video source disconnected.");
             }
         }
@@ -155,6 +157,8 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
             {
                 return Result<Guid>.Fail(session.FailedWith ?? "The video source stopped before the picture started.");
             }
+
+            kioskEvents.CameraBack(sourceClientId);
 
             _logger.LogInformation("Video session {SessionId} created ({ViewerKind}): client {ClientId} device '{DeviceName}'", sessionId, viewerKind, sourceClientId, deviceName);
 
@@ -280,6 +284,7 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
             : error;
 
         session.FailedWith = error;
+        kioskEvents.CameraLost(session.SourceClientId);
 
         _logger.LogWarning("Video session {SessionId} failed on the publisher: {Error}", sessionId, error);
 

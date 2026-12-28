@@ -1,3 +1,4 @@
+using Lanyard.Client.Diagnostics;
 using Lanyard.Shared.Enum;
 using Microsoft.Extensions.Logging;
 using System.Diagnostics;
@@ -66,6 +67,8 @@ public class RemoteRestartService(ILogger<RemoteRestartService> logger) : IRemot
                 UseShellExecute = false,
                 CreateNoWindow = true
             });
+
+            KioskLog.Closing(KioskLastExit.Requested);
         }
         catch (Exception ex)
         {
@@ -105,6 +108,7 @@ public class RemoteRestartService(ILogger<RemoteRestartService> logger) : IRemot
                 });
             }
 
+            KioskLog.Closing(KioskLastExit.Requested);
             Environment.Exit(RestartRequestedExitCode);
         }
         catch (Exception ex)

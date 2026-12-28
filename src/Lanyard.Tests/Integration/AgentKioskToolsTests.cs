@@ -6,6 +6,7 @@ using Lanyard.Shared.Enum;
 using Lanyard.Shared.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using ModelContextProtocol.Client;
 
@@ -57,6 +58,40 @@ public class AgentKioskToolsTests : AgentMcpTestBase
     }
 
     [TestMethod]
+    public async Task AKiosksTimeline_SaysWhatHappenedAroundATime()
+    {
+        await using McpClient client = await StartAsync("kioskadmin", "Admin");
+        DateTime crash = new(2026, 12, 27, 17, 17, 0, DateTimeKind.Utc);
+
+        await using (AsyncServiceScope scope = _factory.Services.CreateAsyncScope())
+        {
+            await using ApplicationDbContext ctx = await scope.ServiceProvider.GetRequiredService<Lanyard.Infrastructure.DataAccess.Tenancy.ISystemDbContextFactory>().CreateDbContextAsync();
+
+            KioskEvent Event(Infrastructure.Enum.KioskEventKind kind, int seconds, Infrastructure.Enum.KioskEventCause? cause = null) => new()
+            {
+                Id = Guid.NewGuid(), CompanyId = ApplicationDbContext.SeedPlay2DayCompanyId, ClientId = _kiosk, Kind = kind, Cause = cause, AtUtc = crash.AddSeconds(seconds)
+            };
+
+            ctx.KioskEvents.AddRange(
+                Event(Infrastructure.Enum.KioskEventKind.Disconnected, 0),
+                Event(Infrastructure.Enum.KioskEventKind.AppRestarted, 5, Infrastructure.Enum.KioskEventCause.Unexpected),
+                Event(Infrastructure.Enum.KioskEventKind.Connected, 20),
+                Event(Infrastructure.Enum.KioskEventKind.GameStarted, 7200));
+            await ctx.SaveChangesAsync();
+        }
+
+        JsonElement timeline = await CallAsync(client, "lanyard_kiosks_timeline", new { kioskId = _kiosk, around = "2026-12-27 17:30" });
+        JsonElement only = timeline.GetProperty("happened").EnumerateArray().Single();
+        Assert.AreEqual("2026-12-27 17:17:00", only.GetProperty("time").GetString());
+        Assert.AreEqual("AppCrashed", only.GetProperty("kind").GetString());
+        Assert.IsTrue(only.GetProperty("problem").GetBoolean());
+        Assert.AreEqual("2026-12-27 17:17", timeline.GetProperty("keptSince").GetString());
+
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_kiosks_timeline", new { kioskId = _kiosk, around = "2026-12-27 17:30", from = "2026-12-27 17:00" }), "not both");
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_kiosks_timeline", new { kioskId = _kiosk, from = "2026-12-01 00:00", until = "2026-12-27 17:00" }), "7 days");
+    }
+
+    [TestMethod]
     public async Task AnotherCompanysKiosk_IsRefusedByEveryTool()
     {
         await using McpClient client = await StartAsync("kioskadmin", "Admin");
@@ -73,6 +108,7 @@ public class AgentKioskToolsTests : AgentMcpTestBase
             ("lanyard_kiosks_revoke", new { kioskId = _theirs }),
             ("lanyard_kiosks_log", new { kioskId = _theirs }),
             ("lanyard_kiosks_log", new { kioskId = _theirs, errorsOnly = true }),
+            ("lanyard_kiosks_timeline", new { kioskId = _theirs }),
             ("lanyard_kiosks_screenshots", new { kioskId = _theirs }),
             ("lanyard_kiosks_self_test", new { kioskId = _theirs }),
             ("lanyard_kiosks_self_test_history", new { kioskId = _theirs }),

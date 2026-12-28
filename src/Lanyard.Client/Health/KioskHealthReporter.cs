@@ -1,4 +1,5 @@
 using Lanyard.Client.AudioDevices;
+using Lanyard.Client.Diagnostics;
 using Lanyard.Client.PacketSniffing;
 using Lanyard.Client.ProjectionPrograms;
 using Lanyard.Client.ProjectionPrograms.Offline;
@@ -126,6 +127,7 @@ public class KioskHealthReporter(
             OfflineCacheSyncedUtc = manifest?.GeneratedUtc,
             LastOfflineStartedUtc = _connectivityMonitor.LastOfflineStartedUtc,
             LastOfflineEndedUtc = _connectivityMonitor.LastOfflineEndedUtc,
+            LastExit = KioskLog.LastExit,
         };
     }
 

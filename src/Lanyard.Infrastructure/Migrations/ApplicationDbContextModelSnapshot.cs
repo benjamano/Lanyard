@@ -3603,6 +3603,55 @@ namespace Lanyard.Infrastructure.Migrations
                     b.ToTable("KioskActivities");
                 });
 
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.KioskEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("AtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("Cause")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("DisplayIndex")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("FromVersion")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int?>("GunCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("ShowId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ToVersion")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AtUtc");
+
+                    b.HasIndex("CompanyId");
+
+                    b.HasIndex("ClientId", "AtUtc");
+
+                    b.ToTable("KioskEvents");
+                });
+
             modelBuilder.Entity("Lanyard.Infrastructure.Models.KioskSignIn", b =>
                 {
                     b.Property<Guid>("Id")
@@ -8096,6 +8145,23 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Navigation("Client");
 
                     b.Navigation("KioskSignIn");
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.KioskEvent", b =>
+                {
+                    b.HasOne("Lanyard.Infrastructure.Models.Client", "Client")
+                        .WithMany()
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Lanyard.Infrastructure.Models.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Client");
                 });
 
             modelBuilder.Entity("Lanyard.Infrastructure.Models.KioskSignIn", b =>

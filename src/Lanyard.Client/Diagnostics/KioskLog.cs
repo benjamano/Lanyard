@@ -1,6 +1,8 @@
 using System.IO;
 using Lanyard.Client.Security;
 using Lanyard.Shared.Diagnostics;
+using Lanyard.Shared.Enum;
+using Lanyard.Shared.Kiosk;
 using Microsoft.Extensions.Logging;
 
 namespace Lanyard.Client.Diagnostics;
@@ -21,17 +23,29 @@ public static class KioskLog
 
     public static KioskLogWriter Writer { get; } = new(Path.Combine(ClientIdentity.DataDirectory, "logs"), prepareDirectory: KioskPrivateFolder.Create);
 
+    private static readonly KioskExitNote ExitNote = new(Path.Combine(ClientIdentity.DataDirectory, "last-exit.txt"));
+
+    /// <summary>Why the app stopped before this run, when the kiosk can tell.</summary>
+    public static KioskLastExit? LastExit { get; private set; }
+
+    /// <summary>Call just before closing on purpose, so the next run can say why it restarted.</summary>
+    public static void Closing(KioskLastExit reason) => ExitNote.Leave(reason);
+
     /// <summary>Notes when the app closes or crashes, so the log says why it stopped as well as when.</summary>
     public static void Start(string? version)
     {
+        LastExit = ExitNote.Begin();
+
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
+            Closing(KioskLastExit.Unexpected);
             Add(LogLevel.Critical, Category, "The kiosk app crashed.", e.ExceptionObject?.ToString());
             Writer.Complete(ClosingWait);
         };
 
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
         {
+            Closing(Environment.ExitCode == 0 ? KioskLastExit.Closed : KioskLastExit.Unexpected);
             Add(LogLevel.Information, Category, $"The kiosk app is closing (exit code {Environment.ExitCode}).");
             Writer.Complete(ClosingWait);
         };

@@ -1,3 +1,5 @@
+using Lanyard.Shared.Enum;
+
 namespace Lanyard.Shared.DTO;
 
 /// <summary>
@@ -50,4 +52,7 @@ public class KioskHealthReportDTO
     // connected, so the server only ever sees an outage after it's over.
     public DateTime? LastOfflineStartedUtc { get; set; }
     public DateTime? LastOfflineEndedUtc { get; set; }
+
+    /// <summary>Why the app stopped before this run. Null from clients older than 1.0.57, and when the kiosk can't tell.</summary>
+    public KioskLastExit? LastExit { get; set; }
 }

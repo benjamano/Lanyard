@@ -1,4 +1,6 @@
-﻿using Lanyard.Client.Enrolment;
+﻿using Lanyard.Client.Diagnostics;
+using Lanyard.Client.Enrolment;
+using Lanyard.Shared.Enum;
 using Lanyard.Client.Security;
 using Lanyard.Shared.Contracts;
 using Lanyard.Shared.SignalR;
@@ -170,6 +172,7 @@ public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxCont
         KioskCredentials.Forget();
 
         // The Watchdog relaunches the client straight away on this exit code.
+        KioskLog.Closing(KioskLastExit.Requested);
         Environment.Exit(RestartRequestedExitCode);
     }
 

@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using Lanyard.Application.Services;
+using Lanyard.Application.Services.Clients;
+using Lanyard.Infrastructure.DTO;
 using Lanyard.Shared.Enum;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -36,12 +38,36 @@ public class WatchdogScenario : VirtualKioskScenario
         Note($"Back on screen {(DateTime.UtcNow - crashed).TotalSeconds:0} seconds after a crash.");
 
         await WaitUntilConnectedAsync(clientId);
+        await WaitForTimelineAsync(clientId, crashed, KioskTimelineKind.AppCrashed);
+
         DateTime restarted = DateTime.UtcNow;
         Require(await Server.AsAdminAsync(services => services.GetRequiredService<IClientService>().RestartClientAsync(clientId, ClientRestartType.Application)), "Restarting the kiosk from the server");
         await WaitForNextClientAsync(second);
         await SeeAsync(Purple, "After a restart from the server");
         Note($"Back on screen {(DateTime.UtcNow - restarted).TotalSeconds:0} seconds after a restart from the server.");
+
+        KioskTimelineEntry asked = await WaitForTimelineAsync(clientId, restarted, KioskTimelineKind.AppRestarted);
+        Assert.AreEqual("App restarted from Lanyard", asked.What);
+        Assert.IsFalse(asked.IsProblem);
     });
+
+    // The kiosk says why it restarted with its health report, up to 30 seconds after it's back.
+    private async Task<KioskTimelineEntry> WaitForTimelineAsync(Guid clientId, DateTime since, KioskTimelineKind kind)
+    {
+        KioskTimelineEntry? found = null;
+
+        await WaitUntilAsync($"{kind} to be on the kiosk's timeline", TimeSpan.FromSeconds(90), async () =>
+        {
+            Result<KioskTimeline> timeline = await Server.AsAdminAsync(services =>
+                services.GetRequiredService<IKioskTimelineService>().GetAsync(clientId, since.AddSeconds(-1), DateTime.UtcNow));
+
+            found = Require(timeline, "Reading the kiosk's timeline").Entries.FirstOrDefault(x => x.Kind == kind);
+            return found is not null;
+        });
+
+        Note($"On its timeline: {found!.What}. {found.Detail}.");
+        return found;
+    }
 
     // The process id of the kiosk app once it's not the one before, which Windows can go on listing
     // for a moment after it has closed.
