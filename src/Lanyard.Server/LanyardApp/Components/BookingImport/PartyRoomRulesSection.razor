@@ -8,7 +8,8 @@
 @inject IPartyAutoRoomService _partyAutoRoomService
 
 @* Whether a location's parties are put in rooms automatically, and the rules that say which. Changes
-   wait for Save, except switching off, which takes effect at once. *@
+   wait for Save, except switching off, which takes effect at once. New look only, like the list of rooms
+   in Party settings. *@
 <div class="prr">
     @if (_error is not null)
     {
@@ -27,10 +28,7 @@
             {
                 <div class="prr-none">
                     <span>No rooms are set up for this location.</span>
-                    @if (Look.IsNew)
-                    {
-                        <LyButton Size="LySize.Small" Href="@($"/manage/parties/settings?location={LocationId}")">Add rooms</LyButton>
-                    }
+                    <LyButton Size="LySize.Small" Href="@($"/manage/parties/settings?location={LocationId}")">Add rooms</LyButton>
                 </div>
             }
         </section>
@@ -171,8 +169,6 @@
         ("Private hire: Laser tag + Play", "Every room"),
         ("No room free", "Left blank, with a warning")
     ];
-
-    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
 
     [Parameter, EditorRequired] public LocationScope Scope { get; set; } = default!;
     [Parameter, EditorRequired] public int LocationId { get; set; }
