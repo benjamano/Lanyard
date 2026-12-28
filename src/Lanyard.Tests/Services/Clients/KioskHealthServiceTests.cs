@@ -26,19 +26,23 @@ public class KioskHealthServiceTests
     private sealed class TestableKioskHealthService(
         IDbContextFactory<ApplicationDbContext> factory,
         TimeProvider clock,
-        IReadOnlyCollection<string> connectedIds)
-        : KioskHealthService(factory, Microsoft.Extensions.Options.Options.Create(new KioskHealthOptions()), clock, NullLogger<KioskHealthService>.Instance)
+        IReadOnlyCollection<string> connectedIds,
+        IKioskEventLog events)
+        : KioskHealthService(factory, Microsoft.Extensions.Options.Options.Create(new KioskHealthOptions()), clock, events, NullLogger<KioskHealthService>.Instance)
     {
         protected override IReadOnlyCollection<string> GetConnectedConnectionIds() => connectedIds;
     }
 
-    private static TestableKioskHealthService GetService(DbContextOptions<ApplicationDbContext> options, TestClock clock, params string[] connectedIds)
+    private static TestableKioskHealthService GetService(DbContextOptions<ApplicationDbContext> options, TestClock clock, params string[] connectedIds) =>
+        GetService(options, clock, null, connectedIds);
+
+    private static TestableKioskHealthService GetService(DbContextOptions<ApplicationDbContext> options, TestClock clock, IKioskEventLog? events, params string[] connectedIds)
     {
         Mock<IDbContextFactory<ApplicationDbContext>> factoryMock = new();
         factoryMock.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => new ApplicationDbContext(options));
 
-        return new TestableKioskHealthService(factoryMock.Object, clock, connectedIds);
+        return new TestableKioskHealthService(factoryMock.Object, clock, connectedIds, events ?? NoKioskEvents.Instance);
     }
 
     private static async Task<Guid> SeedClientAsync(DbContextOptions<ApplicationDbContext> options, string? connectionId = null)
@@ -107,6 +111,35 @@ public class KioskHealthServiceTests
         Assert.AreEqual(Start, snapshot.FirstHeartbeatUtc);
         Assert.AreEqual(Start.AddSeconds(30), snapshot.LastHeartbeatUtc);
         Assert.AreEqual(77, snapshot.CpuPercent);
+    }
+
+    [TestMethod]
+    public async Task RecordReport_NotesARestart_OnceAndOnlyWhenThereWasOne()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        Guid clientId = await SeedClientAsync(options);
+        TestClock clock = new(Start);
+        Mock<IKioskEventLog> events = new();
+        KioskHealthService service = GetService(options, clock, events.Object);
+
+        await service.RecordReportAsync(clientId, Report());
+        clock.Advance(TimeSpan.FromSeconds(30));
+        await service.RecordReportAsync(clientId, Report());
+        events.VerifyNoOtherCalls();
+
+        void AfterACrash(KioskHealthReportDTO r)
+        {
+            r.ProcessStartedUtc = Start.AddSeconds(40);
+            r.LastExit = Lanyard.Shared.Enum.KioskLastExit.Unexpected;
+        }
+
+        clock.Advance(TimeSpan.FromSeconds(30));
+        await service.RecordReportAsync(clientId, Report(AfterACrash));
+        clock.Advance(TimeSpan.FromSeconds(30));
+        await service.RecordReportAsync(clientId, Report(AfterACrash));
+
+        events.Verify(x => x.Restarted(clientId, new KioskRestart(Start.AddSeconds(40), false, Lanyard.Infrastructure.Enum.KioskEventCause.Unexpected)), Times.Once);
+        events.VerifyNoOtherCalls();
     }
 
     [TestMethod]

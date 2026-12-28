@@ -1,3 +1,4 @@
+using Lanyard.Application.Services.Clients;
 using Lanyard.Application.Services.LaserGuns;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Shared.DTO;
@@ -29,6 +30,7 @@ public sealed class LaserGameStatusIngestService(
     IGameResultService gameResultService,
     IPacketCaptureStore captureStore,
     ILiveGunNames gunNames,
+    IKioskEventLog kioskEvents,
     ILogger<LaserGameStatusIngestService> logger) : ILaserGameStatusIngestService
 {
     public async Task IngestAsync(Guid clientId, LaserGameStatusDTO status)
@@ -58,6 +60,7 @@ public sealed class LaserGameStatusIngestService(
         if (isRealGame && status.Status == GameStatus.InGame && previous is not null && previous.Status != GameStatus.InGame)
         {
             statusStore.MarkGameStarted(clientId, DateTime.UtcNow);
+            kioskEvents.GameStarted(clientId);
         }
 
         statusStore.UpdateStatus(clientId, status);
@@ -88,6 +91,8 @@ public sealed class LaserGameStatusIngestService(
         {
             return;
         }
+
+        kioskEvents.GameEnded(clientId, status.PlayerScores.Count);
 
         Result<Guid?> recordResult = await gameResultService.RecordCompletedGameAsync(clientId, status, startedAtUtc);
 

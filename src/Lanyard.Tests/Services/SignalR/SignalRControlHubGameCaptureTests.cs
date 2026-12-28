@@ -105,8 +105,9 @@ public class SignalRControlHubGameCaptureTests
             Mock.Of<IKioskHealthService>(),
             Mock.Of<IAudioClipPlaybackService>(),
             new KioskFleetEventBus(),
-            new LaserGameStatusIngestService(statusStore, automationEngineService, gameResultServiceMock.Object, new PacketCaptureStore(TimeProvider.System), NoGunNames.Instance, NullLogger<LaserGameStatusIngestService>.Instance),
-            new PacketCaptureStore(TimeProvider.System))
+            new LaserGameStatusIngestService(statusStore, automationEngineService, gameResultServiceMock.Object, new PacketCaptureStore(TimeProvider.System), NoGunNames.Instance, Lanyard.Tests.Services.Clients.NoKioskEvents.Instance, NullLogger<LaserGameStatusIngestService>.Instance),
+            new PacketCaptureStore(TimeProvider.System),
+            Lanyard.Tests.Services.Clients.NoKioskEvents.Instance)
         {
             Context = hubCallerContextMock.Object
         };

@@ -1,4 +1,5 @@
 using Lanyard.Application.Services;
+using Lanyard.Application.Services.Clients;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Shared.DTO;
 using Lanyard.Shared.Enum;
@@ -24,6 +25,7 @@ public class LaserGameStatusIngestServiceTests
     private PacketCaptureStore _captureStore = null!;
     private Mock<IAutomationEngineService> _engine = null!;
     private Mock<IGameResultService> _results = null!;
+    private Mock<IKioskEventLog> _events = null!;
     private LaserGameStatusIngestService _ingest = null!;
 
     private readonly List<(GameStatus Status, AutomationRunTag? Tag)> _transitions = [];
@@ -37,6 +39,7 @@ public class LaserGameStatusIngestServiceTests
         _captureStore = new PacketCaptureStore(TimeProvider.System);
         _engine = new Mock<IAutomationEngineService>();
         _results = new Mock<IGameResultService>();
+        _events = new Mock<IKioskEventLog>();
         _transitions.Clear();
 
         _engine.Setup(e => e.EnqueueTransition(_clientId, It.IsAny<GameStatus>(), It.IsAny<LaserGameStatusDTO?>(), It.IsAny<AutomationRunTag?>()))
@@ -47,7 +50,7 @@ public class LaserGameStatusIngestServiceTests
         _results.Setup(r => r.UpdateLateScoresAsync(_gameId, It.IsAny<LaserGameStatusDTO>()))
             .ReturnsAsync(Result<bool>.Ok(true));
 
-        _ingest = new LaserGameStatusIngestService(_statusStore, _engine.Object, _results.Object, _captureStore, NoGunNames.Instance, NullLogger<LaserGameStatusIngestService>.Instance);
+        _ingest = new LaserGameStatusIngestService(_statusStore, _engine.Object, _results.Object, _captureStore, NoGunNames.Instance, _events.Object, NullLogger<LaserGameStatusIngestService>.Instance);
     }
 
     private static LaserGameStatusDTO Status(GameStatus status, bool replay = false) => new()
@@ -67,7 +70,7 @@ public class LaserGameStatusIngestServiceTests
     public async Task Scores_GetTheirLocationsGunNames_WhateverTheKioskSent()
     {
         GunNameTestData data = await GunNameTestData.CreateAsync();
-        LaserGameStatusIngestService ingest = new(_statusStore, _engine.Object, _results.Object, _captureStore, data.Live(), NullLogger<LaserGameStatusIngestService>.Instance);
+        LaserGameStatusIngestService ingest = new(_statusStore, _engine.Object, _results.Object, _captureStore, data.Live(), _events.Object, NullLogger<LaserGameStatusIngestService>.Instance);
         LaserGameStatusDTO status = Status(GameStatus.InGame);
         status.PlayerScores = [new PlayerScoreDTO { GunId = 4, GunName = "Sent" }, new PlayerScoreDTO { GunId = 5, GunName = "Sent" }];
 
@@ -85,6 +88,25 @@ public class LaserGameStatusIngestServiceTests
         _results.Verify(r => r.RecordCompletedGameAsync(_clientId, It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()), Times.Once);
         CollectionAssert.AreEqual(new (GameStatus, AutomationRunTag?)[] { (GameStatus.InGame, null), (GameStatus.NotStarted, null) }, _transitions);
         _engine.Verify(e => e.EnqueueGameData(_clientId, It.IsAny<LaserGameStatusDTO>(), null), Times.Exactly(2));
+    }
+
+    [TestMethod]
+    public async Task ARealGame_GoesOnTheKiosksTimeline_AndAReplayNever()
+    {
+        await Publish(GameStatus.NotStarted);
+        await Publish(GameStatus.InGame, replay: true);
+        await Publish(GameStatus.NotStarted, replay: true);
+        await Publish(GameStatus.NotStarted);
+        _events.VerifyNoOtherCalls();
+
+        await Publish(GameStatus.InGame);
+        await Publish(GameStatus.InGame);
+        await Publish(GameStatus.NotStarted);
+        await Publish(GameStatus.NotStarted);
+
+        _events.Verify(x => x.GameStarted(_clientId), Times.Once);
+        _events.Verify(x => x.GameEnded(_clientId, 1), Times.Once);
+        _events.VerifyNoOtherCalls();
     }
 
     private Task PublishScore(GameStatus status, int score, bool replay = false)

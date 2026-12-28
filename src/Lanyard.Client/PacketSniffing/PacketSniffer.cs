@@ -1,6 +1,8 @@
 ﻿using Lanyard.Infrastructure.DTO.ZoneScoreboard;
 using Lanyard.Shared.LaserGame;
+using Lanyard.Shared.Enum;
 using Lanyard.Shared.LaserGame.Capture;
+using Lanyard.Shared.LaserGame.History;
 using Lanyard.Shared.LaserGame.Pipeline;
 using Microsoft.Extensions.Logging;
 using PacketDotNet;
@@ -10,7 +12,7 @@ using System.Net.NetworkInformation;
 
 namespace Lanyard.Client.PacketSniffing;
 
-public class PacketSniffer(ILogger<PacketSniffer> logger, ILaserPacketPipeline pipeline) : IPacketSniffer
+public class PacketSniffer(ILogger<PacketSniffer> logger, ILaserPacketPipeline pipeline, IGameStateService gameState, ILaserGameRecorder games) : IPacketSniffer
 {
     // Parsed once when settings arrive, so each packet is matched without building strings.
     // Replaced whole rather than mutated, because the capture thread reads them.
@@ -270,7 +272,16 @@ public class PacketSniffer(ILogger<PacketSniffer> logger, ILaserPacketPipeline p
                 _logger.LogTrace("Game packet from {Source} to {Destination}: {Payload}", ipPacket.SourceAddress, ipPacket.DestinationAddress, System.Text.Encoding.Latin1.GetString(rawBytes));
             }
 
-            _pipeline.Process(LaserPacketSource.Live, rawBytes);
+            try
+            {
+                _pipeline.Process(LaserPacketSource.Live, rawBytes);
+            }
+            finally
+            {
+                // After the game state has seen it, which is what says a game is on. A replay's game isn't one.
+                games.Add(raw.Timeval.Date, ipPacket.SourceAddress, ipPacket.DestinationAddress, rawBytes,
+                    inGame: gameState.Source == LaserPacketSource.Live && gameState.GetGameStatus() == GameStatus.InGame);
+            }
         }
         catch (Exception ex)
         {

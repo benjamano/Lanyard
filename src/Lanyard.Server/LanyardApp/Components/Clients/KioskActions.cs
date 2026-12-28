@@ -44,6 +44,24 @@ public sealed class KioskActions(
         return true;
     }
 
+    public async Task UpdateNowAsync(Guid clientId)
+    {
+        Result<bool> result = await clients.RequestUpdateCheckAsync(clientId);
+
+        if (!result.IsSuccess)
+        {
+            notifications.ShowError(result.Error ?? "The update check failed.");
+        }
+        else if (result.Data)
+        {
+            notifications.ShowSuccess("The kiosk is downloading the update. It restarts by itself when it's done.");
+        }
+        else
+        {
+            notifications.ShowInfo("This kiosk is already on the version it should be on.");
+        }
+    }
+
     public Task OpenDiagnosticsAsync(ClientConnectedWithCapabilitiesDTO kiosk) =>
         dialogs.ShowDialogAsync<ClientDiagnosticsDialog>(options =>
         {

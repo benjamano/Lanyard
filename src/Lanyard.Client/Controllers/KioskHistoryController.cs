@@ -3,6 +3,8 @@ using Lanyard.Client.Diagnostics;
 using Lanyard.Client.SignalR;
 using Lanyard.Shared.Diagnostics;
 using Lanyard.Shared.DTO;
+using Lanyard.Shared.LaserGame.Capture;
+using Lanyard.Shared.LaserGame.History;
 using Lanyard.Shared.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.Logging;
@@ -14,7 +16,7 @@ namespace Lanyard.Client.Controllers;
 /// whether it will look: the SignalR client handles the server's messages one at a time, so reading
 /// files in it would hold up music and lights.
 /// </summary>
-public class KioskHistoryController(ISignalRClient signalRClient, ILogger<KioskHistoryController> logger)
+public class KioskHistoryController(ISignalRClient signalRClient, ILaserGameRecorder games, ILogger<KioskHistoryController> logger)
 {
     // Under the time the server waits for an answer.
     private static readonly TimeSpan SearchFor = TimeSpan.FromSeconds(10);
@@ -45,7 +47,7 @@ public class KioskHistoryController(ISignalRClient signalRClient, ILogger<KioskH
 
             try
             {
-                Look(request, reply);
+                await LookAsync(request, reply);
             }
             catch (Exception ex)
             {
@@ -65,7 +67,7 @@ public class KioskHistoryController(ISignalRClient signalRClient, ILogger<KioskH
         }
     }
 
-    private void Look(KioskHistoryRequestDTO request, KioskHistoryReplyDTO reply)
+    private async Task LookAsync(KioskHistoryRequestDTO request, KioskHistoryReplyDTO reply)
     {
         long started = Stopwatch.GetTimestamp();
         bool KeepGoing() => Stopwatch.GetElapsedTime(started) < SearchFor;
@@ -76,6 +78,26 @@ public class KioskHistoryController(ISignalRClient signalRClient, ILogger<KioskH
             reply.Log = KioskLogReader.Search(KioskLog.Writer.FolderPath, search, KeepGoing);
             reply.Log.LinesNotSaved = KioskLog.Writer.Lost;
             reply.Log.ClientVersion = ClientDiagnosticsController.GetClientVersion();
+        }
+        else if (request.Games is LaserGameSearchDTO gameSearch)
+        {
+            reply.Games = LaserGameHistoryReader.List(games.FolderPath, gameSearch, KeepGoing);
+            reply.Games.Problem = games.Problem;
+        }
+        else if (request.Packets is LaserPacketSearchDTO packetSearch)
+        {
+            using CancellationTokenSource timeout = new(SearchFor);
+
+            try
+            {
+                reply.Packets = await LaserGameHistoryReader.ReadPacketsAsync(games.FolderPath, packetSearch, timeout.Token);
+                reply.Error = reply.Packets is null ? "The kiosk doesn't have that game any more." : null;
+            }
+            catch (LaserCaptureFormatException ex)
+            {
+                logger.LogWarning("Laser game {GameId} can't be read: {Error}", packetSearch.GameId, ex.Message);
+                reply.Error = "The kiosk's recording of that game is damaged.";
+            }
         }
         else
         {

@@ -1,4 +1,5 @@
 using Lanyard.Client.Diagnostics;
+using Lanyard.Shared.Enum;
 using Microsoft.Extensions.Logging;
 using Velopack;
 using Velopack.Locators;
@@ -159,6 +160,16 @@ internal static class AutoUpdate
 
         KioskLog.Print($"Applying {update.TargetFullRelease.Version} and restarting.");
 
-        manager.ApplyUpdatesAndRestart(update);
+        KioskLog.Closing(KioskLastExit.Update);
+
+        try
+        {
+            manager.ApplyUpdatesAndRestart(update);
+        }
+        catch
+        {
+            KioskLog.StayedOpen();
+            throw;
+        }
     }
 }

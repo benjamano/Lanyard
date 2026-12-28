@@ -14,12 +14,18 @@
         }
         <FluentMenuItem Disabled="@(!Kiosk.IsCurrentlyConnected)" OnClick="@(() => _kioskActions.IdentifyDisplaysAsync(Kiosk))">Identify displays</FluentMenuItem>
         <FluentMenuItem Disabled="@(!Kiosk.IsCurrentlyConnected)" OnClick="@(() => _kioskActions.OpenSelfTestAsync(Kiosk))">Self-test</FluentMenuItem>
-        <FluentMenuItem Disabled="@(!Kiosk.IsCurrentlyConnected)" OnClick="@(() => _kioskActions.OpenDiagnosticsAsync(Kiosk))">Diagnostics</FluentMenuItem>
+        @if (ShowTimeline)
+        {
+            <FluentMenuItem OnClick="@(() => _navigationManager.NavigateTo($"/manage/clients/{Kiosk.Id}?section=timeline"))">Timeline and logs</FluentMenuItem>
+        }
         <FluentMenuItem OnClick="@(() => _kioskActions.OpenPacketCaptureAsync(Kiosk))">Record and replay games</FluentMenuItem>
     </FluentMenuList>
 </FluentMenu>
 
 @code {
     [Parameter, EditorRequired] public required ClientConnectedWithCapabilitiesDTO Kiosk { get; set; }
+
+    /// <summary>False on the kiosk's own page, which lists them beside its settings.</summary>
+    [Parameter] public bool ShowTimeline { get; set; } = true;
     [Parameter] public ButtonAppearance Appearance { get; set; } = ButtonAppearance.Subtle;
 }

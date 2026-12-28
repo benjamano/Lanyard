@@ -31,11 +31,15 @@ public record SelfTestCheck(string Group, string Check, string Outcome, string? 
 
 public record SelfTestRun(Guid Id, string StartedAt, string? RunBy, string Status, string? Error, string? Version, bool FlashedLights, List<SelfTestCheck> Checks);
 
+public record KioskHappening(string Time, string? Until, string Kind, string What, string? Detail, bool Problem);
+
+public record KioskHistory(Guid KioskId, string From, string Until, string? KeptSince, bool OlderLeftOut, List<KioskHappening> Happened);
+
 // The Diagnostics and Self-test dialogs on the Kiosks page, and who signed in on a kiosk: Admin only.
 [McpServerToolType]
 [Authorize(Roles = "Admin")]
 public class KioskDiagnosticsTools(
-    IClientDiagnosticsService diagnostics, IKioskSelfTestService selfTest, IKioskSignInLogService signIns, AgentKiosks kiosks)
+    IClientDiagnosticsService diagnostics, IKioskSelfTestService selfTest, IKioskSignInLogService signIns, IKioskTimelineService timelines, AgentKiosks kiosks)
 {
     [McpServerTool(Name = "lanyard_kiosks_log", Title = "Read a kiosk's log", Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("A kiosk's log, oldest line first. With only the kiosk's id, it's the latest lines since the kiosk last started. "
@@ -77,8 +81,8 @@ public class KioskDiagnosticsTools(
             throw new McpException("before must be the olderLinesBefore from an earlier answer.");
         }
 
-        DateTime? fromUtc = from is null ? null : MinuteUtc(from, nameof(from));
-        DateTime? untilUtc = until is null ? null : EndOfMinuteUtc(until);
+        DateTime? fromUtc = from is null ? null : AgentKiosks.MinuteUtc(from, nameof(from));
+        DateTime? untilUtc = until is null ? null : AgentKiosks.EndOfMinuteUtc(until);
 
         if (fromUtc > untilUtc)
         {
@@ -104,7 +108,48 @@ public class KioskDiagnosticsTools(
     }
 
     private static List<KioskLogLine> Lines(IEnumerable<ClientLogLineDTO> lines) =>
-        [.. lines.Select(x => new KioskLogLine(RotaTime.ToVenueLocal(x.TimestampUtc).ToString("yyyy-MM-dd HH:mm:ss"), x.Level, x.Category, x.Message))];
+        [.. lines.Select(x => new KioskLogLine(AgentKiosks.LocalToTheSecond(x.TimestampUtc), x.Level, x.Category, x.Message))];
+
+    private const int MaxHappenings = 300;
+
+    [McpServerTool(Name = "lanyard_kiosks_timeline", Title = "What happened to a kiosk", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("What happened to a kiosk, oldest first: restarts and crashes, going offline and coming back, updates, camera drops, screen changes, "
+        + "laser games, alerts and self-tests. Kept for 90 days, and works while the kiosk is offline. Start here when something went wrong, then use "
+        + "lanyard_kiosks_log or lanyard_captures_games for the same time to see why. Give around for one moment, or from and until for a period; "
+        + "with none of them it's the last 24 hours. ServerRestarted means Lanyard itself restarted, not the kiosk.")]
+    public async Task<KioskHistory> TimelineAsync(
+        Guid kioskId,
+        [Description("Venue time, like 2027-01-31 14:30. Gives half an hour either side. Leave out from and until.")] string? around = null,
+        [Description("Venue time, like 2027-01-31 14:00. Without until, it runs for a day.")] string? from = null,
+        [Description("Venue time, like 2027-01-31 18:00. No more than 7 days after from. Without from, it's the day up to then.")] string? until = null,
+        [Description("Only what may need looking into.")] bool problemsOnly = false)
+    {
+        await kiosks.RequireAsync(kioskId);
+
+        if (around is not null && (from is not null || until is not null))
+        {
+            throw new McpException("Give around, or from and until, not both.");
+        }
+
+        DateTime? fromUtc = from is null ? null : AgentKiosks.MinuteUtc(from, nameof(from));
+        DateTime? untilUtc = until is null ? null : AgentKiosks.EndOfMinuteUtc(until);
+
+        if (around is not null)
+        {
+            DateTime moment = AgentKiosks.MinuteUtc(around, nameof(around));
+            (fromUtc, untilUtc) = (moment.AddMinutes(-30), moment.AddMinutes(30));
+        }
+
+        DateTime end = untilUtc ?? fromUtc?.AddDays(1) ?? DateTime.UtcNow;
+        DateTime start = fromUtc ?? end.AddDays(-1);
+
+        KioskTimeline timeline = AgentCaller.Unwrap(await timelines.GetAsync(kioskId, start, end, problemsOnly));
+
+        return new KioskHistory(
+            kioskId, AgentKiosks.Local(start), AgentKiosks.Local(end), AgentKiosks.Local(timeline.KeptSinceUtc), timeline.Entries.Count > MaxHappenings,
+            [.. timeline.Entries.TakeLast(MaxHappenings).Select(x => new KioskHappening(
+                AgentKiosks.LocalToTheSecond(x.AtUtc), x.UntilUtc is DateTime done ? AgentKiosks.LocalToTheSecond(done) : null, x.Kind.ToString(), x.What, x.Detail, x.IsProblem))]);
+    }
 
     [McpServerTool(Name = "lanyard_kiosks_screenshots", Title = "See a kiosk's screens", Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Pictures of what a kiosk's screens show right now. It must be connected, unless you only want the pictures taken last.")]
@@ -164,7 +209,7 @@ public class KioskDiagnosticsTools(
     {
         await kiosks.RequireAsync(kioskId);
 
-        KioskSignInLog log = AgentCaller.Unwrap(await signIns.GetAsync(kioskId, take, until is null ? null : EndOfMinuteUtc(until)));
+        KioskSignInLog log = AgentCaller.Unwrap(await signIns.GetAsync(kioskId, take, until is null ? null : AgentKiosks.EndOfMinuteUtc(until)));
 
         return new KioskPeople(
             [.. log.SignedIn.Select(x => new KioskPersonSignedIn(x.SignInId, x.Screen.DisplayIndex, x.DisplayName, x.Method.ToString(), AgentKiosks.Local(x.StartedAtUtc)))],
@@ -186,18 +231,6 @@ public class KioskDiagnosticsTools(
         AgentCaller.Unwrap(await signIns.SignOutAsync(kioskId, signInId));
 
         return await SignInsAsync(kioskId);
-    }
-
-    private static DateTime EndOfMinuteUtc(string value) => MinuteUtc(value, "until").AddMinutes(1).AddTicks(-1);
-
-    private static DateTime MinuteUtc(string value, string parameter)
-    {
-        if (!DateTime.TryParseExact(value, "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime local))
-        {
-            throw new McpException($"{parameter} must be a date and time like 2027-01-31 14:30.");
-        }
-
-        return RotaTime.ToUtc(DateOnly.FromDateTime(local), TimeOnly.FromDateTime(local));
     }
 
     private static string RequestedBy(ClaimsPrincipal user) => user.Identity?.Name ?? "An Admin";

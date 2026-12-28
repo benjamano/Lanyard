@@ -54,7 +54,8 @@ public class SignalRControlHubDisconnectTests
         string currentMostRecentConnectionId,
         out ILaserGameStatusStore statusStore,
         out Mock<IClientService> clientService,
-        IKioskFleetEventBus? fleetEvents = null)
+        IKioskFleetEventBus? fleetEvents = null,
+        IKioskEventLog? kioskEvents = null)
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
         ISystemDbContextFactory factory = GetFactory(options);
@@ -110,7 +111,8 @@ public class SignalRControlHubDisconnectTests
             Mock.Of<IAudioClipPlaybackService>(),
             fleetEvents ?? new KioskFleetEventBus(),
             Mock.Of<ILaserGameStatusIngestService>(),
-            new PacketCaptureStore(TimeProvider.System))
+            new PacketCaptureStore(TimeProvider.System),
+            kioskEvents ?? Mock.Of<IKioskEventLog>())
         {
             Context = hubCallerContextMock.Object,
             Groups = Mock.Of<IGroupManager>()
@@ -178,6 +180,21 @@ public class SignalRControlHubDisconnectTests
         // The old whole-row write lost a reconnect that landed between its read and its write.
         clientService.Verify(x => x.RecordDisconnectAsync(clientId, StaleConnectionId, It.IsAny<DateTime>()), Times.Once);
         clientService.Verify(x => x.UpdateClientAsync(It.IsAny<Client>()), Times.Never);
+    }
+
+    [TestMethod]
+    [DataRow(CurrentConnectionId, 1)]
+    [DataRow(StaleConnectionId, 0)]
+    public async Task OnDisconnectedAsync_GoesOnTheTimeline_OnlyWhenTheKioskHasReallyGone(string closing, int times)
+    {
+        Guid clientId = Guid.NewGuid();
+        Mock<IKioskEventLog> kioskEvents = new();
+        SignalRControlHub hub = BuildHub(clientId, closing, CurrentConnectionId, out _, out Mock<IClientService> clientService, kioskEvents: kioskEvents.Object);
+        clientService.Setup(x => x.RecordDisconnectAsync(clientId, closing, It.IsAny<DateTime>())).ReturnsAsync(Result<bool>.Ok(closing == CurrentConnectionId));
+
+        await hub.OnDisconnectedAsync(null);
+
+        kioskEvents.Verify(x => x.Disconnected(clientId), Times.Exactly(times));
     }
 
     [TestMethod]
