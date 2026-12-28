@@ -114,6 +114,30 @@ public class JustStepReportParserTests
         Assert.IsNull(JustStepReportParser.Parse(html));
     }
 
+    // Just Step lists party food after a day's totals, as a table inside the row for that party.
+    [TestMethod]
+    [DataRow(1)]
+    [DataRow(3)]
+    public void Parse_PartyFoodInsideARow_IsNotTakenForABooking(int foodLines)
+    {
+        string lines = string.Concat(Enumerable.Repeat("<tr><td>Hot food</td><td>5</td><td></td><td></td></tr>", foodLines));
+        string food = $"""
+            <tr><td>Party Ref</td><td>Party Time</td><td>Extras</td></tr>
+            <tr><td>8322</td><td>Adventure Play Party 10:30AM - 12:30PM</td><td><table>
+              <tr><td>Title</td><td>Qty</td><td>Options</td><td>Requests</td></tr>{lines}
+            </table></td></tr>
+            <tr><td colspan="12">Saturday   03-01-2026</td></tr>
+            """;
+        string html = Fixture.Replace("""<tr><td colspan="12">Saturday   03-01-2026</td></tr>""", food);
+        Assert.AreNotEqual(Fixture, html);
+
+        IReadOnlyList<ExternalBookingDto>? bookings = JustStepReportParser.Parse(html);
+
+        Assert.IsNotNull(bookings);
+        CollectionAssert.AreEqual(new[] { "8388", "8322", "9107", "8400" }, bookings.Select(b => b.Ref).ToArray());
+        Assert.AreEqual("Sam Lee", bookings[1].ChildName);
+    }
+
     [TestMethod]
     public void Parse_ColumnsSwappedAround_ReturnsNull()
     {
