@@ -7,6 +7,7 @@
 
 @inject IPartyBookingService _partyBookingService
 @inject IPartySettingsService _partySettingsService
+@inject IPartyRequestService _partyRequestService
 @inject IPartyAutoRoomService _partyAutoRoomService
 
 <PageTitle>@(IsNew ? "Book a party" : Hire ? "Private hire" : "Party")</PageTitle>
@@ -70,6 +71,27 @@
                     Rerun Auto-build for @staffingAlert.Day.ToString("ddd d MMM", RotaFormat.Uk)
                 </FluentButton>
             </div>
+        }
+
+        @if (request is not null)
+        {
+            <section class="party-section">
+                <h2 class="party-request-title">
+                    Request from Just Step
+                    @if (request.ReadUtc is null)
+                    {
+                        <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand">Unread</FluentBadge>
+                    }
+                </h2>
+                <p class="party-request">@request.Text</p>
+                @if (request.ReadUtc is null)
+                {
+                    <div>
+                        <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Checkmark())"
+                                      Disabled="@isBusy" OnClick="@MarkRequestReadAsync">Mark as read</FluentButton>
+                    </div>
+                }
+            </section>
         }
 
         @if (existing is not null && !existing.IsPrivateHire)
@@ -325,6 +347,9 @@
     private PartyBooking booking = NewBooking();
     private PartyBooking? existing;
 
+    // What the customer typed when they booked on Just Step Online.
+    private PartyRequestView? request;
+
     private DateTime? date;
     private TimeOnly startTime = new(11, 0);
     private TimeOnly endTime = new(13, 0);
@@ -412,6 +437,7 @@
 
         loaded = false;
         dateError = null;
+        request = null;
 
         if (BookingId is Guid id)
         {
@@ -425,6 +451,7 @@
 
             ShowBooking(result.Data);
             await LoadStaffingAlertAsync();
+            await LoadRequestAsync();
         }
         else
         {
@@ -690,9 +717,29 @@
         RunAsync(userId => _partyBookingService.SetBalancePaidAsync(scope!, existing!.Id, paid, userId),
             paid ? "Marked as paid in full." : "Balance marked as not paid.");
 
+    private async Task LoadRequestAsync()
+    {
+        if (scope is null || existing is null)
+        {
+            return;
+        }
+
+        Result<PartyRequestView?> result = await _partyRequestService.GetAsync(scope, existing.Id);
+        request = result.Data;
+
+        if (!result.IsSuccess)
+        {
+            _toastService.ShowError(result.Error ?? "Couldn't load the request from Just Step.");
+        }
+    }
+
+    private Task MarkRequestReadAsync() => request is PartyRequestView shown
+        ? RunAsync(userId => _partyRequestService.MarkReadAsync(scope!, existing!.Id, shown.Text, userId), "Marked as read.")
+        : Task.CompletedTask;
+
     // Payment and cancellation act on the saved booking straight away, separately from the form,
     // so an unsaved edit in the form is kept rather than overwritten.
-    private async Task RunAsync(Func<string, Task<Result<PartyBooking>>> action, string success)
+    private async Task RunAsync<T>(Func<string, Task<Result<T>>> action, string success)
     {
         if (scope is null || existing is null)
         {
@@ -711,7 +758,7 @@
 
         try
         {
-            Result<PartyBooking> result = await action(actingUser.Data);
+            Result<T> result = await action(actingUser.Data);
 
             if (!result.IsSuccess || result.Data is null)
             {
@@ -729,6 +776,7 @@
             }
 
             await LoadStaffingAlertAsync();
+            await LoadRequestAsync();
         }
         finally
         {

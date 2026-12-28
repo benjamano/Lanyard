@@ -38,6 +38,20 @@ public class KioskEventHostedService(
     private static readonly TimeSpan SaveInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan PurgeInterval = TimeSpan.FromHours(12);
 
+    // Its own, not the stopping token: a save has already taken its events off the queue, so stopping
+    // it halfway would lose them.
+    private readonly CancellationTokenSource _saving = new();
+
+    /// <summary>
+    /// How long a save under way and the last one have between them once the server is stopping. Well
+    /// inside the host's 30 seconds, which every other service shares. Settable for the tests.
+    /// </summary>
+    public TimeSpan LastSaveLimit { get; set; } = TimeSpan.FromSeconds(5);
+
+    // Once the host's time is up. Kiosks that reconnect while the server is closing can use all of it
+    // before this is asked to stop, and what they did last is still worth the moment it takes to save.
+    private static readonly TimeSpan OutOfTimeLimit = TimeSpan.FromSeconds(1);
+
     public override Task StartAsync(CancellationToken cancellationToken)
     {
         shows.OnProgramStarted += events.ScreenStarted;
@@ -58,7 +72,7 @@ public class KioskEventHostedService(
             {
                 try
                 {
-                    await SaveAsync(stoppingToken);
+                    await SaveAsync(_saving.Token);
 
                     DateTime now = timeProvider.GetUtcNow().UtcDateTime;
 
@@ -86,17 +100,27 @@ public class KioskEventHostedService(
         shows.OnProgramStarted -= events.ScreenStarted;
         shows.OnProgramStopped -= events.ScreenStopped;
 
+        _saving.CancelAfter(LastSaveLimit);
+        await using CancellationTokenRegistration outOfTime = cancellationToken.Register(() => _saving.CancelAfter(OutOfTimeLimit));
+
         await base.StopAsync(cancellationToken);
 
         try
         {
             // The kiosks being let go by this shutdown.
-            await SaveAsync(cancellationToken);
+            await SaveAsync(_saving.Token);
         }
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Couldn't save the last kiosk events before stopping");
         }
+    }
+
+    public override void Dispose()
+    {
+        base.Dispose();
+        _saving.Dispose();
+        GC.SuppressFinalize(this);
     }
 
     /// <summary>Saves everything collected so far. Returns the number of events saved.</summary>
@@ -107,6 +131,7 @@ public class KioskEventHostedService(
 
         while (true)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             batch.Clear();
 
             while (batch.Count < BatchSize && events.Events.TryRead(out KioskEvent? next))
@@ -171,7 +196,12 @@ public class KioskEventHostedService(
 
             return added;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (OperationCanceledException)
+        {
+            logger.LogWarning("{Count} kiosk events weren't saved before the server stopped", batch.Count);
+            throw;
+        }
+        catch (Exception ex)
         {
             // Not tried again: a database that's struggling doesn't need a growing pile of these.
             logger.LogError(ex, "Couldn't save {Count} kiosk events", batch.Count);

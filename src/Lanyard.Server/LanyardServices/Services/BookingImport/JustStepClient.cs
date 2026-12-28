@@ -66,7 +66,7 @@ public sealed partial class JustStepClient(IHttpClientFactory httpClientFactory,
     }
 
     public async Task<Result<IReadOnlyList<ExternalBookingDto>>> FetchBookingsAsync(
-        string username, string password, DateOnly from, DateOnly to, CancellationToken cancellationToken = default)
+        string username, string password, DateOnly from, DateOnly to, bool withEmails, CancellationToken cancellationToken = default)
     {
         using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(OverallTimeout);
@@ -126,9 +126,19 @@ public sealed partial class JustStepClient(IHttpClientFactory httpClientFactory,
             }
 
             IReadOnlyList<ExternalBookingDto>? bookings = JustStepReportParser.Parse(reportHtml);
-            return bookings is null
-                ? Result<IReadOnlyList<ExternalBookingDto>>.Fail(ReportChangedMessage)
-                : Result<IReadOnlyList<ExternalBookingDto>>.Ok(bookings);
+            if (bookings is null)
+            {
+                return Result<IReadOnlyList<ExternalBookingDto>>.Fail(ReportChangedMessage);
+            }
+
+            if (withEmails && bookings.Count > 0)
+            {
+                form["report_type"] = "3";
+                IReadOnlyDictionary<string, string> emails = await FetchEmailsAsync(client, cookies, form, headers, timeout.Token, cancellationToken);
+                bookings = [.. bookings.Select(x => emails.TryGetValue(x.Ref, out string? email) ? x with { ContactEmail = email } : x)];
+            }
+
+            return Result<IReadOnlyList<ExternalBookingDto>>.Ok(bookings);
         }
         catch (ResponseTooLongException)
         {
@@ -143,6 +153,35 @@ public sealed partial class JustStepClient(IHttpClientFactory httpClientFactory,
             logger.LogInformation("Just Step booking fetch failed: {Error}", ex.Message);
             return Result<IReadOnlyList<ExternalBookingDto>>.Fail("Couldn't reach Just Step Online. Check the connection and try again.");
         }
+    }
+
+    // The parties are worth having without their emails, so trouble here never fails the import.
+    private async Task<IReadOnlyDictionary<string, string>> FetchEmailsAsync(HttpClient client, Dictionary<string, string> cookies,
+        Dictionary<string, string> form, Dictionary<string, string> headers, CancellationToken timeout, CancellationToken cancellationToken)
+    {
+        IReadOnlyDictionary<string, string> emails = new Dictionary<string, string>();
+
+        try
+        {
+            (string html, HttpStatusCode status, _) = await SendAsync(client, HttpMethod.Post, ReportDataPath, cookies, form, headers, timeout);
+
+            if (status == HttpStatusCode.OK)
+            {
+                emails = JustStepReportParser.ParseEmails(html);
+            }
+        }
+        catch (Exception ex) when (ex is ResponseTooLongException or HttpRequestException
+            || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            logger.LogInformation("Just Step email report failed: {Error}", ex.Message);
+        }
+
+        if (emails.Count == 0)
+        {
+            logger.LogWarning("Just Step's report with contact emails had none that could be read, so parties were imported without them");
+        }
+
+        return emails;
     }
 
     // Gets the login form (for its CSRF field + cookies), posts the credentials, and checks the
@@ -260,7 +299,7 @@ public sealed partial class JustStepClient(IHttpClientFactory httpClientFactory,
         byte[] chunk = new byte[32 * 1024];
         int read;
 
-        while ((read = await stream.ReadAsync(chunk, ct)) > 0)
+        while ((read = await ReadAsync(stream, chunk, ct)) > 0)
         {
             // Never hand back part of a page: bookings past the cut would look cancelled.
             if (buffer.Length + read > MaxResponseBytes)
@@ -272,6 +311,19 @@ public sealed partial class JustStepClient(IHttpClientFactory httpClientFactory,
         }
 
         return System.Text.Encoding.UTF8.GetString(buffer.ToArray());
+    }
+
+    // A connection dropped partway through a page throws an IOException, which nothing else here expects.
+    private static async Task<int> ReadAsync(Stream stream, byte[] chunk, CancellationToken ct)
+    {
+        try
+        {
+            return await stream.ReadAsync(chunk, ct);
+        }
+        catch (IOException ex)
+        {
+            throw new HttpRequestException("The connection dropped partway through a page.", ex);
+        }
     }
 
     // True when Just Step has sent us to its "Verify your email address" page instead of the page we

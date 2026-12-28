@@ -8,7 +8,7 @@ namespace Lanyard.Application.Services.Parties;
 
 /// <summary>
 /// Deletes the allergy notes of parties that finished over 30 days ago, whoever typed them and at
-/// every location. Nothing else about the party is touched, and the notes can't be brought back.
+/// every location, and the requests customers typed when they booked. Nothing else about the party is touched, and the notes can't be brought back.
 /// </summary>
 public class AllergyRetentionHostedService(ISystemDbContextFactory factory, TimeProvider timeProvider, ILogger<AllergyRetentionHostedService> logger) : BackgroundService
 {
@@ -58,6 +58,21 @@ public class AllergyRetentionHostedService(ISystemDbContextFactory factory, Time
             .TagWithCallSite()
             .Where(x => x.AllergyNotes != null && x.PartyBooking!.EndUtc < cutoff)
             .ExecuteUpdateAsync(x => x.SetProperty(p => p.AllergyNotes, (string?)null), cancellationToken);
+
+        // Whether the party was cancelled or not, and even where requests have been switched off since.
+        int requests = await ctx.PartyBookingRequests
+            .TagWith("Delete requests typed when booking 30 days after the party")
+            .TagWithCallSite()
+            .Where(x => x.Text != null && x.PartyBooking!.EndUtc < cutoff)
+            .ExecuteUpdateAsync(x => x
+                .SetProperty(p => p.Text, (string?)null)
+                .SetProperty(p => p.ReadUtc, (DateTime?)null)
+                .SetProperty(p => p.ReadByUserId, (string?)null), cancellationToken);
+
+        if (requests > 0)
+        {
+            logger.LogInformation("Deleted the typed requests of {Count} parties that finished before {Cutoff:u}", requests, cutoff);
+        }
 
         int deleted = await ctx.PartyBookings
             .TagWith("Delete bookings' allergy notes 30 days after the party")

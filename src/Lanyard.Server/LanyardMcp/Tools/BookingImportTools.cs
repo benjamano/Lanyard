@@ -13,7 +13,14 @@ public record ImportRunInfo(string Started, string? Finished, string Status, str
 public record ImportSettings(
     int LocationId, bool On,
     [property: Description("Whether a Just Step Online login is saved. The login itself is never shown.")] bool LoginSaved,
-    int EveryHours, int FromHour, int ToHour, List<ImportRunInfo> RecentRuns);
+    int EveryHours, int FromHour, int ToHour, List<ImportRunInfo> RecentRuns, ImportChoices BringIn);
+
+public record ImportChoices(
+    bool PrivateHires, bool Food,
+    [property: Description("Requests customers typed when booking, which may mention allergies. Staff read them on the party's page; agents can't.")] bool TypedRequests,
+    bool ContactEmails, List<ImportPartyType> PartyTypes);
+
+public record ImportPartyType(string JustStepType, [property: Description("Party, PlayOnly, LaserTagAndPlay or LaserTagOnly. The last three are private hires.")] string CountsAs, int UpcomingParties);
 
 public record ImportLoginTest(bool Works, string? Problem);
 
@@ -23,16 +30,52 @@ public record ImportLoginTest(bool Works, string? Problem);
 [RequiresFeature(CompanyFeature.Parties)]
 public class BookingImportTools(IBookingImportService import, AgentCaller caller)
 {
+    private const string Party = "Party";
+
     [McpServerTool(Name = "lanyard_booking_import_get", Title = "Booking import", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Whether a location's parties are brought in from Just Step Online, how often, and how the last 20 imports went.")]
     public async Task<ImportSettings> GetAsync([Description("Leave out for your current location.")] int? locationId = null)
     {
         int location = await caller.ResolveLocationAsync(locationId);
         BookingImportSettingsView saved = await LoadAsync(location);
+        BookingImportChoicesView choices = AgentCaller.Unwrap(await import.GetChoicesAsync(await caller.GetScopeAsync(), location));
         List<BookingImportRunView> runs = AgentCaller.Unwrap(await import.GetHistoryAsync(await caller.GetScopeAsync(), location));
 
         return new ImportSettings(location, saved.Enabled, saved.HasPassword && !string.IsNullOrWhiteSpace(saved.Username),
-            saved.FrequencyHours, saved.ActiveStartHour, saved.ActiveEndHour, [.. runs.Select(Describe)]);
+            saved.FrequencyHours, saved.ActiveStartHour, saved.ActiveEndHour, [.. runs.Select(Describe)], new ImportChoices(
+                choices.Hires, choices.Food, choices.Requests, choices.Email, [.. choices.Types.Select(x => new ImportPartyType(x.PartyType, x.HireKind?.ToString() ?? Party, x.Upcoming))]));
+    }
+
+    [McpServerTool(Name = "lanyard_booking_import_bring_in", Title = "Change what the booking import brings in", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Changes what comes in with a location's parties from Just Step Online, from the next import. Only what you pass is changed.")]
+    public async Task<ImportSettings> BringInAsync(
+        [Description("Mark parties as private hires, by what their party type counts as.")] bool? privateHires = null,
+        [Description("Set hot or cold food from what was ordered.")] bool? food = null,
+        [Description("Requests customers typed when booking. Switching this off deletes the ones already brought in at the location.")] bool? typedRequests = null,
+        [Description("The contact's email, where the party has none.")] bool? contactEmails = null,
+        [Description("One party type to change, as Just Step Online writes it. See lanyard_booking_import_get.")] string? justStepType = null,
+        [Description("What that type counts as: Party, or for a private hire PlayOnly, LaserTagAndPlay or LaserTagOnly.")] string? countsAs = null,
+        [Description("Leave out for your current location.")] int? locationId = null)
+    {
+        if (justStepType is null != countsAs is null)
+        {
+            throw new McpException("Pass justStepType and countsAs together.");
+        }
+
+        int location = await caller.ResolveLocationAsync(locationId);
+        BookingImportChoicesView saved = AgentCaller.Unwrap(await import.GetChoicesAsync(await caller.GetScopeAsync(), location));
+        List<BookingImportTypeInput> types = [];
+
+        if (justStepType is not null && countsAs is not null)
+        {
+            types.Add(new BookingImportTypeInput(justStepType,
+                string.Equals(countsAs, Party, StringComparison.OrdinalIgnoreCase) ? null : AgentCaller.ParseEnum<PrivateHireKind>(countsAs, nameof(countsAs))));
+        }
+
+        AgentCaller.Unwrap(await import.SaveChoicesAsync(await caller.GetScopeAsync(), new BookingImportChoicesInput(
+            location, privateHires ?? saved.Hires, food ?? saved.Food, typedRequests ?? saved.Requests, contactEmails ?? saved.Email, types), await caller.GetUserIdAsync()));
+
+        return await GetAsync(location);
     }
 
     [McpServerTool(Name = "lanyard_booking_import_update", Title = "Change booking import", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]

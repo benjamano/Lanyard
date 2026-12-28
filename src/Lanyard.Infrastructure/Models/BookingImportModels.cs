@@ -36,10 +36,40 @@ namespace Lanyard.Infrastructure.Models
         public int ActiveStartHour { get; set; } = 7;
         public int ActiveEndHour { get; set; } = 23;
 
+        // What else to bring in with the parties. All off until someone switches them on.
+        public bool ImportHires { get; set; }
+        public bool ImportFood { get; set; }
+        public bool ImportRequests { get; set; }
+        public bool ImportEmail { get; set; }
+
         public DateTime? UpdateDate { get; set; }
         public string? UpdatedByUserId { get; set; }
 
         public bool HasPassword => !string.IsNullOrEmpty(PasswordProtected);
+    }
+
+    // What one of the external system's party types counts as at a location: a private hire of this kind,
+    // or an ordinary party when HireKind is null. A type with no row counts as a party.
+    public class BookingImportPartyType : ICompanyOwned
+    {
+        public const int PartyTypeMaxLength = 200;
+
+        public Guid Id { get; set; }
+
+        public required int CompanyId { get; set; }
+        public Company? Company { get; set; }
+
+        public required int LocationId { get; set; }
+        public Location? Location { get; set; }
+
+        // As the external system writes it. Matched ignoring case and spaces at either end.
+        [StringLength(PartyTypeMaxLength)]
+        public required string PartyType { get; set; }
+
+        public PrivateHireKind? HireKind { get; set; }
+
+        public DateTime UpdateDate { get; set; }
+        public string? UpdatedByUserId { get; set; }
     }
 
     // One run of the booking import for one location: when it ran, how it ended, and how many

@@ -165,6 +165,66 @@ public class KioskEventHostedServiceTests
         Assert.AreEqual((KioskEventKind.ScreenStarted, 1, show), (only.Kind, only.DisplayIndex!.Value, only.ShowId!.Value));
     }
 
+    // Holds every save open, once it has taken its events, until it's released or cancelled.
+    private (Task Started, TaskCompletionSource Release) HoldSaves()
+    {
+        TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        _factory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>())).Returns(async (CancellationToken token) =>
+        {
+            started.TrySetResult();
+            await release.Task.WaitAsync(token);
+            return new ApplicationDbContext(_options);
+        });
+
+        return (started.Task, release);
+    }
+
+    [TestMethod]
+    public async Task ASaveUnderWayWhenTheServerStops_IsFinished()
+    {
+        (Task started, TaskCompletionSource release) = HoldSaves();
+        _log.GameStarted(_kiosk);
+        await _service.StartAsync(CancellationToken.None);
+        await started;
+
+        Task stopping = _service.StopAsync(CancellationToken.None);
+        _log.Disconnected(_kiosk);
+        release.SetResult();
+        await stopping;
+
+        await using ApplicationDbContext ctx = new(_options);
+        CollectionAssert.AreEquivalent(
+            new[] { KioskEventKind.GameStarted, KioskEventKind.Disconnected },
+            await ctx.KioskEvents.Select(x => x.Kind).ToArrayAsync());
+    }
+
+    [TestMethod]
+    public async Task WhenTheHostsTimeIsAlreadyUp_WhatIsLeftIsStillSaved()
+    {
+        await _service.StartAsync(CancellationToken.None);
+        await _service.StopAsync(CancellationToken.None);
+        _log.Disconnected(_kiosk);
+        await _service.StopAsync(new CancellationToken(canceled: true));
+
+        await using ApplicationDbContext ctx = new(_options);
+        Assert.AreEqual(KioskEventKind.Disconnected, (await ctx.KioskEvents.SingleAsync()).Kind);
+    }
+
+    [TestMethod]
+    public async Task ADatabaseThatNeverAnswers_DoesNotHoldUpTheServerStopping()
+    {
+        (Task started, _) = HoldSaves();
+        _service.LastSaveLimit = TimeSpan.FromMilliseconds(50);
+        _log.GameStarted(_kiosk);
+        await _service.StartAsync(CancellationToken.None);
+        await started;
+
+        // Far longer than it needs; without a limit it would never end.
+        await _service.StopAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+    }
+
     [TestMethod]
     public async Task Purge_KeepsNinetyDays()
     {
