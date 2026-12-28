@@ -78,6 +78,14 @@ public sealed class PartyDraft
     private bool _roomChosen;
     private bool RoomChosen => _roomChosen || PartyRooms.Normalise(Room) != PartyRooms.Normalise(_saved?.Room);
 
+    /// <summary>The other location's rooms are different rooms, so it only has one back where it was saved.</summary>
+    public void MoveTo(int locationId)
+    {
+        LocationId = locationId;
+        Room = locationId == _saved?.LocationId ? _saved.Room : null;
+        _roomChosen = false;
+    }
+
     public string PartyType { get; set; } = string.Empty;
     public PartyMenuType Menu { get; set; }
     public string? HostUserId { get; set; }

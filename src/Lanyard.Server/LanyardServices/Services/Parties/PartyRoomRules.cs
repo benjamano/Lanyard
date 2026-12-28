@@ -75,7 +75,7 @@ public static class PartyRoomRules
 
         bool IsOurs(PartyBooking party)
         {
-            if (!days.Contains(RotaTime.LocalDate(party.StartUtc)) || rules[party.Id] is null
+            if (!days.Contains(RotaTime.LocalDate(party.StartUtc)) || (rules[party.Id] is null && !TakesEveryRoom(party))
                 || party.RoomSource == PartyRoomSource.Person || party.StartUtc <= nowUtc)
             {
                 return false;
@@ -121,7 +121,8 @@ public static class PartyRoomRules
         bool Fits(PartyBooking party) => Room(party) is string room && setup.Rooms.Any(x => PartyRooms.Matches(x, room))
             && (Settled(party) || rules[party.Id]!.Rooms.Any(x => PartyRooms.Matches(x, room)));
 
-        bool Stays(PartyBooking party) => !startAgain && !moved.Contains(party.Id) && Fits(party);
+        bool Keeps(PartyBooking party) => Settled(party) && Fits(party);
+        bool Stays(PartyBooking party) => !moved.Contains(party.Id) && (Keeps(party) || (!startAgain && Fits(party)));
         bool InFirstChoice(PartyBooking party) => rules[party.Id]!.Rooms.FirstOrDefault() is string first && PartyRooms.Matches(first, Room(party));
         List<Occupied> Taken() => [.. occupied, .. everyRoom];
 
@@ -146,11 +147,11 @@ public static class PartyRoomRules
             bool Mine(PartyBooking party) => ReferenceEquals(rules[party.Id], rule);
 
             Place(x => Mine(x) && Stays(x) && InFirstChoice(x), x => [Room(x)!]);
-            Place(x => Mine(x) && !(Stays(x) && Settled(x)), _ => rule.Rooms.Take(1));
+            Place(x => Mine(x) && !Keeps(x), _ => rule.Rooms.Take(1));
             Place(x => Mine(x) && Stays(x), x => [Room(x)!]);
 
             // It only takes its first choice from a lower rule's party, never one of the others.
-            Place(Mine, _ => rule.Rooms, () =>
+            Place(Mine, x => Keeps(x) ? [Room(x)!, .. rule.Rooms] : rule.Rooms, () =>
             [
                 .. Taken(),
                 .. waiting.Where(x => !Mine(x) && Stays(x) && IsRoomFree(Room(x)!, x, Taken())).Select(x => Taking(x, Room(x)))

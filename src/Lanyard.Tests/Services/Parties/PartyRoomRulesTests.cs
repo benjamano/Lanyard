@@ -378,6 +378,29 @@ public class PartyRoomRulesTests
     }
 
     [TestMethod]
+    public void Plan_ForNewBookingsOnly_OnePlacedBeforeKeepsItsRoomWhenItMoves_WhileItsFree()
+    {
+        PartyBooking party = Auto(Play, "10:45", "12:45", Two);
+        PartyBooking laser = Auto(Laser, "11:00", "13:00", Two);
+        PartyRoomSetup rule = Rule with { SinceUtc = new DateTime(2027, 1, 4, 0, 0, 0, DateTimeKind.Utc) };
+
+        foreach (bool startAgain in new[] { false, true })
+        {
+            Assert.AreEqual(Two, Plan([party], moved: [party], rule: rule, startAgain: startAgain)[party.Id]);
+            Assert.AreEqual(One, Plan([party, laser], moved: [party], rule: rule, startAgain: startAgain)[party.Id]);
+        }
+    }
+
+    [TestMethod]
+    public void Plan_ALaserTagAndPlayHireTakesEveryRoom_WithNoRuleForIt()
+    {
+        PartyBooking hire = Auto("", "10:30", "12:30", Two);
+        hire.HireKind = PrivateHireKind.LaserTagAndPlay;
+
+        Assert.AreEqual(WholeVenue, Plan([hire], rule: Rule with { Rules = [WholeVenueRule] })[hire.Id]);
+    }
+
+    [TestMethod]
     public void Plan_AWholeVenueRuleTakesEveryRoom_ButNotFromAPartyAlreadyInOne()
     {
         PartyBooking hire = Party("Shoot & Slide", "11:00", "12:00");

@@ -280,7 +280,7 @@ public class PartyRoomAssignerTests
 
     [TestMethod]
     [DataRow(true, One, PartyRoomSource.Automatic)]
-    [DataRow(false, null, PartyRoomSource.NotChosen)]
+    [DataRow(false, null, PartyRoomSource.Automatic)]
     public async Task AWholeVenueParty_ThatBecomesAnotherType_GivesItBack(bool stillOn, string? room, PartyRoomSource source)
     {
         (DbContextOptions<ApplicationDbContext> options, Location location) = await SeedAsync();
@@ -297,6 +297,27 @@ public class PartyRoomAssignerTests
         await SaveAsync(options, changed);
 
         await ExpectAsync(options, hire.Id, room, source);
+    }
+
+    [TestMethod]
+    public async Task AWholeVenueParty_ThatNoRuleMatchesAnyMore_GivesItBack()
+    {
+        (DbContextOptions<ApplicationDbContext> options, Location location) = await SeedAsync();
+        PartyBooking hire = await SaveAsync(options, NewParty(location, "Shoot & Slide", 10));
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            (await ctx.PartyRoomRules.SingleAsync(x => x.AllOthers)).IsActive = false;
+            await ctx.SaveChangesAsync();
+        }
+
+        PartyBooking changed = await ReadAsync(options, hire.Id);
+        changed.PartyType = "Play";
+        await SaveAsync(options, changed);
+        Assert.IsFalse((await ReadAsync(options, hire.Id)).TakesWholeVenue);
+
+        PartyBooking laser = await SaveAsync(options, NewParty(location, "Laser + Play", 10));
+        await ExpectAsync(options, laser.Id, Two, PartyRoomSource.Automatic);
     }
 
     [TestMethod]

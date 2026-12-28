@@ -21,7 +21,7 @@ public class PartyRoomAssigner(TimeProvider timeProvider, ILogger<PartyRoomAssig
     {
         List<(PartyRoomDays Changed, PartyRoomSetup Setup)> ruled = await LoadSetupsAsync(ctx, changed, cancellationToken);
 
-        ForgetWholeVenue(ctx, ruled.Select(x => x.Changed.LocationId).ToHashSet());
+        ForgetWholeVenue(ctx, ruled);
 
         if (ruled.Count == 0)
         {
@@ -99,16 +99,24 @@ public class PartyRoomAssigner(TimeProvider timeProvider, ILogger<PartyRoomAssig
         return ruled;
     }
 
-    // With automatic rooms off, no rule looks at a party again when it becomes another type, so one that a rule
-    // gave the whole venue would keep it.
-    private static void ForgetWholeVenue(ApplicationDbContext ctx, HashSet<int> ruledLocations)
+    // A party that becomes another type gives the whole venue back, even when no rule looks at it again:
+    // automatic rooms are off, no rule matches it, or it has started.
+    private static void ForgetWholeVenue(ApplicationDbContext ctx, List<(PartyRoomDays Changed, PartyRoomSetup Setup)> ruled)
     {
         foreach (EntityEntry<PartyBooking> entry in ctx.ChangeTracker.Entries<PartyBooking>().ToList())
         {
-            if (entry.Entity.RoomSource == PartyRoomSource.WholeVenue && !ruledLocations.Contains(entry.Entity.LocationId)
-                && entry.State == EntityState.Modified && HasNewType(entry))
+            PartyBooking party = entry.Entity;
+
+            if (party.RoomSource != PartyRoomSource.WholeVenue || entry.State != EntityState.Modified || !HasNewType(entry))
             {
-                entry.Entity.RoomSource = PartyRoomSource.NotChosen;
+                continue;
+            }
+
+            PartyRoomSetup? setup = ruled.FirstOrDefault(x => x.Changed.LocationId == party.LocationId).Setup;
+
+            if (setup is null || PartyRoomRules.RuleFor(party, setup.Rules)?.WholeVenue != true)
+            {
+                party.RoomSource = PartyRoomSource.Automatic;
             }
         }
     }

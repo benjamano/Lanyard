@@ -250,6 +250,21 @@ public class PartyDraftTests
     }
 
     [TestMethod]
+    public void MoveTo_ClearsTheRoom_AndBringsItBackWithTheLocation()
+    {
+        PartyBooking saved = Saved();
+        (saved.Room, saved.RoomSource) = ("Party Room 2", PartyRoomSource.Automatic);
+        PartyDraft draft = PartyDraft.From(saved);
+
+        draft.MoveTo(saved.LocationId + 1);
+        Assert.IsNull(draft.Room);
+
+        draft.MoveTo(saved.LocationId);
+        Assert.AreEqual("Party Room 2", draft.ToBooking().Room);
+        Assert.AreEqual(PartyRoomSource.Automatic, draft.ToBooking().RoomSource);
+    }
+
+    [TestMethod]
     public void Onto_KeepsARoomSetSinceTheFormWasOpened_UnlessOneWasChosenOnIt()
     {
         PartyBooking opened = Saved();
