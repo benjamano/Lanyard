@@ -221,6 +221,23 @@ public class JustStepReportParserTests
     }
 
     [TestMethod]
+    public void ParseBookedDates_ReadsWhenEachRefWasBooked()
+    {
+        IReadOnlyDictionary<string, DateTime>? booked = JustStepReportParser.ParseBookedDates("""
+            <table>
+              <tr><th>Party Ref</th><th>Contact</th><th>Booked Date</th><th>Party Type</th></tr>
+              <tr><td>8388</td><td>Alex Carter</td><td>2026-07-04 21:15:30</td><td>Play</td></tr>
+              <tr><td>8322</td><td>Jordan Lee</td><td>0000-00-00 00:00:00</td><td>Play</td></tr>
+              <tr><td>Totals</td><td>2</td></tr>
+            </table>
+            """);
+
+        Assert.AreEqual(1, booked!.Count);
+        Assert.AreEqual(new DateTime(2026, 7, 4, 21, 15, 30), booked["8388"]);
+        Assert.IsNull(JustStepReportParser.ParseBookedDates(Fixture), "The other report doesn't say.");
+    }
+
+    [TestMethod]
     public void Parse_ColumnsSwappedAround_ReturnsNull()
     {
         string swapped = Fixture.Replace("<th>Contact</th><th>Tel No</th>", "<th>Tel No</th><th>Contact</th>");

@@ -605,10 +605,40 @@ public sealed class BookingImportService : IBookingImportService
             {
                 await ResolveAlertAsync(companyId, locationId, cancellationToken);
             }
+
+            await ReadBookedDatesAsync(visit, locationId, [.. fetch.Data!.Select(x => x.Ref)], today, cancellationToken);
         }
         catch (Exception ex)
         {
             await FailPartiesAsync(run, ex, cancellationToken);
+        }
+    }
+
+    // The parties are in without these, so trouble here is only logged, and the next run tries again.
+    private async Task ReadBookedDatesAsync(JustStepVisit visit, int locationId, IReadOnlyCollection<string> refs, DateOnly today, CancellationToken ct)
+    {
+        try
+        {
+            await using ApplicationDbContext ctx = await _systemFactory.CreateDbContextAsync(ct);
+
+            if (await PartyBookedDates.DaysToReadAsync(ctx, locationId, refs, today, ct) is not (DateOnly from, DateOnly to))
+            {
+                return;
+            }
+
+            Result<IReadOnlyDictionary<string, DateTime>> fetch = await _client.FetchBookedDatesAsync(visit, from, to, ct);
+
+            if (fetch.Data is not { } booked)
+            {
+                _logger.LogWarning("Couldn't read when parties were booked for location {LocationId}: {Error}", locationId, fetch.Error);
+                return;
+            }
+
+            await PartyBookedDates.SaveAsync(ctx, locationId, booked, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            _logger.LogError(ex, "Couldn't save when parties were booked for location {LocationId}", locationId);
         }
     }
 

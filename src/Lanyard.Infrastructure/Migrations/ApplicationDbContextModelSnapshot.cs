@@ -867,6 +867,10 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Property<DateTime>("StartUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<decimal?>("Takings")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CompanyId");
@@ -4312,6 +4316,9 @@ namespace Lanyard.Infrastructure.Migrations
 
                     b.Property<int>("ExpectedChildren")
                         .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ExternalBookedAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int?>("ExternalFood")
                         .HasColumnType("integer");

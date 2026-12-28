@@ -111,6 +111,27 @@ public sealed partial class JustStepClient(IHttpClientFactory httpClientFactory,
             return Result<IReadOnlyList<ExternalBookingDto>>.Ok(bookings);
         });
 
+    public Task<Result<IReadOnlyDictionary<string, DateTime>>> FetchBookedDatesAsync(
+        JustStepVisit visit, DateOnly from, DateOnly to, CancellationToken cancellationToken = default) =>
+        ReadAsync<IReadOnlyDictionary<string, DateTime>>(visit, OverallTimeout, cancellationToken, async (client, timeout) =>
+        {
+            Result<Dictionary<string, string>> page = await OpenReportAsync(client, visit, ReportPagePath, null, timeout);
+            if (page.Data is not { } headers)
+            {
+                return Result<IReadOnlyDictionary<string, DateTime>>.Fail(page.Error!);
+            }
+
+            Result<string> report = await PostReportAsync(client, visit, ReportDataPath, ReportForm(from, to, "5", "2"), headers, "booked dates report", timeout);
+            if (report.Data is not string html)
+            {
+                return Result<IReadOnlyDictionary<string, DateTime>>.Fail(report.Error!);
+            }
+
+            return JustStepReportParser.ParseBookedDates(html) is { } booked
+                ? Result<IReadOnlyDictionary<string, DateTime>>.Ok(booked)
+                : Result<IReadOnlyDictionary<string, DateTime>>.Fail("Just Step Online's booked dates report looked different than expected.");
+        });
+
     public Task<Result<ExternalSessionsDto>> FetchSessionsAsync(
         JustStepVisit visit, DateOnly from, DateOnly to, IReadOnlyCollection<DateOnly> placesDays, CancellationToken cancellationToken = default) =>
         ReadAsync<ExternalSessionsDto>(visit, SessionsTimeout, cancellationToken, async (client, timeout) =>

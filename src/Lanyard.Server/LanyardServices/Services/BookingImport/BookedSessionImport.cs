@@ -89,7 +89,7 @@ internal static class BookedSessionImport
                 continue;
             }
 
-            (session.Bookings, session.Children, session.Adults) = (0, 0, 0);
+            (session.Bookings, session.Children, session.Adults, session.Takings) = (0, 0, 0, 0);
             session.IsActive = session.Places is not null
                 && !replaced.Contains((session.StartUtc, session.EndUtc))
                 && !(session.StartUtc > now && placesRead.Contains(RotaTime.LocalDate(session.StartUtc)));
@@ -115,9 +115,10 @@ internal static class BookedSessionImport
                 saved.Add(session);
             }
 
-            // The adults known from before still hold while the bookings are the same.
+            // The adults and takings known from before still hold while the bookings are the same.
             bool same = (session.Bookings, session.Children) == (dto.Bookings, dto.Children);
             (session.Bookings, session.Children, session.Adults) = (dto.Bookings, dto.Children, dto.Adults ?? (same ? session.Adults : null));
+            session.Takings = dto.Takings ?? (same ? session.Takings : null);
             session.Places = dto.Places ?? session.Places;
             session.IsActive = true;
         }

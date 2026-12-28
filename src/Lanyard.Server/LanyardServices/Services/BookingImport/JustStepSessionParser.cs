@@ -25,6 +25,7 @@ public static partial class JustStepSessionParser
     private const int ColTel = 3;
     private const int ColEvent = 4;       // "/ School Days (Mon to Fri)"
     private const int ColChildren = 5;
+    private const int ColPaid = 8;
     private const int ColBookType = 10;
     private const int MinCells = 11;
 
@@ -35,7 +36,7 @@ public static partial class JustStepSessionParser
     ];
 
     // The phone number is only here to find the same booking on the daily report. Neither leaves this folder.
-    internal sealed record Ticket(string Ref, DateOnly Date, TimeOnly? Start, TimeOnly? End, string Event, string Phone, int Children)
+    internal sealed record Ticket(string Ref, DateOnly Date, TimeOnly? Start, TimeOnly? End, string Event, string Phone, int Children, decimal? Paid)
     {
         private bool PrintMembers(StringBuilder builder)
         {
@@ -131,7 +132,7 @@ public static partial class JustStepSessionParser
 
             (TimeOnly? start, TimeOnly? end) = JustStepReportParser.ParseTimes(cells[ColTime]);
             tickets[cells[ColRef]] = new Ticket(cells[ColRef], day.Value, start, end, EventIn(cells[ColEvent], events) ?? UnlistedEvent,
-                Digits(cells[ColTel]), JustStepReportParser.ParseInt(cells[ColChildren]));
+                Digits(cells[ColTel]), JustStepReportParser.ParseInt(cells[ColChildren]), JustStepReportParser.ParseMoney(cells[ColPaid]));
         }
 
         return headingsSeen && day is null ? [.. tickets.Values] : null;
@@ -249,7 +250,8 @@ public static partial class JustStepSessionParser
         List<ExternalSessionDto> sessions = [.. timed
             .GroupBy(x => (x.Event, x.Date, Start: x.Start!.Value, End: x.End!.Value))
             .Select(g => new ExternalSessionDto(g.Key.Event, g.Key.Date, g.Key.Start, g.Key.End, g.Count(), g.Sum(x => x.Children),
-                g.All(x => adults.ContainsKey(x.Ref)) ? g.Sum(x => adults[x.Ref]) : null, null))];
+                g.All(x => adults.ContainsKey(x.Ref)) ? g.Sum(x => adults[x.Ref]) : null, null,
+                g.All(x => x.Paid is not null) ? g.Sum(x => x.Paid) : null))];
 
         foreach ((DateOnly day, IReadOnlyList<DeskSlot> slots) in desk)
         {
@@ -265,7 +267,7 @@ public static partial class JustStepSessionParser
 
                 if (index < 0)
                 {
-                    sessions.Add(new ExternalSessionDto(slot.Event, day, slot.Start, slot.End, 0, 0, 0, slot.Places));
+                    sessions.Add(new ExternalSessionDto(slot.Event, day, slot.Start, slot.End, 0, 0, 0, slot.Places, 0));
                 }
                 else
                 {

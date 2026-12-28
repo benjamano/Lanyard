@@ -72,6 +72,9 @@ public class BookingImportDetailsTests
         Assert.IsTrue(saved.IsSuccess, saved.Error);
     }
 
+    private readonly Dictionary<string, DateTime> _booked = [];
+    private readonly List<(DateOnly From, DateOnly To)> _bookedAsked = [];
+
     private ExternalBookingDto Booking(string reference = "8388", int inDays = 30, string type = "Play Party", ImportedPartyFood? food = null, string? request = null, string? email = null) =>
         new(reference, DateOnly.FromDateTime(_clock.Now.UtcDateTime).AddDays(inDays), new TimeOnly(11, 30), new TimeOnly(13, 30), type,
             "Alex Carter", "07700900001", "Robin", new DateOnly(2020, 1, 1), 10, 180m, 50m, 130m, false)
@@ -88,6 +91,9 @@ public class BookingImportDetailsTests
     {
         _client.Setup(c => c.FetchBookingsAsync(It.IsAny<JustStepVisit>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result<IReadOnlyList<ExternalBookingDto>>.Ok(bookings));
+        _client.Setup(c => c.FetchBookedDatesAsync(It.IsAny<JustStepVisit>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .Callback((JustStepVisit _, DateOnly from, DateOnly to, CancellationToken _) => _bookedAsked.Add((from, to)))
+            .ReturnsAsync(() => _booked.Count > 0 ? Result<IReadOnlyDictionary<string, DateTime>>.Ok(_booked) : Result<IReadOnlyDictionary<string, DateTime>>.Fail("Down"));
         return await _service.RunImportAsync(_company.Id, _location.Id, BookingImportTrigger.Scheduled);
     }
 
@@ -125,6 +131,40 @@ public class BookingImportDetailsTests
         Assert.IsNull(party.ContactEmail);
         Assert.IsNull(await RequestAsync());
         _client.Verify(c => c.FetchBookingsAsync(It.IsAny<JustStepVisit>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), true, It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // In summer, so venue time is an hour ahead.
+    [TestMethod]
+    public async Task BookedDate_IsReadOnceAndNotCountedAsAChange()
+    {
+        BookingImportRunView first = await ImportAsync(Booking());
+        Assert.AreEqual(BookingImportRunStatus.Success, first.Status, "The parties are in, even without it.");
+        Assert.IsNull((await PartyAsync()).ExternalBookedAtUtc);
+
+        _booked["8388"] = new DateTime(2026, 7, 4, 21, 15, 30);
+        BookingImportRunView second = await ImportAsync(Booking());
+        await ImportAsync(Booking());
+
+        PartyBooking party = await PartyAsync();
+        Assert.AreEqual(new DateTime(2026, 7, 4, 20, 15, 30), party.ExternalBookedAtUtc);
+        Assert.IsNull(party.UpdateDate);
+        Assert.AreEqual((BookingImportRunStatus.NoChanges, 0), (second.Status, second.Updated));
+        Assert.AreEqual(2, _bookedAsked.Count, "Nothing is left to look up the third time.");
+    }
+
+    [TestMethod]
+    public async Task BookedDate_FinishedPartiesAreLookedUpTheFirstTimeOnly()
+    {
+        await ImportAsync(Booking());
+        await ChangeAsync(x => (x.StartUtc, x.EndUtc) = (x.StartUtc.AddDays(-90), x.EndUtc.AddDays(-90)));
+        _bookedAsked.Clear();
+        DateOnly today = DateOnly.FromDateTime(_clock.Now.UtcDateTime);
+
+        _booked["9001"] = new DateTime(2027, 1, 5, 10, 0, 0);
+        await ImportAsync(Booking("9001", inDays: 40));
+        await ImportAsync(Booking("9001", inDays: 40), Booking("9002", inDays: 50));
+
+        CollectionAssert.AreEqual(new[] { (today.AddDays(-60), today.AddDays(40)), (today.AddDays(50), today.AddDays(50)) }, _bookedAsked);
     }
 
     [TestMethod]

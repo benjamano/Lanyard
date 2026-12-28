@@ -103,6 +103,9 @@ namespace Lanyard.Infrastructure.Models
 
         public DateTime? ExternalLastImportedUtc { get; set; }
 
+        // When the booking was made on the external system. CreateDate is only when it was first imported.
+        public DateTime? ExternalBookedAtUtc { get; set; }
+
         // What the external system last said, so that what a person chose here stays until it says
         // something else. HireKind and MenuType hold what the party uses.
         public PrivateHireKind? ExternalHireKind { get; set; }

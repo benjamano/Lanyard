@@ -34,6 +34,8 @@ public class BookingImportServiceTests
     {
         ISystemDbContextFactory factory = SchedulingTestHelpers.GetFactory(options);
         Mock<IJustStepClient> client = new();
+        client.Setup(c => c.FetchBookedDatesAsync(It.IsAny<JustStepVisit>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<IReadOnlyDictionary<string, DateTime>>.Ok(new Dictionary<string, DateTime>()));
         Mock<IOperationsAlertWriter> alerts = new();
 
         alerts.Setup(a => a.RaiseAsync(It.IsAny<OperationsAlertRaise>(), It.IsAny<CancellationToken>()))
