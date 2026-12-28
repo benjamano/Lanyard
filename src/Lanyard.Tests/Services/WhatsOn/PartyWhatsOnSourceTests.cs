@@ -109,6 +109,7 @@ public class PartyWhatsOnSourceTests
         PartyBooking laser = await SeedAsync(options, location, x => (x.PartyType, x.Room, x.RoomSource) = ("Laser", "Room 1", PartyRoomSource.Automatic));
         PartyBooking unplaced = await SeedAsync(options, location, x => (x.PartyType, x.RoomSource) = ("Play", PartyRoomSource.Automatic));
         PartyBooking whole = await SeedAsync(options, location, x => (x.PartyType, x.RoomSource) = ("Shoot", PartyRoomSource.WholeVenue));
+        PartyBooking hire = await SeedAsync(options, location, x => x.HireKind = PrivateHireKind.LaserTagAndPlay);
 
         Mock<ICompanyFeatureService> features = new();
         features.Setup(x => x.IsEnabledForLocationAsync(It.IsAny<int>(), CompanyFeature.Parties)).ReturnsAsync(true);
@@ -125,6 +126,8 @@ public class PartyWhatsOnSourceTests
         Assert.AreEqual(laser.EndUtc, Item(laser).InRoomUntilUtc);
         Assert.IsTrue(Item(unplaced).NeedsRoom);
         Assert.IsTrue(Item(whole).TakesWholeVenue);
+        Assert.IsFalse(Item(whole).IsWholeVenueByRule, "its rule gives a room now, so one can be picked");
+        Assert.IsTrue(Item(hire).IsWholeVenueByRule);
         Assert.IsFalse(Item(whole).NeedsRoom || Item(laser).NeedsRoom);
     }
 

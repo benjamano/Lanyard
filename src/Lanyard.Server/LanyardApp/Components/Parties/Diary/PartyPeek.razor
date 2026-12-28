@@ -31,7 +31,7 @@
                 </div>
             }
 
-            @if (Rooms.Count > 0 && _party.Status == PartyBookingStatus.Booked)
+            @if (Rooms.Count > 0 && !IsWholeVenueByRule && _party.Status == PartyBookingStatus.Booked)
             {
                 <h3>
                     Room
@@ -45,7 +45,12 @@
             }
 
             <dl class="pk-facts">
-                @if (Rooms.Count == 0 && _party.Room is string room)
+                @if (IsWholeVenueByRule)
+                {
+                    <dt>Room</dt>
+                    <dd>Whole venue</dd>
+                }
+                else if (Rooms.Count == 0 && _party.Room is string room)
                 {
                     <dt>Room</dt>
                     <dd>@room</dd>
@@ -163,6 +168,8 @@
 
         return party.BalanceDue is decimal due ? $"{deposit}, {PartyDiaryText.Money(due)} to pay" : deposit;
     }
+
+    private bool IsWholeVenueByRule => Item.IsWholeVenueByRule && _party?.TakesWholeVenue == true;
 
     // Choosing "Whole venue" again isn't choosing no room.
     private Task SetRoomAsync(string? room) => room is null && _party!.TakesWholeVenue
