@@ -4,6 +4,7 @@ using Lanyard.Client.Enrolment;
 using Lanyard.Client.Health;
 using Lanyard.Client.PacketSniffing;
 using Lanyard.Client.GameRecordings;
+using Lanyard.Shared.LaserGame.History;
 using Lanyard.Shared.DTO;
 using Lanyard.Client.ProjectionPrograms.Offline;
 using Lanyard.Client.SignalR;
@@ -92,6 +93,10 @@ public partial class App : Application
 
             IPacketCaptureCoordinator packetCapture = provider.GetRequiredService<IPacketCaptureCoordinator>();
             packetCapture.Start();
+
+            ILaserGameRecorder laserGames = provider.GetRequiredService<ILaserGameRecorder>();
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => laserGames.Complete(TimeSpan.FromSeconds(1));
+
             StartReplayFromEnvironment(packetCapture);
 
             // Not awaited: Connect retries until the server answers, which can be hours if the

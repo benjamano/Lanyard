@@ -150,32 +150,46 @@ public class ClientDiagnosticsService(
 
     public async Task<Result<KioskLogPageDTO>> SearchLogAsync(Guid clientId, KioskLogSearchDTO search, string requestedBy)
     {
+        Result<KioskLogPageDTO> page = await LookBackAsync(clientId, new KioskHistoryRequestDTO { Log = search }, x => x.Log, "log", requestedBy);
+
+        if (page.Data is not null)
+        {
+            RedactAgain(page.Data.Lines);
+        }
+
+        return page;
+    }
+
+    public Task<Result<LaserGameListDTO>> GetRecordedLaserGamesAsync(Guid clientId, LaserGameSearchDTO search, string requestedBy) =>
+        LookBackAsync(clientId, new KioskHistoryRequestDTO { Games = search }, x => x.Games, "laser games", requestedBy);
+
+    public Task<Result<LaserPacketPageDTO>> GetLaserPacketsAsync(Guid clientId, LaserPacketSearchDTO search, string requestedBy) =>
+        LookBackAsync(clientId, new KioskHistoryRequestDTO { Packets = search }, x => x.Packets, "laser packets", requestedBy);
+
+    // Something the kiosk keeps on its own disk.
+    private async Task<Result<T>> LookBackAsync<T>(Guid clientId, KioskHistoryRequestDTO request, Func<KioskHistoryReplyDTO, T?> answer, string what, string requestedBy) where T : class
+    {
         try
         {
             Result<string> connectionResult = await GetConnectedConnectionIdAsync(clientId);
 
             if (!connectionResult.IsSuccess)
             {
-                return Result<KioskLogPageDTO>.Fail(connectionResult.Error!);
+                return Result<T>.Fail(connectionResult.Error!);
             }
 
-            _logger.LogInformation("{RequestedBy} searched the log of client {ClientId}", requestedBy, clientId);
+            _logger.LogInformation("{RequestedBy} looked back through the {What} of client {ClientId}", requestedBy, what, clientId);
 
-            Result<KioskHistoryReplyDTO> reply = await history.AskAsync(clientId, connectionResult.Data!, new KioskHistoryRequestDTO { Log = search });
+            Result<KioskHistoryReplyDTO> reply = await history.AskAsync(clientId, connectionResult.Data!, request);
 
-            if (!reply.IsSuccess || reply.Data?.Log is not KioskLogPageDTO page)
-            {
-                return Result<KioskLogPageDTO>.Fail(reply.Error ?? "The kiosk sent back an empty reply.");
-            }
-
-            RedactAgain(page.Lines);
-
-            return Result<KioskLogPageDTO>.Ok(page);
+            return reply.IsSuccess && answer(reply.Data!) is T found
+                ? Result<T>.Ok(found)
+                : Result<T>.Fail(reply.Error ?? "The kiosk sent back an empty reply.");
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error searching the log of client {ClientId}", clientId);
-            return Result<KioskLogPageDTO>.Fail($"Failed to search the log: {ex.Message}");
+            _logger.LogError(ex, "Error looking back through the {What} of client {ClientId}", what, clientId);
+            return Result<T>.Fail($"Failed to read the kiosk's {what}: {ex.Message}");
         }
     }
 

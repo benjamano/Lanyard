@@ -25,6 +25,12 @@ public interface IClientDiagnosticsService
     /// </summary>
     Task<Result<KioskLogPageDTO>> SearchLogAsync(Guid clientId, KioskLogSearchDTO search, string requestedBy);
 
+    /// <summary>The laser games a connected kiosk has recorded by itself and keeps on its disk.</summary>
+    Task<Result<LaserGameListDTO>> GetRecordedLaserGamesAsync(Guid clientId, LaserGameSearchDTO search, string requestedBy);
+
+    /// <summary>A page of the packets in one of <see cref="GetRecordedLaserGamesAsync"/>'s games.</summary>
+    Task<Result<LaserPacketPageDTO>> GetLaserPacketsAsync(Guid clientId, LaserPacketSearchDTO search, string requestedBy);
+
     /// <summary>
     /// Asks a connected kiosk for a screenshot of each projection window, one screen at a time, and
     /// keeps the result as that client's latest. A screen that can't be captured carries its reason

@@ -199,6 +199,67 @@ public class AgentKioskToolsTests : AgentMcpTestBase
         };
     }
 
+    [TestMethod]
+    public async Task TheLaserGamesAKioskRecordsByItself_CanBeListedAndRead()
+    {
+        await using McpClient client = await StartAsync("kioskadmin", "Admin");
+        Guid id = Guid.NewGuid();
+        string token = await KioskTestSupport.RegisterKioskWithCredentialAsync(_factory, id, ApplicationDbContext.SeedPlay2DayCompanyId);
+        DateTime started = new(2027, 1, 31, 14, 30, 5, DateTimeKind.Utc);
+        LaserPacketSearchDTO? asked = null;
+
+        await using HubConnection kiosk = KioskTestSupport.CreateCredentialConnection(_factory, token, id);
+        kiosk.On<KioskHistoryRequestDTO, bool>(ClientHubMethods.RequestKioskHistory, request =>
+        {
+            asked = request.Packets;
+            KioskHistoryReplyDTO reply = new() { RequestId = request.RequestId };
+
+            if (request.Games is not null)
+            {
+                reply.Games = new LaserGameListDTO { KeptSinceUtc = started, Games = [new RecordedLaserGameDTO { Id = "20270131-143005", StartedUtc = started, EndedUtc = started.AddMinutes(10), Packets = 2, Unrecognised = 1 }] };
+            }
+            else
+            {
+                reply.Packets = new LaserPacketPageDTO
+                {
+                    StartedUtc = started,
+                    After = 2,
+                    Packets = [new RecordedLaserPacketDTO { Number = 1, OffsetMs = -1500, Payload = "5,11,1,2"u8.ToArray() }, new RecordedLaserPacketDTO { Number = 2, Payload = "7,xxx"u8.ToArray(), Masked = true }]
+                };
+            }
+
+            _ = Task.Run(() => kiosk.InvokeAsync(ClientHubMethods.SendKioskHistory, reply));
+
+            return true;
+        });
+        await kiosk.StartAsync();
+        await WaitForKioskAsync(client, id);
+
+        JsonElement games = await CallAsync(client, "lanyard_captures_games", new { kioskId = id, from = "2027-01-31 14:00" });
+        JsonElement game = games.GetProperty("games").EnumerateArray().Single();
+        Assert.AreEqual("2027-01-31 14:30:05", game.GetProperty("startedAt").GetString());
+        Assert.AreEqual(1, game.GetProperty("notRecognised").GetInt32());
+
+        JsonElement page = await CallAsync(client, "lanyard_captures_packets", new { kioskId = id, gameId = "20270131-143005", notRecognisedOnly = true, fromSeconds = -2, after = 5, take = 9 });
+        Assert.AreEqual(2, page.GetProperty("nextAfter").GetInt32());
+        JsonElement[] packets = [.. page.GetProperty("packets").EnumerateArray()];
+        Assert.AreEqual(-1.5, packets[0].GetProperty("seconds").GetDouble());
+        Assert.AreEqual("Hit", packets[0].GetProperty("kind").GetString());
+        Assert.AreEqual("11", packets[0].GetProperty("fields").GetProperty("gunHit").GetString());
+        Assert.IsFalse(packets[1].GetProperty("recognised").GetBoolean());
+        Assert.IsTrue(packets[1].GetProperty("lettersHidden").GetBoolean());
+        Assert.AreEqual("372c787878", packets[1].GetProperty("hex").GetString());
+
+        Assert.IsTrue(asked!.UnrecognisedOnly);
+        Assert.AreEqual(-2, asked.FromSeconds);
+        Assert.AreEqual(5, asked.After);
+        Assert.AreEqual(9, asked.MaxPackets);
+
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_captures_packets", new { kioskId = id, gameId = "../secrets" }), "gameId must be");
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_captures_games", new { kioskId = _theirs }), "no kiosk");
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_captures_packets", new { kioskId = _theirs, gameId = "20270131-143005" }), "no kiosk");
+    }
+
     // A kiosk counts as connected a moment after its connection is saved.
     private async Task WaitForKioskAsync(McpClient client, Guid id)
     {

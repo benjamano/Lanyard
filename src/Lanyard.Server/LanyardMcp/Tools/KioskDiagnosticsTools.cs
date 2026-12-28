@@ -77,8 +77,8 @@ public class KioskDiagnosticsTools(
             throw new McpException("before must be the olderLinesBefore from an earlier answer.");
         }
 
-        DateTime? fromUtc = from is null ? null : MinuteUtc(from, nameof(from));
-        DateTime? untilUtc = until is null ? null : EndOfMinuteUtc(until);
+        DateTime? fromUtc = from is null ? null : AgentKiosks.MinuteUtc(from, nameof(from));
+        DateTime? untilUtc = until is null ? null : AgentKiosks.EndOfMinuteUtc(until);
 
         if (fromUtc > untilUtc)
         {
@@ -104,7 +104,7 @@ public class KioskDiagnosticsTools(
     }
 
     private static List<KioskLogLine> Lines(IEnumerable<ClientLogLineDTO> lines) =>
-        [.. lines.Select(x => new KioskLogLine(RotaTime.ToVenueLocal(x.TimestampUtc).ToString("yyyy-MM-dd HH:mm:ss"), x.Level, x.Category, x.Message))];
+        [.. lines.Select(x => new KioskLogLine(AgentKiosks.LocalToTheSecond(x.TimestampUtc), x.Level, x.Category, x.Message))];
 
     [McpServerTool(Name = "lanyard_kiosks_screenshots", Title = "See a kiosk's screens", Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Pictures of what a kiosk's screens show right now. It must be connected, unless you only want the pictures taken last.")]
@@ -164,7 +164,7 @@ public class KioskDiagnosticsTools(
     {
         await kiosks.RequireAsync(kioskId);
 
-        KioskSignInLog log = AgentCaller.Unwrap(await signIns.GetAsync(kioskId, take, until is null ? null : EndOfMinuteUtc(until)));
+        KioskSignInLog log = AgentCaller.Unwrap(await signIns.GetAsync(kioskId, take, until is null ? null : AgentKiosks.EndOfMinuteUtc(until)));
 
         return new KioskPeople(
             [.. log.SignedIn.Select(x => new KioskPersonSignedIn(x.SignInId, x.Screen.DisplayIndex, x.DisplayName, x.Method.ToString(), AgentKiosks.Local(x.StartedAtUtc)))],
@@ -186,18 +186,6 @@ public class KioskDiagnosticsTools(
         AgentCaller.Unwrap(await signIns.SignOutAsync(kioskId, signInId));
 
         return await SignInsAsync(kioskId);
-    }
-
-    private static DateTime EndOfMinuteUtc(string value) => MinuteUtc(value, "until").AddMinutes(1).AddTicks(-1);
-
-    private static DateTime MinuteUtc(string value, string parameter)
-    {
-        if (!DateTime.TryParseExact(value, "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime local))
-        {
-            throw new McpException($"{parameter} must be a date and time like 2027-01-31 14:30.");
-        }
-
-        return RotaTime.ToUtc(DateOnly.FromDateTime(local), TimeOnly.FromDateTime(local));
     }
 
     private static string RequestedBy(ClaimsPrincipal user) => user.Identity?.Name ?? "An Admin";

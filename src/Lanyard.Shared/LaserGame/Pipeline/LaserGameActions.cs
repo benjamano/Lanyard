@@ -110,16 +110,18 @@ public class LaserGameActions(ILogger<LaserGameActions> logger, IGameStateServic
         }
     }
 
+    // A settings-changed packet's parts each start with one of these known prefixes. Checking
+    // the count alone previously misrouted any real status-change packet that happened to also
+    // split into 4 parts, silently skipping HandleGameStarted() - detection then only happened
+    // one cycle later via the timing packet's countdown-moving heuristic.
+    internal static bool LooksLikeSettings(string[] parts) =>
+        parts.Length == 4 && parts.All(p => p.StartsWith("016") || p.StartsWith("017") || p.StartsWith("00"));
+
     public void HandleGameStatusPacket(string[] packetData)
     {
         string[] parts = packetData[1].Split("@");
 
-        // A settings-changed packet's parts each start with one of these known prefixes. Checking
-        // the count alone previously misrouted any real status-change packet that happened to also
-        // split into 4 parts, silently skipping HandleGameStarted() - detection then only happened
-        // one cycle later via the timing packet's countdown-moving heuristic.
-        bool looksLikeSettingsPacket = parts.Length == 4
-            && parts.All(p => p.StartsWith("016") || p.StartsWith("017") || p.StartsWith("00"));
+        bool looksLikeSettingsPacket = LooksLikeSettings(parts);
 
         if (parts.Length == 4 && !looksLikeSettingsPacket)
         {
