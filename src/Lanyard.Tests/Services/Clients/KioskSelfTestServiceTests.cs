@@ -132,7 +132,7 @@ public class KioskSelfTestServiceTests
 
         RecordingOperationsAlertWriter alerts = new();
         KioskSelfTestExecutor executor = new(
-            hubContext.Object, Mock.Of<IKioskCameraCheck>(), alerts, new SystemDbContextFactory(dbOptions), clock, NullLogger<KioskSelfTestExecutor>.Instance)
+            hubContext.Object, Mock.Of<IKioskCameraCheck>(), alerts, new SystemDbContextFactory(dbOptions), new KioskFleetEventBus(), clock, NullLogger<KioskSelfTestExecutor>.Instance)
         {
             IsConnected = _ => true
         };

@@ -60,11 +60,12 @@ public class AgentKioskToolsTests : AgentMcpTestBase
         Assert.IsFalse(settings.GetProperty("nightlyTest").GetProperty("on").GetBoolean());
         StringAssert.Contains(await RefusalAsync(client, "lanyard_kiosks_update", new { kioskId = _kiosk, nightlyTest = true }), "Pick at least one thing to test");
         StringAssert.Contains(await RefusalAsync(client, "lanyard_kiosks_update", new { kioskId = _kiosk, nightlyTestTime = "03:00" }), "nightlyTest");
-        changed = await CallAsync(client, "lanyard_kiosks_update", new { kioskId = _kiosk, nightlyTest = true, nightlyTestAfterRestart = false, nightlyTestTime = "03:00", nightlyTestParts = new[] { "Speakers", "Camera" } });
+        changed = await CallAsync(client, "lanyard_kiosks_update", new { kioskId = _kiosk, nightlyTest = true, nightlyTestTime = "03:00", nightlyTestParts = new[] { "Speakers", "Camera" } });
         Assert.AreEqual(0, changed.GetProperty("notSaved").GetArrayLength());
         JsonElement nightly = changed.GetProperty("settings").GetProperty("nightlyTest");
         Assert.IsTrue(nightly.GetProperty("on").GetBoolean());
         Assert.AreEqual("03:00", nightly.GetProperty("time").GetString());
+        Assert.IsFalse(nightly.GetProperty("afterRestart").GetBoolean(), "A time on its own means that time");
         CollectionAssert.AreEqual(new[] { "Speakers", "Camera" }, nightly.GetProperty("parts").EnumerateArray().Select(x => x.GetString()).ToArray());
     }
 

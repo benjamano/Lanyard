@@ -154,10 +154,18 @@ public class KioskNightlyTestHostedServiceTests
         AssertRan(1);
     }
 
+    // The store stamps it with the real time, so set it after.
+    private void InGameSince(DateTime lastUpdateUtc)
+    {
+        LaserGameStatusDTO status = new() { ClientId = _arenaId, Status = GameStatus.InGame };
+        _laserGames.UpdateStatus(_arenaId, status);
+        status.LastUpdateUtc = lastUpdateUtc;
+    }
+
     [TestMethod]
     public async Task AGameOnTheSamePremises_WaitsAnHour_ThenSkips()
     {
-        _laserGames.UpdateStatus(_arenaId, new LaserGameStatusDTO { ClientId = _arenaId, Status = GameStatus.InGame });
+        InGameSince(Due);
 
         await AssertWaitsThenSkipsAsync("A laser game was still on after an hour");
     }
@@ -165,8 +173,28 @@ public class KioskNightlyTestHostedServiceTests
     [TestMethod]
     public async Task AGameThatNeverEnded_BecauseItsBoxWasSwitchedOff_DoesntHoldItUp()
     {
-        _laserGames.UpdateStatus(_arenaId, new LaserGameStatusDTO { ClientId = _arenaId, Status = GameStatus.InGame });
+        InGameSince(Due);
         _laserGames.MarkGameStarted(_arenaId, Due.AddHours(-7));
+
+        await SweepAsync();
+
+        AssertRan(1);
+    }
+
+    [TestMethod]
+    public async Task AGameNobodySawStart_DoesntHoldItUpForever()
+    {
+        InGameSince(Due.AddHours(-7));
+
+        await SweepAsync();
+
+        AssertRan(1);
+    }
+
+    [TestMethod]
+    public async Task AnAnnouncementCutOffByARestart_DoesntHoldItUp()
+    {
+        _clips.Setup(x => x.GetNowPlaying(_kioskId)).Returns(new AudioClipNowPlaying(Guid.NewGuid(), Guid.NewGuid(), "Closing soon", default, Due.AddHours(-6)));
 
         await SweepAsync();
 

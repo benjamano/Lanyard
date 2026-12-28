@@ -176,21 +176,23 @@ public class KioskCameraCheck(
             .Select(x => x.DeviceName)
             .ToListAsync(cancellationToken);
 
-        string id = clientId.ToString();
-
         List<string> inShows = await ctx.ShowSceneLayers
             .AsNoTracking()
-            .TagWith("Camera layers of published shows that name a kiosk, for its self-test")
+            .TagWith("Camera layers of a company's published shows, to see which name a kiosk's cameras, for its self-test")
             .TagWithCallSite()
-            .Where(x => x.IsActive && x.Kind == SceneLayerKind.Camera && x.SettingsJson.Contains(id)
+            .Where(x => x.IsActive && x.Kind == SceneLayerKind.Camera
                 && x.ShowScene!.IsActive && x.ShowScene.ShowRevision!.IsActive && x.ShowScene.ShowRevision.State == ShowRevisionState.Published
-                && x.ShowScene.ShowRevision.ProjectionProgram!.IsActive)
+                && x.ShowScene.ShowRevision.ProjectionProgram!.IsActive
+                && ctx.Clients.Any(c => c.Id == clientId && c.CompanyId == x.ShowScene.ShowRevision.ProjectionProgram.CompanyId))
             .Select(x => x.SettingsJson)
             .ToListAsync(cancellationToken);
 
         IEnumerable<string> shown = inShows
             .Select(x => SceneLayerSettingsJson.Deserialize<CameraLayerSettings>(x).VideoDevice)
-            .Select(x => VideoDeviceParameterValue.TryParseRemote(x, out Guid source, out string name) && source == clientId ? name : string.Empty);
+            .Select(x => VideoDeviceParameterValue.TryParseRemote(x, out Guid source, out string name)
+                ? source == clientId ? name : string.Empty
+                // An older show names only the camera, on whichever kiosk plays it.
+                : x is not null && connected.Contains(x) ? x : string.Empty);
 
         return ([.. connected.Distinct()], [.. onDashboards.OfType<string>().Concat(shown).Where(x => x.Length > 0).Distinct().Order()]);
     }

@@ -358,6 +358,10 @@ public class KioskSettingsService(
                 NightlyTestParts = saved.NightlyTestParts
             };
         }
+        else if (wanted.AutoRestart && wanted.NightlyTestAfterRestart)
+        {
+            wanted = wanted with { NightlyTestTime = wanted.NightlyTestTime ?? saved.NightlyTestTime };
+        }
 
         if (!wanted.OfflineEnabled)
         {

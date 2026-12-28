@@ -177,17 +177,17 @@ public class KioskCameraCheckTests
     [TestMethod]
     public async Task OnlyTheCamerasLanyardShows_WhenThereAreAny()
     {
-        await PlugInAsync("Laptop webcam", "Capture card", "Party cam");
+        await PlugInAsync("Laptop webcam", "Capture card", "Party cam", "Stage cam");
         await ShowOnDashboardAsync("Capture card");
         await ShowOnDashboardAsync("Laptop webcam", isActive: false);
 
         await using (ApplicationDbContext ctx = new(_options))
         {
-            ShowRevision Revision(ShowRevisionState state, string camera) => new()
+            ShowRevision Revision(ShowRevisionState state, string camera, bool named = true) => new()
             {
                 Id = Guid.NewGuid(),
                 State = state,
-                ProjectionProgram = new ProjectionProgram { Id = Guid.NewGuid(), Name = camera, IsActive = true },
+                ProjectionProgram = new ProjectionProgram { Id = Guid.NewGuid(), CompanyId = 7, Name = camera, IsActive = true },
                 Scenes =
                 [
                     new ShowScene
@@ -201,18 +201,20 @@ public class KioskCameraCheckTests
                                 Id = Guid.NewGuid(),
                                 IsActive = true,
                                 Kind = SceneLayerKind.Camera,
-                                SettingsJson = SceneLayerSettingsJson.Serialize(new CameraLayerSettings { VideoDevice = VideoDeviceParameterValue.Format(KioskId, camera) })
+                                SettingsJson = SceneLayerSettingsJson.Serialize(new CameraLayerSettings { VideoDevice = named ? VideoDeviceParameterValue.Format(KioskId, camera) : camera })
                             }
                         ]
                     }
                 ]
             };
-            ctx.ShowRevisions.AddRange(Revision(ShowRevisionState.Published, "Party cam"), Revision(ShowRevisionState.Draft, "Laptop webcam"));
+            ctx.ShowRevisions.AddRange(Revision(ShowRevisionState.Published, "Party cam"), Revision(ShowRevisionState.Draft, "Laptop webcam"),
+                // From before shows named the kiosk: one this kiosk has, and one it doesn't.
+                Revision(ShowRevisionState.Published, "Stage cam", named: false), Revision(ShowRevisionState.Published, "Bar cam", named: false));
             await ctx.SaveChangesAsync();
         }
 
-        Assert.HasCount(2, await Check().CheckAsync(KioskId));
-        CollectionAssert.AreEqual(new[] { "Capture card", "Party cam" }, _opened);
+        Assert.HasCount(3, await Check().CheckAsync(KioskId));
+        CollectionAssert.AreEqual(new[] { "Capture card", "Party cam", "Stage cam" }, _opened);
     }
 
     [TestMethod]

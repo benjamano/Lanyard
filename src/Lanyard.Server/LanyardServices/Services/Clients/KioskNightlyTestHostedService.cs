@@ -177,7 +177,8 @@ public class KioskNightlyTestHostedService(
             return NightlySelfTestBlock.LaserGame;
         }
 
-        if (clips.GetNowPlaying(kiosk.Id) is not null)
+        // One from before it last connected was cut off by a restart, and never says it finished.
+        if (clips.GetNowPlaying(kiosk.Id) is AudioClipNowPlaying clip && clip.StartedUtc >= kiosk.LastLogin)
         {
             return NightlySelfTestBlock.Announcement;
         }
@@ -193,7 +194,7 @@ public class KioskNightlyTestHostedService(
     private bool IsPlaying(Guid clientId, DateTime now) =>
         laserGames.TryGetStatus(clientId, out LaserGameStatusDTO? status)
         && status is { Status: GameStatus.InGame or GameStatus.GetReady, IsReplay: false }
-        && !(laserGames.TryGetGameStart(clientId, out DateTime started) && now - started > LongestGame);
+        && now - (laserGames.TryGetGameStart(clientId, out DateTime started) ? started : status.LastUpdateUtc) <= LongestGame;
 
     // A light flash or a beep would be noticed in the arena, whichever kiosk there reads the game.
     private async Task<HashSet<int>> LocationsPlayingAsync(DateTime now, CancellationToken cancellationToken)

@@ -190,7 +190,8 @@ public class KioskTools(
             RestartUnit = restartUnit is null ? saved.RestartUnit : AgentCaller.ParseEnum<RestartIntervalUnit>(restartUnit, nameof(restartUnit)),
             RestartTime = restartTime is null ? saved.RestartTime : AgentCaller.ParseTime(restartTime, nameof(restartTime)),
             NightlyTest = nightlyTest ?? saved.NightlyTest,
-            NightlyTestAfterRestart = nightlyTestAfterRestart ?? saved.NightlyTestAfterRestart,
+            // A time on its own means that time, as on the page.
+            NightlyTestAfterRestart = nightlyTestAfterRestart ?? (nightlyTestTime is null && saved.NightlyTestAfterRestart),
             NightlyTestTime = nightlyTestTime is null ? saved.NightlyTestTime : AgentCaller.ParseTime(nightlyTestTime, nameof(nightlyTestTime)),
             NightlyTestParts = nightlyTestParts is null ? saved.NightlyTestParts : AgentKiosks.SelfTestPartsOf(nightlyTestParts),
             OfflineEnabled = offlineOn ?? saved.OfflineEnabled,

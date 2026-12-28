@@ -40,6 +40,7 @@ public class KioskSelfTestExecutor(
     IKioskCameraCheck cameras,
     IOperationsAlertWriter alerts,
     ISystemDbContextFactory factory,
+    IKioskFleetEventBus fleetEvents,
     TimeProvider timeProvider,
     ILogger<KioskSelfTestExecutor> logger) : IKioskSelfTestExecutor
 {
@@ -65,15 +66,8 @@ public class KioskSelfTestExecutor(
 
         try
         {
-            if ((parts & SelfTestPicks.OnKiosk) != SelfTestParts.None)
-            {
-                await AskKioskAsync(kiosk.MostRecentConnectionId, run, parts & SelfTestPicks.OnKiosk, cancellationToken);
-            }
-            else
-            {
-                run.ClientVersion = kiosk.ReportedClientVersion;
-                Finish(run, ClientSelfTestStatus.Completed, null);
-            }
+            // For the camera too: it answers after sending which ones are plugged in now.
+            await AskKioskAsync(kiosk.MostRecentConnectionId, run, parts, cancellationToken);
 
             // One that didn't answer has a bigger problem than its camera.
             if (run.Status == ClientSelfTestStatus.Completed && parts.HasFlag(SelfTestParts.Camera))
@@ -207,6 +201,7 @@ public class KioskSelfTestExecutor(
 
         ctx.ClientSelfTestRuns.Add(run);
         await ctx.SaveChangesAsync();
+        fleetEvents.Publish(run.CompanyId);
     }
 
     private static void AddChecks(ClientSelfTestRun run, IEnumerable<KioskSelfTestCheckDTO> checks)
@@ -265,7 +260,7 @@ public class KioskSelfTestExecutor(
             }
         }
 
-        string? problem = ValidateReply(reply, run.Id);
+        string? problem = ValidateReply(reply, run.Id, expectChecks: (parts & SelfTestPicks.OnKiosk) != SelfTestParts.None);
 
         if (problem != null)
         {
@@ -284,7 +279,7 @@ public class KioskSelfTestExecutor(
     /// Why a reply can't be stored, or null when it can. The kiosk is trusted only so far: any
     /// holder of the shared kiosk secret can answer for a kiosk ID, so sizes are capped here too.
     /// </summary>
-    private static string? ValidateReply(KioskSelfTestResultDTO? reply, Guid runId)
+    private static string? ValidateReply(KioskSelfTestResultDTO? reply, Guid runId, bool expectChecks)
     {
         if (reply == null)
         {
@@ -296,7 +291,7 @@ public class KioskSelfTestExecutor(
             return "The kiosk's reply was for a different self-test.";
         }
 
-        if (reply.Checks == null || reply.Checks.Count == 0)
+        if (reply.Checks == null || (expectChecks && reply.Checks.Count == 0))
         {
             return "The kiosk didn't report any checks.";
         }

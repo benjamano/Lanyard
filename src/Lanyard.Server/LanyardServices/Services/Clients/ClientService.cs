@@ -194,6 +194,14 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
             entry.Property(x => x.NightlyTestParts).IsModified = false;
             entry.Property(x => x.NightlyTestHandledUtc).IsModified = false;
 
+            // Except that a changed restart moves a test that follows it. The next one, not one that
+            // would have been due earlier today.
+            if (updatedClient.NightlyTestEnabled && await RestartChangedAsync(ctx, updatedClient))
+            {
+                updatedClient.NightlyTestHandledUtc = DateTime.UtcNow;
+                entry.Property(x => x.NightlyTestHandledUtc).IsModified = true;
+            }
+
             // And the equaliser, owned by SetClientEqualiserAsync: the Music page changes it live
             // while a settings dialog may be holding an older copy of the client.
             entry.Property(x => x.EqBassDb).IsModified = false;
@@ -223,6 +231,14 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
             return Result<Client?>.Fail(ex.Message);
         }
     }
+
+    private static async Task<bool> RestartChangedAsync(ApplicationDbContext ctx, Client client) =>
+        await ctx.Clients
+            .AsNoTracking()
+            .TagWith("Whether a kiosk's scheduled restart is being changed, which moves its nightly self-test")
+            .TagWithCallSite()
+            .AnyAsync(x => x.Id == client.Id && (x.AutoRestartEnabled != client.AutoRestartEnabled || x.AutoRestartIntervalUnit != client.AutoRestartIntervalUnit
+                || x.AutoRestartIntervalCount != client.AutoRestartIntervalCount || x.AutoRestartTimeOfDay != client.AutoRestartTimeOfDay));
 
     public async Task<Result<bool>> RecordDisconnectAsync(Guid clientId, string connectionId, DateTime disconnectedAtUtc)
     {

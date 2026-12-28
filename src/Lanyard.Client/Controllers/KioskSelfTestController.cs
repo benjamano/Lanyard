@@ -1,4 +1,5 @@
 using Lanyard.Client.SelfTest;
+using Lanyard.Client.SignalR;
 using Lanyard.Shared.DTO;
 using Lanyard.Shared.Enum;
 using Lanyard.Shared.SignalR;
@@ -21,6 +22,18 @@ public class KioskSelfTestController(KioskSelfTestRunner runner, ILogger<KioskSe
             request ??= new KioskSelfTestRequestDTO();
 
             _logger.LogInformation("Running the hardware self-test {RunId} for the server: {Parts}", request.RunId, request.Parts);
+
+            if (request.Parts.HasFlag(SelfTestParts.Camera))
+            {
+                try
+                {
+                    await SignalRClient.SendVideoDevicesAsync(connection);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Couldn't send the cameras for self-test {RunId}, so the server uses the ones from when this kiosk connected", request.RunId);
+                }
+            }
 
             KioskSelfTestResultDTO result = await _runner.RunAsync(request, ClientDiagnosticsController.GetClientVersion());
 

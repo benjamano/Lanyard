@@ -64,7 +64,9 @@ public class KioskSelfTestExecutorTests
                 {
                     RunId = request.RunId,
                     ClientVersion = "1.0.58",
-                    Checks = [SelfTestRules.Check(SelfTestCheckKeys.AudioDefault, _speakers, _speakers == SelfTestOutcome.Pass ? null : SelfTestCodes.NoDefault, null)]
+                    Checks = request.Parts.HasFlag(SelfTestParts.Speakers)
+                        ? [SelfTestRules.Check(SelfTestCheckKeys.AudioDefault, _speakers, _speakers == SelfTestOutcome.Pass ? null : SelfTestCodes.NoDefault, null)]
+                        : []
                 };
             });
         _cameras.Setup(x => x.CheckAsync(_kiosk.Id, It.IsAny<CancellationToken>()))
@@ -73,7 +75,7 @@ public class KioskSelfTestExecutorTests
         Mock<IHubContext<SignalRControlHub>> hub = new();
         hub.Setup(x => x.Clients.Client("now")).Returns(_proxy.Object);
 
-        return new KioskSelfTestExecutor(hub.Object, _cameras.Object, _alerts, new SystemDbContextFactory(_options), _clock, NullLogger<KioskSelfTestExecutor>.Instance)
+        return new KioskSelfTestExecutor(hub.Object, _cameras.Object, _alerts, new SystemDbContextFactory(_options), new KioskFleetEventBus(), _clock, NullLogger<KioskSelfTestExecutor>.Instance)
         {
             IsConnected = _ => _connected
         };
@@ -97,7 +99,7 @@ public class KioskSelfTestExecutorTests
         await RunAsync(SpeakersAndCamera);
 
         KioskSelfTestRequestDTO sent = _sent.Single();
-        Assert.AreEqual(SelfTestParts.Speakers, sent.Parts, "The server checks the camera itself");
+        Assert.AreEqual(SpeakersAndCamera, sent.Parts, "It sends which cameras are plugged in now");
         Assert.IsFalse(sent.FlashDmx);
         Assert.IsFalse(sent.ExpectGameMessages, "The laser tag box is off at night");
 
@@ -108,14 +110,15 @@ public class KioskSelfTestExecutorTests
     }
 
     [TestMethod]
-    public async Task CameraNotPicked_IsntOpened_AndCameraAlone_DoesntAskTheKiosk()
+    public async Task CameraNotPicked_IsntOpened_AndCameraAlone_NeedsNoChecksFromTheKiosk()
     {
         await RunAsync(SelfTestParts.Speakers);
         _cameras.Verify(x => x.CheckAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
 
         ClientSelfTestRun camera = await RunAsync(SelfTestParts.Camera);
-        Assert.HasCount(1, _sent);
+        Assert.HasCount(2, _sent);
         Assert.AreEqual(ClientSelfTestStatus.Completed, camera.Status);
+        Assert.AreEqual(SelfTestCheckKeys.CameraPicture, camera.Checks.Single().Key);
         Assert.AreEqual("1.0.58", camera.ClientVersion);
     }
 

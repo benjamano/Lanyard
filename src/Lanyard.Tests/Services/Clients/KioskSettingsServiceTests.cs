@@ -324,6 +324,11 @@ public class KioskSettingsServiceTests
         CollectionAssert.AreEquivalent(new[] { "NightlyTestParts", "NightlyTestTime" }, result.FieldErrors.Keys.ToArray());
         _selfTests.Verify(x => x.SetNightlyAsync(It.IsAny<Guid>(), It.IsAny<KioskNightlyTestChoices>()), Times.Never);
 
+        // After the restart, its own time isn't used.
+        result = await SaveAsync(v => v with { AutoRestart = true, NightlyTest = true, NightlyTestAfterRestart = true, NightlyTestTime = null, NightlyTestParts = SelfTestParts.Speakers });
+        Assert.AreEqual(0, result.FieldErrors.Count);
+        Assert.IsNotNull(result.Saved.NightlyTestTime);
+
         // Turned off again, the boxes can't be seen.
         Assert.AreEqual(0, (await SaveAsync(v => v with { NightlyTestTime = null, Name = "Arena 2" })).FieldErrors.Count);
     }

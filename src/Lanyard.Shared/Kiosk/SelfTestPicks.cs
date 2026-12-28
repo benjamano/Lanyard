@@ -16,7 +16,7 @@ public static class SelfTestPicks
     private const SelfTestParts All = SelfTestParts.Speakers | SelfTestParts.Lights | SelfTestParts.LaserTag | SelfTestParts.Shows
         | SelfTestParts.Screens | SelfTestParts.Camera | SelfTestParts.Beep | SelfTestParts.Flash;
 
-    // What the kiosk app itself tests. The camera belongs to the server.
+    // What the kiosk app itself tests. For the camera it only sends which ones it has.
     public const SelfTestParts OnKiosk = All & ~SelfTestParts.Camera;
 
     public static bool IsSupportedBy(string? reportedClientVersion) =>

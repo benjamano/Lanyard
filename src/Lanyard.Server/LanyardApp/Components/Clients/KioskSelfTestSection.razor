@@ -1,4 +1,6 @@
+@implements IDisposable
 @using Lanyard.Application.Services.Clients
+@using Lanyard.Application.Services.Tenancy
 @using Lanyard.Infrastructure.DTO.Clients
 @using Lanyard.Infrastructure.DTO.Scheduling
 @using Lanyard.Shared.Enum
@@ -6,6 +8,8 @@
 
 @inject IKioskSelfTestService _selfTests
 @inject IKioskActions _kioskActions
+@inject IKioskFleetEventBus _fleetEvents
+@inject ITenantContext _tenantContext
 @inject TimeProvider _clock
 @inject IJSRuntime _js
 
@@ -142,6 +146,29 @@
         <LyButton Size="LySize.Small" Icon="play" Disabled="@(!IsConnected || IsOld || Kiosk is null)" OnClick="TestAsync"
                   Title="@(!IsConnected ? "The kiosk is offline" : IsOld ? "Update this kiosk first" : null)">@label</LyButton>
     };
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _fleetEvents.OnChanged += OnFleetChanged;
+        }
+    }
+
+    // One that finishes after its window was closed, or tonight's.
+    private void OnFleetChanged(int companyId)
+    {
+        if (companyId == _tenantContext.CompanyId)
+        {
+            _ = InvokeAsync(async () =>
+            {
+                await LoadAsync();
+                StateHasChanged();
+            });
+        }
+    }
+
+    public void Dispose() => _fleetEvents.OnChanged -= OnFleetChanged;
 
     protected override async Task OnParametersSetAsync()
     {

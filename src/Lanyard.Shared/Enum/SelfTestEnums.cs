@@ -32,7 +32,7 @@ public enum SelfTestParts
     Shows = 8,
     Screens = 16,
 
-    // Checked by the server through the camera's own page, not by the kiosk app.
+    // Checked by the server through the camera's own page. The kiosk app only sends which cameras it has.
     Camera = 32,
 
     Beep = 64,
