@@ -1,3 +1,4 @@
+using Lanyard.Client.Diagnostics;
 using Lanyard.Shared.Enum;
 using Microsoft.Extensions.Logging;
 using System.Diagnostics;
@@ -66,11 +67,21 @@ public class RemoteRestartService(ILogger<RemoteRestartService> logger) : IRemot
                 UseShellExecute = false,
                 CreateNoWindow = true
             });
+
+            KioskLog.Closing(KioskLastExit.Requested);
+            _ = ForgetIfStillOpenAsync();
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to restart this PC");
         }
+    }
+
+    // Somebody at the PC can cancel the restart.
+    private static async Task ForgetIfStillOpenAsync()
+    {
+        await Task.Delay(TimeSpan.FromMinutes(2));
+        KioskLog.StayedOpen();
     }
 
     private void RestartApplication()
@@ -105,6 +116,7 @@ public class RemoteRestartService(ILogger<RemoteRestartService> logger) : IRemot
                 });
             }
 
+            KioskLog.Closing(KioskLastExit.Requested);
             Environment.Exit(RestartRequestedExitCode);
         }
         catch (Exception ex)

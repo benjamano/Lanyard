@@ -1740,7 +1740,10 @@
       "The diary says when a party has no free room, and shows a party that has the whole venue across every room.",
       "Booking import is split into sections in the new look: Just Step Online, Party rooms and Import runs.",
       "AI agents acting for an Admin can look up, preview and change the room rules.",
-      "Kiosks now keep about 14 days of their log on their own disk, so it's still there after a restart or crash. Admins can have their AI agent search it by time, or for errors only."
+      "Kiosks now keep about 14 days of their log on their own disk, so it's still there after a restart or crash. Admins can have their AI agent search it by time, or for errors only.",
+      "Kiosks that read the laser tag system now record every game by themselves and keep it for about 14 days. Admins can have their AI agent look through a game's packets, including the ones Lanyard doesn't recognise.",
+      "Admins can have their AI agent say what happened to a kiosk around a given time, for the last 90 days: restarts, lost connections, updates, camera drops, screen changes and laser games.",
+      "A kiosk's page has three new sections for Admins: Timeline shows what happened to it each day, Logs searches its log, and Laser games shows what the laser tag system sent in each game. They replace the Diagnostics window, except in the classic look."
     ]
   }
 ]

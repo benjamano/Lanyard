@@ -1,0 +1,60 @@
+<HelpTab>
+    <FluentText>
+        When something went wrong with a kiosk, these three sections show what happened. They're at the end of the list on the
+        kiosk's page: select <strong>Settings</strong> on the kiosk, or <strong>More</strong> (the three dots), then
+        <strong>Timeline and logs</strong>. Only Admins can see them, and nothing in them can be changed. They aren't in the
+        classic look.
+    </FluentText>
+
+    <HelpSection Title="Timeline">
+        <FluentText>
+            One day at a time, newest first: restarts and crashes, lost connections, updates, camera drops, screen changes,
+            laser games, alerts and self-tests. The bar at the top shows when the kiosk was online, offline and in a laser game.
+        </FluentText>
+        <ul>
+            <li>Use the arrows to change the day, or select the date to pick one. Lanyard keeps the last 90 days.</li>
+            <li><strong>Problems</strong> leaves only what may need looking into.</li>
+            <li><strong>Log</strong> beside a problem opens the kiosk's log for that time. <strong>Packets</strong> beside a
+                laser game opens that game.</li>
+            <li><strong>Lanyard restarted</strong> means the server restarted, not the kiosk.</li>
+        </ul>
+        <FluentText>It works while the kiosk is offline.</FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Logs">
+        <FluentText>
+            What the kiosk's app wrote down as it ran, oldest at the top. The kiosk keeps about 14 days on its own disk, so it's
+            still there after a restart or crash.
+        </FluentText>
+        <ul>
+            <li>Choose the <strong>Day</strong>. Leave <strong>From</strong> and <strong>To</strong> empty for the whole day.</li>
+            <li><strong>Search</strong> finds lines with a word or phrase in them. Press Enter to search.</li>
+            <li><strong>Errors only</strong> also leaves out warnings, which are often the first sign of a problem.</li>
+            <li>The newest 200 lines show first. <strong>Load older</strong> adds the ones before them, and
+                <strong>Copy</strong> copies every line on show.</li>
+        </ul>
+        <FluentText>Passwords and tokens are replaced with [REDACTED].</FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Laser games">
+        <FluentText>
+            Every real game a kiosk that reads the laser tag system has recorded by itself, for about 14 days. Select a game to
+            see each message the control box sent, what Lanyard understood by it and the text as it was sent.
+            <strong>Not recognised</strong> leaves only the ones Lanyard couldn't make sense of.
+        </FluentText>
+        <ul>
+            <li><strong>Letters hidden</strong> means letters were replaced with "x" before the message was kept, in case they
+                were a player's name.</li>
+            <li><strong>End not recorded</strong> means the kiosk stopped, its disk filled up or it stopped hearing the game
+                before it finished.</li>
+            <li>These games can't be replayed. To replay one, record it (see Recording &amp; replay).</li>
+        </ul>
+    </HelpSection>
+
+    <HelpNote>
+        Logs and Laser games are kept on the kiosk, so it must be connected, and it needs Lanyard Client 1.0.57 or later. An
+        older kiosk only shows its log since it last started: select <strong>Update now</strong> to update it.
+    </HelpNote>
+
+    <FluentText>An Admin's AI agent can read all three as well.</FluentText>
+</HelpTab>

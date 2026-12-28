@@ -41,7 +41,8 @@ public class SignalRControlHub(
     IAudioClipPlaybackService audioClipPlaybackService,
     IKioskFleetEventBus fleetEvents,
     ILaserGameStatusIngestService laserGameStatusIngest,
-    IPacketCaptureStore packetCaptureStore) : Hub, ISignalRProjectionControlHub
+    IPacketCaptureStore packetCaptureStore,
+    IKioskEventLog kioskEvents) : Hub, ISignalRProjectionControlHub
 {
     private readonly ILogger<SignalRControlHub> _logger = logger;
     private readonly IKioskMediaTokenService _mediaTokenService = mediaTokenService;
@@ -125,6 +126,8 @@ public class SignalRControlHub(
         client.LastLogin = DateTime.UtcNow;
         client.LastAuthMethod = usesCredential ? ClientAuthMethod.Credential : ClientAuthMethod.LegacySecret;
 
+        string? versionBefore = client.ReportedClientVersion;
+
         LogClientVersionReport(clientId, ClientVersionReport.Apply(client, rawClientVersion, DateTime.UtcNow), rawClientVersion);
 
         Result<Client?> updateResult = await _clientService.UpdateClientAsync(client);
@@ -138,6 +141,8 @@ public class SignalRControlHub(
         }
 
         _logger.LogInformation("Kiosk {ClientId} ({ConnectionId}) authenticated with {AuthMethod}", clientId, Context.ConnectionId, client.LastAuthMethod);
+
+        kioskEvents.Connected(clientId, versionBefore, client.ReportedClientVersion);
 
         // So revoking the kiosk can close this connection straight away.
         _connectionRegistry.Register(clientId, Context);
@@ -256,6 +261,8 @@ public class SignalRControlHub(
 
             return;
         }
+
+        kioskEvents.Disconnected(clientId);
 
         _logger.LogInformation("Recorded disconnect for client {ClientId} ({ConnectionId})", clientId, Context.ConnectionId);
     }

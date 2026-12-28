@@ -87,6 +87,11 @@ public sealed class LaserCaptureWriter : IAsyncDisposable
             _json.WriteString("d", packet.DestinationIp);
         }
 
+        if (packet.Masked)
+        {
+            _json.WriteBoolean("m", true);
+        }
+
         _json.WriteString("p", Convert.ToHexStringLower(packet.Payload));
         _json.WriteEndObject();
 
@@ -105,6 +110,17 @@ public sealed class LaserCaptureWriter : IAsyncDisposable
         _json.WriteNumber("dropped", footer.Dropped);
         _json.WriteNumber("durationMs", footer.DurationMs);
         _json.WriteNumber("games", footer.Games);
+
+        if (footer.GameEndedMs is long endedMs)
+        {
+            _json.WriteNumber("gameEndedMs", endedMs);
+        }
+
+        if (footer.Unrecognised is long unrecognised)
+        {
+            _json.WriteNumber("unrecognised", unrecognised);
+        }
+
         _json.WriteEndObject();
 
         await WriteLineAsync(cancellationToken);

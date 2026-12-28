@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Lanyard.Application.Services;
+using Lanyard.Application.Services.Clients;
 using Lanyard.Application.Services.VideoStreaming;
 using Lanyard.Infrastructure.DTO;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,6 +18,7 @@ namespace Lanyard.Tests.Services.VideoStreaming
         private Mock<IClientService> _clientServiceMock = default!;
         private VideoStreamTokenService _tokenService = default!;
         private VideoStreamSignalingService _service = default!;
+        private Mock<IKioskEventLog> _events = default!;
 
         [TestInitialize]
         public void Setup()
@@ -32,8 +34,9 @@ namespace Lanyard.Tests.Services.VideoStreaming
             Mock<IServiceScopeFactory> scopeFactoryMock = new();
             scopeFactoryMock.Setup(f => f.CreateScope()).Returns(scopeMock.Object);
 
+            _events = new Mock<IKioskEventLog>();
             _tokenService = new VideoStreamTokenService();
-            _service = new VideoStreamSignalingService(scopeFactoryMock.Object, _tokenService, Mock.Of<ILogger<VideoStreamSignalingService>>());
+            _service = new VideoStreamSignalingService(scopeFactoryMock.Object, _tokenService, _events.Object, Mock.Of<ILogger<VideoStreamSignalingService>>());
         }
 
         private static Mock<IVideoPublisherHandle> CreatePublisherMock(Guid clientId)
@@ -53,6 +56,26 @@ namespace Lanyard.Tests.Services.VideoStreaming
         {
             string viewerToken = _tokenService.IssueViewerToken(viewingClientId);
             return _service.CreateSessionAsync(sourceClientId, viewingClientId, viewerToken, "Webcam 1", false, 1920, 1080, viewer, CancellationToken.None);
+        }
+
+        [TestMethod]
+        public async Task TheCamerasKiosk_IsToldOfALostPicture_ButNotOfAViewerLeaving()
+        {
+            Guid clientId = Guid.NewGuid();
+            Mock<IVideoPublisherHandle> publisher = CreatePublisherMock(clientId);
+            RegisterPublisherWithToken(publisher.Object);
+
+            await _service.EndSessionAsync((await CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>())).Data);
+            _events.Verify(x => x.CameraLost(It.IsAny<Guid>(), It.IsAny<string>()), Times.Never);
+
+            Result<Guid> second = await CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>());
+            await _service.PublisherReportSessionErrorAsync(second.Data, "device lost");
+            _events.Verify(x => x.CameraLost(clientId, "Webcam 1"), Times.Once);
+
+            await CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>());
+            _service.UnregisterPublisher(publisher.Object);
+            _events.Verify(x => x.CameraLost(clientId, "Webcam 1"), Times.Exactly(2));
+            _events.Verify(x => x.CameraBack(clientId, "Webcam 1"), Times.Exactly(3));
         }
 
         [TestMethod]
