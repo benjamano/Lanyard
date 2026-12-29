@@ -1,3 +1,4 @@
+using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.Notifications;
 using Lanyard.Application.Services.OperationsAlerts;
 using Lanyard.Application.Services.Scheduling;
@@ -108,9 +109,12 @@ public partial class KioskAlertMonitorHostedService(
             .TagWithCallSite()
             .Include(x => x.Client!)
                 .ThenInclude(x => x.Location!)
-                .ThenInclude(x => x.OpeningHours.Where(h => h.IsActive))
             .Where(x => ctx.Companies.Any(c => c.Id == x.Client!.CompanyId && c.IsActive && !c.IsDemo))
             .ToListAsync(cancellationToken);
+
+        DateOnly today = RotaTime.Today(now);
+        Dictionary<int, OpeningCalendar> openings = await ctx.OpeningCalendarsAsync(
+            snapshots.Select(x => x.Client!.LocationId).OfType<int>(), today, today, cancellationToken: cancellationToken);
 
         int queued = 0;
 
@@ -123,7 +127,7 @@ public partial class KioskAlertMonitorHostedService(
 
             KioskHealthView health = KioskHealthEvaluator.Evaluate(snapshot, isConnected, client.LastDisconnectDate, now, _options, newestCompanyVersion: null);
 
-            List<Alert> alerts = Decide(snapshot, health, now, inStartupGrace);
+            List<Alert> alerts = Decide(snapshot, health, now, client.LocationId is int id ? openings.For(id) : null, inStartupGrace);
 
             // Save whenever the alert state moved (a problem first seen, a recovery), not only when
             // something is sent. For an alert this is the claim: once saved, a second sweep sees
@@ -160,11 +164,11 @@ public partial class KioskAlertMonitorHostedService(
     private sealed record AttentionClearedAlert() : Alert(NotificationTopic.KioskNeedsAttention);
 
     /// <summary>Updates the snapshot's alert state for this sweep and says what to send.</summary>
-    private List<Alert> Decide(ClientHealthSnapshot snapshot, KioskHealthView health, DateTime now, bool inStartupGrace)
+    private List<Alert> Decide(ClientHealthSnapshot snapshot, KioskHealthView health, DateTime now, OpeningCalendar? opening, bool inStartupGrace)
     {
         List<Alert> alerts = [];
         Client client = snapshot.Client!;
-        bool isOpen = IsOpen(client.Location, now);
+        bool isOpen = IsOpen(opening, now);
 
         (bool isDown, DateTime downSince, bool cleanly) = health.Status switch
         {
@@ -225,15 +229,17 @@ public partial class KioskAlertMonitorHostedService(
     }
 
     // A kiosk with no location, or a location without opening hours set up, is treated as always
-    // open: there's nothing to say when nobody would care.
-    private static bool IsOpen(Location? location, DateTime now)
+    // open (except on a day marked closed): there's nothing to say when nobody would care.
+    private static bool IsOpen(OpeningCalendar? opening, DateTime now)
     {
-        if (location == null || location.OpeningHours.Count == 0)
+        if (opening is null)
         {
             return true;
         }
 
-        return OpeningHoursRules.IsOpen(location.OpeningHours, RotaTime.ToVenueLocal(now));
+        DateTime venueLocal = RotaTime.ToVenueLocal(now);
+
+        return opening.HasHours ? opening.IsOpen(venueLocal) : !opening.IsClosedDay(DateOnly.FromDateTime(venueLocal));
     }
 
     private async Task<int> QueueAsync(ApplicationDbContext ctx, Client client, Alert alert, CancellationToken cancellationToken)

@@ -41,13 +41,18 @@ public class ArenaScreenServiceTests
         _results.Setup(x => x.GetRecentGamesAsync(_clientId, 1, CompanyId)).ReturnsAsync(Result<IReadOnlyList<RecentGameDTO>>.Ok([]));
         _company.Setup(x => x.GetCompanyBrandingAsync(CompanyId)).ReturnsAsync(Result<CompanyBrandingInfo>.Ok(new CompanyBrandingInfo(CompanyId, "Play2Day", "#C32C28", null, null)));
         _company.Setup(x => x.GetLocationsAsync(CompanyId)).ReturnsAsync(() => Result<List<Location>>.Ok(_locations));
-        _hours.Setup(x => x.GetOpeningHoursAsync(It.IsAny<int>())).ReturnsAsync(Result<List<OpeningHoursWindow>>.Ok(
-        [
-            new(DayOfWeek.Saturday, new TimeOnly(9, 0), new TimeOnly(12, 0)),
-            new(DayOfWeek.Saturday, new TimeOnly(13, 30), new TimeOnly(18, 0))
-        ]));
+        SetOpening(new OpeningCalendar(SaturdayHours, []));
         _whatsOn.Setup(x => x.GetDashboardDayAsync(null, CompanyId, 7, It.IsAny<DateOnly>())).ReturnsAsync((LocationScope? _, int _, int _, DateOnly day) => Result<WhatsOnDay>.Ok(new WhatsOnDay(day, [], [], WhatsOnTotals.Empty)));
     }
+
+    private static LocationOpeningHours[] SaturdayHours =>
+    [
+        new() { LocationId = 7, DayOfWeek = DayOfWeek.Saturday, OpensAt = new TimeOnly(9, 0), ClosesAt = new TimeOnly(12, 0), IsActive = true },
+        new() { LocationId = 7, DayOfWeek = DayOfWeek.Saturday, OpensAt = new TimeOnly(13, 30), ClosesAt = new TimeOnly(18, 0), IsActive = true }
+    ];
+
+    private void SetOpening(OpeningCalendar opening) =>
+        _hours.Setup(x => x.GetCalendarAsync(It.IsAny<int>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>())).ReturnsAsync(Result<OpeningCalendar>.Ok(opening));
 
     private void SetHallOfFame(params HallOfFameEntryDTO[] entries)
     {
@@ -139,8 +144,13 @@ public class ArenaScreenServiceTests
         Assert.AreEqual("Open today 09:00 to 12:00 and 13:30 to 18:00", (await LoadAsync()).OpeningHours);
         Assert.AreEqual("Closed today", (await LoadAsync(Now.AddDays(1))).OpeningHours);
 
-        _hours.Setup(x => x.GetOpeningHoursAsync(7)).ReturnsAsync(Result<List<OpeningHoursWindow>>.Ok([]));
+        SetOpening(new OpeningCalendar([], []));
         Assert.IsNull((await LoadAsync()).OpeningHours);
+
+        DateOnly today = RotaTime.LocalDate(Now);
+        SetOpening(new OpeningCalendar(SaturdayHours,
+            [new RotaHoliday { CompanyId = CompanyId, LocationId = 7, Name = "Refit", Kind = RotaHolidayKind.Closed, StartDate = today, EndDate = today }]));
+        Assert.AreEqual("Closed today", (await LoadAsync()).OpeningHours, "The name is for staff.");
     }
 
     [TestMethod]

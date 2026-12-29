@@ -10,54 +10,67 @@ namespace Lanyard.Tests.VirtualKiosk;
 // room would, not what the kiosk believes it's playing.
 internal sealed class SoundRecorder : IDisposable
 {
-    private readonly WasapiLoopbackCapture _capture = new();
+    // Windows throws away what doesn't fit while this is held up, which leaves a song short with no gap
+    // to show for it. A busy PC held it up for a third of a second, and NAudio's own recorder has a
+    // tenth of a second to spare.
+    private static readonly TimeSpan BufferLength = TimeSpan.FromSeconds(2);
+
+    private static readonly TimeSpan ReadEvery = TimeSpan.FromMilliseconds(50);
+
+    private readonly AudioClient _client;
     private readonly WasapiOut _silence = new(AudioClientShareMode.Shared, 100);
+    private readonly Thread _reader;
     private readonly List<float> _samples = [];
-    private readonly object _lock = new();
+    private volatile bool _stopping;
+    private Exception? _failure;
+    private long? _next;
+    private long _lost;
+
+    /// <summary>Called before each read. For the recorder's own tests, to hold it up.</summary>
+    internal Action? BeforeReading { get; set; }
 
     private SoundRecorder()
     {
+        _client = WasapiLoopbackCapture.GetDefaultLoopbackCaptureDevice().AudioClient;
+        _reader = new Thread(Read) { IsBackground = true, Name = "Sound recorder" };
     }
 
     public static SoundRecorder Start()
     {
-        SoundRecorder recorder = new();
+        SoundRecorder? recorder = null;
 
         try
         {
+            recorder = new SoundRecorder();
+            recorder._client.Initialize(AudioClientShareMode.Shared, AudioClientStreamFlags.Loopback, BufferLength.Ticks, 0, recorder._client.MixFormat, Guid.Empty);
+
             // Windows records nothing at all while nothing is playing, which would close up the very
             // gaps being looked for. Playing silence underneath keeps the recording running.
-            recorder._silence.Init(new SilenceProvider(recorder._capture.WaveFormat));
+            recorder._silence.Init(new SilenceProvider(recorder._client.MixFormat));
             recorder._silence.Play();
-
-            recorder._capture.DataAvailable += recorder.OnData;
-            recorder._capture.StartRecording();
+            recorder._client.Start();
+            recorder._reader.Start();
 
             return recorder;
         }
         catch (Exception ex)
         {
-            recorder.Dispose();
+            recorder?.Dispose();
             throw new VirtualKioskException($"Couldn't record the sound card ({ex.Message}). The virtual kiosk needs one; on GitHub, prepare-pc.ps1 adds one.");
         }
     }
 
     public SoundRecording Stop(string? saveTo = null)
     {
-        using ManualResetEventSlim stopped = new();
-        _capture.RecordingStopped += (_, _) => stopped.Set();
-        _capture.StopRecording();
-        stopped.Wait(TimeSpan.FromSeconds(5));
-        _silence.Stop();
+        StopReading();
 
-        float[] samples;
-
-        lock (_lock)
+        if (_failure is not null)
         {
-            samples = [.. _samples];
+            throw new VirtualKioskException($"The sound recording stopped part of the way through: {_failure.Message}");
         }
 
-        int sampleRate = _capture.WaveFormat.SampleRate;
+        int sampleRate = _client.MixFormat.SampleRate;
+        float[] samples = [.. _samples];
 
         if (saveTo is not null)
         {
@@ -66,27 +79,74 @@ internal sealed class SoundRecorder : IDisposable
             file.WriteSamples(samples, 0, samples.Length);
         }
 
-        return new SoundRecording(samples, sampleRate);
+        return new SoundRecording(samples, sampleRate, TimeSpan.FromSeconds((double)_lost / sampleRate));
     }
 
     public void Dispose()
     {
-        _capture.Dispose();
+        StopReading();
+        _client.Dispose();
         _silence.Dispose();
     }
 
-    // Windows mixes in 32-bit floats. One channel is enough: the test songs are the same in both.
-    private void OnData(object? sender, WaveInEventArgs e)
+    private void StopReading()
     {
-        int channels = _capture.WaveFormat.Channels;
-        ReadOnlySpan<float> interleaved = MemoryMarshal.Cast<byte, float>(e.Buffer.AsSpan(0, e.BytesRecorded));
+        _stopping = true;
 
-        lock (_lock)
+        if (_reader.IsAlive)
         {
+            _reader.Join();
+            _client.Stop();
+            _silence.Stop();
+        }
+    }
+
+    private void Read()
+    {
+        try
+        {
+            AudioCaptureClient capture = _client.AudioCaptureClient;
+
+            // Once more after being told to stop, for what has come in since.
+            for (bool last = false; !last;)
+            {
+                last = _stopping;
+                BeforeReading?.Invoke();
+                ReadWhatsThere(capture);
+                Thread.Sleep(ReadEvery);
+            }
+        }
+        catch (Exception ex)
+        {
+            _failure = ex;
+        }
+    }
+
+    // Windows mixes in 32-bit floats. One channel is enough: the test songs are the same in both.
+    private void ReadWhatsThere(AudioCaptureClient capture)
+    {
+        int channels = _client.MixFormat.Channels;
+
+        while (capture.GetNextPacketSize() > 0)
+        {
+            IntPtr buffer = capture.GetBuffer(out int frames, out AudioClientBufferFlags flags, out long position, out _);
+            float[] interleaved = new float[frames * channels];
+
+            if (!flags.HasFlag(AudioClientBufferFlags.Silent))
+            {
+                Marshal.Copy(buffer, interleaved, 0, interleaved.Length);
+            }
+
+            capture.ReleaseBuffer(frames);
+
             for (int i = 0; i < interleaved.Length; i += channels)
             {
                 _samples.Add(interleaved[i]);
             }
+
+            // Windows counts what has gone by, read or not.
+            _lost += Math.Max(0, position - (_next ?? position));
+            _next = position + frames;
         }
     }
 }

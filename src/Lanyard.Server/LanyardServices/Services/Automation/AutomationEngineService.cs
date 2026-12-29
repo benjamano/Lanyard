@@ -133,8 +133,8 @@ public class AutomationEngineService(
     // CompanyId because the engine's context is unfiltered and must enforce that itself.
     private Dictionary<Guid, AutomationClientInfo> _conditionClients = [];
 
-    // Locations named by DuringOpeningHours conditions, with their active opening hours. Reloaded
-    // with the rule cache; LocationOpeningHoursService invalidates it when hours are saved.
+    // Locations named by DuringOpeningHours conditions, with when they're open. Reloaded with the rule
+    // cache; LocationOpeningHoursService and RotaHolidayService invalidate it when they save.
     private Dictionary<int, AutomationLocationInfo> _conditionLocations = [];
     private readonly SemaphoreSlim _ruleCacheLock = new(1, 1);
 
@@ -242,7 +242,7 @@ public class AutomationEngineService(
                 .ToListAsync(ct);
 
             (Dictionary<Guid, AutomationClientInfo> conditionClients, Dictionary<int, AutomationLocationInfo> conditionLocations) =
-                await LoadConditionContextAsync(ctx, rules, ct);
+                await LoadConditionContextAsync(ctx, rules, _timeProvider.GetUtcNow().UtcDateTime, ct);
 
             // Kiosks and locations first, so a rule is never visible without what its conditions name.
             _conditionClients = conditionClients;
@@ -263,7 +263,7 @@ public class AutomationEngineService(
     /// which load one rule that may not be in the cache (it only holds enabled rules).
     /// </summary>
     private static async Task<(Dictionary<Guid, AutomationClientInfo> Clients, Dictionary<int, AutomationLocationInfo> Locations)> LoadConditionContextAsync(
-        ApplicationDbContext ctx, List<AutomationRule> rules, CancellationToken ct)
+        ApplicationDbContext ctx, List<AutomationRule> rules, DateTime nowUtc, CancellationToken ct)
     {
         List<Guid> conditionClientIds = rules
             .SelectMany(r => r.Conditions)
@@ -292,21 +292,8 @@ public class AutomationEngineService(
             .ToList();
 
         // A deactivated location is left out, so its conditions fail closed as "no longer exists".
-        Dictionary<int, AutomationLocationInfo> conditionLocations = conditionLocationIds.Count == 0
-            ? []
-            : await ctx.Locations
-                .Where(l => conditionLocationIds.Contains(l.Id) && l.IsActive)
-                .Select(l => new
-                {
-                    l.Id,
-                    l.CompanyId,
-                    l.Name,
-                    Hours = l.OpeningHours.Where(h => h.IsActive).ToList()
-                })
-                .AsNoTracking()
-                .TagWith("Active locations named in rule conditions, with opening hours")
-                .TagWithCallSite()
-                .ToDictionaryAsync(l => l.Id, l => new AutomationLocationInfo(l.CompanyId, l.Name, l.Hours), ct);
+        // The calendars have every holiday still to come, because the cache can live for weeks.
+        Dictionary<int, AutomationLocationInfo> conditionLocations = await AutomationLocations.LoadAsync(ctx, conditionLocationIds, nowUtc, ct);
 
         return (conditionClients, conditionLocations);
     }
@@ -1303,7 +1290,7 @@ public class AutomationEngineService(
             if (request.CheckConditions)
             {
                 (Dictionary<Guid, AutomationClientInfo> clients, Dictionary<int, AutomationLocationInfo> locations) =
-                    await LoadConditionContextAsync(ctx, [rule], ct);
+                    await LoadConditionContextAsync(ctx, [rule], _timeProvider.GetUtcNow().UtcDateTime, ct);
 
                 AutomationConditionCheck check = await CheckConditionsAsync(rule, _timeProvider.GetUtcNow().UtcDateTime, clients, locations, ct);
 

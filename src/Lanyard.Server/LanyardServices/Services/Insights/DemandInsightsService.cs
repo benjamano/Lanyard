@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Lanyard.Application.Services.Insights;
 
-// Demand (games played on the location's kiosks, and booked parties) against staffing (clocked and
+// Demand (games played on the location's kiosks, booked parties and booked sessions) against staffing (clocked and
 // rota hours) for one location, bucketed by UK venue hour. The sums live in InsightsRules; this class only decides who
 // may ask and loads the facts.
 //
@@ -50,11 +50,11 @@ public class DemandInsightsService(
         Result<Loaded> loaded = await LoadAsync(scope, query, compare: true, cancellationToken);
 
         return loaded.IsSuccess && loaded.Data is { Previous: not null, Comparison: not null } data
-            ? Result<InsightsReport>.Ok(new InsightsReport(data.Summary, data.Previous, data.Comparison))
+            ? Result<InsightsReport>.Ok(new InsightsReport(data.Summary, data.Previous, data.Comparison, data.Bookings))
             : Result<InsightsReport>.Fail(loaded.Error ?? "Failed to load insights.");
     }
 
-    private sealed record Loaded(InsightsSummary Summary, InsightsFigures? Previous = null, InsightsComparison? Comparison = null);
+    private sealed record Loaded(InsightsSummary Summary, InsightsFigures? Previous = null, InsightsComparison? Comparison = null, InsightsBookings? Bookings = null);
 
     // With compare, the same queries reach back over the period before as well, and both periods are
     // worked out from what they return.
@@ -211,31 +211,11 @@ public class DemandInsightsService(
                 .ToListAsync(cancellationToken))
                 .Select(x => InsightsRules.RotaSpan(x.StartUtc, x.EndUtc, x.BreakMinutes))];
 
-            List<LocationOpeningHours> openingHours = await ctx.LocationOpeningHours
-                .AsNoTracking()
-                .TagWith("Active opening hours at the location, for demand insights")
-                .TagWithCallSite()
-                .Where(x => x.LocationId == location.Id && x.IsActive)
-                .ToListAsync(cancellationToken);
+            OpeningCalendar opening = (await ctx.OpeningCalendarsAsync([location.Id], loadFrom, query.To, cancellationToken: cancellationToken)).For(location.Id);
 
-            // From the day before, because a late night can run on into the range.
-            DateOnly closedFrom = loadFrom.AddDays(-1);
-
-            var closures = await ctx.RotaHolidays
-                .AsNoTracking()
-                .TagWith("Days the location was marked closed in the range, for demand insights")
-                .TagWithCallSite()
-                .Where(x => x.LocationId == location.Id
-                    && x.IsActive
-                    && x.Kind == RotaHolidayKind.Closed
-                    && x.StartDate <= query.To
-                    && x.EndDate >= closedFrom)
-                .Select(x => new { x.StartDate, x.EndDate })
-                .ToListAsync(cancellationToken);
-
-            HashSet<DateOnly> closedDays = [.. Enumerable.Range(0, query.To.DayNumber - closedFrom.DayNumber + 1)
-                .Select(closedFrom.AddDays)
-                .Where(day => closures.Any(x => day >= x.StartDate && day <= x.EndDate))];
+            HashSet<DateOnly> closedDays = [.. Enumerable.Range(0, query.To.DayNumber - loadFrom.DayNumber + 1)
+                .Select(loadFrom.AddDays)
+                .Where(opening.IsClosedDay)];
 
             List<MusicDaypart> dayparts = await ctx.MusicDayparts
                 .AsNoTracking()
@@ -245,6 +225,8 @@ public class DemandInsightsService(
                 .ToListAsync(cancellationToken);
 
             List<PartyFact> parties = [];
+            List<SessionFact> sessions = [];
+            DateOnly? sessionsSince = null;
             int? laserTagOffsetMinutes = null;
 
             if (partiesEnabled)
@@ -276,10 +258,33 @@ public class DemandInsightsService(
                         .Select(x => x.LaserTagOffsetMinutes)
                         .FirstOrDefaultAsync(cancellationToken);
                 }
+
+                // Sessions come from the same booking import, and like What's on they follow the Parties switch.
+                sessions = await ctx.BookedSessions
+                    .AsNoTracking()
+                    .TagWith("Sessions people booked tickets for at the location overlapping the range, for demand insights")
+                    .TagWithCallSite()
+                    .Where(x => x.CompanyId == companyId
+                        && x.LocationId == location.Id
+                        && x.IsActive
+                        && x.StartUtc >= shiftsFromUtc
+                        && x.StartUtc < rangeEndUtc
+                        && x.EndUtc > rangeStartUtc)
+                    .Select(x => new SessionFact(x.StartUtc, x.EndUtc, x.Children + (x.Adults ?? 0)))
+                    .ToListAsync(cancellationToken);
+
+                DateTime? firstSessionUtc = await ctx.BookedSessions
+                    .AsNoTracking()
+                    .TagWith("The location's first booked session, to know if insights has sessions to show and compare")
+                    .TagWithCallSite()
+                    .Where(x => x.CompanyId == companyId && x.LocationId == location.Id && x.IsActive)
+                    .MinAsync(x => (DateTime?)x.StartUtc, cancellationToken);
+
+                sessionsSince = firstSessionUtc is DateTime firstSession ? RotaTime.LocalDate(firstSession) : null;
             }
 
             InsightsFigures Figures(DateOnly from, DateOnly to) => InsightsRules.Calculate(from, to, games, clocked, rota,
-                openingHours, dayparts, parties, laserTagOffsetMinutes, closedDays);
+                opening, dayparts, parties, laserTagOffsetMinutes, sessions, sessionsSince);
 
             InsightsSummary summary = new(
                 location.Id,
@@ -288,10 +293,11 @@ public class DemandInsightsService(
                 query.To,
                 clientIds.Count,
                 unassignedKioskCount,
-                openingHours.Count > 0,
+                opening.HasHours,
                 dayparts.Count > 0,
                 Figures(query.From, query.To),
-                partiesEnabled);
+                partiesEnabled,
+                sessionsSince);
 
             if (!compare)
             {
@@ -318,13 +324,56 @@ public class DemandInsightsService(
                 firstPartyUtc is DateTime party ? RotaTime.LocalDate(party) : null,
                 today, summary.HasOpeningHours);
 
-            return Result<Loaded>.Ok(new Loaded(summary, previous, comparison));
+            InsightsBookings? bookings = partiesEnabled
+                ? await LoadBookingsAsync(ctx, companyId, location.Id, query, rangeStartUtc, rangeEndUtc, now, cancellationToken) : null;
+
+            return Result<Loaded>.Ok(new Loaded(summary, previous, comparison, bookings));
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to load demand insights for location {LocationId}", query.LocationId);
             return Result<Loaded>.Fail($"Failed to load insights: {ex.Message}");
         }
+    }
+
+    // Times, takings and totals only, as above: nothing about who booked is read.
+    private static async Task<InsightsBookings> LoadBookingsAsync(ApplicationDbContext ctx, int companyId, int locationId, InsightsQuery query,
+        DateTime fromUtc, DateTime toUtc, DateTime now, CancellationToken ct)
+    {
+        IQueryable<PartyBooking> parties = ctx.PartyBookings
+            .AsNoTracking()
+            .TagWith("Parties at the location, for when they were booked in insights")
+            .TagWithCallSite()
+            .Where(x => x.CompanyId == companyId && x.LocationId == locationId);
+
+        // One entered here was booked when it was entered. An imported one can still be waiting for its date.
+        List<PartyMadeFact> made = [.. (await parties
+            .Where(x => x.Status == PartyBookingStatus.Booked)
+            .Select(x => new { BookedAtUtc = x.ExternalSource == null ? x.CreateDate : x.ExternalBookedAtUtc, x.StartUtc })
+            .Where(x => (x.BookedAtUtc >= fromUtc && x.BookedAtUtc < toUtc) || (x.BookedAtUtc == null && x.StartUtc >= fromUtc))
+            .ToListAsync(ct))
+            .Select(x => new PartyMadeFact(x.BookedAtUtc, x.StartUtc))];
+
+        IQueryable<BookedSession> sessions = ctx.BookedSessions
+            .AsNoTracking()
+            .TagWith("Booked sessions at the location, for takings and how full they were in insights")
+            .TagWithCallSite()
+            .Where(x => x.CompanyId == companyId && x.LocationId == locationId && x.IsActive);
+
+        List<SessionSalesFact> sales = await sessions
+            .Where(x => x.StartUtc >= fromUtc && x.StartUtc < toUtc)
+            .Select(x => new SessionSalesFact(x.StartUtc, x.Takings, x.Children + (x.Adults ?? 0), x.Places))
+            .ToListAsync(ct);
+
+        static DateOnly? Day(DateTime? utc) => utc is DateTime at ? RotaTime.LocalDate(at) : null;
+
+        // A party typed in here can be from long before the import began.
+        BookingsKnownFrom known = new(
+            Day(await parties.Where(x => x.ExternalSource != null).MinAsync(x => (DateTime?)x.StartUtc, ct) ?? await parties.MinAsync(x => (DateTime?)x.StartUtc, ct)),
+            Day(await sessions.Where(x => x.Takings != null).MinAsync(x => (DateTime?)x.StartUtc, ct)),
+            Day(await sessions.Where(x => x.Places != null).MinAsync(x => (DateTime?)x.StartUtc, ct)));
+
+        return InsightsBookingRules.Calculate(query.From, query.To, made, sales, known, now);
     }
 
     public async Task<Result<InsightsExportFile>> ExportCsvAsync(LocationScope scope, InsightsQuery query, CancellationToken cancellationToken = default)

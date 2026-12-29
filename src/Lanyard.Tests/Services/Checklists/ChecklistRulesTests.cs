@@ -34,24 +34,25 @@ public class ChecklistRulesTests
         IsActive = active
     };
 
-    private static RotaHolidayDay Closed(DateOnly day) => new(day,
-        new RotaHoliday { CompanyId = 1, LocationId = 1, Name = "Refit", Kind = RotaHolidayKind.Closed, StartDate = day, EndDate = day },
-        null, null);
+    private static OpeningCalendar Open(params LocationOpeningHours[] hours) => new(hours, []);
+
+    private static RotaHoliday Closed(DateOnly day) =>
+        new() { CompanyId = 1, LocationId = 1, Name = "Refit", Kind = RotaHolidayKind.Closed, StartDate = day, EndDate = day };
 
     [TestMethod]
     public void AppliesOn_OnlyOnTheChosenDays()
     {
         Checklist weekends = Checklist(days: ChecklistDays.Weekends, onlyWhenOpen: false);
 
-        Assert.IsTrue(ChecklistRules.AppliesOn(weekends, SaturdayGmt, []));
-        Assert.IsTrue(ChecklistRules.AppliesOn(weekends, SaturdayGmt.AddDays(1), []));
-        Assert.IsFalse(ChecklistRules.AppliesOn(weekends, SaturdayGmt.AddDays(2), []));
+        Assert.IsTrue(ChecklistRules.AppliesOn(weekends, SaturdayGmt, Open()));
+        Assert.IsTrue(ChecklistRules.AppliesOn(weekends, SaturdayGmt.AddDays(1), Open()));
+        Assert.IsFalse(ChecklistRules.AppliesOn(weekends, SaturdayGmt.AddDays(2), Open()));
     }
 
     [TestMethod]
     public void AppliesOn_SkipsDaysWithNoOpeningHours_WhenOnlyWhenOpen()
     {
-        List<LocationOpeningHours> saturdayOnly = [Hours(DayOfWeek.Saturday, 10, 18)];
+        OpeningCalendar saturdayOnly = Open(Hours(DayOfWeek.Saturday, 10, 18));
 
         Assert.IsTrue(ChecklistRules.AppliesOn(Checklist(), SaturdayGmt, saturdayOnly));
         Assert.IsFalse(ChecklistRules.AppliesOn(Checklist(), SaturdayGmt.AddDays(1), saturdayOnly));
@@ -61,26 +62,26 @@ public class ChecklistRulesTests
     [TestMethod]
     public void AppliesOn_LocationWithNoOpeningHoursAtAll_CountsAsOpenEveryDay()
     {
-        Assert.IsTrue(ChecklistRules.AppliesOn(Checklist(), SaturdayGmt.AddDays(1), []));
+        Assert.IsTrue(ChecklistRules.AppliesOn(Checklist(), SaturdayGmt.AddDays(1), Open()));
 
         // Removed (inactive) windows don't count as hours either.
-        Assert.IsTrue(ChecklistRules.AppliesOn(Checklist(), SaturdayGmt.AddDays(1), [Hours(DayOfWeek.Saturday, 10, 18, active: false)]));
+        Assert.IsTrue(ChecklistRules.AppliesOn(Checklist(), SaturdayGmt.AddDays(1), Open(Hours(DayOfWeek.Saturday, 10, 18, active: false))));
     }
 
     [TestMethod]
     public void AppliesOn_NeverOnAClosedDay_OrWhenArchived()
     {
-        Assert.IsFalse(ChecklistRules.AppliesOn(Checklist(onlyWhenOpen: false), SaturdayGmt, [], Closed(SaturdayGmt)));
+        Assert.IsFalse(ChecklistRules.AppliesOn(Checklist(onlyWhenOpen: false), SaturdayGmt, new([], [Closed(SaturdayGmt)])));
 
         Checklist archived = Checklist(onlyWhenOpen: false);
         archived.IsActive = false;
-        Assert.IsFalse(ChecklistRules.AppliesOn(archived, SaturdayGmt, []));
+        Assert.IsFalse(ChecklistRules.AppliesOn(archived, SaturdayGmt, Open()));
     }
 
     [TestMethod]
     public void DueUtc_AfterOpening_UsesTheFirstWindowOfTheDay_InVenueTime()
     {
-        List<LocationOpeningHours> hours = [Hours(DayOfWeek.Saturday, 14, 18), Hours(DayOfWeek.Saturday, 10, 13)];
+        OpeningCalendar hours = Open(Hours(DayOfWeek.Saturday, 14, 18), Hours(DayOfWeek.Saturday, 10, 13));
 
         // 10:00 + 15 min, venue time. GMT in March, BST in April.
         Assert.AreEqual(new DateTime(2026, 3, 28, 10, 15, 0, DateTimeKind.Utc), ChecklistRules.DueUtc(Checklist(ChecklistDueRule.AfterOpening, 15), SaturdayGmt, hours));
@@ -90,7 +91,7 @@ public class ChecklistRulesTests
     [TestMethod]
     public void DueUtc_BeforeClosing_PastMidnight_IsTheNextMorning()
     {
-        List<LocationOpeningHours> hours = [Hours(DayOfWeek.Saturday, 10, 13), Hours(DayOfWeek.Saturday, 18, 2)];
+        OpeningCalendar hours = Open(Hours(DayOfWeek.Saturday, 10, 13), Hours(DayOfWeek.Saturday, 18, 2));
 
         // Closes 02:00 BST on Sunday 18 Oct = 01:00 UTC; 30 minutes before is 00:30 UTC.
         Assert.AreEqual(new DateTime(2026, 10, 18, 0, 30, 0, DateTimeKind.Utc),
@@ -101,22 +102,22 @@ public class ChecklistRulesTests
     public void DueUtc_BeforeClosing_ZeroOffset_IsClosingTime()
     {
         Assert.AreEqual(new DateTime(2026, 3, 28, 18, 0, 0, DateTimeKind.Utc),
-            ChecklistRules.DueUtc(Checklist(ChecklistDueRule.BeforeClosing, 0), SaturdayGmt, [Hours(DayOfWeek.Saturday, 10, 18)]));
+            ChecklistRules.DueUtc(Checklist(ChecklistDueRule.BeforeClosing, 0), SaturdayGmt, Open(Hours(DayOfWeek.Saturday, 10, 18))));
     }
 
     [TestMethod]
     public void DueUtc_OpeningRule_OnADayWithNoHours_IsNull()
     {
-        Assert.IsNull(ChecklistRules.DueUtc(Checklist(ChecklistDueRule.AfterOpening, 15), SaturdayGmt, [Hours(DayOfWeek.Sunday, 10, 18)]));
-        Assert.IsNull(ChecklistRules.DueUtc(Checklist(ChecklistDueRule.BeforeClosing, 15), SaturdayGmt, []));
+        Assert.IsNull(ChecklistRules.DueUtc(Checklist(ChecklistDueRule.AfterOpening, 15), SaturdayGmt, Open(Hours(DayOfWeek.Sunday, 10, 18))));
+        Assert.IsNull(ChecklistRules.DueUtc(Checklist(ChecklistDueRule.BeforeClosing, 15), SaturdayGmt, Open()));
     }
 
     [TestMethod]
     public void DueUtc_FixedTime_IsVenueLocal_AndNoneHasNoDueTime()
     {
         Assert.AreEqual(new DateTime(2026, 4, 4, 9, 0, 0, DateTimeKind.Utc),
-            ChecklistRules.DueUtc(Checklist(ChecklistDueRule.FixedTime, time: new TimeOnly(10, 0)), SaturdayBst, []));
-        Assert.IsNull(ChecklistRules.DueUtc(Checklist(), SaturdayBst, [Hours(DayOfWeek.Saturday, 10, 18)]));
+            ChecklistRules.DueUtc(Checklist(ChecklistDueRule.FixedTime, time: new TimeOnly(10, 0)), SaturdayBst, Open()));
+        Assert.IsNull(ChecklistRules.DueUtc(Checklist(), SaturdayBst, Open(Hours(DayOfWeek.Saturday, 10, 18))));
     }
 
     [TestMethod]

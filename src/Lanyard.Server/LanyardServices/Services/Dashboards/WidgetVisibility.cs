@@ -99,17 +99,7 @@ public class WidgetVisibilityService(
                     .Where(c => clientIds.Contains(c.Id))
                     .ToDictionaryAsync(c => c.Id, c => new AutomationClientInfo(c.CompanyId, c.Name));
 
-            // A deactivated location is left out, so its conditions fail closed.
-            Dictionary<int, AutomationLocationInfo> locations = locationIds.Count == 0
-                ? []
-                : (await ctx.Locations
-                    .AsNoTracking()
-                    .TagWith("Active locations named in widget conditions, with their opening hours")
-                    .TagWithCallSite()
-                    .Where(l => locationIds.Contains(l.Id) && l.IsActive)
-                    .Select(l => new { l.Id, l.CompanyId, l.Name, Hours = l.OpeningHours.Where(h => h.IsActive).ToList() })
-                    .ToListAsync())
-                    .ToDictionary(l => l.Id, l => new AutomationLocationInfo(l.CompanyId, l.Name, l.Hours));
+            Dictionary<int, AutomationLocationInfo> locations = await AutomationLocations.LoadAsync(ctx, locationIds, DateTime.UtcNow);
 
             return Result<WidgetVisibilityLookups>.Ok(new WidgetVisibilityLookups(clients, locations));
         }

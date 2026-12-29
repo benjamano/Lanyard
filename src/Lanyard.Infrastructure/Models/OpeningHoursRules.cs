@@ -1,42 +1,11 @@
 namespace Lanyard.Infrastructure.Models;
 
 /// <summary>
-/// Whether a location is open at a venue-local moment, from its LocationOpeningHours rows. Shared by
-/// the automation engine, the opening hours service's validation and the editor dialog.
+/// Checks on a week of opening hours, shared by the opening hours service and the editor dialog.
+/// Whether a location is open on a date is OpeningCalendar's job.
 /// </summary>
 public static class OpeningHoursRules
 {
-    /// <summary>
-    /// Open inside any active window: OpensAt inclusive, ClosesAt exclusive. A ClosesAt at or before
-    /// OpensAt closes after midnight, so late-night windows are checked against yesterday's rows too:
-    /// at 01:00 on Sunday a venue is still open on Saturday's 18:00-02:00.
-    /// </summary>
-    public static bool IsOpen(IEnumerable<LocationOpeningHours> hours, DateTime venueLocal)
-    {
-        TimeOnly now = TimeOnly.FromDateTime(venueLocal);
-        DayOfWeek today = venueLocal.DayOfWeek;
-        DayOfWeek yesterday = (DayOfWeek)(((int)today + 6) % 7);
-
-        foreach (LocationOpeningHours day in hours.Where(h => h.IsActive && IsValid(h.OpensAt, h.ClosesAt)))
-        {
-            bool runsPastMidnight = day.ClosesAt <= day.OpensAt;
-
-            if (day.DayOfWeek == today)
-            {
-                if (runsPastMidnight ? now >= day.OpensAt : now >= day.OpensAt && now < day.ClosesAt)
-                {
-                    return true;
-                }
-            }
-            else if (day.DayOfWeek == yesterday && runsPastMidnight && now < day.ClosesAt)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     /// <summary>Equal open and close times are ambiguous (open all day, or never), so they're refused.</summary>
     public static bool IsValid(TimeOnly opensAt, TimeOnly closesAt)
     {

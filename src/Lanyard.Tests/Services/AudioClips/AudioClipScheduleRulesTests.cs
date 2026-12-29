@@ -26,19 +26,21 @@ public class AudioClipScheduleRulesTests
     private static LocationOpeningHours Hours(DayOfWeek day, string opens, string closes) =>
         new() { LocationId = 1, DayOfWeek = day, OpensAt = TimeOnly.Parse(opens), ClosesAt = TimeOnly.Parse(closes), IsActive = true };
 
+    private static OpeningCalendar Open(params LocationOpeningHours[] hours) => new(hours, []);
+
     [TestMethod]
     public void AtTime_PlaysAtThatTimeOnTheChosenDays()
     {
         AudioClipSchedule schedule = Schedule(AudioClipScheduleAnchor.AtTime, time: "12:30", days: "5");
 
-        CollectionAssert.AreEqual(new[] { new DateTime(2026, 10, 16, 12, 30, 0) }, AudioClipScheduleRules.OccurrencesOn(schedule, [], Friday).ToArray());
-        Assert.AreEqual(0, AudioClipScheduleRules.OccurrencesOn(schedule, [], Friday.AddDays(1)).Count());
+        CollectionAssert.AreEqual(new[] { new DateTime(2026, 10, 16, 12, 30, 0) }, AudioClipScheduleRules.OccurrencesOn(schedule, Open(), Friday).ToArray());
+        Assert.AreEqual(0, AudioClipScheduleRules.OccurrencesOn(schedule, Open(), Friday.AddDays(1)).Count());
     }
 
     [TestMethod]
     public void BeforeClosing_PlaysThatLongBeforeTheClose()
     {
-        DateTime[] plays = AudioClipScheduleRules.OccurrencesOn(Schedule(AudioClipScheduleAnchor.BeforeClosing), [Hours(DayOfWeek.Friday, "10:00", "22:00")], Friday).ToArray();
+        DateTime[] plays = AudioClipScheduleRules.OccurrencesOn(Schedule(AudioClipScheduleAnchor.BeforeClosing), Open(Hours(DayOfWeek.Friday, "10:00", "22:00")), Friday).ToArray();
 
         CollectionAssert.AreEqual(new[] { new DateTime(2026, 10, 16, 21, 45, 0) }, plays);
     }
@@ -46,7 +48,7 @@ public class AudioClipScheduleRulesTests
     [TestMethod]
     public void AfterOpening_PlaysThatLongAfterOpening()
     {
-        DateTime[] plays = AudioClipScheduleRules.OccurrencesOn(Schedule(AudioClipScheduleAnchor.AfterOpening, offset: 5), [Hours(DayOfWeek.Friday, "10:00", "22:00")], Friday).ToArray();
+        DateTime[] plays = AudioClipScheduleRules.OccurrencesOn(Schedule(AudioClipScheduleAnchor.AfterOpening, offset: 5), Open(Hours(DayOfWeek.Friday, "10:00", "22:00")), Friday).ToArray();
 
         CollectionAssert.AreEqual(new[] { new DateTime(2026, 10, 16, 10, 5, 0) }, plays);
     }
@@ -54,7 +56,7 @@ public class AudioClipScheduleRulesTests
     [TestMethod]
     public void BeforeClosing_OnALateNight_PlaysAfterMidnightButBelongsToTheDayItOpened()
     {
-        DateTime[] plays = AudioClipScheduleRules.OccurrencesOn(Schedule(AudioClipScheduleAnchor.BeforeClosing, days: "5"), [Hours(DayOfWeek.Friday, "18:00", "02:00")], Friday).ToArray();
+        DateTime[] plays = AudioClipScheduleRules.OccurrencesOn(Schedule(AudioClipScheduleAnchor.BeforeClosing, days: "5"), Open(Hours(DayOfWeek.Friday, "18:00", "02:00")), Friday).ToArray();
 
         CollectionAssert.AreEqual(new[] { new DateTime(2026, 10, 17, 1, 45, 0) }, plays);
     }
@@ -62,7 +64,7 @@ public class AudioClipScheduleRulesTests
     [TestMethod]
     public void TwoWindowsInADay_PlayTwice()
     {
-        LocationOpeningHours[] hours = [Hours(DayOfWeek.Friday, "18:00", "23:00"), Hours(DayOfWeek.Friday, "09:00", "13:00")];
+        OpeningCalendar hours = Open(Hours(DayOfWeek.Friday, "18:00", "23:00"), Hours(DayOfWeek.Friday, "09:00", "13:00"));
 
         DateTime[] plays = AudioClipScheduleRules.OccurrencesOn(Schedule(AudioClipScheduleAnchor.BeforeClosing), hours, Friday).ToArray();
 
@@ -72,7 +74,18 @@ public class AudioClipScheduleRulesTests
     [TestMethod]
     public void AClosedDay_HasNoClosingCall()
     {
-        Assert.AreEqual(0, AudioClipScheduleRules.OccurrencesOn(Schedule(AudioClipScheduleAnchor.BeforeClosing), [Hours(DayOfWeek.Saturday, "10:00", "22:00")], Friday).Count());
+        Assert.AreEqual(0, AudioClipScheduleRules.OccurrencesOn(Schedule(AudioClipScheduleAnchor.BeforeClosing), Open(Hours(DayOfWeek.Saturday, "10:00", "22:00")), Friday).Count());
+    }
+
+    [TestMethod]
+    public void AClosedDay_PlaysNothing_NotEvenAtASetTime()
+    {
+        RotaHoliday refit = new() { CompanyId = 1, LocationId = 1, Name = "Refit", Kind = RotaHolidayKind.Closed, StartDate = Friday, EndDate = Friday };
+        OpeningCalendar opening = new([Hours(DayOfWeek.Friday, "10:00", "22:00")], [refit]);
+
+        Assert.AreEqual(0, AudioClipScheduleRules.OccurrencesOn(Schedule(AudioClipScheduleAnchor.AtTime), opening, Friday).Count());
+        Assert.AreEqual(0, AudioClipScheduleRules.OccurrencesOn(Schedule(AudioClipScheduleAnchor.BeforeClosing), opening, Friday).Count());
+        Assert.AreEqual(1, AudioClipScheduleRules.OccurrencesOn(Schedule(AudioClipScheduleAnchor.AtTime), opening, Friday.AddDays(7)).Count());
     }
 
     [TestMethod]
@@ -81,13 +94,13 @@ public class AudioClipScheduleRulesTests
         LocationOpeningHours hours = Hours(DayOfWeek.Friday, "10:00", "22:00");
         hours.IsActive = false;
 
-        Assert.AreEqual(0, AudioClipScheduleRules.OccurrencesOn(Schedule(AudioClipScheduleAnchor.BeforeClosing), [hours], Friday).Count());
+        Assert.AreEqual(0, AudioClipScheduleRules.OccurrencesOn(Schedule(AudioClipScheduleAnchor.BeforeClosing), Open(hours), Friday).Count());
     }
 
     [TestMethod]
     public void AnOffsetLongerThanTheWindow_StaysWithinOpeningHours()
     {
-        DateTime[] plays = AudioClipScheduleRules.OccurrencesOn(Schedule(AudioClipScheduleAnchor.BeforeClosing, offset: 120), [Hours(DayOfWeek.Friday, "10:00", "11:00")], Friday).ToArray();
+        DateTime[] plays = AudioClipScheduleRules.OccurrencesOn(Schedule(AudioClipScheduleAnchor.BeforeClosing, offset: 120), Open(Hours(DayOfWeek.Friday, "10:00", "11:00")), Friday).ToArray();
 
         CollectionAssert.AreEqual(new[] { new DateTime(2026, 10, 16, 10, 0, 0) }, plays);
     }
@@ -96,7 +109,7 @@ public class AudioClipScheduleRulesTests
     public void DueAt_IsTrueFromTheTimeForTwoMinutes()
     {
         AudioClipSchedule schedule = Schedule(AudioClipScheduleAnchor.BeforeClosing);
-        LocationOpeningHours[] hours = [Hours(DayOfWeek.Friday, "10:00", "22:00")];
+        OpeningCalendar hours = Open(Hours(DayOfWeek.Friday, "10:00", "22:00"));
 
         Assert.IsNull(AudioClipScheduleRules.DueAt(schedule, hours, new DateTime(2026, 10, 16, 21, 44, 59)));
         Assert.AreEqual(new DateTime(2026, 10, 16, 21, 45, 0), AudioClipScheduleRules.DueAt(schedule, hours, new DateTime(2026, 10, 16, 21, 45, 10)));
@@ -109,7 +122,7 @@ public class AudioClipScheduleRulesTests
     {
         AudioClipSchedule schedule = Schedule(AudioClipScheduleAnchor.BeforeClosing, days: "5");
 
-        DateTime? due = AudioClipScheduleRules.DueAt(schedule, [Hours(DayOfWeek.Friday, "18:00", "02:00")], new DateTime(2026, 10, 17, 1, 45, 30));
+        DateTime? due = AudioClipScheduleRules.DueAt(schedule, Open(Hours(DayOfWeek.Friday, "18:00", "02:00")), new DateTime(2026, 10, 17, 1, 45, 30));
 
         Assert.AreEqual(new DateTime(2026, 10, 17, 1, 45, 0), due);
     }
@@ -119,7 +132,7 @@ public class AudioClipScheduleRulesTests
     {
         AudioClipSchedule schedule = Schedule(AudioClipScheduleAnchor.AtTime, time: "12:00", days: "1,5");
 
-        List<DateTime> next = AudioClipScheduleRules.Upcoming(schedule, [], new DateTime(2026, 10, 16, 13, 0, 0));
+        List<DateTime> next = AudioClipScheduleRules.Upcoming(schedule, Open(), new DateTime(2026, 10, 16, 13, 0, 0));
 
         CollectionAssert.AreEqual(new[] { new DateTime(2026, 10, 19, 12, 0, 0), new DateTime(2026, 10, 23, 12, 0, 0), new DateTime(2026, 10, 26, 12, 0, 0) }, next);
     }

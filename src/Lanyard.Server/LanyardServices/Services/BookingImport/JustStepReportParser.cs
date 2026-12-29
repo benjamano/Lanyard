@@ -205,6 +205,43 @@ public static partial class JustStepReportParser
         return emails;
     }
 
+    // When each party ref was booked, in venue time, from the report that says (report_type=5). Null when that
+    // report isn't laid out as expected, or writes the dates some other way.
+    public static IReadOnlyDictionary<string, DateTime>? ParseBookedDates(string html)
+    {
+        Dictionary<string, DateTime> booked = [];
+        int column = -1;
+        bool unreadable = false;
+
+        foreach (AngleSharp.Dom.IElement row in new HtmlParser().ParseDocument(html).QuerySelectorAll("tr"))
+        {
+            List<string> cells = [.. row.Children.Where(c => c.LocalName is "td" or "th").Select(c => Collapse(c.TextContent))];
+
+            if (column < 0)
+            {
+                column = cells.Count > 0 && LettersOnly(cells[ColRef]) == "partyref" ? cells.FindIndex(c => LettersOnly(c) == "bookeddate") : -1;
+                continue;
+            }
+
+            if (cells.Count <= column || !AllDigits().IsMatch(cells[ColRef]))
+            {
+                continue;
+            }
+
+            if (DateTime.TryParseExact(cells[column], "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime at))
+            {
+                booked[cells[ColRef]] = at;
+            }
+            else if (cells[column].Any(c => c is >= '1' and <= '9'))
+            {
+                // Blank or all noughts means it isn't known.
+                unreadable = true;
+            }
+        }
+
+        return column < 0 || (unreadable && booked.Count == 0) ? null : booked;
+    }
+
     // "Choose Food Type" with "Hot Food~!" chosen, or a line that is itself "Hot food" or "Cold lunch box".
     // The title only counts when the option doesn't say: "Choose hot or cold food" isn't an answer.
     private static ImportedPartyFood? ParseFood(List<List<string>> lines)
@@ -320,7 +357,7 @@ public static partial class JustStepReportParser
         return (start, end);
     }
 
-    private static decimal? ParseMoney(string cell)
+    internal static decimal? ParseMoney(string cell)
     {
         string cleaned = MoneyChars().Replace(cell, string.Empty);
         return decimal.TryParse(cleaned, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal value) ? value : null;

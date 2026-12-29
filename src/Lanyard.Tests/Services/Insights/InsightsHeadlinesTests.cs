@@ -34,7 +34,7 @@ public class InsightsHeadlinesTests
             booked.AddRange(Enumerable.Range(0, parties?.Invoke(day) ?? 0).Select(_ => new PartyFact(noon, noon.AddHours(2), null, null, 10)));
         }
 
-        return InsightsRules.Calculate(from, to, facts, [], [], openingHours ? Hours : [], [], booked, null, closed);
+        return InsightsRules.Calculate(from, to, facts, [], [], new OpeningCalendar(openingHours ? Hours : [], InsightsRulesTests.Closures(closed)), [], booked, null);
     }
 
     private static InsightsComparison Compare(Func<DateOnly, int> now, Func<DateOnly, int> before, DateOnly? from = null, DateOnly? to = null,

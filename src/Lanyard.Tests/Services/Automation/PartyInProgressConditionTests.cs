@@ -25,7 +25,7 @@ public class PartyInProgressConditionTests
     private const int CompanyId = 1;
     private const int LocationId = 7;
     private static readonly DateTime Now = new(2026, 11, 21, 14, 0, 0, DateTimeKind.Utc);
-    private static readonly AutomationLocationInfo Ipswich = new(CompanyId, "Ipswich", []);
+    private static readonly AutomationLocationInfo Ipswich = new(CompanyId, "Ipswich", new OpeningCalendar([], []));
 
     private static PartySlot Party(DateTime start, DateTime end, string? room = "Room 2") =>
         new(Guid.NewGuid(), LocationId, start, end, null, null, room, "Ava", 7, DateTime.UtcNow);
@@ -95,7 +95,7 @@ public class PartyInProgressConditionTests
     public void AMissingLocation_AnotherCompanysLocation_OrBadSettings_AreMisconfigured()
     {
         Assert.IsTrue(Evaluate(Condition(true, locationId: 99), []).IsMisconfigured);
-        Assert.IsTrue(Evaluate(Condition(true), [], location: new AutomationLocationInfo(2, "Elsewhere", [])).IsMisconfigured);
+        Assert.IsTrue(Evaluate(Condition(true), [], location: new AutomationLocationInfo(2, "Elsewhere", new OpeningCalendar([], []))).IsMisconfigured);
 
         AutomationRuleCondition broken = Condition(true);
         broken.ParametersJson = "{not json";

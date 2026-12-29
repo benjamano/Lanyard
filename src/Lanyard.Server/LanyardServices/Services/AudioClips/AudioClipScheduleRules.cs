@@ -17,9 +17,10 @@ public static class AudioClipScheduleRules
     /// The times the schedule plays that belong to <paramref name="date"/>: the day an AtTime clip
     /// plays, or the day the location opens for a closing or opening time, so a closing call for
     /// Friday's 18:00-02:00 belongs to Friday even though it plays early on Saturday. A day with
-    /// several opening windows gets one play per window. A day with no hours gets none.
+    /// several opening windows gets one play per window. A day with no hours gets none, and a day
+    /// marked closed gets no AtTime plays either, except in the late hours of the night before.
     /// </summary>
-    public static IEnumerable<DateTime> OccurrencesOn(AudioClipSchedule schedule, IEnumerable<LocationOpeningHours> hours, DateOnly date)
+    public static IEnumerable<DateTime> OccurrencesOn(AudioClipSchedule schedule, OpeningCalendar opening, DateOnly date)
     {
         if (!AutomationScheduleDays.Matches(schedule.DaysOfWeek, date.DayOfWeek))
         {
@@ -28,7 +29,7 @@ public static class AudioClipScheduleRules
 
         if (schedule.Anchor == AudioClipScheduleAnchor.AtTime)
         {
-            if (schedule.TimeOfDay is TimeOnly time)
+            if (schedule.TimeOfDay is TimeOnly time && (!opening.IsClosedDay(date) || opening.IsOpen(date.ToDateTime(time))))
             {
                 yield return date.ToDateTime(time);
             }
@@ -38,9 +39,7 @@ public static class AudioClipScheduleRules
 
         TimeSpan offset = TimeSpan.FromMinutes(Math.Clamp(schedule.OffsetMinutes, 0, AudioClipSchedule.MaxOffsetMinutes));
 
-        foreach (LocationOpeningHours window in hours
-                     .Where(x => x.IsActive && x.DayOfWeek == date.DayOfWeek && OpeningHoursRules.IsValid(x.OpensAt, x.ClosesAt))
-                     .OrderBy(x => x.OpensAt))
+        foreach (LocationOpeningHours window in opening.On(date))
         {
             DateTime opens = date.ToDateTime(window.OpensAt);
             DateTime closes = window.ClosesAt <= window.OpensAt
@@ -67,13 +66,12 @@ public static class AudioClipScheduleRules
     /// The occurrence due at <paramref name="venueLocal"/>, if any: one that has started and is at
     /// most <see cref="LateBy"/> old. Yesterday is checked too, for closes after midnight.
     /// </summary>
-    public static DateTime? DueAt(AudioClipSchedule schedule, IEnumerable<LocationOpeningHours> hours, DateTime venueLocal)
+    public static DateTime? DueAt(AudioClipSchedule schedule, OpeningCalendar opening, DateTime venueLocal)
     {
-        List<LocationOpeningHours> windows = hours.ToList();
         DateOnly today = DateOnly.FromDateTime(venueLocal);
 
-        return OccurrencesOn(schedule, windows, today.AddDays(-1))
-            .Concat(OccurrencesOn(schedule, windows, today))
+        return OccurrencesOn(schedule, opening, today.AddDays(-1))
+            .Concat(OccurrencesOn(schedule, opening, today))
             .Where(x => x <= venueLocal && venueLocal - x < LateBy)
             .OrderByDescending(x => x)
             .Select(x => (DateTime?)x)
@@ -81,14 +79,13 @@ public static class AudioClipScheduleRules
     }
 
     /// <summary>The next few plays from <paramref name="venueLocal"/>, for the preview.</summary>
-    public static List<DateTime> Upcoming(AudioClipSchedule schedule, IEnumerable<LocationOpeningHours> hours, DateTime venueLocal, int count = 3)
+    public static List<DateTime> Upcoming(AudioClipSchedule schedule, OpeningCalendar opening, DateTime venueLocal, int count = 3)
     {
-        List<LocationOpeningHours> windows = hours.ToList();
         DateOnly today = DateOnly.FromDateTime(venueLocal);
 
         // Two weeks ahead, so a once-a-week schedule still shows a few plays.
         return Enumerable.Range(-1, 16)
-            .SelectMany(day => OccurrencesOn(schedule, windows, today.AddDays(day)))
+            .SelectMany(day => OccurrencesOn(schedule, opening, today.AddDays(day)))
             .Where(x => x >= venueLocal)
             .Distinct()
             .Order()
