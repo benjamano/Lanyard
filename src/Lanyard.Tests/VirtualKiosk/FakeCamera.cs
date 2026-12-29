@@ -61,7 +61,8 @@ internal sealed class FakeCamera : IAsyncDisposable
 
         if (videoBlocked)
         {
-            start.ArgumentList.Add("--force-webrtc-ip-handling-policy=disable_non_proxied_udp");
+            // The one with "force-" in front is only for cut-down browsers. Edge ignores it.
+            start.ArgumentList.Add("--webrtc-ip-handling-policy=disable_non_proxied_udp");
         }
 
         return new FakeCamera(Process.Start(start)!, folder);
