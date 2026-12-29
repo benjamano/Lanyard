@@ -33,7 +33,8 @@ public class PartyPageTests
     private PartyPageService Staff => new(SchedulingTestHelpers.GetFactory(_options), _clock, NullLogger<PartyPageService>.Instance);
 
     private PublicPartyPageService Public =>
-        new(SchedulingTestHelpers.GetFactory(_options), Mock.Of<IPartyScheduleProvider>(), _events, _clock, NullLogger<PublicPartyPageService>.Instance);
+        new(SchedulingTestHelpers.GetFactory(_options), Mock.Of<IPartyScheduleProvider>(), _events, new PartyRoomAssigner(_clock, NullLogger<PartyRoomAssigner>.Instance), _clock,
+            NullLogger<PublicPartyPageService>.Instance);
 
     private PartyBookingService Bookings => new(SchedulingTestHelpers.GetFactory(_options));
 
@@ -107,6 +108,28 @@ public class PartyPageTests
 
         PartyInvitation invitation = (await Public.GetInvitationAsync(link.InviteToken)).Data!.Party!;
         Assert.AreEqual("Noah", invitation.FirstName);
+    }
+
+    [TestMethod]
+    public async Task Confirming_MoreChildrenThanTheRoomHolds_MovesTheParty()
+    {
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            PartyRoom small = new() { Id = Guid.NewGuid(), LocationId = _location.Id, Name = "Party Room 1", MaxChildren = 20 };
+            PartyRoom big = new() { Id = Guid.NewGuid(), LocationId = _location.Id, Name = "Party Room 2", SortOrder = 1, MaxChildren = 45 };
+            ctx.PartyRooms.AddRange(small, big);
+            ctx.PartyLocationSettings.Add(new PartyLocationSettings { Id = Guid.NewGuid(), LocationId = _location.Id, AutoRoomEnabled = true });
+            ctx.PartyRoomRules.Add(new PartyRoomRule { CompanyId = _location.CompanyId, LocationId = _location.Id, AllOthers = true, RoomIds = [small.Id, big.Id] });
+            await ctx.SaveChangesAsync();
+        }
+
+        PartyLinkView link = await SendAsync();
+
+        Assert.IsTrue((await Public.ConfirmAsync(link.ParentToken, Answers(children: 14))).IsSuccess);
+        Assert.AreEqual("Party Room 1", (await ChangeAsync()).Room);
+
+        Assert.IsTrue((await Public.ConfirmAsync(link.ParentToken, Answers(children: 24))).IsSuccess);
+        Assert.AreEqual("Party Room 2", (await ChangeAsync()).Room);
     }
 
     [TestMethod]
