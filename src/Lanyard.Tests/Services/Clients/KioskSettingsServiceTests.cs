@@ -33,6 +33,7 @@ public class KioskSettingsServiceTests
     private readonly Mock<IClientReleaseCatalogService> _releases = new();
     private readonly Mock<IGunNameService> _gunNames = new();
     private readonly Mock<IKioskSessionService> _sessions = new();
+    private readonly Mock<IKioskSelfTestService> _selfTests = new();
 
     private readonly GunNameSheet _guns = new() { LocationId = 2, LocationName = "Harbour", Guns = [new(1, "Alpha"), new(2, "")] };
 
@@ -67,6 +68,7 @@ public class KioskSettingsServiceTests
             new() { ClientId = KioskId, DisplayIndex = 1, ProjectionProgram = new ProjectionProgram { Name = "Arena TV" } }
         ]));
         _clients.Setup(x => x.SetClientSignInAsync(KioskId, It.IsAny<KioskSignInChoices>())).ReturnsAsync(Result<bool>.Ok(true));
+        _selfTests.Setup(x => x.SetNightlyAsync(KioskId, It.IsAny<KioskNightlyTestChoices>())).ReturnsAsync(Result<bool>.Ok(true));
         _clients.Setup(x => x.SetClientLocationAsync(KioskId, It.IsAny<int?>())).ReturnsAsync(Result<bool>.Ok(true));
         _clients.Setup(x => x.UpdateClientAsync(It.IsAny<Client>()))
             .Callback((Client c) => _written = c)
@@ -85,7 +87,7 @@ public class KioskSettingsServiceTests
     }
 
     private KioskSettingsService Service() => new(
-        _clients.Object, _locations.Object, _laser.Object, _updates.Object, _releases.Object, _gunNames.Object, _sessions.Object, NullLogger<KioskSettingsService>.Instance);
+        _clients.Object, _locations.Object, _laser.Object, _updates.Object, _releases.Object, _gunNames.Object, _sessions.Object, _selfTests.Object, NullLogger<KioskSettingsService>.Instance);
 
     private async Task<KioskSettingsView> LoadAsync() => (await Service().GetAsync(KioskId)).Data!;
 
@@ -299,6 +301,36 @@ public class KioskSettingsServiceTests
 
         Assert.AreEqual(0, result.FieldErrors.Count);
         Assert.AreEqual(RestartIntervalUnit.Month, _written!.AutoRestartIntervalUnit);
+    }
+
+    [TestMethod]
+    public async Task Save_TheNightlyTest_IsOffAtFirst_AndSavedByItself()
+    {
+        Assert.IsFalse((await LoadAsync()).Values.NightlyTest);
+
+        KioskSettingsSaveResult result = await SaveAsync(v => v with { NightlyTest = true, NightlyTestAfterRestart = false, NightlyTestTime = new TimeOnly(3, 0), NightlyTestParts = SelfTestParts.Speakers });
+
+        Assert.AreEqual(0, result.FieldErrors.Count);
+        Assert.IsTrue(result.Saved.NightlyTest);
+        _selfTests.Verify(x => x.SetNightlyAsync(KioskId, new KioskNightlyTestChoices(true, false, new TimeOnly(3, 0), SelfTestParts.Speakers)), Times.Once);
+        Assert.IsNull(_written, "Nothing else changed");
+    }
+
+    [TestMethod]
+    public async Task Save_TheNightlyTest_NeedsATimeAndSomethingToTest()
+    {
+        KioskSettingsSaveResult result = await SaveAsync(v => v with { NightlyTest = true, NightlyTestTime = null });
+
+        CollectionAssert.AreEquivalent(new[] { "NightlyTestParts", "NightlyTestTime" }, result.FieldErrors.Keys.ToArray());
+        _selfTests.Verify(x => x.SetNightlyAsync(It.IsAny<Guid>(), It.IsAny<KioskNightlyTestChoices>()), Times.Never);
+
+        // After the restart, its own time isn't used.
+        result = await SaveAsync(v => v with { AutoRestart = true, NightlyTest = true, NightlyTestAfterRestart = true, NightlyTestTime = null, NightlyTestParts = SelfTestParts.Speakers });
+        Assert.AreEqual(0, result.FieldErrors.Count);
+        Assert.IsNotNull(result.Saved.NightlyTestTime);
+
+        // Turned off again, the boxes can't be seen.
+        Assert.AreEqual(0, (await SaveAsync(v => v with { NightlyTestTime = null, Name = "Arena 2" })).FieldErrors.Count);
     }
 
     [TestMethod]

@@ -14,6 +14,14 @@ public class KioskSelfTestRequestDTO
     // Turn every DMX channel up for a second so someone can see the lights respond. The kiosk
     // refuses while a scene is lighting the room.
     public bool FlashDmx { get; set; }
+
+    // What to test. The server only sends a request to a kiosk that understands this (see
+    // SelfTestPicks.MinimumClientVersion): an older one ignores it, tests everything and beeps.
+    public SelfTestParts Parts { get; set; }
+
+    // Off for the nightly test: the laser tag box may be switched off, so no game messages
+    // arriving says nothing about the kiosk.
+    public bool ExpectGameMessages { get; set; } = true;
 }
 
 /// <summary>The kiosk's reply to <c>ClientHubMethods.RunSelfTest</c>: one entry per check it ran.</summary>

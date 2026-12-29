@@ -100,6 +100,11 @@
     public void OnIceDiagnostic(Guid sessionId, string phase, string detail)
     {
         _logger.LogInformation("Publisher {ClientId} session {SessionId} [{Phase}]: {Detail}", ClientId, sessionId, phase, detail);
+
+        if (phase == "capture-frames")
+        {
+            _signalingService.PublisherReportFirstFrame(sessionId, detail);
+        }
     }
 
     public async Task ReceiveAnswerAsync(Guid sessionId, string sdpAnswer)

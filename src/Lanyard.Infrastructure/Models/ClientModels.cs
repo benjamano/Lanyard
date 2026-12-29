@@ -55,6 +55,17 @@ public class Client : ICompanyOwned
     public int AutoRestartIntervalCount { get; set; } = 1;
     public TimeOnly AutoRestartTimeOfDay { get; set; } = new TimeOnly(4, 0);
 
+    // The self-test it runs every night, off until an Admin turns it on. After the scheduled restart,
+    // or at NightlyTestTime if there isn't one. Only KioskSelfTestService.SetNightlyAsync and the
+    // nightly test itself write these.
+    public bool NightlyTestEnabled { get; set; }
+    public bool NightlyTestAfterRestart { get; set; } = true;
+    public TimeOnly NightlyTestTime { get; set; } = new TimeOnly(4, 30);
+    public SelfTestParts NightlyTestParts { get; set; }
+
+    // Tests due up to here are done with, so one never runs twice.
+    public DateTime? NightlyTestHandledUtc { get; set; }
+
     // Windows endpoint ID of the output device the client keeps as its default. The name is
     // kept alongside it so the setting still reads sensibly while the device is unplugged, and
     // so the client can fall back to a name match if the endpoint comes back under a new ID.
@@ -243,8 +254,8 @@ public class ClientHealthSnapshot
 }
 
 /// <summary>
-/// One hardware self-test an Admin ran on a kiosk from the Clients page, with the checklist the
-/// kiosk sent back. Kept for <c>KioskSelfTestOptions.RetentionDays</c>, then purged. Runs where the
+/// One hardware self-test of a kiosk, run by an Admin or every night, with the checklist the kiosk
+/// sent back. A nightly test that couldn't start is kept too, as Skipped with the reason in Error. Kept for <c>KioskSelfTestOptions.RetentionDays</c>, then purged. Runs where the
 /// kiosk never answered are kept too, because "it didn't respond" is useful history.
 /// </summary>
 public class ClientSelfTestRun : ICompanyOwned
@@ -271,6 +282,12 @@ public class ClientSelfTestRun : ICompanyOwned
     public string? ClientVersion { get; set; }
 
     public bool FlashRequested { get; set; }
+
+    // The nightly test, rather than one somebody ran.
+    public bool IsNightly { get; set; }
+
+    // What was picked. Null for a run from before anything could be: those tested everything but the camera.
+    public SelfTestParts? Parts { get; set; }
 
     public List<ClientSelfTestCheck> Checks { get; set; } = [];
 }

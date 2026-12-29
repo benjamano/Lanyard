@@ -1,6 +1,9 @@
 using Lanyard.Application.Services;
 using Lanyard.Application.Services.Authentication;
+using Lanyard.Application.Services.Clients;
 using Lanyard.Application.Services.Tenancy;
+using Lanyard.Infrastructure.DataAccess;
+using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.DTO;
@@ -12,6 +15,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
@@ -64,9 +68,11 @@ public class KioskSelfTestHubIntegrationTests
         return null!;
     }
 
+    private const SelfTestParts Beep = SelfTestParts.Speakers | SelfTestParts.Beep;
+
     // The test host has no signed-in user, so its scopes are the system tenant the service refuses.
     // Stand in an Admin of the kiosk's company; everything else is the real container's.
-    private static async Task<Result<KioskSelfTestRunView>> RunAsAdminAsync(WebApplicationFactory<Program> factory, Client client, bool flashDmx, TimeSpan? replyTimeout = null)
+    private static async Task<Result<KioskSelfTestRunView>> RunAsAdminAsync(WebApplicationFactory<Program> factory, Client client, SelfTestParts parts, TimeSpan? replyTimeout = null)
     {
         using IServiceScope scope = factory.Services.CreateScope();
 
@@ -74,14 +80,23 @@ public class KioskSelfTestHubIntegrationTests
         security.Setup(s => s.IsCurrentUserInRoleAsync("Admin")).ReturnsAsync(true);
         security.Setup(s => s.GetCurrentUserIdAsync()).ReturnsAsync(Result<string>.Ok("integration-admin"));
 
+        KioskSelfTestExecutor executor = ActivatorUtilities.CreateInstance<KioskSelfTestExecutor>(scope.ServiceProvider);
+        executor.ReplyTimeout = replyTimeout ?? KioskSelfTestExecutor.DefaultReplyTimeout;
+
         KioskSelfTestService service = ActivatorUtilities.CreateInstance<KioskSelfTestService>(
             scope.ServiceProvider,
             (ITenantContext)new KioskSelfTestServiceTests.TestTenant(client.CompanyId),
+            (IKioskSelfTestExecutor)executor,
             security.Object);
 
-        service.ReplyTimeout = replyTimeout ?? KioskSelfTestService.DefaultReplyTimeout;
+        // The test kiosk doesn't say which version it is.
+        await using (ApplicationDbContext ctx = await scope.ServiceProvider.GetRequiredService<ISystemDbContextFactory>().CreateDbContextAsync())
+        {
+            (await ctx.Clients.SingleAsync(x => x.Id == client.Id)).ReportedClientVersion = SelfTestPicks.MinimumClientVersion;
+            await ctx.SaveChangesAsync();
+        }
 
-        return await service.RunAsync(client.Id, flashDmx);
+        return await service.RunAsync(client.Id, parts);
     }
 
     [TestMethod]
@@ -116,11 +131,13 @@ public class KioskSelfTestHubIntegrationTests
         await kiosk.StartAsync();
         Client client = await WaitUntilConnectedAsync(factory, clientId);
 
-        Result<KioskSelfTestRunView> result = await RunAsAdminAsync(factory, client, flashDmx: true);
+        Result<KioskSelfTestRunView> result = await RunAsAdminAsync(factory, client, Beep | SelfTestParts.Lights | SelfTestParts.Flash);
 
         Assert.IsTrue(result.IsSuccess, result.Error);
         Assert.IsNotNull(received);
         Assert.IsTrue(received.FlashDmx);
+        Assert.AreEqual(Beep | SelfTestParts.Lights | SelfTestParts.Flash, received.Parts);
+        Assert.IsTrue(received.ExpectGameMessages);
         Assert.AreEqual(ClientSelfTestStatus.Completed, result.Data!.Status);
         Assert.AreEqual(1, result.Data.Count(SelfTestOutcome.Skipped));
         StringAssert.Contains(result.Data.Groups.Single(g => g.Group == SelfTestCheckKeys.GroupDmx).Checks.Single().Hint, "Stop the lighting scene");
@@ -148,7 +165,7 @@ public class KioskSelfTestHubIntegrationTests
         await kiosk.StartAsync();
         Client client = await WaitUntilConnectedAsync(factory, clientId);
 
-        Result<KioskSelfTestRunView> result = await RunAsAdminAsync(factory, client, flashDmx: false);
+        Result<KioskSelfTestRunView> result = await RunAsAdminAsync(factory, client, Beep);
 
         Assert.IsTrue(result.IsSuccess, result.Error);
         Assert.AreEqual(ClientSelfTestStatus.KioskTooOld, result.Data!.Status);
@@ -175,7 +192,7 @@ public class KioskSelfTestHubIntegrationTests
         await kiosk.StartAsync();
         Client client = await WaitUntilConnectedAsync(factory, clientId);
 
-        Result<KioskSelfTestRunView> result = await RunAsAdminAsync(factory, client, flashDmx: false, replyTimeout: TimeSpan.FromSeconds(1));
+        Result<KioskSelfTestRunView> result = await RunAsAdminAsync(factory, client, Beep, replyTimeout: TimeSpan.FromSeconds(1));
 
         Assert.IsTrue(result.IsSuccess, result.Error);
         Assert.AreEqual(ClientSelfTestStatus.TimedOut, result.Data!.Status);

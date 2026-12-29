@@ -24,6 +24,7 @@
 @inject IPartyBookingService _partyBookings
 @inject ITenantContext _tenantContext
 @inject IKioskActions _kioskActions
+@inject IJSRuntime _js
 
 @* One kiosk's settings. The classic look keeps them in a window on the Kiosks page. *@
 <PageTitle>@(_view?.Values.Name ?? "Kiosk")</PageTitle>
@@ -69,7 +70,7 @@
                           OnClick="RestartAsync">Restart</LyButton>
                 <KioskMoreMenu Kiosk="@_kiosk" ShowTimeline="false" Appearance="ButtonAppearance.Outline" />
             }
-            <HelpButton AreaKey="@HelpRegistry.Kiosks" Topic="@(_section is Timeline or Logs or LaserGames ? "history" : "settings")" />
+            <HelpButton AreaKey="@HelpRegistry.Kiosks" Topic="@(_section is Timeline or Logs or LaserGames ? "history" : _section == SelfTest ? "self-test" : "settings")" />
         </Actions>
     </LyPageHeader>
 
@@ -124,6 +125,10 @@
             <LyCard Title="Health">
                 <ClientHealthDetails ClientId="@ClientId" />
             </LyCard>
+        </LySection>
+
+        <LySection Id="@SelfTest" Label="Self-test" Icon="@(new Icons.Regular.Size16.TaskListSquareLtr())" Deferred="true">
+            <KioskSelfTestSection @ref="_selfTests" ClientId="@ClientId" Kiosk="@_kiosk" View="@_view" Values="@_values" ValuesChanged="@(v => Set(v))" ErrorFor="@ErrorFor" IsConnected="@IsConnected" />
         </LySection>
 
         <LySection Id="@Screens" Label="Screens" Icon="@(new Icons.Regular.Size16.Desktop())" Deferred="true">
@@ -284,6 +289,7 @@
 @code {
     private const string General = "general";
     private const string Health = "health";
+    private const string SelfTest = "self-test";
     private const string Screens = "screens";
     private const string SignIn = "sign-in";
     private const string Music = "music";
@@ -301,6 +307,8 @@
     // Where to look when something isn't right. Anything else is in General.
     private static readonly Dictionary<string, string> SectionOf = new()
     {
+        [nameof(KioskSettingsValues.NightlyTestParts)] = SelfTest,
+        [nameof(KioskSettingsValues.NightlyTestTime)] = SelfTest,
         [nameof(KioskSettingsValues.OfflineAfterSeconds)] = Screens,
         [nameof(KioskSettingsValues.OfflineCacheMb)] = Screens,
         [nameof(KioskSettingsValues.SignIn)] = SignIn,
@@ -329,6 +337,8 @@
     private string? _loadError;
     private string? _section = General;
     private bool _saving;
+    private bool _showProblem;
+    private KioskSelfTestSection? _selfTests;
     private int _saves;
 
     // From a save that found something wrong until one that doesn't, so fixing one gun shows straight away.
@@ -402,6 +412,26 @@
 
         await LoadKioskAsync();
         await LoadSettingsAsync();
+    }
+
+    // The save bar is always in view, and what needs fixing may not be.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_showProblem || _saving)
+        {
+            return;
+        }
+
+        _showProblem = false;
+
+        try
+        {
+            await using IJSObjectReference module = await _js.InvokeAsync<IJSObjectReference>("import", "./js/lySectionNav.js");
+            await module.InvokeVoidAsync("showProblem");
+        }
+        catch (JSDisconnectedException)
+        {
+        }
     }
 
     protected override void OnAfterRender(bool firstRender)
@@ -628,6 +658,9 @@
                 {
                     _section = sections.First();
                 }
+
+                _selfTests?.ShowSettings();
+                _showProblem = true;
 
                 return;
             }
