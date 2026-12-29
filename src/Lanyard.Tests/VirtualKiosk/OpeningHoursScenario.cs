@@ -4,6 +4,7 @@ using Lanyard.Application.Services.Locations;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
+using Lanyard.Shared.AudioClips;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -45,7 +46,11 @@ public class OpeningHoursScenario : VirtualKioskScenario
         await ChangeAsync(async db =>
         {
             db.RotaHolidays.AddRange(Today(RotaHolidayKind.SchoolHoliday), Today(RotaHolidayKind.Closed));
-            (await db.Clients.SingleAsync(x => x.Id == clientId)).LocationId = Ipswich;
+            Client client = await db.Clients.SingleAsync(x => x.Id == clientId);
+            client.LocationId = Ipswich;
+
+            // This kiosk app wasn't installed, so it can't tell the server its version, and wouldn't be sent clips.
+            client.ReportedClientVersion = AudioClipFormats.MinimumClientVersion;
             db.AudioClipSchedules.Add(new AudioClipSchedule
             {
                 Id = Guid.NewGuid(),
