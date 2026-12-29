@@ -6,6 +6,8 @@
 @using Lanyard.App.Components.Manager.Training
 @using Microsoft.AspNetCore.Components.Sections
 
+@implements IDisposable
+
 <PageTitle>Training dashboard</PageTitle>
 
 @if (Look.IsNew)
@@ -95,25 +97,49 @@ else
 
     private string? activeTabId;
 
-    protected override void OnParametersSet()
+    // The latest one asked for. It's shown once what is held behind Undo has been saved.
+    private string? chosenTabId;
+    private bool gone;
+    private SectionMoves moves = default!;
+
+    protected override void OnInitialized() => moves = new(_navigationManager);
+
+    public void Dispose() => gone = true;
+
+    protected override Task OnParametersSetAsync() => moves.IsOlder(_navigationManager.Uri) ? Task.CompletedTask : ShowAsync(Tab switch
     {
-        // Seeded once - after that, tab clicks own this via OnTabChangedAsync.
-        activeTabId ??= Tab switch
+        "by-person" => "dash-by-person",
+        "auto-assign" => "dash-auto-assign",
+        "timing" => "dash-timing",
+        "analytics" => "dash-analytics",
+        _ => "dash-by-course"
+    });
+
+    private async Task OnTabChangedAsync(string? id)
+    {
+        // Fluent's tabs also say one was chosen as they go with the page (LySections).
+        if (gone || id is null || id == chosenTabId)
         {
-            "by-person" => "dash-by-person",
-            "auto-assign" => "dash-auto-assign",
-            "timing" => "dash-timing",
-            "analytics" => "dash-analytics",
-            _ => "dash-by-course"
-        };
+            return;
+        }
+
+        // Before anything is waited for: they may be on another page by the time it's done.
+        moves.GoTo("tab", id["dash-".Length..]);
+        await ShowAsync(id);
     }
 
     // The other tabs read the same assignments as "By course", so one that is still waiting out its
-    // Undo toast is settled before they do. Changing tab isn't a navigation, which would settle it.
-    private async Task OnTabChangedAsync(string? id)
+    // Undo toast is settled before they do. Another tab is the same page, so the toast leaves it alone.
+    private async Task ShowAsync(string id)
     {
-        await _undoService.FlushAsync();
-        activeTabId = id;
+        chosenTabId = id;
+
+        if (activeTabId is not null && activeTabId != id)
+        {
+            await _undoService.FlushAsync();
+        }
+
+        activeTabId = chosenTabId;
     }
 
     // Maps each dashboard tab to the Training Help topic that documents it.

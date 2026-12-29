@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text.RegularExpressions;
 using Lanyard.App.Components.Layout;
 using Lanyard.App.Components.UI;
@@ -119,13 +118,159 @@ public class LySectionsIntegrationTests
                     b.CloseComponent();
                 })
             }));
-            await (Task)typeof(LySections).GetMethod("ChooseAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(Page.Current.Sections, ["timings"])!;
+            await Page.Current.Sections.OpenAsync("timings");
             Page.Current.Draw();
 
             return root.ToHtmlString();
         });
 
         CollectionAssert.AreEqual(new[] { "timings" }, Shown(html));
+    }
+
+    // The address the way a browser keeps it: every move is told to whoever listens.
+    private sealed class Address : NavigationManager
+    {
+        public List<string> Pushed { get; } = [];
+
+        // On a slow connection the browser's word that it has moved comes later.
+        public bool Slow { get; init; }
+
+        public Address(string start) => Initialize("http://localhost/", start);
+
+        protected override void NavigateToCore(string uri, NavigationOptions options)
+        {
+            Pushed.Add(ToAbsoluteUri(uri).PathAndQuery);
+
+            if (!Slow)
+            {
+                Move(uri);
+            }
+        }
+
+        // Back, Forward, or a link.
+        public void Move(string uri)
+        {
+            Uri = ToAbsoluteUri(uri).AbsoluteUri;
+            NotifyLocationChanged(isInterceptedLink: false);
+        }
+    }
+
+    private sealed class WithAddress(IServiceProvider services, NavigationManager address) : IServiceProvider
+    {
+        public object? GetService(Type type) => type == typeof(NavigationManager) ? address : services.GetService(type);
+    }
+
+    // Three sections kept in ?tab=, opened at an address and then used. Gives back what each step showed.
+    private static async Task<(string[] Open, string[] Told, Address Address)> UseAsync(Address address, bool newLook, params Func<LySections, Address, Task>[] steps)
+    {
+        using IServiceScope scope = _factory.Services.CreateScope();
+        await using HtmlRenderer renderer = new(new WithAddress(scope.ServiceProvider, address), scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+        List<string> told = [];
+
+        return await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            LySections sections = null!;
+
+            RenderFragment component = builder =>
+            {
+                builder.OpenComponent<LySections>(0);
+                builder.AddComponentParameter(1, nameof(LySections.Query), "tab");
+                builder.AddComponentParameter(2, nameof(LySections.IdPrefix), "user-");
+                builder.AddComponentParameter(3, nameof(LySections.ValueChanged), EventCallback.Factory.Create<string?>(told, x => told.Add(x ?? "none")));
+                builder.AddComponentParameter(4, nameof(LySections.ChildContent), (RenderFragment)(b =>
+                {
+                    foreach (string id in new[] { "details", "rota", "danger" })
+                    {
+                        b.OpenComponent<LySection>(0);
+                        b.SetKey(id);
+                        b.AddComponentParameter(1, nameof(LySection.Id), $"user-{id}");
+                        b.AddComponentParameter(2, nameof(LySection.Label), $"Label {id}");
+                        b.AddComponentParameter(3, nameof(LySection.ChildContent), (RenderFragment)(x => x.AddContent(0, id)));
+                        b.CloseComponent();
+                    }
+                }));
+                builder.AddComponentReferenceCapture(5, x => sections = (LySections)x);
+                builder.CloseComponent();
+            };
+
+            HtmlRootComponent root = await renderer.RenderComponentAsync<CascadingValue<UiPreference>>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                [nameof(CascadingValue<UiPreference>.Value)] = new UiPreference(newLook),
+                [nameof(CascadingValue<UiPreference>.ChildContent)] = component
+            }));
+
+            List<string> open = [Open(root.ToHtmlString(), newLook)];
+
+            foreach (Func<LySections, Address, Task> step in steps)
+            {
+                await step(sections, address);
+                open.Add(Open(root.ToHtmlString(), newLook));
+            }
+
+            return (open.ToArray(), told.ToArray(), address);
+        });
+    }
+
+    private static string Open(string html, bool newLook) => newLook
+        ? Marked(html)
+        : Regex.Match(html, "<fluent-tablist[^>]*activeid=\"user-(\\w+)\"").Groups[1].Value;
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task WithAQuery_TheAddressOpensASection_AndChoosingOneGoesInIt(bool newLook)
+    {
+        (string[] open, string[] told, Address address) = await UseAsync(new Address("http://localhost/manage/users/1?location=2&tab=rota"), newLook,
+            (sections, _) => sections.OpenAsync("user-danger"),
+            (sections, _) => sections.OpenAsync("user-danger"),
+            (_, address) => { address.Move("/manage/users/1?location=2&tab=rota"); return Task.CompletedTask; });
+
+        Assert.AreEqual("rota danger danger rota", string.Join(" ", open));
+        Assert.AreEqual("/manage/users/1?location=2&tab=danger", string.Join(" ", address.Pushed), "Choosing the open one adds nothing.");
+        Assert.AreEqual("user-rota", told[^1], "The page is told when Back opens another.");
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task WithAQuery_AnUnknownSectionOpensTheFirst_AndLeavesTheAddressAlone(bool newLook)
+    {
+        (string[] open, _, Address address) = await UseAsync(new Address("http://localhost/manage/users/1?tab=nothing"), newLook,
+            (sections, _) => sections.OpenAsync("user-details"),
+            (sections, _) => sections.OpenAsync("user-rota"),
+            (_, address) => { address.Move("/manage/users/1"); return Task.CompletedTask; });
+
+        Assert.AreEqual("details details rota details", string.Join(" ", open));
+        Assert.AreEqual("/manage/users/1?tab=rota", string.Join(" ", address.Pushed));
+    }
+
+    // Two taps before the browser has said anything about the first.
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task WithAQuery_OnASlowConnection_TheLastChoiceStays(bool newLook)
+    {
+        Address slow = new("http://localhost/manage/users/1?tab=details") { Slow = true };
+        (string[] open, _, _) = await UseAsync(slow, newLook,
+            (sections, _) => sections.OpenAsync("user-rota"),
+            (sections, _) => sections.OpenAsync("user-details"),
+            (_, address) => { address.Move(address.Pushed[0]); return Task.CompletedTask; },
+            (_, address) => { address.Move(address.Pushed[1]); return Task.CompletedTask; },
+            (_, address) => { address.Move(address.Pushed[0]); return Task.CompletedTask; });
+
+        Assert.AreEqual("details rota details details details rota", string.Join(" ", open), "The last is Back, once both have arrived.");
+        Assert.AreEqual("/manage/users/1?tab=rota /manage/users/1?tab=details", string.Join(" ", slow.Pushed));
+    }
+
+    // The page is about to go: opening its first section on the way out would load it for nothing.
+    [TestMethod]
+    public async Task WithAQuery_LeavingThePageChangesNothing()
+    {
+        (string[] open, string[] told, _) = await UseAsync(new Address("http://localhost/manage/users/1?tab=rota"), newLook: true,
+            (_, address) => { address.Move("/manage/users"); return Task.CompletedTask; });
+
+        Assert.AreEqual("rota rota", string.Join(" ", open));
+        Assert.IsEmpty(told);
     }
 
     private static string[] Listed(string html) =>

@@ -534,7 +534,11 @@ else
             _errorBoundary?.Recover();
         }
 
-        if (path != _lastPath && !e.Location.Contains('#'))
+        // Another tab of the same page stays where it was scrolled to, even when it has an address of its own
+        // (My shifts). A link to one, in the menu say, still starts at the top.
+        bool anotherTab = !e.IsNavigationIntercepted && SectionAddress.PageOf(path) == SectionAddress.PageOf(_lastPath ?? string.Empty);
+
+        if (path != _lastPath && !e.Location.Contains('#') && !anotherTab)
         {
             await InvokeShellAsync("scrollToTop");
         }

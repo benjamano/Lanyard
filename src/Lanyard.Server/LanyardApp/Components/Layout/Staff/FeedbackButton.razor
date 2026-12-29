@@ -58,10 +58,6 @@ else
                         Label="@(_score == -1 ? "What went wrong? (optional)" : "Tell us more (optional)")"
                         Placeholder="What's working, what isn't, what you'd change..." />
 
-        <FluentText Size="TextSize.Size200" Class="feedback-hint">
-            Goes to the Lanyard team, along with your name and the page you're on.
-        </FluentText>
-
         <div class="feedback-actions">
             <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@(_score is null || _sending)" Loading="_sending" OnClick="SendAsync">
                 Send feedback
