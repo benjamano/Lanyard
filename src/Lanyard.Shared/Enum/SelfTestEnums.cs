@@ -17,6 +17,28 @@ public enum SelfTestOutcome
     NotConfigured = 5
 }
 
+/// <summary>
+/// What somebody can pick for a kiosk self-test. Sent to the kiosk and stored with each run as an
+/// int, so never renumber. The beep and the flash are picked on their own, because people nearby
+/// notice them, and each needs its own part picked too.
+/// </summary>
+[Flags]
+public enum SelfTestParts
+{
+    None = 0,
+    Speakers = 1,
+    Lights = 2,
+    LaserTag = 4,
+    Shows = 8,
+    Screens = 16,
+
+    // Checked by the server through the camera's own page. The kiosk app only sends which cameras it has.
+    Camera = 32,
+
+    Beep = 64,
+    Flash = 128
+}
+
 /// <summary>What happened to the test tone, which the kiosk only plays when nothing else is.</summary>
 public enum SelfTestToneResult
 {
@@ -24,7 +46,8 @@ public enum SelfTestToneResult
     Failed = 2,
     SkippedMusicPlaying = 3,
     SkippedClipPlaying = 4,
-    SkippedNoOutput = 5
+    SkippedNoOutput = 5,
+    NotRequested = 6
 }
 
 /// <summary>What happened to the optional DMX flash.</summary>
@@ -50,5 +73,8 @@ public enum ClientSelfTestStatus
     KioskTooOld = 3,
 
     // Anything else: a bad reply, or an error sending the request.
-    Failed = 4
+    Failed = 4,
+
+    // A nightly test that never started: the kiosk was busy, offline or needs updating.
+    Skipped = 5
 }

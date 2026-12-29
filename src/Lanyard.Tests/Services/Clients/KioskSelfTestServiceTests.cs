@@ -1,15 +1,18 @@
 using Lanyard.Application.Services;
 using Lanyard.Application.Services.Authentication;
+using Lanyard.Application.Services.Clients;
 using Lanyard.Application.Services.Tenancy;
 using Lanyard.Application.SignalR;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.DTO;
+using Lanyard.Infrastructure.DTO.Clients;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.DTO;
 using Lanyard.Shared.Enum;
 using Lanyard.Shared.Kiosk;
 using Lanyard.Shared.SignalR;
+using Lanyard.Tests.Services.OperationsAlerts;
 using Lanyard.Tests.Services.Scheduling;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
@@ -26,6 +29,9 @@ public class KioskSelfTestServiceTests
     private const string AdminId = "admin-1";
     private const int CompanyId = 7;
 
+    private const SelfTestParts Quiet = SelfTestParts.Speakers | SelfTestParts.LaserTag | SelfTestParts.Shows;
+    private const SelfTestParts WithFlash = Quiet | SelfTestParts.Beep | SelfTestParts.Lights | SelfTestParts.Flash;
+
     internal sealed class TestTenant(int? companyId, bool isSystem = false) : ITenantContext
     {
         public bool IsSystem => isSystem;
@@ -38,6 +44,8 @@ public class KioskSelfTestServiceTests
     private sealed class Harness
     {
         public required KioskSelfTestService Service { get; init; }
+        public required KioskSelfTestExecutor Executor { get; init; }
+        public required RecordingOperationsAlertWriter Alerts { get; init; }
         public required Mock<ISingleClientProxy> Proxy { get; init; }
         public required Mock<IClientService> ClientService { get; init; }
         public required TestClock Clock { get; init; }
@@ -73,13 +81,14 @@ public class KioskSelfTestServiceTests
         bool isAdmin = true,
         ITenantContext? tenant = null,
         Func<KioskSelfTestRequestDTO, KioskSelfTestResultDTO?>? kiosk = null,
-        Exception? kioskThrows = null)
+        Exception? kioskThrows = null,
+        string? version = SelfTestPicks.MinimumClientVersion)
     {
         Guid clientId = Guid.NewGuid();
 
         Mock<IClientService> clientService = new();
         clientService.Setup(c => c.GetClientFromIdAsync(clientId))
-            .ReturnsAsync(Result<Client?>.Ok(new Client { Id = clientId, CompanyId = CompanyId, Name = "Kiosk", MostRecentConnectionId = ConnectionId }));
+            .ReturnsAsync(Result<Client?>.Ok(new Client { Id = clientId, CompanyId = CompanyId, Name = "Kiosk", MostRecentConnectionId = ConnectionId, ReportedClientVersion = version }));
         clientService.Setup(c => c.GetClientFromIdAsync(It.Is<Guid>(id => id != clientId)))
             .ReturnsAsync(Result<Client?>.Ok(null));
         clientService.Setup(c => c.IsClientConnectedAsync(clientId))
@@ -121,9 +130,16 @@ public class KioskSelfTestServiceTests
         factory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => new ApplicationDbContext(dbOptions));
 
+        RecordingOperationsAlertWriter alerts = new();
+        KioskSelfTestExecutor executor = new(
+            hubContext.Object, Mock.Of<IKioskCameraCheck>(), alerts, new SystemDbContextFactory(dbOptions), new KioskFleetEventBus(), clock, NullLogger<KioskSelfTestExecutor>.Instance)
+        {
+            IsConnected = _ => true
+        };
+
         KioskSelfTestService service = new(
             clientService.Object,
-            hubContext.Object,
+            executor,
             new ClientDiagnosticsStore(clock),
             factory.Object,
             tenant ?? new TestTenant(CompanyId),
@@ -134,6 +150,8 @@ public class KioskSelfTestServiceTests
         harness = new Harness
         {
             Service = service,
+            Executor = executor,
+            Alerts = alerts,
             Proxy = proxy,
             ClientService = clientService,
             Clock = clock,
@@ -160,7 +178,7 @@ public class KioskSelfTestServiceTests
     {
         Harness h = Build();
 
-        Result<KioskSelfTestRunView> result = await h.Service.RunAsync(h.ClientId, flashDmx: true);
+        Result<KioskSelfTestRunView> result = await h.Service.RunAsync(h.ClientId, WithFlash);
 
         Assert.IsTrue(result.IsSuccess, result.Error);
         KioskSelfTestRunView run = result.Data!;
@@ -169,10 +187,14 @@ public class KioskSelfTestServiceTests
         Assert.AreEqual("1.0.42", run.ClientVersion);
         Assert.IsTrue(run.FlashRequested);
         Assert.IsTrue(h.Sent!.FlashDmx);
+        Assert.AreEqual(WithFlash, h.Sent.Parts);
+        Assert.IsTrue(h.Sent.ExpectGameMessages, "Somebody is there to turn the box on");
+        Assert.AreEqual(WithFlash, run.Parts);
+        Assert.IsFalse(run.IsNightly);
         Assert.AreEqual(run.Id, h.Sent.RunId);
 
         // Groups come out in the fixed order, whatever order the kiosk reported them in.
-        CollectionAssert.AreEqual(new[] { "Audio", "Laser tag network", "Projection display" }, run.Groups.Select(g => g.Title).ToArray());
+        CollectionAssert.AreEqual(new[] { "Speakers", "Laser tag", "Shows" }, run.Groups.Select(g => g.Title).ToArray());
         CollectionAssert.AreEqual(new[] { SelfTestCheckKeys.AudioDevice, SelfTestCheckKeys.AudioTone }, run.Groups[0].Checks.Select(c => c.Key).ToArray());
 
         KioskSelfTestCheckView npcap = run.Groups[1].Checks.Single();
@@ -195,7 +217,7 @@ public class KioskSelfTestServiceTests
     {
         Harness h = Build(kioskThrows: new OperationCanceledException());
 
-        Result<KioskSelfTestRunView> result = await h.Service.RunAsync(h.ClientId, false);
+        Result<KioskSelfTestRunView> result = await h.Service.RunAsync(h.ClientId, Quiet);
 
         Assert.IsTrue(result.IsSuccess, result.Error);
         Assert.AreEqual(ClientSelfTestStatus.TimedOut, result.Data!.Status);
@@ -209,7 +231,7 @@ public class KioskSelfTestServiceTests
         // What SignalR really does when the server's token cancels a client result: the call
         // fails with a HubException, the same type as "the kiosk has no handler".
         Harness h = Build();
-        h.Service.ReplyTimeout = TimeSpan.FromMilliseconds(50);
+        h.Executor.ReplyTimeout = TimeSpan.FromMilliseconds(50);
         h.Proxy.Setup(p => p.InvokeCoreAsync<KioskSelfTestResultDTO>(ClientHubMethods.RunSelfTest, It.IsAny<object?[]>(), It.IsAny<CancellationToken>()))
             .Returns(async (string _, object?[] _, CancellationToken token) =>
             {
@@ -217,7 +239,7 @@ public class KioskSelfTestServiceTests
                 throw new HubException("Invocation canceled by the server.");
             });
 
-        Result<KioskSelfTestRunView> result = await h.Service.RunAsync(h.ClientId, false);
+        Result<KioskSelfTestRunView> result = await h.Service.RunAsync(h.ClientId, Quiet);
 
         Assert.AreEqual(ClientSelfTestStatus.TimedOut, result.Data!.Status);
     }
@@ -227,7 +249,7 @@ public class KioskSelfTestServiceTests
     {
         Harness h = Build(kioskThrows: new HubException("Client didn't provide a result."));
 
-        Result<KioskSelfTestRunView> result = await h.Service.RunAsync(h.ClientId, false);
+        Result<KioskSelfTestRunView> result = await h.Service.RunAsync(h.ClientId, Quiet);
 
         Assert.AreEqual(ClientSelfTestStatus.KioskTooOld, result.Data!.Status);
         StringAssert.Contains(result.Data.Error, "older Lanyard Client");
@@ -238,7 +260,7 @@ public class KioskSelfTestServiceTests
     {
         Harness h = Build(kiosk: r => Reply(Guid.NewGuid()));
 
-        Result<KioskSelfTestRunView> result = await h.Service.RunAsync(h.ClientId, false);
+        Result<KioskSelfTestRunView> result = await h.Service.RunAsync(h.ClientId, Quiet);
 
         Assert.AreEqual(ClientSelfTestStatus.Failed, result.Data!.Status);
         StringAssert.Contains(result.Data.Error, "different self-test");
@@ -253,10 +275,10 @@ public class KioskSelfTestServiceTests
             .ToArray();
 
         Harness oversize = Build(kiosk: r => Reply(r.RunId, tooMany));
-        StringAssert.Contains((await oversize.Service.RunAsync(oversize.ClientId, false)).Data!.Error, "more checks");
+        StringAssert.Contains((await oversize.Service.RunAsync(oversize.ClientId, Quiet)).Data!.Error, "more checks");
 
         Harness empty = Build(kiosk: _ => null);
-        StringAssert.Contains((await empty.Service.RunAsync(empty.ClientId, false)).Data!.Error, "empty reply");
+        StringAssert.Contains((await empty.Service.RunAsync(empty.ClientId, Quiet)).Data!.Error, "empty reply");
     }
 
     [TestMethod]
@@ -265,7 +287,7 @@ public class KioskSelfTestServiceTests
         Harness h = Build(kiosk: r => Reply(r.RunId,
             new KioskSelfTestCheckDTO { Key = "printer.paper", Outcome = (SelfTestOutcome)99, Code = new string('c', 80), Detail = new string('d', 2000) }));
 
-        KioskSelfTestRunView run = (await h.Service.RunAsync(h.ClientId, false)).Data!;
+        KioskSelfTestRunView run = (await h.Service.RunAsync(h.ClientId, Quiet)).Data!;
         KioskSelfTestCheckView check = run.Groups.Single().Checks.Single();
 
         Assert.AreEqual("Other checks", run.Groups[0].Title);
@@ -276,12 +298,110 @@ public class KioskSelfTestServiceTests
     }
 
     [TestMethod]
+    [DataRow(SelfTestParts.None)]
+    [DataRow(SelfTestParts.Beep)]
+    public async Task RunAsync_NothingPicked_IsRefused(SelfTestParts parts)
+    {
+        Harness h = Build();
+
+        Assert.AreEqual(KioskSelfTestService.NothingPicked, (await h.Service.RunAsync(h.ClientId, parts)).Error);
+        AssertKioskNeverAsked(h);
+    }
+
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow("1.0.57")]
+    public async Task RunAsync_AKioskThatWouldTestEverything_IsNotAsked(string? version)
+    {
+        Harness h = Build(version: version);
+
+        StringAssert.Contains((await h.Service.RunAsync(h.ClientId, Quiet)).Error, "Update this kiosk first");
+        AssertKioskNeverAsked(h);
+        Assert.HasCount(0, await StoredRunsAsync(h));
+    }
+
+    [TestMethod]
+    public async Task RunAsync_AFailure_RaisesNoAlert_BecauseSomebodyIsLooking()
+    {
+        Harness h = Build();
+
+        Assert.AreEqual(1, (await h.Service.RunAsync(h.ClientId, Quiet)).Data!.Count(SelfTestOutcome.Fail));
+
+        Assert.HasCount(0, h.Alerts.Raised);
+        Assert.HasCount(0, h.Alerts.Resolved);
+    }
+
+    private static async Task AddKioskAsync(Harness h, Action<Client>? change = null)
+    {
+        Client client = new() { Id = h.ClientId, CompanyId = CompanyId, Name = "Kiosk" };
+        change?.Invoke(client);
+
+        await using ApplicationDbContext ctx = new(h.DbOptions);
+        ctx.Clients.Add(client);
+        await ctx.SaveChangesAsync();
+    }
+
+    private static async Task<Client> KioskRowAsync(Harness h)
+    {
+        await using ApplicationDbContext ctx = new(h.DbOptions);
+        return await ctx.Clients.SingleAsync(x => x.Id == h.ClientId);
+    }
+
+    [TestMethod]
+    public async Task SetNightlyAsync_SavesTheChoices_ForTheNextNightNotThisOne()
+    {
+        Harness h = Build();
+        await AddKioskAsync(h);
+
+        Result<bool> saved = await h.Service.SetNightlyAsync(h.ClientId, new KioskNightlyTestChoices(true, false, new TimeOnly(3, 15), SelfTestParts.Speakers | SelfTestParts.Flash));
+
+        Assert.IsTrue(saved.IsSuccess, saved.Error);
+        Client row = await KioskRowAsync(h);
+        Assert.IsTrue(row.NightlyTestEnabled);
+        Assert.IsFalse(row.NightlyTestAfterRestart);
+        Assert.AreEqual(new TimeOnly(3, 15), row.NightlyTestTime);
+        Assert.AreEqual(SelfTestParts.Speakers, row.NightlyTestParts, "A flash without the lights is dropped");
+        Assert.AreEqual(h.Clock.UtcNow, row.NightlyTestHandledUtc);
+    }
+
+    [TestMethod]
+    public async Task SetNightlyAsync_TurnedOff_ClearsItsAlert()
+    {
+        Harness h = Build();
+        await AddKioskAsync(h, x => x.NightlyTestEnabled = true);
+
+        await h.Service.SetNightlyAsync(h.ClientId, new KioskNightlyTestChoices(false, true, new TimeOnly(4, 30), SelfTestParts.Speakers));
+
+        Assert.IsFalse((await KioskRowAsync(h)).NightlyTestEnabled);
+        Assert.AreEqual(KioskSelfTestExecutor.AlertKey(h.ClientId), h.Alerts.Resolved.Single().DedupKey);
+    }
+
+    [TestMethod]
+    public async Task SetNightlyAsync_RefusesNonAdmins_SystemCallersAndNothingPicked()
+    {
+        KioskNightlyTestChoices on = new(true, true, new TimeOnly(4, 30), SelfTestParts.Speakers);
+
+        Harness notAdmin = Build(isAdmin: false);
+        await AddKioskAsync(notAdmin);
+        StringAssert.Contains((await notAdmin.Service.SetNightlyAsync(notAdmin.ClientId, on)).Error, "Admin");
+        Assert.IsFalse((await KioskRowAsync(notAdmin)).NightlyTestEnabled);
+
+        Harness system = Build(tenant: new TestTenant(null, isSystem: true));
+        await AddKioskAsync(system);
+        Assert.IsFalse((await system.Service.SetNightlyAsync(system.ClientId, on)).IsSuccess);
+
+        Harness h = Build();
+        await AddKioskAsync(h);
+        Assert.AreEqual(KioskSelfTestService.NothingPicked, (await h.Service.SetNightlyAsync(h.ClientId, on with { Parts = SelfTestParts.None })).Error);
+    }
+
+    [TestMethod]
     public async Task RunAsync_RefusesASystemCaller_WithoutAskingTheKiosk()
     {
         // No signed-in user means the unfiltered system tenant, which would reach every company.
         Harness h = Build(tenant: new TestTenant(null, isSystem: true));
 
-        Result<KioskSelfTestRunView> result = await h.Service.RunAsync(h.ClientId, false);
+        Result<KioskSelfTestRunView> result = await h.Service.RunAsync(h.ClientId, Quiet);
 
         Assert.IsFalse(result.IsSuccess);
         AssertKioskNeverAsked(h);
@@ -293,7 +413,7 @@ public class KioskSelfTestServiceTests
     {
         Harness h = Build(tenant: new TestTenant(null));
 
-        Assert.IsFalse((await h.Service.RunAsync(h.ClientId, false)).IsSuccess);
+        Assert.IsFalse((await h.Service.RunAsync(h.ClientId, Quiet)).IsSuccess);
         AssertKioskNeverAsked(h);
     }
 
@@ -302,7 +422,7 @@ public class KioskSelfTestServiceTests
     {
         Harness h = Build(isAdmin: false);
 
-        Result<KioskSelfTestRunView> result = await h.Service.RunAsync(h.ClientId, false);
+        Result<KioskSelfTestRunView> result = await h.Service.RunAsync(h.ClientId, Quiet);
 
         Assert.IsFalse(result.IsSuccess);
         StringAssert.Contains(result.Error, "Admin");
@@ -315,7 +435,7 @@ public class KioskSelfTestServiceTests
         // The tenant-filtered lookup returns nothing for a kiosk in another company.
         Harness h = Build();
 
-        Result<KioskSelfTestRunView> result = await h.Service.RunAsync(Guid.NewGuid(), false);
+        Result<KioskSelfTestRunView> result = await h.Service.RunAsync(Guid.NewGuid(), Quiet);
 
         Assert.IsFalse(result.IsSuccess);
         Assert.AreEqual("Couldn't find this kiosk.", result.Error);
@@ -328,7 +448,7 @@ public class KioskSelfTestServiceTests
     {
         Harness h = Build(connected: false);
 
-        Result<KioskSelfTestRunView> result = await h.Service.RunAsync(h.ClientId, false);
+        Result<KioskSelfTestRunView> result = await h.Service.RunAsync(h.ClientId, Quiet);
 
         Assert.IsFalse(result.IsSuccess);
         StringAssert.Contains(result.Error, "isn't connected");
@@ -341,14 +461,14 @@ public class KioskSelfTestServiceTests
     {
         Harness h = Build();
 
-        Assert.IsTrue((await h.Service.RunAsync(h.ClientId, false)).IsSuccess);
+        Assert.IsTrue((await h.Service.RunAsync(h.ClientId, Quiet)).IsSuccess);
 
-        Result<KioskSelfTestRunView> tooSoon = await h.Service.RunAsync(h.ClientId, false);
+        Result<KioskSelfTestRunView> tooSoon = await h.Service.RunAsync(h.ClientId, Quiet);
         Assert.IsFalse(tooSoon.IsSuccess);
         StringAssert.Contains(tooSoon.Error, "a moment ago");
 
         h.Clock.Advance(ClientDiagnosticsStore.SelfTestCooldown);
-        Assert.IsTrue((await h.Service.RunAsync(h.ClientId, false)).IsSuccess);
+        Assert.IsTrue((await h.Service.RunAsync(h.ClientId, Quiet)).IsSuccess);
     }
 
     [TestMethod]
@@ -359,9 +479,9 @@ public class KioskSelfTestServiceTests
         h.Proxy.Setup(p => p.InvokeCoreAsync<KioskSelfTestResultDTO>(ClientHubMethods.RunSelfTest, It.IsAny<object?[]>(), It.IsAny<CancellationToken>()))
             .Returns((string _, object?[] args, CancellationToken _) => release.Task.ContinueWith(t => Reply(((KioskSelfTestRequestDTO)args[0]!).RunId)));
 
-        Task<Result<KioskSelfTestRunView>> first = h.Service.RunAsync(h.ClientId, false);
+        Task<Result<KioskSelfTestRunView>> first = h.Service.RunAsync(h.ClientId, Quiet);
 
-        Result<KioskSelfTestRunView> second = await h.Service.RunAsync(h.ClientId, false);
+        Result<KioskSelfTestRunView> second = await h.Service.RunAsync(h.ClientId, Quiet);
         Assert.IsFalse(second.IsSuccess);
         StringAssert.Contains(second.Error, "already running");
 
@@ -380,9 +500,9 @@ public class KioskSelfTestServiceTests
             await ctx.SaveChangesAsync();
         }
 
-        await h.Service.RunAsync(h.ClientId, false);
+        await h.Service.RunAsync(h.ClientId, Quiet);
         h.Clock.Advance(TimeSpan.FromMinutes(5));
-        await h.Service.RunAsync(h.ClientId, true);
+        await h.Service.RunAsync(h.ClientId, WithFlash);
 
         Result<List<KioskSelfTestRunView>> history = await h.Service.GetHistoryAsync(h.ClientId);
 

@@ -15,7 +15,7 @@
 | Location checklist ticks (who ticked which task, when, any note or reading) | `6 years` | Evidence that opening, closing and safety checks were done; same period as clock-in records |
 | Client device records (IP/MAC) | While the device is in service + `6 months` | Operations & troubleshooting |
 | Application/security logs | `90 days` | Security monitoring; data minimisation |
-| Kiosk hardware self-test results | `90 days` | Diagnosing venue hardware; links to the Admin who ran it |
+| Kiosk hardware self-test results | `90 days` | Diagnosing venue hardware; links to the Admin who ran it, unless it was a nightly one |
 | Who signed in on a kiosk, when and how, and what was done there | `90 days` | Knowing who was using a shared screen; security |
 | Chat messages | `2 years` from sending (pinned posts: until unpinned) | Workplace messaging; data minimisation |
 | Chat reports | `2 years` after they were resolved | Evidence for disputes and repeat behaviour |
@@ -185,18 +185,21 @@ written to the database, file storage or telemetry, only visible to Admins of th
 company, and each request is recorded in the server log with the Admin's name. Kiosks only capture
 when asked; nothing is captured in the background.
 
-An Admin can also run a hardware self-test on a kiosk (Manage > Clients > Self-test): the kiosk
-checks its speakers, DMX interface, laser tag network card and WebView2 runtime and reports a
-pass/fail checklist. The results describe hardware only (device names, versions and error
+An Admin can also run a hardware self-test on a kiosk (Manage > Clients > Self-test), or have it run
+by itself every night, which is off unless an Admin turns it on for that kiosk. The kiosk checks
+whichever were picked of its speakers, DMX interface, laser tag network card, WebView2 runtime and
+screens, and reports a pass/fail checklist. The server checks its cameras by opening each one
+through the kiosk's own video page, noting only that a first frame arrived and its size: no picture
+reaches the server, and none is saved or logged. The results describe hardware only (device names, versions and error
 messages), so unlike log tails and screenshots they **are stored**, with a link to the Admin who
-ran the test, and **purged after 90 days** (`Kiosks:SelfTest:RetentionDays`). They are deleted with
+ran the test (a nightly one has none), and **purged after 90 days** (`Kiosks:SelfTest:RetentionDays`). They are deleted with
 the kiosk, only visible to Admins of the kiosk's own company, and GDPR erasure clears the link to
 the Admin while keeping the result.
 
 ### Operations alerts
 
 The Operations alerts page (`/manage/alerts`) keeps one `OperationsAlert` row per problem, raised by
-the system: a kiosk offline or needing attention, an automation rule failing, a missed clock-in,
+the system: a kiosk offline, needing attention or failing its nightly self-test, an automation rule failing, a missed clock-in,
 overdue training, or a staff document due for renewal or expired. The last three are about a named
 staff member.
 

@@ -1,0 +1,150 @@
+.self-test-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.self-test-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 12px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-3);
+    cursor: pointer;
+}
+
+.self-test-back:hover { color: var(--ly-text); }
+
+.self-test-update { margin-top: 10px; }
+
+.self-test-setup {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+    gap: 32px;
+    margin-top: 22px;
+}
+
+.self-test-when {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.self-test-when legend {
+    margin-bottom: 8px;
+    padding: 0;
+    font-size: var(--ly-text-sm);
+    font-weight: 550;
+    color: var(--ly-text);
+}
+
+.self-test-radio {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 9px 0;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text);
+    cursor: pointer;
+}
+
+.self-test-radio small {
+    display: block;
+    margin-top: 1px;
+    font-size: var(--ly-text-xs);
+    color: var(--ly-text-3);
+}
+
+.self-test-radio:has(:disabled) {
+    color: var(--ly-text-3);
+    cursor: default;
+}
+
+.self-test-radio input {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin: 2px 0 0;
+    appearance: none;
+    border: 1px solid var(--ly-border-strong);
+    border-radius: 50%;
+    background: var(--ly-surface);
+}
+
+.self-test-radio input:checked {
+    border: 5px solid var(--ly-accent);
+    background: #fff;
+}
+
+.self-test-radio input:disabled { opacity: 0.5; }
+
+.self-test-time {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 12px;
+}
+
+.self-test-time .ly-input {
+    flex: none;
+    width: 128px;
+}
+
+.self-test-time .ly-input:disabled { opacity: 0.5; }
+
+.self-test-error {
+    font-size: var(--ly-text-sm);
+    color: var(--ly-danger);
+}
+
+.self-test-runs {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.self-test-runs .ly-list-row {
+    width: 100%;
+    text-align: left;
+}
+
+.self-test-runs .ly-list-title,
+.self-test-runs .ly-list-meta { white-space: normal; }
+
+.self-test-end {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 12px;
+}
+
+.self-test-by {
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-3);
+}
+
+@media (max-width: 767.98px) {
+    .self-test-back { min-height: 44px; }
+
+    .self-test-setup {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 20px;
+    }
+
+    .self-test-runs .ly-list-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 6px 10px;
+    }
+
+    .self-test-end { grid-row: 2; }
+}
+
+#self-test-result { scroll-margin-top: 72px; }

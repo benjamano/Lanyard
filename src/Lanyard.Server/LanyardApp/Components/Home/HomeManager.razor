@@ -3,6 +3,7 @@
 
 @using Lanyard.App.Components.Layout.Staff.Shell
 @using Lanyard.Application.Services.Home
+@using Lanyard.App.Components.OperationsAlerts
 @using Lanyard.Application.Services.OperationsAlerts
 @using Lanyard.Application.Services.Scheduling
 @using Lanyard.Application.Services.Training
@@ -230,7 +231,7 @@ else
                 x.SubjectName is null ? x.Title : $"{x.Title}: {x.SubjectName}",
                 $"Since {(RotaTime.LocalDate(x.RaisedAtUtc) == RotaTime.Today(NowUtc) ? RotaFormat.LocalTime(x.RaisedAtUtc) : RotaFormat.DayAndTime(x.RaisedAtUtc))}",
                 null,
-                x.LinkUrl ?? "/manage/alerts"))];
+                (OperationsAlertFormat.CanOpenLink(x.Type, Scope.IsAdmin) ? x.LinkUrl : null) ?? "/manage/alerts"))];
 
             if (alerts.Count > MaxAlerts)
             {

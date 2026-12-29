@@ -14,7 +14,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Lanyard.Infrastructure.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20261228213137_AddBookedDatesAndTakings")]
+    [Migration("20261229013206_AddBookedDatesAndTakings")]
     partial class AddBookedDatesAndTakings
     {
         /// <inheritdoc />
@@ -1739,6 +1739,25 @@ namespace Lanyard.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<bool>("NightlyTestAfterRestart")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("NightlyTestEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("NightlyTestHandledUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("NightlyTestParts")
+                        .HasColumnType("integer");
+
+                    b.Property<TimeOnly>("NightlyTestTime")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("time without time zone")
+                        .HasDefaultValue(new TimeOnly(4, 30, 0));
+
                     b.Property<string>("Notes")
                         .IsRequired()
                         .HasColumnType("text");
@@ -2285,6 +2304,12 @@ namespace Lanyard.Infrastructure.Migrations
 
                     b.Property<bool>("FlashRequested")
                         .HasColumnType("boolean");
+
+                    b.Property<bool>("IsNightly")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("Parts")
+                        .HasColumnType("integer");
 
                     b.Property<DateTime>("RequestedAtUtc")
                         .HasColumnType("timestamp with time zone");

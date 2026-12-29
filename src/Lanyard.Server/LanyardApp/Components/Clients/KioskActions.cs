@@ -96,10 +96,10 @@ public sealed class KioskActions(
         dialogs.ShowDialogAsync<ClientSelfTestDialog>(options =>
         {
             options.Header.Title = $"Test {kiosk.Name}";
-            options.Width = "min(900px, 95vw)";
+            options.Width = "min(560px, 95vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(ClientSelfTestDialog.ClientId), kiosk.Id);
-            options.Parameters.Add(nameof(ClientSelfTestDialog.ClientName), kiosk.Name);
+            options.Parameters.Add(nameof(ClientSelfTestDialog.ClientVersion), kiosk.ReportedClientVersion);
         });
 
     public Task OpenPacketCaptureAsync(ClientConnectedWithCapabilitiesDTO kiosk) =>

@@ -1,3 +1,5 @@
+using Lanyard.Shared.Enum;
+using Lanyard.Shared.Kiosk;
 using System.Globalization;
 using Lanyard.Application.Services;
 using Lanyard.Infrastructure.Enum;
@@ -31,4 +33,15 @@ public class AgentKiosks(IClientService clients)
     }
 
     public static DateTime EndOfMinuteUtc(string value) => MinuteUtc(value, "until").AddMinutes(1).AddTicks(-1);
+
+    public static SelfTestParts SelfTestPartsOf(IEnumerable<string> names)
+    {
+        SelfTestParts parts = names.Aggregate(SelfTestParts.None, (all, x) => all | AgentCaller.ParseEnum<SelfTestParts>(x, "parts"));
+
+        return SelfTestPicks.Clean(parts) == parts ? parts
+            : throw new McpException("Beep needs Speakers, and Flash needs Lights.");
+    }
+
+    public static List<string>? Names(SelfTestParts? parts) =>
+        parts is SelfTestParts some ? [.. Enum.GetValues<SelfTestParts>().Where(x => x != SelfTestParts.None && some.HasFlag(x)).Select(x => x.ToString())] : null;
 }
