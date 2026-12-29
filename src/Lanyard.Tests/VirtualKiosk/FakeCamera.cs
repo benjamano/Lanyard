@@ -72,13 +72,19 @@ internal sealed class FakeCamera : IAsyncDisposable
         }
     }
 
-    public async ValueTask DisposeAsync()
+    // As its kiosk losing power would: nobody is told, and the server waits for the page to come back.
+    public async Task CutPowerAsync()
     {
         if (!_process.HasExited)
         {
             _process.Kill(entireProcessTree: true);
             await _process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
         }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await CutPowerAsync();
 
         _process.Dispose();
 
