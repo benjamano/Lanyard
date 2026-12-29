@@ -1,5 +1,6 @@
 # Service methods an agent has no tool for on purpose: IService.Method | why
 IArenaScreenService.GetIdleDataAsync | draws the signed-out Arena screen; its parts come from lanyard_laser_leaderboard and lanyard_parties_list
+IKioskSelfTestService.SetNightlyAsync | one part of saving the kiosk settings page: lanyard_kiosks_update
 IPartyDayService.GetScreenAsync | draws the signed-out Party day screen; lanyard_party_day_get gives the same day and more
 IKioskPlaceService.IsAtAsync | decides whether a kiosk screen may show names and allergies
 IClientReleaseCatalogService.GetFeedForVersionAsync | the update feed the kiosk app downloads from
@@ -107,6 +108,7 @@ IVideoStreamSignalingService.CreateSessionAsync | connects live video between a 
 IVideoStreamSignalingService.CreateStaffSessionAsync | connects live video between a kiosk and a browser
 IVideoStreamSignalingService.EndSessionAsync | connects live video between a kiosk and a browser
 IVideoStreamSignalingService.GetActiveSessionCount | connects live video between a kiosk and a browser
+IVideoStreamSignalingService.PublisherReportFirstFrame | connects live video between a kiosk and a browser
 IVideoStreamSignalingService.PublisherReportSessionErrorAsync | connects live video between a kiosk and a browser
 IVideoStreamSignalingService.PublisherSendIceCandidateAsync | connects live video between a kiosk and a browser
 IVideoStreamSignalingService.PublisherSendOfferAsync | connects live video between a kiosk and a browser
@@ -151,3 +153,4 @@ IKioskSignInService.HoldQrCode | the person has to be standing at the kiosk
 IKioskSignInService.IssueQrCodeAsync | the code on a kiosk's own sign-in screen
 IKioskSignInService.SignInWithQrAsync | the person has to be standing at the kiosk
 IKioskSignInService.SignInWithPinAsync | the person has to be standing at the kiosk
+ILocationOpeningHoursService.GetCalendarAsync | works out today's hours for the Arena screen; lanyard_opening_hours_get and lanyard_rota_holidays_list give what it's made from

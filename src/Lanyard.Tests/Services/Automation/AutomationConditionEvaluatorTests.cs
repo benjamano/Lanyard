@@ -70,7 +70,7 @@ public class AutomationConditionEvaluatorTests
     }
 
     // Wednesday hours of 10:00-17:00 venue time.
-    private static AutomationLocationInfo Ipswich(int companyId = RuleCompanyId, bool withHours = true)
+    private static AutomationLocationInfo Ipswich(int companyId = RuleCompanyId, bool withHours = true, params RotaHoliday[] holidays)
     {
         List<LocationOpeningHours> hours = withHours
             ?
@@ -86,7 +86,7 @@ public class AutomationConditionEvaluatorTests
             ]
             : [];
 
-        return new AutomationLocationInfo(companyId, "Ipswich", hours);
+        return new AutomationLocationInfo(companyId, "Ipswich", new OpeningCalendar(hours, holidays));
     }
 
     [TestMethod]
@@ -302,6 +302,22 @@ public class AutomationConditionEvaluatorTests
         Assert.IsFalse(during.IsMisconfigured, "No hours yet is a normal state for a new location, not a broken rule.");
         Assert.AreEqual("Ipswich has no opening hours set", during.Reason);
         Assert.IsTrue(Evaluate(SummerAfternoonUtc, [DuringOpeningHours(open: false)], location: Ipswich(withHours: false)).Passed);
+    }
+
+    [TestMethod]
+    public void OpeningHours_CountAsClosedOnAClosedDay_AndNameIt()
+    {
+        DateOnly day = RotaTime.LocalDate(SummerAfternoonUtc);
+        AutomationLocationInfo closed = Ipswich(holidays: new RotaHoliday
+        {
+            CompanyId = RuleCompanyId, LocationId = LocationId, Name = "Refit", Kind = RotaHolidayKind.Closed, StartDate = day, EndDate = day
+        });
+
+        AutomationConditionCheck during = Evaluate(SummerAfternoonUtc, [DuringOpeningHours(open: true)], location: closed);
+
+        Assert.IsFalse(during.Passed);
+        StringAssert.Contains(during.Reason, "Ipswich is closed today (Refit)");
+        Assert.IsTrue(Evaluate(SummerAfternoonUtc, [DuringOpeningHours(open: false)], location: closed).Passed);
     }
 
     [TestMethod]

@@ -30,7 +30,7 @@ public class WidgetVisibilityTests
         },
         new Dictionary<int, AutomationLocationInfo>
         {
-            [10] = new(CompanyId, "Ipswich", [new LocationOpeningHours { LocationId = 10, DayOfWeek = DayOfWeek.Thursday, OpensAt = new TimeOnly(10, 0), ClosesAt = new TimeOnly(18, 0), IsActive = true }])
+            [10] = new(CompanyId, "Ipswich", new OpeningCalendar([new LocationOpeningHours { LocationId = 10, DayOfWeek = DayOfWeek.Thursday, OpensAt = new TimeOnly(10, 0), ClosesAt = new TimeOnly(18, 0), IsActive = true }], []))
         });
 
     private static DashboardWidget Widget(params AutomationRuleCondition[] conditions) => new TextAreaWidget

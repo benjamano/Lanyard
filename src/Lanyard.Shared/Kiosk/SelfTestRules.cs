@@ -62,7 +62,8 @@ public static class SelfTestRules
         DateTime? CaptureStartedUtc,
         DateTime? LastPacketUtc,
         DateTime? LastGamePacketUtc,
-        bool CaptureFiltered = false);
+        bool CaptureFiltered = false,
+        bool ExpectGameMessages = true);
 
     public sealed record ProjectionWindow(int DisplayIndex, bool IsLoaded, bool IsOffline);
 
@@ -164,6 +165,11 @@ public static class SelfTestRules
         else
         {
             checks.Add(Check(SelfTestCheckKeys.AudioDefault, SelfTestOutcome.Pass, null, $"Windows plays through \"{currentDefault.Name}\"."));
+        }
+
+        if (facts.Tone == SelfTestToneResult.NotRequested)
+        {
+            return checks;
         }
 
         checks.Add(facts.Tone switch
@@ -303,6 +309,14 @@ public static class SelfTestRules
         else
         {
             checks.Add(Check(SelfTestCheckKeys.CaptureRunning, SelfTestOutcome.Pass, null, "Reading game traffic."));
+        }
+
+        if (!facts.ExpectGameMessages)
+        {
+            // With the laser tag box off there may be no traffic at all, so that isn't a fault either.
+            checks.Add(Check(SelfTestCheckKeys.CaptureTraffic, SelfTestOutcome.Skipped, SelfTestCodes.BoxMayBeOff,
+                "Not checked at night, because the laser tag box may be switched off."));
+            return checks;
         }
 
         // Too soon after starting to judge, e.g. the kiosk has just reconnected.

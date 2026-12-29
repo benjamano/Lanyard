@@ -1,3 +1,4 @@
+using Lanyard.Application.Services;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
@@ -10,9 +11,11 @@ namespace Lanyard.Application.Services.Scheduling;
 
 public class RotaHolidayService(
     IDbContextFactory<ApplicationDbContext> factory,
+    IAutomationEngineService engineService,
     ILogger<RotaHolidayService> logger) : IRotaHolidayService
 {
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
+    private readonly IAutomationEngineService _engineService = engineService;
     private readonly ILogger<RotaHolidayService> _logger = logger;
 
     // Active holidays at a location touching from..to - what Auto-build and the rota read.
@@ -123,6 +126,9 @@ public class RotaHolidayService(
 
             await ctx.SaveChangesAsync();
 
+            // "During opening hours" conditions are cached with the holidays that change them.
+            _engineService.InvalidateRuleCache();
+
             _logger.LogInformation("Rota holiday {HolidayId} ({Kind}) saved for {LocationId} by {ActingUserId}", target.Id, target.Kind, target.LocationId, actingUserId);
 
             return Result<RotaHoliday>.Ok(target);
@@ -155,6 +161,9 @@ public class RotaHolidayService(
             holiday.UpdateByUserId = actingUserId;
 
             await ctx.SaveChangesAsync();
+
+            // "During opening hours" conditions are cached with the holidays that change them.
+            _engineService.InvalidateRuleCache();
 
             _logger.LogInformation("Rota holiday {HolidayId} removed by {ActingUserId}", holidayId, actingUserId);
 
@@ -222,6 +231,9 @@ public class RotaHolidayService(
             }
 
             await ctx.SaveChangesAsync();
+
+            // "During opening hours" conditions are cached with the holidays that change them.
+            _engineService.InvalidateRuleCache();
 
             _logger.LogInformation("Added {Count} bank holidays from {From} to {To} at {LocationId} by {ActingUserId}", missing.Count, from, to, locationId, actingUserId);
 

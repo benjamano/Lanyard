@@ -186,6 +186,61 @@ public class LocationOpeningHoursServiceTests
     }
 
     [TestMethod]
+    public async Task SaveOpeningHours_KeepsTheTwoWeeksApart()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        int locationId = await SeedLocationAsync(options, OwnCompanyId);
+        LocationOpeningHoursService service = GetService(options, GetEngine(options));
+        List<OpeningHoursWindow> usual = Weekdays(new(10, 0), new(14, 0)), holiday = Weekdays(new(9, 0), new(18, 0));
+
+        await service.SaveOpeningHoursAsync(locationId, usual);
+        Assert.IsEmpty((await service.GetOpeningHoursAsync(locationId, OpeningHoursWeek.Holiday)).Data!);
+
+        await service.SaveOpeningHoursAsync(locationId, null, holiday);
+        CollectionAssert.AreEqual(usual, (await service.GetOpeningHoursAsync(locationId)).Data!, "A week left out isn't touched.");
+        CollectionAssert.AreEqual(holiday, (await service.GetOpeningHoursAsync(locationId, OpeningHoursWeek.Holiday)).Data!);
+
+        // The same hours in both weeks are still two weeks, and an empty one removes it.
+        await service.SaveOpeningHoursAsync(locationId, holiday, holiday);
+        await service.SaveOpeningHoursAsync(locationId, null, []);
+        CollectionAssert.AreEqual(holiday, (await service.GetOpeningHoursAsync(locationId)).Data!);
+        Assert.IsEmpty((await service.GetOpeningHoursAsync(locationId, OpeningHoursWeek.Holiday)).Data!);
+    }
+
+    // With only a holiday week, every ordinary day would have no hours and count as closed.
+    [TestMethod]
+    public async Task SaveOpeningHours_RefusesAHolidayWeekWithoutAUsualOne()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        int locationId = await SeedLocationAsync(options, OwnCompanyId);
+        LocationOpeningHoursService service = GetService(options, GetEngine(options));
+        List<OpeningHoursWindow> week = Weekdays(new(10, 0), new(14, 0));
+
+        Assert.AreEqual(LocationOpeningHoursService.HolidayWeekNeedsTermTime, (await service.SaveOpeningHoursAsync(locationId, null, week)).Error);
+        Assert.IsFalse((await service.SaveOpeningHoursAsync(locationId, [], week)).IsSuccess);
+        Assert.IsEmpty((await service.GetOpeningHoursAsync(locationId, OpeningHoursWeek.Holiday)).Data!);
+
+        // Nor can the usual one be taken away from under it, unless both go.
+        Assert.IsTrue((await service.SaveOpeningHoursAsync(locationId, week, week)).IsSuccess);
+        Assert.IsFalse((await service.SaveOpeningHoursAsync(locationId, [])).IsSuccess);
+        CollectionAssert.AreEqual(week, (await service.GetOpeningHoursAsync(locationId)).Data!);
+        Assert.IsTrue((await service.SaveOpeningHoursAsync(locationId, [], [])).IsSuccess);
+    }
+
+    [TestMethod]
+    public async Task SaveOpeningHours_ChecksTheHolidayWeekToo()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        int locationId = await SeedLocationAsync(options, OwnCompanyId);
+        LocationOpeningHoursService service = GetService(options, GetEngine(options));
+
+        Result<bool> result = await service.SaveOpeningHoursAsync(locationId, Weekdays(new(10, 0), new(14, 0)), [new(DayOfWeek.Friday, new(10, 0), new(10, 0))]);
+
+        Assert.IsFalse(result.IsSuccess);
+        Assert.IsEmpty((await service.GetOpeningHoursAsync(locationId)).Data!, "Neither week is saved when one is wrong.");
+    }
+
+    [TestMethod]
     public async Task SaveOpeningHours_RejectsTheSameOpenAndCloseTime()
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();

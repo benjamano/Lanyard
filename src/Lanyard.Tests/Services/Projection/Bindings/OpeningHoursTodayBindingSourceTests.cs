@@ -90,6 +90,31 @@ public class OpeningHoursTodayBindingSourceTests
     }
 
     [TestMethod]
+    [DataRow(RotaHolidayKind.SchoolHoliday, "Open today 09:00 – 20:00")]
+    [DataRow(RotaHolidayKind.Closed, "Closed today")]
+    public async Task FollowsTheLocationsHolidays(RotaHolidayKind kind, string expected)
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        await SeedAsync(options, CompanyId, (Today, new TimeOnly(10, 0), new TimeOnly(14, 0)));
+        DateOnly today = RotaTime.LocalDate(NowUtc);
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.LocationOpeningHours.Add(new LocationOpeningHours
+            {
+                LocationId = LocationId, Week = OpeningHoursWeek.Holiday, DayOfWeek = Today, OpensAt = new TimeOnly(9, 0), ClosesAt = new TimeOnly(20, 0), IsActive = true
+            });
+            ctx.RotaHolidays.Add(new RotaHoliday { CompanyId = CompanyId, LocationId = LocationId, Name = "Half term", Kind = kind, StartDate = today, EndDate = today });
+
+            // Another location's holidays change nothing here.
+            ctx.RotaHolidays.Add(new RotaHoliday { CompanyId = CompanyId, LocationId = LocationId + 1, Name = "Refit", Kind = RotaHolidayKind.Closed, StartDate = today, EndDate = today });
+            await ctx.SaveChangesAsync();
+        }
+
+        Assert.AreEqual(expected, (await ResolveAsync(CreateSource(options))).Data);
+    }
+
+    [TestMethod]
     public async Task HasNoData_WhenTheLocationHasNoHoursSet()
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();

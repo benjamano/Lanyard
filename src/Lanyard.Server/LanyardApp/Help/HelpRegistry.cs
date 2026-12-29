@@ -318,7 +318,7 @@ public static class HelpRegistry
 
         new(Kiosks,
             "Kiosks",
-            "Kiosk health and alerts, restarting, each kiosk's settings, staff sign-in, what happened to a kiosk and its logs, recording and replaying laser games, and software updates.",
+            "Kiosk health and alerts, restarting, each kiosk's settings, staff sign-in, what happened to a kiosk and its logs, self-tests, recording and replaying laser games, and software updates.",
             HelpAudience.Admins,
             () => new Icons.Regular.Size20.Laptop(),
             [
@@ -326,6 +326,7 @@ public static class HelpRegistry
                 new("settings", "Kiosk settings"),
                 new("sign-in", "Staff sign-in"),
                 new("history", "Timeline, logs & laser games"),
+                new("self-test", "Self-tests"),
                 new("recording", "Recording & replay"),
                 new("updates", "Updates & releases")
             ],
@@ -334,13 +335,13 @@ public static class HelpRegistry
 
         new(Insights,
             "Insights",
-            "Comparing games and party bookings with staff hours, and the hours where staffing didn't match demand.",
+            "Comparing games, parties and booked sessions with staff hours, and the hours where staffing didn't match demand.",
             HelpAudience.Managers,
             () => new Icons.Regular.Size20.DataArea(),
             [
                 new("overview", "Figures"),
                 new("week", "Typical week & flags"),
-                new("parties", "Parties")
+                new("parties", "Parties & sessions")
             ],
             ["/manage/insights"],
             Roles: "Admin,Manager",

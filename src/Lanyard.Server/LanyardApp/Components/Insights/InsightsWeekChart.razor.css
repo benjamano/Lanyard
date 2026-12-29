@@ -1,0 +1,25 @@
+.week-chart {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr);
+    grid-template-rows: 180px 18px;
+    column-gap: 8px;
+    row-gap: 6px;
+    padding-top: 8px;
+    font-size: var(--ly-text-xs);
+    font-variant-numeric: tabular-nums;
+}
+
+.week-chart svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.week-chart svg.week-chart-bars { overflow: hidden; }
+.week-chart-dates { grid-column: 2; }
+.week-chart text { fill: var(--ly-text-3); }
+.week-chart line { stroke: var(--ly-border); }
+.week-chart-bar { fill: var(--ly-text); }
+.week-chart-hit { fill: transparent; }
+.week-chart-hit:hover { fill: var(--ly-hover); }

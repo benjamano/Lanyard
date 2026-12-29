@@ -84,6 +84,10 @@ public static class NotificationTopics
         new(NotificationTopic.KioskNeedsAttention, NotificationTopicGroup.Kiosks,
             "Kiosk needs attention", "A kiosk has had a problem for 10 minutes, such as low disk space or its lighting not connected.", DefaultPush: true, DefaultEmail: false, ManagerOnly: true),
 
+        // Found overnight, so there is time to fix it before opening: push only.
+        new(NotificationTopic.KioskSelfTestFailed, NotificationTopicGroup.Kiosks,
+            "Kiosk failed its nightly self-test", "A kiosk at your location finds a problem when it tests itself at night.", DefaultPush: true, DefaultEmail: false, ManagerOnly: true),
+
         // Raised on the Operations alerts page by OperationsAlertWriter, once per failing rule until
         // it runs cleanly again, so a rule that fails every minute doesn't send one every minute.
         new(NotificationTopic.AutomationRuleFailed, NotificationTopicGroup.Operations,

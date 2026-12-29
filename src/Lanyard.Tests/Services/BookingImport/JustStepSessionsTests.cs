@@ -15,7 +15,7 @@ public class JustStepSessionsTests
     private static readonly DateOnly Saturday = new(2027, 3, 6);
     private const string Play = "School Holidays and Weekends @ Riverside";
 
-    private sealed record Booking(string Ref, DateOnly Day, string Time, string Event, string Phone, int Children, int Adults);
+    private sealed record Booking(string Ref, DateOnly Day, string Time, string Event, string Phone, int Children, int Adults, string Paid);
 
     // Counts what it's asked for, and answers from _bookings and _desk.
     private sealed class Site : HttpMessageHandler
@@ -70,7 +70,7 @@ public class JustStepSessionsTests
         private string TicketReport() => "<table>"
             + Row("Event Ref", "Event Time", "Contact", "Tel No", "Event Type / Comments", "No.Of children", "Total Due", "Discount", "Paid", "Balance Due", "Book Type")
             + string.Concat(Bookings.GroupBy(x => x.Day).OrderBy(x => x.Key).Select(g => $"<tr><td colspan=\"11\">{g.Key:dddd   dd-MM-yyyy}</td></tr>"
-                + string.Concat(g.Select(x => Row(x.Ref, x.Time, "Alex Carter", x.Phone, $"/ {x.Event}", x.Children, "10.00", "0.00", "10.00", "0.00", "Confirmed")))
+                + string.Concat(g.Select(x => Row(x.Ref, x.Time, "Alex Carter", x.Phone, $"/ {x.Event}", x.Children, "99.00", "0.00", x.Paid, "0.00", "Confirmed")))
                 + Row($"Totals for {g.Key:dddd dd-MM-yyyy}", g.Sum(x => x.Children), "0.00", "10", "0", "")))
             + "</table>";
 
@@ -106,8 +106,8 @@ public class JustStepSessionsTests
         return result.Data!.Sessions;
     }
 
-    private void Book(string reference, DateOnly day, string time = "10:00AM - 01:30PM", string name = Play, string phone = "07700 900001", int children = 2, int adults = 1) =>
-        _site.Bookings.Add(new Booking(reference, day, time, name, phone, children, adults));
+    private void Book(string reference, DateOnly day, string time = "10:00AM - 01:30PM", string name = Play, string phone = "07700 900001", int children = 2, int adults = 1, string paid = "10.00") =>
+        _site.Bookings.Add(new Booking(reference, day, time, name, phone, children, adults, paid));
 
     private static string Slot(string name, string start, string end, int places) =>
         $$$"""{"name":"{{{name}}}","state":"free","data":{"time_slots":[{"start_time":"{{{start}}}","end_time":"{{{end}}}","max_bookings_allowed":{{{places}}},"current_bookings":0}]}}""";
@@ -122,10 +122,23 @@ public class JustStepSessionsTests
 
         CollectionAssert.AreEquivalent(new ExternalSessionDto[]
         {
-            new(Play, Friday, new(10, 0), new(13, 30), 2, 5, 3, null),
-            new("Disney Disco", Friday, new(19, 0), new(20, 30), 1, 1, 1, null),
-            new(Play, Saturday, new(10, 0), new(13, 30), 1, 4, 3, null)
+            new(Play, Friday, new(10, 0), new(13, 30), 2, 5, 3, null, 20),
+            new("Disney Disco", Friday, new(19, 0), new(20, 30), 1, 1, 1, null, 10),
+            new(Play, Saturday, new(10, 0), new(13, 30), 1, 4, 3, null, 10)
         }, (await SessionsAsync()).ToList());
+    }
+
+    // What was paid, not what was due. One that can't be read would make the total too low, so there's none.
+    [TestMethod]
+    [DataRow("£1,012.50", "1022.50")]
+    [DataRow("0.00", "10")]
+    [DataRow("", null)]
+    public async Task Takings_AreWhatWasPaid(string paid, string? expected)
+    {
+        Book("1", Friday);
+        Book("2", Friday, paid: paid);
+
+        Assert.AreEqual(expected is null ? null : decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), (await SessionsAsync()).Single().Takings);
     }
 
     // A booking's own cell can end in something the customer typed.
@@ -213,7 +226,7 @@ public class JustStepSessionsTests
         Result<ExternalSessionsDto> result = await FetchAsync(Friday, Saturday);
 
         Assert.AreEqual(300, result.Data!.Sessions.Single(x => x.Name == Play).Places);
-        Assert.AreEqual(new ExternalSessionDto("Disney Disco", Friday, new(19, 0), new(20, 30), 0, 0, 0, 120), result.Data.Sessions.Single(x => x.Name == "Disney Disco"));
+        Assert.AreEqual(new ExternalSessionDto("Disney Disco", Friday, new(19, 0), new(20, 30), 0, 0, 0, 120, 0), result.Data.Sessions.Single(x => x.Name == "Disney Disco"));
         CollectionAssert.AreEquivalent(new[] { Friday, Saturday }, result.Data.PlacesDays.ToList());
         Assert.IsFalse(_site.Asked.Any(x => x.Contains("ccc")), "Only their own site is asked.");
         Assert.AreEqual(1, _site.Asked.Count(x => x.Contains("/desk/aaa/")), "The parties desk isn't asked again.");

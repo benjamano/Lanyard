@@ -291,6 +291,8 @@ namespace Lanyard.Infrastructure.DataAccess
             // Existing kiosks and screens get the same defaults as new ones, all of them "no sign-in".
             modelBuilder.Entity<Client>().Property(x => x.SignInWithPin).HasDefaultValue(true).HasSentinel(true);
             modelBuilder.Entity<Client>().Property(x => x.SignInIdleMinutes).HasDefaultValue(2).HasSentinel(2);
+            modelBuilder.Entity<Client>().Property(x => x.NightlyTestAfterRestart).HasDefaultValue(true).HasSentinel(true);
+            modelBuilder.Entity<Client>().Property(x => x.NightlyTestTime).HasDefaultValue(new TimeOnly(4, 30)).HasSentinel(new TimeOnly(4, 30));
             modelBuilder.Entity<ClientProjectionSettings>().Property(x => x.HasInput).HasDefaultValue(true).HasSentinel(true);
 
             modelBuilder.Entity<KioskSignIn>(entity =>
@@ -1184,6 +1186,10 @@ namespace Lanyard.Infrastructure.DataAccess
             modelBuilder.Entity<BookedSession>()
                 .HasIndex(x => new { x.LocationId, x.StartUtc, x.EndUtc, x.Name, x.ExternalSource })
                 .IsUnique();
+
+            modelBuilder.Entity<BookedSession>()
+                .Property(x => x.Takings)
+                .HasPrecision(10, 2);
 
             modelBuilder.Entity<BookedSession>()
                 .HasOne(x => x.Location)

@@ -867,6 +867,10 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Property<DateTime>("StartUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<decimal?>("Takings")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CompanyId");
@@ -1732,6 +1736,25 @@ namespace Lanyard.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<bool>("NightlyTestAfterRestart")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("NightlyTestEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("NightlyTestHandledUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("NightlyTestParts")
+                        .HasColumnType("integer");
+
+                    b.Property<TimeOnly>("NightlyTestTime")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("time without time zone")
+                        .HasDefaultValue(new TimeOnly(4, 30, 0));
+
                     b.Property<string>("Notes")
                         .IsRequired()
                         .HasColumnType("text");
@@ -2278,6 +2301,12 @@ namespace Lanyard.Infrastructure.Migrations
 
                     b.Property<bool>("FlashRequested")
                         .HasColumnType("boolean");
+
+                    b.Property<bool>("IsNightly")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("Parts")
+                        .HasColumnType("integer");
 
                     b.Property<DateTime>("RequestedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -3948,6 +3977,9 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Property<TimeOnly>("OpensAt")
                         .HasColumnType("time without time zone");
 
+                    b.Property<int>("Week")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("LocationId", "DayOfWeek");
@@ -4312,6 +4344,12 @@ namespace Lanyard.Infrastructure.Migrations
 
                     b.Property<int>("ExpectedChildren")
                         .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ExternalBookedAtCheckedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("ExternalBookedAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int?>("ExternalFood")
                         .HasColumnType("integer");

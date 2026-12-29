@@ -4,7 +4,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Lanyard.Tests.Components.Clients;
 
-// Runs video-stream.js itself in Node, with a pretend connection in place of the browser's.
+// Runs video-stream.js and liveCapture.js themselves in Node, with a pretend connection in place of the browser's.
 [TestClass]
 public class VideoStreamScriptTests
 {
@@ -74,6 +74,52 @@ public class VideoStreamScriptTests
     public async Task Stop_CameraThatNeverHadAPicture_LeavesTheNewerOneShowing()
     {
         Assert.AreEqual("second picture, then null", await RunAsync(StoppingAFailedCamera));
+    }
+
+    // The page opens a camera itself, which takes a while, and is given another one meanwhile.
+    private const string ReplacedWhileOpening = """
+        import { startLiveCapture, stopLiveCapture } from './js/liveCapture.js';
+
+        const stopped = [];
+        const opening = {};
+        const open = id => new Promise(done => opening[id] = () => done({
+            name: id,
+            getVideoTracks: () => [],
+            getTracks: () => [{ stop: () => stopped.push(id) }]
+        }));
+        Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { mediaDevices: {
+            enumerateDevices: async () => ['first', 'second'].map(id => ({ kind: 'videoinput', label: id, deviceId: id })),
+            getUserMedia: request => open(request.video.deviceId.exact)
+        } } });
+        const video = { srcObject: null, play: async () => { } };
+        globalThis.document = { getElementById: () => video };
+        globalThis.window = { screen: {} };
+        const asked = async id => { while (!opening[id]) await new Promise(done => setTimeout(done, 1)); };
+
+        const first = startLiveCapture('video', 'first', false);
+        await asked('first');
+        const second = startLiveCapture('video', 'second', false);
+        await asked('second');
+        opening.second();
+        await second;
+        opening.first();
+        await first;
+        const showing = video.srcObject?.name;
+
+        delete opening.first;
+        const third = startLiveCapture('video', 'first', false);
+        await asked('first');
+        stopLiveCapture('video');
+        opening.first();
+        await third;
+
+        console.log(`${showing}, then ${video.srcObject}; stopped ${stopped.join(', ')}`);
+        """;
+
+    [TestMethod]
+    public async Task StartLiveCapture_ReplacedWhileOpening_LeavesTheNewerOneShowing()
+    {
+        Assert.AreEqual("second, then null; stopped first, second, first", await RunAsync(ReplacedWhileOpening));
     }
 
     private static async Task<string> RunAsync(string script)

@@ -44,5 +44,8 @@ public enum NotificationTopic
 
     // Someone asked for their account to be deleted (AccountDeletionService). Admins only, as the
     // alert is company-wide.
-    AccountDeletionRequested = 27
+    AccountDeletionRequested = 27,
+
+    // A kiosk failed its nightly self-test. Raised as an operations alert.
+    KioskSelfTestFailed = 28
 }

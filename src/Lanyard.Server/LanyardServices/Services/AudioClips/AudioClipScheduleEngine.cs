@@ -1,3 +1,4 @@
+using Lanyard.Application.Services.Locations;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.DTO;
@@ -56,22 +57,14 @@ public class AudioClipScheduleEngine(
 
             List<int> locationIds = schedules.Select(x => x.LocationId).Distinct().ToList();
 
-            Dictionary<int, List<LocationOpeningHours>> hoursByLocation = (await ctx.LocationOpeningHours
-                    .AsNoTracking()
-                    .TagWith("Opening hours of the locations with due schedules")
-                    .TagWithCallSite()
-                    .Where(x => locationIds.Contains(x.LocationId) && x.IsActive)
-                    .ToListAsync(ct))
-                .GroupBy(x => x.LocationId)
-                .ToDictionary(x => x.Key, x => x.ToList());
+            DateOnly today = DateOnly.FromDateTime(venueLocal);
+            Dictionary<int, OpeningCalendar> openings = await ctx.OpeningCalendarsAsync(locationIds, today.AddDays(-1), today, cancellationToken: ct);
 
             List<(AudioClipSchedule Schedule, DateTime At)> due = [];
 
             foreach (AudioClipSchedule schedule in schedules)
             {
-                List<LocationOpeningHours> hours = hoursByLocation.GetValueOrDefault(schedule.LocationId) ?? [];
-
-                if (AudioClipScheduleRules.DueAt(schedule, hours, venueLocal) is not DateTime at)
+                if (AudioClipScheduleRules.DueAt(schedule, openings.For(schedule.LocationId), venueLocal) is not DateTime at)
                 {
                     continue;
                 }

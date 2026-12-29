@@ -26,6 +26,8 @@ public record KioskChoice(string Id, string Name, bool Missing);
 
 public record KioskRestartPlan(bool On, string Every, string Unit, string? Time);
 
+public record KioskNightlyTest(bool On, bool AfterRestart, [property: Description("Used when AfterRestart is false")] string? Time, IReadOnlyList<string> Parts);
+
 public record KioskOffline(bool On, string AfterSeconds, string CacheMb);
 
 public record KioskEqualiser(int BassDb, int MidDb, int TrebleDb);
@@ -40,7 +42,7 @@ public record KioskStaffSignIn(bool On, bool WithPin, bool WithQr, int SignOutAf
 public record KioskUpdates(string Ring, string? PinnedVersion, string? RunningVersion, string? TargetVersion, string? Problem);
 
 public record KioskSettingsInfo(
-    Guid Id, string Name, int? LocationId, string? PartyRoom, KioskRestartPlan AutoRestart, KioskOffline Offline, string MusicCacheMb,
+    Guid Id, string Name, int? LocationId, string? PartyRoom, KioskRestartPlan AutoRestart, KioskNightlyTest NightlyTest, KioskOffline Offline, string MusicCacheMb,
     string? AudioDeviceId, KioskEqualiser Equaliser, string? DmxDeviceId, KioskStaffSignIn StaffSignIn, KioskLaser LaserTag, KioskUpdates Updates,
     IReadOnlyList<KioskChoice> Locations, IReadOnlyList<KioskChoice> AudioDevices, IReadOnlyList<KioskChoice> DmxDevices, IReadOnlyList<KioskChoice> NetworkCards,
     IReadOnlyList<string> VersionsToPin, List<string> Problems);
@@ -141,6 +143,10 @@ public class KioskTools(
         [Description("How many units between restarts, 1 to 365.")] int? restartEvery = null,
         [Description("Day, Week or Month")] string? restartUnit = null,
         [Description("HH:mm")] string? restartTime = null,
+        [Description("Test the kiosk every night. Failures raise an alert. See lanyard_kiosks_self_test_history for the results.")] bool? nightlyTest = null,
+        [Description("Test 5 minutes after the scheduled restart. Without a scheduled restart, or when false, it tests at nightlyTestTime.")] bool? nightlyTestAfterRestart = null,
+        [Description("HH:mm")] string? nightlyTestTime = null,
+        [Description("What it tests: any of Speakers, Lights, LaserTag, Shows, Screens, Camera, Beep and Flash. Beep needs Speakers and Flash needs Lights. Replaces the whole list.")] List<string>? nightlyTestParts = null,
         [Description("Keep playing its shows when it loses the server.")] bool? offlineOn = null,
         int? offlineAfterSeconds = null,
         int? offlineCacheMb = null,
@@ -183,6 +189,11 @@ public class KioskTools(
             RestartEvery = restartEvery?.ToString() ?? saved.RestartEvery,
             RestartUnit = restartUnit is null ? saved.RestartUnit : AgentCaller.ParseEnum<RestartIntervalUnit>(restartUnit, nameof(restartUnit)),
             RestartTime = restartTime is null ? saved.RestartTime : AgentCaller.ParseTime(restartTime, nameof(restartTime)),
+            NightlyTest = nightlyTest ?? saved.NightlyTest,
+            // A time on its own means that time, as on the page.
+            NightlyTestAfterRestart = nightlyTestAfterRestart ?? (nightlyTestTime is null && saved.NightlyTestAfterRestart),
+            NightlyTestTime = nightlyTestTime is null ? saved.NightlyTestTime : AgentCaller.ParseTime(nightlyTestTime, nameof(nightlyTestTime)),
+            NightlyTestParts = nightlyTestParts is null ? saved.NightlyTestParts : AgentKiosks.SelfTestPartsOf(nightlyTestParts),
             OfflineEnabled = offlineOn ?? saved.OfflineEnabled,
             OfflineAfterSeconds = offlineAfterSeconds?.ToString() ?? saved.OfflineAfterSeconds,
             OfflineCacheMb = offlineCacheMb?.ToString() ?? saved.OfflineCacheMb,
@@ -216,6 +227,11 @@ public class KioskTools(
         if (restartEvery is not null && wanted.RestartUnit == RestartIntervalUnit.Month)
         {
             throw new McpException("Monthly restarts happen every month, so leave restartEvery out.");
+        }
+
+        if (!wanted.NightlyTest && (nightlyTestAfterRestart is not null || nightlyTestTime is not null || nightlyTestParts is not null))
+        {
+            throw new McpException("The nightly self-test is off. Pass nightlyTest true to change how it works.");
         }
 
         if (!wanted.OfflineEnabled && (offlineAfterSeconds is not null || offlineCacheMb is not null))
@@ -408,6 +424,7 @@ public class KioskTools(
 
         return new KioskSettingsInfo(id, x.Name, x.LocationId, x.PartyRoom,
             new KioskRestartPlan(x.AutoRestart, x.RestartEvery, x.RestartUnit.ToString(), x.RestartTime?.ToString("HH:mm")),
+            new KioskNightlyTest(x.NightlyTest, x.AutoRestart && x.NightlyTestAfterRestart, x.NightlyTestTime?.ToString("HH:mm"), AgentKiosks.Names(x.NightlyTestParts) ?? []),
             new KioskOffline(x.OfflineEnabled, x.OfflineAfterSeconds, x.OfflineCacheMb), x.MusicCacheMb, x.AudioDeviceId,
             new KioskEqualiser(x.Equaliser.BassDb, x.Equaliser.MidDb, x.Equaliser.TrebleDb), x.DmxDeviceId?.ToString(),
             new KioskStaffSignIn(x.SignIn, x.SignInWithPin, x.SignInWithQr, x.SignInIdleMinutes,

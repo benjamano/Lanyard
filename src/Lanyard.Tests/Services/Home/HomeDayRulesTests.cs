@@ -28,7 +28,7 @@ public class HomeDayRulesTests
     {
         LocationOpeningHours[] hours = [Hours(DayOfWeek.Sunday, 10, 18), Hours(DayOfWeek.Tuesday, 12, 19)];
 
-        HomeOpening opening = HomeDayRules.OpeningOn(_day, hours, [Closed(_day.AddDays(1))]);
+        HomeOpening opening = HomeDayRules.OpeningOn(_day, new(hours, [Closed(_day.AddDays(1))]));
 
         Assert.IsNull(opening.OpensUtc);
         Assert.AreEqual("Closed today. Opens on Tuesday at 12:00", HomeDayRules.DescribeOpening(opening, At(10)));
@@ -37,7 +37,7 @@ public class HomeDayRulesTests
     [TestMethod]
     public void OpeningOn_ClosingAfterMidnight_ClosesTheNextDay()
     {
-        HomeOpening opening = HomeDayRules.OpeningOn(_day, [Hours(DayOfWeek.Saturday, 18, 2)], []);
+        HomeOpening opening = HomeDayRules.OpeningOn(_day, new([Hours(DayOfWeek.Saturday, 18, 2)], []));
 
         Assert.AreEqual(At(26), opening.ClosesUtc);
     }
@@ -48,7 +48,7 @@ public class HomeDayRulesTests
     [DataRow(21, "Closed at 20:00")]
     public void DescribeOpening_FollowsTheClock(int hour, string expected)
     {
-        HomeOpening opening = HomeDayRules.OpeningOn(_day, [Hours(DayOfWeek.Saturday, 10, 20)], []);
+        HomeOpening opening = HomeDayRules.OpeningOn(_day, new([Hours(DayOfWeek.Saturday, 10, 20)], []));
 
         Assert.AreEqual(expected, HomeDayRules.DescribeOpening(opening, At(hour)));
     }
@@ -56,7 +56,7 @@ public class HomeDayRulesTests
     [TestMethod]
     public void DescribeOpening_WithNoHoursAtAll_SaysSo()
     {
-        Assert.AreEqual("Opening hours not set", HomeDayRules.DescribeOpening(HomeDayRules.OpeningOn(_day, [], []), At(10)));
+        Assert.AreEqual("Opening hours not set", HomeDayRules.DescribeOpening(HomeDayRules.OpeningOn(_day, new([], [])), At(10)));
     }
 
     [TestMethod]

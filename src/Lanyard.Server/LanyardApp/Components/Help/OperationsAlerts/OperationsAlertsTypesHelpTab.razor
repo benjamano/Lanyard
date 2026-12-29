@@ -2,7 +2,7 @@
     <HelpSection Title="Kiosk offline (Critical)">
         <FluentText>
             A kiosk stopped responding, or was shut down and hasn't come back, for long enough to count as down. It's only
-            raised during the location's opening hours, and clears when the kiosk is back online.
+            raised during the location's opening hours, never on a day marked closed, and clears when the kiosk is back online.
         </FluentText>
     </HelpSection>
 
@@ -11,6 +11,14 @@
             A kiosk has reported a problem for at least 10 minutes during opening hours, such as low disk space, high
             CPU or memory, or its DMX lighting device not open. The alert lists the problems. It clears once the kiosk
             reports itself healthy.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Kiosk self-test failed (Warning)">
+        <FluentText>
+            A kiosk set to test itself every night found a problem. The alert says what failed. It clears when
+            what failed is tested again and passes, at night or by an Admin, or when the nightly test is turned off. There's no alert
+            for a night that was skipped.
         </FluentText>
     </HelpSection>
 

@@ -33,8 +33,9 @@ internal sealed class SoundRecording
     private readonly double[] _loudness;
     private readonly double _silentBelow;
 
-    public SoundRecording(float[] samples, int sampleRate)
+    public SoundRecording(float[] samples, int sampleRate, TimeSpan lost = default)
     {
+        Lost = lost;
         _samples = samples;
         _sampleRate = sampleRate;
 
@@ -57,6 +58,9 @@ internal sealed class SoundRecording
         double typical = audible.Length == 0 ? 0 : audible[audible.Length / 2];
         _silentBelow = Math.Max(NoMusicLoudness, typical * SilentShareOfMusic);
     }
+
+    /// <summary>How much Windows threw away because the recorder didn't keep up.</summary>
+    public TimeSpan Lost { get; }
 
     public TimeSpan Length => TimeSpan.FromSeconds((double)_samples.Length / _sampleRate);
 

@@ -119,6 +119,14 @@ public class SelfTestRulesTests
         Assert.AreEqual(code, check.Code);
     }
 
+    [TestMethod]
+    public void EvaluateAudio_BeepNotPicked_HasNoRow()
+    {
+        List<KioskSelfTestCheckDTO> checks = EvaluateAudio(new AudioFacts(Tv.Id, Tv.Name, [Tv], Tv.Id, SelfTestToneResult.NotRequested, null));
+
+        CollectionAssert.AreEqual(new[] { SelfTestCheckKeys.AudioDevice, SelfTestCheckKeys.AudioDefault }, checks.Select(x => x.Key).ToArray());
+    }
+
     // ---- DMX ----
 
     private static DmxFacts Dmx(
@@ -286,6 +294,21 @@ public class SelfTestRulesTests
         Assert.AreEqual(SelfTestOutcome.Warn, betweenGames.Outcome);
         Assert.AreEqual(SelfTestCodes.NoGamePackets, betweenGames.Code);
         StringAssert.Contains(betweenGames.Detail, "20 min ago");
+    }
+
+    [TestMethod]
+    public void EvaluateCapture_AtNight_SilenceIsNotAFault_ButAMissingCardIs()
+    {
+        CaptureFacts silent = Capture(lastPacket: Now.AddHours(-8), lastGame: Now.AddHours(-8)) with { ExpectGameMessages = false };
+        List<KioskSelfTestCheckDTO> checks = EvaluateCapture(silent, Now);
+
+        Assert.AreEqual(SelfTestOutcome.Pass, Get(checks, SelfTestCheckKeys.CaptureNic).Outcome);
+        Assert.AreEqual(SelfTestOutcome.Pass, Get(checks, SelfTestCheckKeys.CaptureRunning).Outcome);
+        KioskSelfTestCheckDTO traffic = Get(checks, SelfTestCheckKeys.CaptureTraffic);
+        Assert.AreEqual(SelfTestOutcome.Skipped, traffic.Outcome);
+        Assert.AreEqual(SelfTestCodes.BoxMayBeOff, traffic.Code);
+
+        Assert.AreEqual(SelfTestOutcome.Fail, Get(EvaluateCapture(silent with { PreferredMacAddress = "DE:AD:BE:EF:00:01" }, Now), SelfTestCheckKeys.CaptureNic).Outcome);
     }
 
     [TestMethod]

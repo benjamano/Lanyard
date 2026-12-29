@@ -290,7 +290,7 @@
 }
 
 .is-new .heatmap-hour-row {
-    grid-template-columns: 44px minmax(0, 1fr) auto;
+    grid-template-columns: 44px minmax(0, 1fr) 48px;
     grid-template-areas: "label bar value";
     align-items: center;
     gap: 10px;
@@ -320,6 +320,7 @@
     grid-area: value;
     display: inline-flex;
     align-items: center;
+    justify-content: space-between;
     gap: 6px;
     font-variant-numeric: tabular-nums;
 }

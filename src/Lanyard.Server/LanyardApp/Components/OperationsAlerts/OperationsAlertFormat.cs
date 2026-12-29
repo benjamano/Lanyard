@@ -15,6 +15,7 @@ public static class OperationsAlertFormat
     {
         OperationsAlertType.KioskOffline => "Kiosk offline",
         OperationsAlertType.KioskNeedsAttention => "Kiosk needs attention",
+        OperationsAlertType.KioskSelfTestFailed => "Kiosk self-test failed",
         OperationsAlertType.AutomationRuleFailed => "Automation rule failed",
         OperationsAlertType.MissedClockIn => "Missed clock-in",
         OperationsAlertType.TrainingOverdue => "Training overdue",
@@ -30,7 +31,7 @@ public static class OperationsAlertFormat
 
     public static string Icon(OperationsAlertType type) => type switch
     {
-        OperationsAlertType.KioskOffline or OperationsAlertType.KioskNeedsAttention => "monitor",
+        OperationsAlertType.KioskOffline or OperationsAlertType.KioskNeedsAttention or OperationsAlertType.KioskSelfTestFailed => "monitor",
         OperationsAlertType.AutomationRuleFailed => "workflow",
         OperationsAlertType.MissedClockIn => "clock",
         OperationsAlertType.TrainingOverdue => "graduation-cap",
@@ -58,6 +59,7 @@ public static class OperationsAlertFormat
     public static string LinkLabel(OperationsAlertType type) => type switch
     {
         OperationsAlertType.KioskOffline or OperationsAlertType.KioskNeedsAttention => "Open clients",
+        OperationsAlertType.KioskSelfTestFailed => "Open self-test",
         OperationsAlertType.AutomationRuleFailed => "Open automation",
         OperationsAlertType.MissedClockIn => "Open timesheets",
         OperationsAlertType.TrainingOverdue or OperationsAlertType.StaffDocumentExpiring or OperationsAlertType.StaffDocumentExpired => "Open compliance",
@@ -88,7 +90,7 @@ public static class OperationsAlertFormat
 
         // Only a failure that keeps happening says something by its count. Training, documents and
         // missed clock-ins are re-checked by a sweep, so their count is just how often it looked.
-        bool countMeansSomething = alert.Type is OperationsAlertType.AutomationRuleFailed or OperationsAlertType.KioskNeedsAttention;
+        bool countMeansSomething = alert.Type is OperationsAlertType.AutomationRuleFailed or OperationsAlertType.KioskNeedsAttention or OperationsAlertType.KioskSelfTestFailed;
 
         return countMeansSomething && alert.OccurrenceCount > 1
             ? $"{raised} · seen {alert.OccurrenceCount} times, last {Ago(alert.LastSeenAtUtc, nowUtc)}"

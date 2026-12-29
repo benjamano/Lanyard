@@ -398,6 +398,8 @@ public class PartyRoomAssignerTests
         await SwitchOnAsync(options, location);
         ISystemDbContextFactory factory = SchedulingTestHelpers.GetFactory(options);
         Mock<IJustStepClient> client = new();
+        client.Setup(c => c.FetchBookedDatesAsync(It.IsAny<JustStepVisit>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<IReadOnlyDictionary<string, DateTime>>.Ok(new Dictionary<string, DateTime>()));
         BookingImportService import = new(factory, factory, client.Object, new Mock<IOperationsAlertWriter>().Object, new PassThroughProtector(),
             TimeProvider.System, NullLogger<BookingImportService>.Instance, roomAssigner: Assigner());
         Result<BookingImportSettingsView> saved = await import.SaveSettingsAsync(SchedulingTestHelpers.AdminScope,

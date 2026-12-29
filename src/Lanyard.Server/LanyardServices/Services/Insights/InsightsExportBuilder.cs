@@ -8,7 +8,8 @@ namespace Lanyard.Application.Services.Insights;
 // One CSV row per venue hour that was open or had anything in it. Deliberately aggregate only:
 // no staff or party names, no contact details or allergies, and no pay or prices, so the file is
 // safe to pass around. The party columns go on the end, so a spreadsheet built on the old columns
-// keeps working, and only appear for a company using Parties.
+// keeps working, and only appear for a company using Parties. The session column goes after those, for a
+// location whose sessions are brought in.
 public static class InsightsExportBuilder
 {
     public static readonly string[] Header =
@@ -21,7 +22,13 @@ public static class InsightsExportBuilder
         "Walk-in games", "Party games", "Parties on", "Expected children"
     ];
 
-    public static string[] HeaderFor(InsightsSummary summary) => summary.HasPartyData ? [.. Header, .. PartyHeader] : Header;
+    public static readonly string[] SessionHeader =
+    [
+        "Booked into sessions"
+    ];
+
+    public static string[] HeaderFor(InsightsSummary summary) =>
+        [.. Header, .. summary.HasPartyData ? PartyHeader : [], .. summary.HasSessionData ? SessionHeader : []];
 
     public static byte[] Build(InsightsSummary summary)
     {
@@ -55,6 +62,11 @@ public static class InsightsExportBuilder
                     CsvWriter.Number(slot.Parties),
                     CsvWriter.Number(slot.ExpectedChildren)
                 ]);
+            }
+
+            if (summary.HasSessionData)
+            {
+                row.Add(slot.BookedPeople is int booked ? CsvWriter.Number(booked) : string.Empty);
             }
 
             CsvWriter.AppendRow(csv, row);
