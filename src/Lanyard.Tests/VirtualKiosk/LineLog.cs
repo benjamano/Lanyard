@@ -30,6 +30,14 @@ internal sealed class LineLog : IDisposable
         }
     }
 
+    public bool Has(string text)
+    {
+        lock (_lock)
+        {
+            return _lines.Any(line => line.Contains(text, StringComparison.Ordinal));
+        }
+    }
+
     public void Add(string line)
     {
         lock (_lock)
@@ -95,7 +103,7 @@ internal sealed class LineLog : IDisposable
     {
         lock (_lock)
         {
-            return _lines.Skip(after).Any(x => x.Contains(text, StringComparison.OrdinalIgnoreCase));
+            return _lines.Any(x => x.Contains(text, StringComparison.OrdinalIgnoreCase));
         }
     }
 

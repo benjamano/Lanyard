@@ -177,6 +177,9 @@ public abstract class VirtualKioskScenario
 
     private protected int ServerLogSoFar => _logs["server"].Count;
 
+    // Either end of a camera's connection tells the server when it's made.
+    private protected bool CameraHasConnected => _logs["server"].Has("[connection]: connected");
+
     // Closes the camera's window, and comes back once the server has let go of it. Screens showing it
     // are told at once, and try again a few seconds later.
     private protected async Task UnplugCameraAsync(FakeCamera camera, Guid clientId)

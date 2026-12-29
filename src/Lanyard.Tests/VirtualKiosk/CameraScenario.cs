@@ -106,13 +106,18 @@ public class CameraScenario : VirtualKioskScenario
         await PlugInCameraAsync(clientId, videoBlocked: true);
 
         await ShowScenesAsync(clientId, [CameraScene(clientId)]);
-        await WaitUntilAsync("the screen to say why there's no picture", TimeSpan.FromSeconds(90), () => Task.FromResult(HasWords()));
+        await WaitUntilAsync("the screen to say why there's no picture", TimeSpan.FromSeconds(90), () =>
+        {
+            CheckStillBlocked();
+            return Task.FromResult(HasWords());
+        });
 
         // Long enough for it to have tried again twice.
         DateTime said = DateTime.UtcNow;
         while (DateTime.UtcNow - said < TimeSpan.FromSeconds(45))
         {
             await Task.Delay(TimeSpan.FromSeconds(1));
+            CheckStillBlocked();
             Assert.IsTrue(HasWords(), $"The screen went black {(DateTime.UtcNow - said).TotalSeconds:0} seconds after it said why there's no picture.");
         }
 
@@ -147,6 +152,15 @@ public class CameraScenario : VirtualKioskScenario
         DateTime back = DateTime.UtcNow;
         await SeeCameraAsync("The camera has its power back");
         Note($"The camera was on screen {(DateTime.UtcNow - back).TotalSeconds:0} seconds after its power came back.");
+    }
+
+    // If the picture gets through, the scenario hasn't tried what it's here to try.
+    private void CheckStillBlocked()
+    {
+        if (CameraHasConnected)
+        {
+            throw new VirtualKioskException("The pretend camera connected, so its video was never blocked on this PC. That's a fault in this scenario (see FakeCamera), not in Lanyard.");
+        }
     }
 
     // On a black screen, where a camera would be.
