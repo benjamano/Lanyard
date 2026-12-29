@@ -403,6 +403,15 @@ namespace Lanyard.Tests.Services.VideoStreaming
 
         // The publisher page (video-stream.js) doesn't finish starting a session until the server has
         // taken its offer, so whatever the offer waits for, the start waits for.
+        private Mock<IVideoPublisherHandle> CreatePublisherThatSendsOffers(Guid clientId)
+        {
+            Mock<IVideoPublisherHandle> publisherMock = CreatePublisherMock(clientId);
+            publisherMock
+                .Setup(p => p.StartSessionAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<int>(), It.IsAny<int>()))
+                .Returns((Guid sessionId, string _, bool _, int _, int _) => _service.PublisherSendOfferAsync(sessionId, "offer"));
+            return publisherMock;
+        }
+
         private (Mock<IVideoPublisherHandle> Publisher, TaskCompletionSource Hangs) CreatePublisherThatHangs(Guid clientId, bool sendsOffer = false)
         {
             TaskCompletionSource hangs = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -418,15 +427,6 @@ namespace Lanyard.Tests.Services.VideoStreaming
                     await hangs.Task;
                 });
             return (mock, hangs);
-        }
-
-        private Mock<IVideoPublisherHandle> CreatePublisherThatSendsOffers(Guid clientId)
-        {
-            Mock<IVideoPublisherHandle> publisherMock = CreatePublisherMock(clientId);
-            publisherMock
-                .Setup(p => p.StartSessionAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<int>(), It.IsAny<int>()))
-                .Returns((Guid sessionId, string _, bool _, int _, int _) => _service.PublisherSendOfferAsync(sessionId, "offer"));
-            return publisherMock;
         }
 
         // A kiosk page whose app was restarted: calls into it hang until Blazor gives up on them.
@@ -606,6 +606,39 @@ namespace Lanyard.Tests.Services.VideoStreaming
             newMock.Verify(p => p.StartSessionAsync(result.Data, "Webcam 1", false, 1920, 1080), Times.Once);
             deadMock.Verify(p => p.StartSessionAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<int>(), It.IsAny<int>()), Times.Exactly(goesWhileStarting ? 1 : 0));
             _clientServiceMock.Verify(c => c.StartVideoPublisherOnClientAsync(clientId, It.IsAny<string>()), Times.Once);
+        }
+
+        [TestMethod]
+        public async Task ViewerThatLeft_DoesNotHaveTheKioskOpenItsCameraAgain()
+        {
+            Guid clientId = Guid.NewGuid();
+            (Mock<IVideoPublisherHandle> deadMock, _) = CreatePublisherThatHangs(clientId);
+            RegisterPublisherWithToken(deadMock.Object);
+            using CancellationTokenSource left = new();
+            Task<Result<Guid>> asked = _service.CreateStaffSessionAsync(clientId, "Webcam 1", false, 1280, 720, Mock.Of<IVideoViewerHandle>(), left.Token);
+
+            await left.CancelAsync();
+            deadMock.Setup(p => p.HasGone).Returns(true);
+
+            Assert.IsFalse((await asked.WaitAsync(TimeSpan.FromSeconds(5))).IsSuccess);
+            _clientServiceMock.Verify(c => c.StartVideoPublisherOnClientAsync(It.IsAny<Guid>(), It.IsAny<string>()), Times.Never);
+        }
+
+        [TestMethod]
+        public async Task OldCameraPage_ThrownAwayAfterBeingReplaced_IsNotALostCamera()
+        {
+            Guid clientId = Guid.NewGuid();
+            Mock<IVideoPublisherHandle> oldMock = CreatePublisherMock(clientId);
+            RegisterPublisherWithToken(oldMock.Object);
+            Mock<IVideoViewerHandle> viewerMock = new();
+            Result<Guid> old = await CreateSessionAsync(clientId, Guid.NewGuid(), viewerMock.Object);
+            RegisterPublisherWithToken(CreatePublisherMock(clientId).Object);
+            await CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>());
+
+            _service.UnregisterPublisher(oldMock.Object);
+
+            _events.Verify(x => x.CameraLost(It.IsAny<Guid>(), It.IsAny<string>()), Times.Never);
+            viewerMock.Verify(v => v.SessionEndedAsync(old.Data, "Video source disconnected."), Times.Once);
         }
 
         // Its viewer has a connection to the old page by now, and has to close that before the next.

@@ -418,7 +418,7 @@
         });
     }
 
-    private async Task ConnectWatchdogAsync(int generation)
+    private async Task ConnectWatchdogAsync(int generation, bool offered = false)
     {
         try
         {
@@ -433,6 +433,14 @@
         {
             if (generation != _generation || _state != ViewState.Connecting || _disposeCts.IsCancellationRequested)
             {
+                return;
+            }
+
+            // A slow camera's offer can come near the end, and its connection needs time of its own.
+            // The browser gives up on that sooner than this does.
+            if (_connectedSessionId is not null && !offered)
+            {
+                _ = ConnectWatchdogAsync(generation, offered: true);
                 return;
             }
 

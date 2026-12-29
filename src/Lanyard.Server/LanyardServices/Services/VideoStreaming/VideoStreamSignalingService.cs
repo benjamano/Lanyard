@@ -76,7 +76,9 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
     {
         // Only deregister if this exact instance is still current; a relaunched publisher
         // page must not be evicted by the old circuit's dispose.
-        if (_publishers.TryGetValue(publisher.ClientId, out IVideoPublisherHandle? current) && ReferenceEquals(current, publisher))
+        bool wasCurrent = _publishers.TryGetValue(publisher.ClientId, out IVideoPublisherHandle? current) && ReferenceEquals(current, publisher);
+
+        if (wasCurrent)
         {
             _publishers.TryRemove(publisher.ClientId, out _);
         }
@@ -88,7 +90,13 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
             if (_sessions.TryRemove(session.SessionId, out _))
             {
                 session.FailedWith = "Video source disconnected.";
-                kioskEvents.CameraLost(session.SourceClientId, session.DeviceName);
+
+                // An old page can be thrown away minutes after a new one took over, with the camera working.
+                if (wasCurrent)
+                {
+                    kioskEvents.CameraLost(session.SourceClientId, session.DeviceName);
+                }
+
                 _ = NotifyViewerSessionEndedAsync(session, "Video source disconnected.");
             }
         }
@@ -171,6 +179,12 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
                 {
                     _sessions.TryRemove(sessionId, out _);
                     _ = AbandonStartAsync(session, starting);
+
+                    // Nobody is waiting for it any more, so don't have the kiosk open its camera again.
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        return Result<Guid>.Fail("The video session request was cancelled.");
+                    }
 
                     // With an offer, the viewer has a connection to the old page to close before it asks again.
                     return session.Offered

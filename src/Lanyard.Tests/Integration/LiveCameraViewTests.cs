@@ -510,6 +510,8 @@ public class LiveCameraViewTests
         await started.AnswerAsync(first);
         await started.OfferAsync(first);
         await started.EndWaitAsync(0);
+        Assert.IsTrue(started.ShowsStarting(), "A slow camera was cut off just as it was connecting.");
+        await started.EndWaitAsync(1);
 
         await using CameraStage<LiveCameraView> silent = new(_factory, Kiosk);
         await silent.ShowAsync(ViewOf("First"));
