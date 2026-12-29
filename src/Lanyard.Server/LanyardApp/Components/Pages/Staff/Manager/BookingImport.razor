@@ -9,6 +9,7 @@
 @using Lanyard.Infrastructure.DTO.Scheduling
 
 @inject IBookingImportService _bookingImportService
+@inject Lanyard.App.Components.Layout.Staff.Shell.ShellNavState _shell
 
 <PageTitle>Booking import</PageTitle>
 
@@ -464,6 +465,7 @@ else
             }
 
             settings = result.Data;
+            _shell.RaiseSessionsSwitched();
             _enabled = settings.Enabled;
             _username = settings.Username;
             _frequencyHours = settings.FrequencyHours;

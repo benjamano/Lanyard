@@ -15,6 +15,7 @@
 @inject Lanyard.Application.Services.Chat.IChatModerationService ChatModeration
 @inject ICompanyFeatureService CompanyFeatures
 @inject IFileLibraryService FileLibrary
+@inject Lanyard.Application.Services.BookingImport.IBookingImportService BookingImport
 @inject Lanyard.Application.Services.OperationsAlerts.IOperationsAlertService OperationsAlerts
 @inject Lanyard.Application.Services.OperationsAlerts.IOperationsAlertEventBus OperationsAlertEvents
 @inject ShellNavState Shell
@@ -179,6 +180,9 @@
     private bool _canManageDmx;
     private bool _canManageFiles;
     private bool _hasSharedFiles;
+
+    // Whether booked sessions come in at a location this person can choose; without them there's nothing for the Sessions page to show.
+    private bool _sessionsOn;
     private bool _canPostAnnouncements;
     private bool _canPlayAudioClips;
     private string? _displayName;
@@ -204,7 +208,7 @@
 
     // What the menu was drawn from in the first HTML, so it's all there the moment the page goes live.
     private sealed record MenuData(IReadOnlySet<CompanyFeature> HiddenFeatures, bool HasSharedFiles, string? DisplayName,
-        int UnreadChat, int PendingTimeOff, int PendingShiftRequests, int OpenAlerts, int OpenChatReports, int UnreviewedFeedback);
+        int UnreadChat, int PendingTimeOff, int PendingShiftRequests, int OpenAlerts, int OpenChatReports, int UnreviewedFeedback, bool SessionsOn);
 
     [PersistentState(RestoreBehavior = RestoreBehavior.SkipLastSnapshot)]
     public string? MenuKey { get; set; }
@@ -280,6 +284,7 @@
             _openAlerts = drawn.OpenAlerts;
             _openChatReports = drawn.OpenChatReports;
             _unreviewedFeedback = drawn.UnreviewedFeedback;
+            _sessionsOn = drawn.SessionsOn;
             ChatUnread.StartFrom(drawn.UnreadChat);
 
             // The counts are still read again below, in case one changed before this was listening.
@@ -309,6 +314,16 @@
 
             if (_isManager)
             {
+                if (Has(CompanyFeature.Parties))
+                {
+                    if (drawn is null)
+                    {
+                        await RefreshSessionsOnAsync();
+                    }
+
+                    Shell.SessionsSwitched += OnSessionsSwitched;
+                }
+
                 if (Has(CompanyFeature.StaffScheduling))
                 {
                     await RefreshPendingTimeOffAsync();
@@ -350,7 +365,7 @@
         if (!RendererInfo.IsInteractive)
         {
             MenuKey = Handoff.Leave(user, new MenuData(_hiddenFeatures, _hasSharedFiles, _displayName, ChatUnread.Count,
-                _pendingTimeOff, _pendingShiftRequests, _openAlerts, _openChatReports, _unreviewedFeedback));
+                _pendingTimeOff, _pendingShiftRequests, _openAlerts, _openChatReports, _unreviewedFeedback, _sessionsOn));
         }
 
         Publish();
@@ -406,7 +421,7 @@
             mine.Add(new("Checklists", "/checklists", "list-checks", NavLinkMatch.All, Keywords: "tasks opening closing"));
         }
 
-        // Managers find it with the rest of Parties.
+        // Managers open it from the Parties page.
         if (Has(CompanyFeature.Parties) && !_isManager)
         {
             mine.Add(new("Party day", "/party-day", "party-popper", Keywords: "parties today late food laser"));
@@ -490,22 +505,29 @@
 
             if (Has(CompanyFeature.Parties))
             {
-                List<NavItem> parties =
+                List<NavItem> bookings =
                 [
-                    new("Parties", "/manage/parties", "party-popper", NavLinkMatch.All, Keywords: "bookings what's on today diary"),
-                    new("Party day", "/party-day", "party-popper", Keywords: "today late food laser running"),
-                    new("Book a party", "/manage/parties/new", "party-popper"),
-                    new("Printouts", "/manage/parties/printouts", "party-popper", Keywords: "print cards")
+                    new("Parties", "/manage/parties", "party-popper", NavLinkMatch.All, Keywords: "bookings what's on today diary")
+                    {
+                        ListIcon = "party-popper",
+                        // Both are buttons on the Parties page.
+                        Contents =
+                        [
+                            new("Party day", "/party-day", "party-popper", Keywords: "today late food laser running") { ListIcon = "party-popper" },
+                            new("Book a party", "/manage/parties/new", "party-popper") { ListIcon = "plus" }
+                        ]
+                    }
                 ];
 
-                if (_isAdmin)
+                if (_sessionsOn)
                 {
-                    parties.Add(new("Booking import", "/manage/booking-import", "party-popper", Keywords: "just step"));
+                    bookings.Add(new("Sessions", "/manage/sessions", "calendar-days", Keywords: "booked open play tickets just step") { ListIcon = "ticket" });
                 }
 
-                parties.Add(new("Party settings", "/manage/parties/settings", "party-popper"));
+                bookings.Add(new("Printouts", "/manage/parties/printouts", "party-popper", Keywords: "print cards") { ListIcon = "file-text" });
+                bookings.Add(SetUpPages.Bookings(_isAdmin));
 
-                management.Add(new("Parties", "group:parties", "party-popper", Children: parties));
+                management.Add(new("Bookings", "group:bookings", "calendar-check", Children: bookings));
             }
 
             List<NavItem> people =
@@ -651,6 +673,21 @@
 
     private void OnShellChanged() => _ = InvokeAsync(StateHasChanged);
 
+    private async Task RefreshSessionsOnAsync()
+    {
+        Result<LocationScope> scope = await _currentLocationContext.GetScopeAsync();
+        _sessionsOn = scope.Data is not null && (await BookingImport.GetSessionLocationIdsAsync(scope.Data)).Data is { Count: > 0 };
+    }
+
+    private void OnSessionsSwitched()
+    {
+        _ = InvokeAsync(async () =>
+        {
+            await RefreshSessionsOnAsync();
+            Publish();
+        });
+    }
+
     private async Task RefreshPendingTimeOffAsync()
     {
         Result<LocationScope> scope = await _currentLocationContext.GetScopeAsync();
@@ -734,6 +771,7 @@
     {
         NavigationManager.LocationChanged -= OnLocationChanged;
         Shell.Changed -= OnShellChanged;
+        Shell.SessionsSwitched -= OnSessionsSwitched;
         TimeOffEventBus.OnChanged -= OnTimeOffChanged;
         ShiftClaimEventBus.OnChanged -= OnShiftClaimsChanged;
         ChatUnread.Changed -= OnChatUnreadChanged;

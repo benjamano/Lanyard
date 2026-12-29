@@ -1,0 +1,97 @@
+@* A week of booked sessions: sessions down, days across. On a phone, a list of the seven days. Both are
+   drawn from the same range, and the CSS shows one. *@
+
+<table class="sw">
+    <thead>
+        <tr>
+            <td></td>
+            @foreach (WhatsOnDay day in Days)
+            {
+                <th scope="col" class="@(day.Date == Today ? "is-today" : null)">
+                    <a href="@DayHref(day.Date)"><b>@day.Date.Day</b> @day.Date.ToString("ddd", RotaFormat.Uk)</a>
+                    <span>@Count(day)</span>
+                </th>
+            }
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (string name in Names)
+        {
+            <tr>
+                <th scope="row">@name</th>
+                @foreach (WhatsOnDay day in Days)
+                {
+                    <td>
+                        @foreach (WhatsOnSession session in day.Sessions.Where(x => x.Name == name))
+                        {
+                            <a class="sw-item" href="@DayHref(day.Date)" @key="session.Id">
+                                <time>@RotaFormat.LocalTime(session.StartUtc)</time>
+                                @Booked(session)
+                            </a>
+                        }
+                    </td>
+                }
+            </tr>
+        }
+    </tbody>
+</table>
+
+<div class="sw-phone">
+    @foreach (WhatsOnDay day in Days)
+    {
+        <section>
+            <a class="sw-day @(day.Date == Today ? "is-today" : null)" href="@DayHref(day.Date)" aria-label="@day.Date.ToString("dddd d MMMM", RotaFormat.Uk)">
+                <b>@day.Date.Day</b><span>@day.Date.ToString("ddd", RotaFormat.Uk)</span>
+            </a>
+            <div>
+                <p>@Count(day)</p>
+                @foreach (WhatsOnSession session in day.Sessions)
+                {
+                    <a class="sw-item" href="@DayHref(day.Date)" @key="session.Id">
+                        <time>@RotaFormat.LocalTime(session.StartUtc)</time>
+                        <span class="sw-name">@session.Name</span>
+                        @Booked(session)
+                    </a>
+                }
+            </div>
+        </section>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<WhatsOnDay> Days { get; set; } = [];
+    [Parameter, EditorRequired] public DateOnly Today { get; set; }
+    [Parameter, EditorRequired] public Func<DateOnly, string> DayHref { get; set; } = default!;
+
+    // In the order they start in the day, so the table reads like one.
+    private IEnumerable<string> Names => Days.SelectMany(x => x.Sessions)
+        .GroupBy(x => x.Name)
+        .OrderBy(x => x.Min(session => RotaTime.LocalTime(session.StartUtc)))
+        .ThenBy(x => x.Key)
+        .Select(x => x.Key);
+
+    private static string Count(WhatsOnDay day)
+    {
+        if (day.Sessions.Count == 0)
+        {
+            return "No sessions";
+        }
+
+        SessionTotals totals = SessionTotals.Of(day.Sessions);
+
+        return $"{totals.Booked:N0} {totals.Noun}";
+    }
+
+    private static RenderFragment Booked(WhatsOnSession session) => __builder =>
+    {
+        if (session is { Adults: not null, Places: int places })
+        {
+            <span class="sw-count"><b>@session.Booked</b> of @places</span>
+            <span class="sw-meter" aria-hidden="true"><i style="width:@BookedSessions.Percent(session.Booked, places)%"></i></span>
+        }
+        else
+        {
+            <span class="sw-count"><b>@session.Booked</b> @SessionTotals.NounFor(session.Children, session.Adults)</span>
+        }
+    };
+}

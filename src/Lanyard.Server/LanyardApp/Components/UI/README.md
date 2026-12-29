@@ -17,7 +17,7 @@ the classic look never sees any of this. Pages are shared; only these differ:
 | Sign in | `NewLogin`, `AuthPageShell` | `ClassicLogin`, `ClassicAuthPageShell` |
 
 **A new page or menu item needs adding to both menus** (`Shell/AppSidebar.razor` and `NavMenu.razor`).
-A Rota or People page that is set up once goes in `Shell/SetUpPages.cs` instead of `AppSidebar.razor`, which puts it on
+A Rota, Bookings or People page that is set up once goes in `Shell/SetUpPages.cs` instead of `AppSidebar.razor`, which puts it on
 that area's Settings page. Never one that carries a count.
 Until the classic look goes, shared pages must not use `Ly*` components: their styles aren't loaded there.
 The exception is `LyWidget`, the frame for dashboard widgets. Its styles are in `css/dashboard-widgets.css`, which every

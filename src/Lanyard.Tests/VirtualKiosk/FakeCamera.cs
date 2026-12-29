@@ -26,7 +26,8 @@ internal sealed class FakeCamera : IAsyncDisposable
         _folder = folder;
     }
 
-    public static FakeCamera Start(VirtualKioskServer server, Guid clientId)
+    // With the network blocking video, it still reaches the server, but has no way to send a picture.
+    public static FakeCamera Start(VirtualKioskServer server, Guid clientId, bool videoBlocked = false)
     {
         string folder = Path.Combine(Path.GetTempPath(), "LanyardFakeCamera", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
@@ -56,6 +57,12 @@ internal sealed class FakeCamera : IAsyncDisposable
         })
         {
             start.ArgumentList.Add(argument);
+        }
+
+        if (videoBlocked)
+        {
+            // The one with "force-" in front is only for cut-down browsers. Edge ignores it.
+            start.ArgumentList.Add("--webrtc-ip-handling-policy=disable_non_proxied_udp");
         }
 
         return new FakeCamera(Process.Start(start)!, folder);

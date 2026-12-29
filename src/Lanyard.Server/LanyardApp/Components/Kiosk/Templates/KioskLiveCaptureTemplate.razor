@@ -10,6 +10,7 @@
 @inject IOptions<VideoStreamingOptions> _videoStreamingOptions
 @inject ILogger<KioskLiveCaptureTemplate> _logger
 @inject Lanyard.App.Services.ICircuitConnection _connection
+@inject TimeProvider _time
 
 @if (!string.IsNullOrWhiteSpace(_errorMessage))
 {
@@ -54,6 +55,9 @@
     private Guid? _sessionId;
     // The last session with a connection in the browser. It has one before its start returns its id.
     private Guid? _connectedSessionId;
+    // The start that connection belongs to, and whether the network has let it through.
+    private int _connectedGeneration;
+    private bool _gotThrough;
     private int _startGeneration;
 
     private DotNetObjectReference<KioskLiveCaptureTemplate>? _selfRef;
@@ -126,7 +130,7 @@
 
         _selfRef ??= DotNetObjectReference.Create(this);
 
-        int generation = _startGeneration;
+        int generation = ++_startGeneration;
         await StopCurrentAsync();
 
         // That can take a minute when the browser is away, and a newer start may have taken over.
@@ -189,9 +193,7 @@
 
             if (!sessionResult.IsSuccess)
             {
-                SetErrorMessage(sessionResult.Error);
-                ScheduleRetry(generation);
-
+                await FailStartAsync(sessionResult.Error);
                 return;
             }
 
@@ -210,9 +212,16 @@
                 return;
             }
 
-            SetErrorMessage(ex.Message);
-            ScheduleRetry(generation);
+            await FailStartAsync(ex.Message);
         }
+    }
+
+    private async Task FailStartAsync(string? error)
+    {
+        SetErrorMessage(error);
+        ScheduleRetry(++_startGeneration);
+        // Its picture can have arrived already, and its sound would play on behind the message.
+        await StopCurrentAsync();
     }
 
     private void ScheduleRetry(int generation)
@@ -222,7 +231,7 @@
             try
             {
                 CancellationToken disposed = _disposeCts.Token;
-                await Task.Delay(RetryDelay, disposed);
+                await Task.Delay(RetryDelay, _time, disposed);
                 // A page whose browser has gone runs on for minutes, and mustn't hold the camera meanwhile.
                 await _connection.WhenConnectedAsync(disposed);
             }
@@ -259,12 +268,9 @@
             }
 
             _connectedSessionId = sessionId;
+            _connectedGeneration = generation;
+            _gotThrough = false;
             answerSdp = await _videoModule!.InvokeAsync<string>("videoViewer.receiveOffer", VideoElementId, sessionId, sdpOffer, _enableAudio, _selfRef, _videoStreamingOptions.Value.ToIceServersJson());
-
-            if (generation == _startGeneration)
-            {
-                SetErrorMessage(null);
-            }
         });
 
         if (answerSdp is null)
@@ -288,19 +294,26 @@
     {
         await InvokeAsync(async () =>
         {
-            if (_connectedSessionId == sessionId)
+            bool connected = _connectedSessionId == sessionId;
+            bool neverGotThrough = connected && !_gotThrough
+                && error is LiveCameraView.ConnectionLostError or LiveCameraView.ConnectionFailedError;
+
+            if (connected)
             {
                 _connectedSessionId = null;
             }
 
-            if (_sessionId != sessionId)
+            // A camera can offer its picture and drop before its start returns its id.
+            bool starting = _sessionId is null && connected && _connectedGeneration == _startGeneration;
+
+            if (_sessionId != sessionId && !starting)
             {
                 await StopViewerAsync(sessionId);
                 return;
             }
 
             _sessionId = null;
-            int generation = _startGeneration;
+            int generation = ++_startGeneration;
 
             await StopViewerAsync(sessionId);
 
@@ -310,7 +323,7 @@
                 return;
             }
 
-            SetErrorMessage(error ?? "Video source disconnected.");
+            SetErrorMessage(neverGotThrough ? LiveCameraView.NetworkBlockedError : error ?? "Video source disconnected.");
             ScheduleRetry(generation);
         });
     }
@@ -328,13 +341,24 @@
     }
 
     [JSInvokable]
+    public Task OnViewerConnected(Guid sessionId) => InvokeAsync(() =>
+    {
+        if (_connectedSessionId == sessionId && _connectedGeneration == _startGeneration)
+        {
+            _gotThrough = true;
+            // Not before: until now the screen is black, and the last error says why.
+            SetErrorMessage(null);
+        }
+    });
+
+    [JSInvokable]
     public async Task OnViewerConnectionLost(Guid sessionId)
     {
         // Clean up the server-side session (and the publisher, if still reachable),
         // then run the normal ended path: clear the video, show the error, retry.
         // Not awaited: when the camera's kiosk has lost power it takes a minute, with the last picture still up.
         _ = _signalingService.EndSessionAsync(sessionId);
-        await SessionEndedAsync(sessionId, "The video connection was lost.");
+        await SessionEndedAsync(sessionId, LiveCameraView.ConnectionLostError);
     }
 
     private void SetErrorMessage(string? error)

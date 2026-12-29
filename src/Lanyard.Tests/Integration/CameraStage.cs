@@ -132,7 +132,27 @@ internal sealed class CameraStage<TComponent> : IAsyncDisposable where TComponen
     public async Task GoLiveAsync(CameraStage.Ask ask)
     {
         await AnswerAsync(ask);
+        await ConnectAsync(ask);
+    }
+
+    // The camera's offer arrives, and the video then gets through the network. A camera can do that
+    // before the call that asked for it is answered.
+    public async Task ConnectAsync(CameraStage.Ask ask)
+    {
+        await OfferAsync(ask);
+        await BrowserSaysAsync("OnViewerConnected", ask);
+    }
+
+    public async Task OfferAsync(CameraStage.Ask ask)
+    {
         await ask.Viewer.ReceiveOfferAsync(ask.SessionId, "offer");
+        await SettleAsync();
+    }
+
+    // Not awaited to its end, as that can be held up. By name, as the browser does it.
+    public async Task BrowserSaysAsync(string method, CameraStage.Ask ask)
+    {
+        _ = (Task)typeof(TComponent).GetMethod(method)!.Invoke(Component, [ask.SessionId])!;
         await SettleAsync();
     }
 
@@ -165,6 +185,8 @@ internal sealed class CameraStage<TComponent> : IAsyncDisposable where TComponen
         && x.AttributeValue is string css && css.StartsWith("live-camera-video") && !css.Contains("live-camera-hidden"));
 
     public bool ShowsStarting() => _renderer.Any(x => x.FrameType == RenderTreeFrameType.Component && x.ComponentType == typeof(FluentSpinner));
+
+    public bool Says(string text) => _renderer.AnyWithin(x => x.FrameType == RenderTreeFrameType.Text && x.TextContent.Contains(text));
 
     public bool ShowsMessage() => _renderer.Any(x => x.FrameType == RenderTreeFrameType.Component && x.ComponentType == typeof(FluentText));
 
@@ -234,6 +256,16 @@ internal sealed class CameraStage<TComponent> : IAsyncDisposable where TComponen
             ArrayRange<RenderTreeFrame> frames = GetCurrentRenderTreeFrames(_root);
             return frames.Array.Take(frames.Count).Any(matches);
         }).GetAwaiter().GetResult();
+
+        // In the parts it's made of as well.
+        public bool AnyWithin(Func<RenderTreeFrame, bool> matches) =>
+            Dispatcher.InvokeAsync(() => AnyWithin(_root, matches)).GetAwaiter().GetResult();
+
+        private bool AnyWithin(int componentId, Func<RenderTreeFrame, bool> matches)
+        {
+            ArrayRange<RenderTreeFrame> frames = GetCurrentRenderTreeFrames(componentId);
+            return frames.Array.Take(frames.Count).Any(x => matches(x) || (x.FrameType == RenderTreeFrameType.Component && AnyWithin(x.ComponentId, matches)));
+        }
 
         protected override Task UpdateDisplayAsync(in RenderBatch renderBatch) => Task.CompletedTask;
 

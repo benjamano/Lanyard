@@ -1,0 +1,27 @@
+@page "/manage/bookings/set-up"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin,Manager")]
+@attribute [RequiresFeature(CompanyFeature.Parties)]
+
+@using Lanyard.App.Components.Layout.Staff.Shell
+
+@if (_setUp is not null)
+{
+    <SetUpList SetUp="_setUp" ClassicHref="/manage/parties/settings" HelpArea="@HelpRegistry.Parties" HelpTopic="settings" />
+}
+
+@code {
+    private NavItem? _setUp;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if ((await _currentLocationContext.GetScopeAsync()).Data?.IsAdmin == true)
+        {
+            _setUp = SetUpPages.Bookings(isAdmin: true);
+        }
+        else
+        {
+            // A Manager has one page here, and their menu goes straight to it.
+            _navigationManager.NavigateTo("/manage/parties/settings", replace: true);
+        }
+    }
+}

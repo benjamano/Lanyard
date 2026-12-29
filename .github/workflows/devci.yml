@@ -11,11 +11,10 @@ permissions:
   contents: read
 
 jobs:
-  build-and-test:
+  # The whole solution builds, and the test runner's own list of every test, which build-and-test
+  # checks the groups against.
+  build:
     runs-on: windows-latest
-    permissions:
-      contents: read
-      pull-requests: write
     steps:
       - uses: actions/checkout@v4
 
@@ -44,18 +43,84 @@ jobs:
       - name: Build
         run: dotnet build LanyardApp.CI.slnf -c Release --no-restore
 
+      - name: List every test
+        run: |
+          mkdir TestList
+          dotnet vstest src/Lanyard.Tests/bin/Release/net10.0/Lanyard.Tests.dll --ListFullyQualifiedTests --ListTestsTargetPath:TestList/tests.txt
+
+      - name: Upload the list
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-list
+          path: TestList
+          overwrite: true
+
+  # The tests, shared between machines that run at the same time. Each works out its own share, so
+  # there's no list to maintain (.github/scripts/split-tests/run-group.ps1). Each also does its own
+  # build: sharing one takes longer, because of the upload and download. To change the number of
+  # groups, change every 4 here, in coverage and in build-and-test.
+  tests:
+    name: tests (${{ matrix.group }} of 4)
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.x'
+
+      - name: Restore
+        run: dotnet restore src/Lanyard.Tests/Lanyard.Tests.csproj
+
+      - name: Build
+        run: dotnet build src/Lanyard.Tests/Lanyard.Tests.csproj -c Release --no-restore
+
       - name: Test
-        run: dotnet test src/Lanyard.Tests/Lanyard.Tests.csproj -c Release --no-build --collect:"XPlat Code Coverage" --settings src/Lanyard.Tests/coverlet.runsettings --results-directory "${{ github.workspace }}/TestResults"
+        shell: pwsh
+        run: ./.github/scripts/split-tests/run-group.ps1 -Group ${{ matrix.group }} -Of 4 -Output TestResults
+
+      - name: Upload the results
+        if: success() || failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tests-${{ matrix.group }}
+          path: TestResults
+          if-no-files-found: ignore
+          # For a group that's run again.
+          overwrite: true
+
+  # One report and one comment from all the groups. Its own job, so merging never waits for it.
+  coverage:
+    needs: tests
+    if: ${{ !cancelled() }}
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the groups' results
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: tests-*
+          path: TestResults
 
       - name: Generate coverage report
         id: coverage
-        if: success() || failure()
         continue-on-error: true
         shell: pwsh
         run: |
-          $reports = Get-ChildItem -Path "${{ github.workspace }}/TestResults" -Filter 'coverage.cobertura.xml' -Recurse -ErrorAction SilentlyContinue
-          if (-not $reports) {
-            Write-Host "::warning::No coverage files were produced; skipping the coverage report."
+          # Some of the groups on their own would make the coverage look far lower than it is.
+          $reports = @(Get-ChildItem -Path "${{ github.workspace }}/TestResults" -Filter 'coverage-*.cobertura.xml' -Recurse -ErrorAction SilentlyContinue)
+          if ($reports.Count -ne 4) {
+            Write-Host "::warning::Only $($reports.Count) of 4 groups left a coverage file; skipping the coverage report."
             exit 0
           }
 
@@ -63,7 +128,7 @@ jobs:
           $reportGenerator = if ($IsWindows) { "${{ github.workspace }}/.tools/reportgenerator.exe" } else { "${{ github.workspace }}/.tools/reportgenerator" }
 
           & $reportGenerator `
-            -reports:"${{ github.workspace }}/TestResults/**/coverage.cobertura.xml" `
+            -reports:"${{ github.workspace }}/TestResults/**/coverage-*.cobertura.xml" `
             -targetdir:"${{ github.workspace }}/coverage-report" `
             -reporttypes:"MarkdownSummaryGithub;HtmlInline;TextSummary"
 
@@ -78,18 +143,18 @@ jobs:
           }
 
       - name: Upload coverage report
-        if: success() || failure()
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: code-coverage-report
           path: coverage-report
           if-no-files-found: ignore
+          # For when a group is run again.
+          overwrite: true
 
       - name: Comment coverage summary on PR
         if: |
-          (success() || failure())
-          && steps.coverage.outputs.coverage-available == 'true'
+          steps.coverage.outputs.coverage-available == 'true'
           && github.event_name == 'pull_request'
           && github.event.pull_request.head.repo.full_name == github.repository
         continue-on-error: true
@@ -122,6 +187,42 @@ jobs:
               await github.rest.issues.createComment({ owner, repo, issue_number, body });
             }
 
+  # The check the branch rules require, so its name can't change. It always runs, because GitHub
+  # counts a required check that was skipped as passed.
+  build-and-test:
+    needs: [build, tests]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Everything passed
+        env:
+          BUILD: ${{ needs.build.result }}
+          TESTS: ${{ needs.tests.result }}
+        run: |
+          echo "build: $BUILD, tests: $TESTS"
+          if [ "$BUILD" != success ] || [ "$TESTS" != success ]; then
+            echo "::error::The build or a group of tests failed, was cancelled or didn't run."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - name: Download the list of tests
+        uses: actions/download-artifact@v4
+        with:
+          name: test-list
+          path: TestList
+
+      - name: Download the groups' results
+        uses: actions/download-artifact@v4
+        with:
+          pattern: tests-*
+          path: TestResults
+
+      - name: Every test ran in one group
+        shell: pwsh
+        run: ./.github/scripts/split-tests/check-groups.ps1 -List TestList/tests.txt -Results TestResults -Of 4
+
   docker-build:
     runs-on: ubuntu-latest
     steps:
@@ -132,7 +233,7 @@ jobs:
 
   # Tests that need a real Postgres (TestCategory "Postgres"): query translation, the tenant filter
   # in SQL, raw-SQL constraints and the migrations themselves. EF InMemory can't check any of
-  # those. Its own job because build-and-test runs on Windows, which can't host the Linux
+  # those. Its own job because the tests job runs on Windows, which can't host the Linux
   # postgres service container; there these tests are skipped as inconclusive.
   postgres-tests:
     runs-on: ubuntu-latest

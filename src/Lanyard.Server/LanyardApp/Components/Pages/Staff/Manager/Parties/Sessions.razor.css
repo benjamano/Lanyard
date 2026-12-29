@@ -1,0 +1,14 @@
+.ss { max-width: 1400px; margin: 0 auto; color: var(--ly-text); font-variant-numeric: tabular-nums; }
+.ss-error { margin: 0 0 8px; }
+
+.ss-totals { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0 0 16px; }
+.ss-totals > div { display: flex; flex-direction: row-reverse; gap: 5px; }
+.ss-totals dt { font-weight: 450; color: var(--ly-text-2); text-transform: lowercase; }
+.ss-totals dd { margin: 0; font-weight: 620; }
+
+@media (max-width: 767.98px) {
+    .ss-totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 0; padding-bottom: 14px; }
+    .ss-totals > div { flex-direction: column; gap: 0; }
+    .ss-totals dt { font-size: var(--ly-text-sm); color: var(--ly-text-3); text-transform: none; }
+    .ss-totals dd { font-size: 16px; }
+}

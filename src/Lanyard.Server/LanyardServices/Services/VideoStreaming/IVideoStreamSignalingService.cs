@@ -10,6 +10,13 @@ namespace Lanyard.Application.Services.VideoStreaming;
 public interface IVideoPublisherHandle
 {
     Guid ClientId { get; }
+
+    /// <summary>
+    /// The page's browser has been away too long to be coming back, as when its kiosk loses power.
+    /// Calls to it hang for a minute before they fail, and the page is kept for longer than that.
+    /// </summary>
+    bool HasGone => false;
+
     Task StartSessionAsync(Guid sessionId, string deviceName, bool enableAudio, int idealWidth, int idealHeight);
     Task ReceiveAnswerAsync(Guid sessionId, string sdpAnswer);
     Task ReceiveIceCandidateAsync(Guid sessionId, string candidateJson);
