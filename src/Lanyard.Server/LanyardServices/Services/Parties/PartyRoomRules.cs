@@ -47,7 +47,9 @@ public static class PartyRoomRules
 
     /// <summary>How many children each room takes, without the rooms that have no limit.</summary>
     public static Dictionary<string, int> Holds(IEnumerable<PartyRoom> rooms) =>
-        rooms.Where(x => x.MaxChildren is not null).ToDictionary(x => x.Name, x => x.MaxChildren!.Value);
+        rooms.Where(x => x.MaxChildren is not null)
+            .GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(x => x.Key, x => x.First().MaxChildren!.Value);
 
     /// <summary>Whether a room takes all of a party's children. No number on either is no limit.</summary>
     public static bool IsBigEnough(string room, PartyBooking party, PartyRoomSetup setup) =>
@@ -191,8 +193,8 @@ public static class PartyRoomRules
                 && wanted.StartUtc < x.EndUtc + gap && x.StartUtc < wanted.EndUtc + gap);
         }
 
-        // Until a room has a limit, size has no part in any of this.
-        bool sized = setup.Holds is { Count: > 0 };
+        // Until a room the rules use has a limit, size has no part in any of this.
+        bool sized = setup.Holds?.Keys.Any(x => setup.Rules.Any(rule => rule.Rooms.Any(room => PartyRooms.Matches(room, x)))) == true;
         List<int> sizes = sized ? [.. waiting.Select(x => x.ExpectedChildren).Distinct().OrderDescending()] : [];
 
         List<string> Options(PartyBooking party) => [.. rules[party.Id]!.Rooms.Where(x => IsBigEnough(x, party, setup))];
@@ -216,8 +218,8 @@ public static class PartyRoomRules
             return [.. Taken(), .. waiting.Where(x => !isUnder(x) && Stays(x) && IsRoomFree(Room(x)!, x, first)).Select(x => Taking(x, Room(x)))];
         }
 
-        // Its size leaves it one of its rule's rooms.
-        bool OnlyFitsOne(PartyBooking party) => Options(party).Count == 1 && setup.Rooms.Any(x => !IsBigEnough(x, party, setup));
+        // Whether that's its size or its rule, it has nowhere else to go.
+        bool OnlyFitsOne(PartyBooking party) => sized && Options(party).Count == 1;
 
         void BySize(Action<Func<PartyBooking, bool>> place)
         {

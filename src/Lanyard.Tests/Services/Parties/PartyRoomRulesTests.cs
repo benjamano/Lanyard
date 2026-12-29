@@ -599,6 +599,42 @@ public class PartyRoomRulesTests
     }
 
     [TestMethod]
+    public void Plan_AHigherRulesOnlyRoomIsntGivenToABiggerPartyUnderALowerOne()
+    {
+        PartyBooking laser = Auto(Laser, "11:00", "13:00", Two);
+        laser.ExpectedChildren = 10;
+        PartyBooking big = Party(Play, "11:00", "13:00", bookedDay: 2);
+        big.ExpectedChildren = 30;
+
+        Dictionary<Guid, string?> plan = Plan([laser, big], rule: Sized with { Rules = [LaserRule with { Rooms = [Two] }, OthersRule with { Rooms = [One, Two] }] });
+
+        Assert.AreEqual(Two, RoomOf(laser, plan));
+        Assert.IsNull(RoomOf(big, plan));
+    }
+
+    [TestMethod]
+    public void Plan_ASizeOnARoomNoRuleUsesChangesNothing()
+    {
+        PartyBooking small = Auto(Laser, "11:00", "13:00", Two);
+        small.ExpectedChildren = 10;
+        PartyBooking big = Auto(Laser, "11:00", "13:00", One);
+        big.ExpectedChildren = 18;
+
+        Dictionary<Guid, string?> plan = Plan([small, big], rule: Shared with { Rooms = [One, Two, Three], Holds = new Dictionary<string, int> { [Three] = 8 } });
+
+        Assert.AreEqual(Two, RoomOf(small, plan));
+        Assert.AreEqual(One, RoomOf(big, plan));
+    }
+
+    [TestMethod]
+    public void Setup_TwoRoomsWithOneName_DontStopItWorking()
+    {
+        PartyRoom Room(int holds) => new() { Id = Guid.NewGuid(), LocationId = 1, Name = One, MaxChildren = holds };
+
+        Assert.AreEqual(20, PartyRoomRules.Holds([Room(20), Room(30)])[One]);
+    }
+
+    [TestMethod]
     public void Plan_WhenBothFitEitherRoom_LaserStillGetsItsFirstChoice()
     {
         PartyBooking play = Of(18, Auto(Play, "10:30", "12:30", Two));
@@ -720,9 +756,12 @@ public class PartyRoomRulesTests
             Holds = new Dictionary<string, int> { [One] = 20, [Two] = 45 }
         };
 
-        for (int run = 0; run < 3000; run++)
+        PartyRoomSetup single = three with { Rules = [WholeVenueRule, LaserRule with { Rooms = [Two] }, OthersRule with { Rooms = [One, Two] }] };
+        PartyRoomSetup[] setups = [Sized, three, single, single with { Rules = [WholeVenueRule, LaserRule, OthersRule] }];
+
+        for (int run = 0; run < 4000; run++)
         {
-            PartyRoomSetup setup = (run % 2 == 0 ? Sized : three) with { SinceUtc = run % 3 == 0 ? new DateTime(2027, 1, 10, 0, 0, 0, DateTimeKind.Utc) : null };
+            PartyRoomSetup setup = setups[run % 4] with { SinceUtc = run % 3 == 0 ? new DateTime(2027, 1, 10, 0, 0, 0, DateTimeKind.Utc) : null };
             PartyBooking[] parties = [.. Enumerable.Range(0, random.Next(2, 8)).Select(_ =>
             {
                 int start = random.Next(20, 34);

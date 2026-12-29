@@ -105,7 +105,7 @@
     {
         <form class="prs-form" @onsubmit="@SaveAsync" @onsubmit:preventDefault="true">
             <LyTextField Label="Room or table" @bind-Value="_name" Error="@_nameError" maxlength="@PartyRooms.MaxLength" autofocus="true" />
-            <LyTextField Label="Holds up to (children)" Type="number" @bind-Value="_size" Error="@_sizeError" inputmode="numeric" Class="prs-holds" />
+            <LyTextField Label="Holds up to (children)" @bind-Value="_size" Error="@_sizeError" inputmode="numeric" Class="prs-holds" />
             <div class="prs-actions">
                 <LyButton Type="submit" Variant="LyVariant.Primary" Loading="@_busy">Save</LyButton>
                 <LyButton Disabled="@_busy" OnClick="@(() => _editing = null)">Cancel</LyButton>
