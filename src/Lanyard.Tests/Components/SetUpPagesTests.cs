@@ -9,7 +9,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Lanyard.Tests.Components;
 
-// The pages behind Rota's and People's Settings links: still found by search, tabs and the breadcrumb,
+// The pages behind Rota's, Bookings' and People's Settings links: still found by search, tabs and the breadcrumb,
 // and never offered to someone who couldn't open them.
 [TestClass]
 public class SetUpPagesTests
@@ -49,6 +49,59 @@ public class SetUpPagesTests
     public void People_ListsItsSetUpPages()
     {
         Assert.AreEqual("Roles, Staff set-up, Onboarding, Staff document types", Names(SetUpPages.People(None)));
+    }
+
+    [TestMethod]
+    public void Bookings_ListsBothPagesForAnAdmin_AndGoesStraightToAManagersOne()
+    {
+        Assert.AreEqual("Booking import, Party settings", Names(SetUpPages.Bookings(isAdmin: true)));
+
+        NavItem manager = SetUpPages.Bookings(isAdmin: false);
+
+        Assert.AreEqual("/manage/parties/settings", manager.Href);
+        Assert.AreEqual("Settings", manager.Label);
+        Assert.IsNull(manager.Contents);
+    }
+
+    [TestMethod]
+    public void Bookings_NeverOffersAManagerThePageOnlyAdminsCanOpen()
+    {
+        string? roles = typeof(Program).Assembly.GetTypes()
+            .Single(t => t.GetCustomAttributes<RouteAttribute>().Any(r => r.Template == "/manage/booking-import"))
+            .GetCustomAttribute<AuthorizeAttribute>()?.Roles;
+
+        Assert.AreEqual("Admin", roles, "A Manager could open it now, so their Settings link should list it too.");
+    }
+
+    [TestMethod]
+    [DataRow("/manage/parties", "Parties", null)]
+    [DataRow("/manage/parties/5d8a", "Parties", null)]
+    [DataRow("/manage/parties/new", "Book a party", "Parties")]
+    [DataRow("/party-day", "Party day", "Parties")]
+    [DataRow("/manage/booking-import", "Booking import", "Bookings settings")]
+    [DataRow("/manage/parties/settings", "Party settings", "Bookings settings")]
+    [DataRow("/manage/bookings/set-up", "Settings", null)]
+    public void Locate_KnowsWhereEachBookingsPageIs(string path, string item, string? behind)
+    {
+        NavItem parties = new("Parties", "/manage/parties", "party-popper", NavLinkMatch.All)
+        {
+            Contents = [new("Party day", "/party-day", "party-popper"), new("Book a party", "/manage/parties/new", "party-popper")]
+        };
+
+        ShellNavState state = new();
+        state.SetNavigation(
+        [
+            new NavSection("Management",
+            [
+                new NavItem("Bookings", "group:bookings", "calendar-check", Children: [parties, SetUpPages.Bookings(isAdmin: true)])
+            ])
+        ], "Emma Taylor", "Admin");
+
+        NavLocation? location = state.Locate(path);
+
+        Assert.AreEqual("Bookings", location?.Group?.Label);
+        Assert.AreEqual(item, location?.Item.Label);
+        Assert.AreEqual(behind, location?.SetUp?.NameOnItsOwn);
     }
 
     [TestMethod]

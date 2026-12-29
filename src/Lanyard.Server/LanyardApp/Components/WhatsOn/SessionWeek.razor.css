@@ -1,0 +1,65 @@
+.sw {
+    width: 100%;
+    border: 1px solid var(--ly-border);
+    border-collapse: separate;
+    border-spacing: 0;
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    font-variant-numeric: tabular-nums;
+    table-layout: fixed;
+}
+
+.sw th { padding: 12px 10px; font-weight: 600; line-height: 1.35; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.sw thead a { color: inherit; font-weight: 500; text-decoration: none; }
+.sw thead a:hover { text-decoration: underline; }
+.sw thead b { font-family: var(--ly-font-display); font-size: 22px; font-weight: 620; }
+.sw thead span { display: block; font-size: 12.5px; font-weight: 450; color: var(--ly-text-3); }
+.sw .is-today a { color: var(--ly-accent-text); }
+.sw tr > :first-child { width: 190px; }
+.sw tbody > tr > * { border-top: 1px solid var(--ly-border-subtle); }
+.sw tbody td { padding: 8px 6px; border-left: 1px solid var(--ly-border-subtle); vertical-align: top; }
+
+.sw-item { display: block; padding: 6px; border-radius: 5px; color: var(--ly-text); font-size: var(--ly-text-sm); text-decoration: none; }
+.sw-item:hover { background: var(--ly-hover); text-decoration: none; }
+.sw-item time { color: var(--ly-text-3); }
+.sw-count { display: block; }
+.sw-count b { font-size: var(--ly-text-md); font-weight: 640; }
+.sw-meter { display: block; height: 5px; margin-top: 5px; border-radius: 3px; background: var(--ly-border); overflow: hidden; }
+.sw-meter i { display: block; height: 100%; background: var(--ly-text); }
+
+.sw-phone { display: none; }
+
+@media (max-width: 1099.98px) {
+    .sw tr > :first-child { width: 130px; }
+}
+
+@media (max-width: 767.98px) {
+    .sw { display: none; }
+    .sw-phone { display: block; font-variant-numeric: tabular-nums; }
+
+    .sw-phone section {
+        display: grid;
+        grid-template-columns: 52px minmax(0, 1fr);
+        gap: 8px;
+        padding: 12px 0;
+        border-bottom: 1px solid var(--ly-border);
+    }
+
+    .sw-day { min-height: 44px; color: inherit; text-align: center; text-decoration: none; }
+    .sw-day b { display: block; font-family: var(--ly-font-display); font-size: 24px; font-weight: 620; line-height: 1.1; }
+    .sw-day.is-today { color: var(--ly-accent-text); }
+    .sw-phone p { margin: 0 0 4px; padding-top: 4px; color: var(--ly-text-2); }
+
+    .sw-item {
+        display: grid;
+        grid-template-columns: 48px minmax(0, 1fr) auto;
+        gap: 0 8px;
+        min-height: 44px;
+        margin: 0 -6px;
+        padding: 9px 6px;
+        font-size: 14px;
+    }
+
+    .sw-name { font-weight: 540; line-height: 1.35; overflow-wrap: anywhere; }
+    .sw-meter { grid-column: 2 / -1; }
+}

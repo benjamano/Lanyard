@@ -13,6 +13,7 @@ namespace Lanyard.Tests.Integration;
 public class LiveCameraViewTests
 {
     private const int TestTimeout = 60_000;
+    private const string NetworkBlocked = "The camera is on, but its picture can't get through the network.";
     private static readonly Guid Kiosk = Guid.NewGuid();
     private static CustomWebApplicationFactory _factory = null!;
 
@@ -310,6 +311,7 @@ public class LiveCameraViewTests
         await stage.AnswerAsync(first);
         Task offer = first.Viewer.ReceiveOfferAsync(first.SessionId, "offer");
         await stage.SettleAsync();
+        await stage.BrowserSaysAsync("OnViewerConnected", first);
 
         await stage.ShowAsync(ViewOf("Second", live.Add));
         replied.SetResult();
@@ -399,7 +401,7 @@ public class LiveCameraViewTests
         await using CameraStage<LiveCameraView> stage = new(_factory, Kiosk);
         await stage.ShowAsync(ViewOf("First", live.Add));
         CameraStage.Ask first = await stage.AskedAsync("First");
-        await first.Viewer.ReceiveOfferAsync(first.SessionId, "offer");
+        await stage.ConnectAsync(first);
         Assert.IsTrue(live.LastOrDefault());
 
         first.Answer.SetResult(Result<Guid>.Fail("Video source disconnected."));
@@ -448,6 +450,202 @@ public class LiveCameraViewTests
         Assert.IsTrue(stage.ShowsMessage());
     }
 
+    // The camera's page is there and offers its picture, but the network lets no video through.
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    public async Task View_NetworkBlocksVideo_TriesOnceMoreThenSaysSo()
+    {
+        List<bool> live = [];
+        await using CameraStage<LiveCameraView> stage = new(_factory, Kiosk);
+        await stage.ShowAsync(ViewOf("First", live.Add));
+        await stage.AskedAsync("First");
+
+        await stage.AnswerAsync(stage.Asks[0]);
+        await stage.OfferAsync(stage.Asks[0]);
+        Assert.IsTrue(stage.ShowsStarting(), "A black picture, before anything got through.");
+
+        await stage.BrowserSaysAsync("OnViewerConnectionLost", stage.Asks[0]);
+        await stage.EndWaitAsync(1);
+        await stage.AnswerAsync(stage.Asks[1]);
+        await stage.OfferAsync(stage.Asks[1]);
+        await stage.BrowserSaysAsync("OnViewerConnectionLost", stage.Asks[1]);
+
+        Assert.IsTrue(stage.Says(NetworkBlocked), "It went on trying without a word.");
+        Assert.IsFalse(live.Contains(true), "It said it was live.");
+    }
+
+    // Either end can be the first to give up on the connection.
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    public async Task View_CamerasEndGivesUpOnTheNetworkFirst_SaysTheSame()
+    {
+        await using CameraStage<LiveCameraView> stage = new(_factory, Kiosk);
+        await stage.ShowAsync(ViewOf("First"));
+        await stage.AskedAsync("First");
+
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            CameraStage.Ask ask = stage.Asks[attempt];
+            await stage.AnswerAsync(ask);
+            await stage.OfferAsync(ask);
+            await ask.Viewer.SessionEndedAsync(ask.SessionId, "The WebRTC connection failed.");
+            await stage.SettleAsync();
+
+            if (attempt == 0)
+            {
+                await stage.EndWaitAsync(1);
+            }
+        }
+
+        Assert.IsTrue(stage.Says(NetworkBlocked));
+    }
+
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    public async Task View_NothingGetsThroughInTime_SaysWhetherTheCameraStarted()
+    {
+        await using CameraStage<LiveCameraView> started = new(_factory, Kiosk);
+        await started.ShowAsync(ViewOf("First"));
+        CameraStage.Ask first = await started.AskedAsync("First");
+        await started.AnswerAsync(first);
+        await started.OfferAsync(first);
+        await started.EndWaitAsync(0);
+        Assert.IsTrue(started.ShowsStarting(), "A slow camera was cut off just as it was connecting.");
+        await started.EndWaitAsync(1);
+
+        await using CameraStage<LiveCameraView> silent = new(_factory, Kiosk);
+        await silent.ShowAsync(ViewOf("First"));
+        await silent.AnswerAsync(await silent.AskedAsync("First"));
+        await silent.EndWaitAsync(0);
+
+        Assert.IsTrue(started.Says(NetworkBlocked));
+        Assert.IsTrue(silent.Says("The kiosk's camera didn't respond."));
+    }
+
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    public async Task View_DropsAfterItsPictureTwice_DoesNotBlameTheNetwork()
+    {
+        await using CameraStage<LiveCameraView> stage = new(_factory, Kiosk);
+        await stage.ShowAsync(ViewOf("First"));
+        await stage.GoLiveAsync(await stage.AskedAsync("First"));
+        await stage.BrowserSaysAsync("OnViewerConnectionLost", stage.Asks[0]);
+        await stage.EndWaitAsync(1);
+
+        // It never offers its picture this time.
+        await stage.AnswerAsync(stage.Asks[1]);
+        await stage.Asks[1].Viewer.SessionEndedAsync(stage.Asks[1].SessionId, "Video source disconnected.");
+        await stage.SettleAsync();
+
+        Assert.IsTrue(stage.Says("Video source disconnected."));
+    }
+
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    public async Task FullScreen_NetworkBlocksVideo_KeepsSayingSoWhileItTries()
+    {
+        await using CameraStage<KioskLiveCaptureTemplate> stage = new(_factory, Kiosk);
+        await stage.ShowAsync(FullScreen("First"));
+        await stage.AskedAsync("First");
+        await stage.AnswerAsync(stage.Asks[0]);
+        await stage.OfferAsync(stage.Asks[0]);
+        await stage.BrowserSaysAsync("OnViewerConnectionLost", stage.Asks[0]);
+        Assert.IsTrue(stage.Says(NetworkBlocked));
+
+        await stage.EndWaitAsync(0);
+        await stage.AnswerAsync(stage.Asks[1]);
+        await stage.OfferAsync(stage.Asks[1]);
+        Assert.IsTrue(stage.Says(NetworkBlocked), "The screen went black again, though nothing has got through.");
+
+        await stage.BrowserSaysAsync("OnViewerConnected", stage.Asks[1]);
+        Assert.IsFalse(stage.ShowsMessage(), "The message is still there over the picture.");
+    }
+
+    // The camera's page can go quiet after its picture has arrived, and only the call that started it
+    // finds out. Its connection can carry on playing sound.
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task View_StartFailsAfterItsPictureArrived_ClosesItsConnection(bool throws)
+    {
+        await using CameraStage<LiveCameraView> stage = new(_factory, Kiosk);
+        await stage.ShowAsync(ViewOf("First"));
+        CameraStage.Ask first = await stage.AskedAsync("First");
+        await stage.ConnectAsync(first);
+
+        await FailAsync(stage, first, throws);
+
+        CollectionAssert.Contains(stage.Browser.Calls, $"videoViewer.stop {first.SessionId}", "Its sound is still playing behind the message.");
+        Assert.IsFalse(stage.ShowsPicture());
+        Assert.IsFalse(stage.ShowsStarting());
+    }
+
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task FullScreen_StartFailsAfterItsPictureArrived_ClosesItsConnection(bool throws)
+    {
+        await using CameraStage<KioskLiveCaptureTemplate> stage = new(_factory, Kiosk);
+        await stage.ShowAsync(FullScreen("First"));
+        CameraStage.Ask first = await stage.AskedAsync("First");
+        await stage.ConnectAsync(first);
+
+        await FailAsync(stage, first, throws);
+
+        CollectionAssert.Contains(stage.Browser.Calls, $"videoViewer.stop {first.SessionId}", "Its sound is still playing behind the message.");
+        Assert.IsTrue(stage.ShowsMessage());
+
+        await stage.EndWaitAsync(0);
+        Assert.AreEqual(2, stage.Asks.Count, "The camera was never asked for again.");
+    }
+
+    // The picture arrives and drops before the call that asked for it has been answered.
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    public async Task View_DropsBeforeItsStartIsAnswered_StopsSayingLiveAndTriesAgain()
+    {
+        List<bool> live = [];
+        await using CameraStage<LiveCameraView> stage = new(_factory, Kiosk);
+        await stage.ShowAsync(ViewOf("First", live.Add));
+        CameraStage.Ask first = await stage.AskedAsync("First");
+        await stage.ConnectAsync(first);
+        Assert.IsTrue(live.LastOrDefault());
+
+        await stage.BrowserSaysAsync("OnViewerConnectionLost", first);
+        Assert.IsFalse(stage.ShowsPicture(), "A black box, still marked live.");
+        Assert.IsFalse(live.LastOrDefault());
+
+        await stage.EndWaitAsync(1);
+        await stage.GoLiveAsync(stage.Asks[1]);
+
+        // The first start's answer comes at last, and mustn't matter.
+        await FailAsync(stage, first, throws: false);
+        Assert.IsTrue(stage.ShowsPicture());
+        CollectionAssert.DoesNotContain(stage.Browser.Calls, $"videoViewer.stop {stage.Asks[1].SessionId}");
+    }
+
+    [TestMethod]
+    [Timeout(TestTimeout)]
+    public async Task FullScreen_DropsBeforeItsStartIsAnswered_SaysSoAndTriesAgain()
+    {
+        await using CameraStage<KioskLiveCaptureTemplate> stage = new(_factory, Kiosk);
+        await stage.ShowAsync(FullScreen("First"));
+        CameraStage.Ask first = await stage.AskedAsync("First");
+        await stage.ConnectAsync(first);
+
+        await stage.BrowserSaysAsync("OnViewerConnectionLost", first);
+        Assert.IsTrue(stage.ShowsMessage(), "A black screen, with nothing to say why.");
+
+        await stage.EndWaitAsync(0);
+        await stage.GoLiveAsync(stage.Asks[1]);
+
+        await FailAsync(stage, first, throws: false);
+        Assert.IsFalse(stage.ShowsMessage(), "The first start's error is showing over the picture.");
+        CollectionAssert.DoesNotContain(stage.Browser.Calls, $"videoViewer.stop {stage.Asks[1].SessionId}");
+    }
+
     // Without its viewer token, a full-screen camera is opened by the page itself.
     [TestMethod]
     [Timeout(TestTimeout)]
@@ -479,6 +677,20 @@ public class LiveCameraViewTests
         await stage.SettleAsync();
 
         CollectionAssert.DoesNotContain(stage.Browser.Calls, "startLiveCapture");
+    }
+
+    private static async Task FailAsync<T>(CameraStage<T> stage, CameraStage.Ask ask, bool throws) where T : IComponent
+    {
+        if (throws)
+        {
+            ask.Answer.SetException(new InvalidOperationException("The server let go of it."));
+        }
+        else
+        {
+            ask.Answer.SetResult(Result<Guid>.Fail("The video publisher is no longer reachable."));
+        }
+
+        await stage.SettleAsync();
     }
 
     private static Dictionary<string, object?> ViewOf(string camera, Action<bool>? live = null) => new()

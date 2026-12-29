@@ -16,6 +16,10 @@ const DEFAULT_ICE_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }];
 // Bits per second; see startSession.
 const VIDEO_MAX_BITRATE = 8_000_000;
 
+// How long a viewer's connection may take to get through. The browser doesn't always call one failed:
+// with no address to try at the other end, it waits for ever.
+const CONNECT_TIMEOUT_MS = 15000;
+
 // The size the publisher always aims to open a camera at (the camera's nearest own mode). One open is shared by every viewer, so it
 // can't follow whichever viewer asked first: a 4:3 projector would put a capture card into a 4:3
 // mode and squash a 16:9 HDMI picture for everyone. Each viewer gets a scaled-down copy instead.
@@ -295,7 +299,7 @@ export const videoViewer = (() => {
             const report = (phase, detail) => dotNetRef.invokeMethodAsync('OnIceDiagnostic', sessionId, phase, detail);
 
             const pc = new RTCPeerConnection({ iceServers: parseIceServers(iceServersJson) });
-            const session = { pc: pc, videoElementId: videoElementId, pendingCandidates: [], remoteDescSet: false, lostNotified: false, disconnectTimer: null };
+            const session = { pc: pc, videoElementId: videoElementId, pendingCandidates: [], remoteDescSet: false, connectedNotified: false, lostNotified: false, connectTimer: null, disconnectTimer: null };
             sessions.set(sessionId, session);
 
             attachIceDiagnostics(pc, report);
@@ -315,6 +319,8 @@ export const videoViewer = (() => {
                 dotNetRef.invokeMethodAsync('OnViewerConnectionLost', sessionId);
             };
 
+            session.connectTimer = setTimeout(notifyLost, CONNECT_TIMEOUT_MS);
+
             pc.onconnectionstatechange = () => {
                 if (pc.connectionState === 'failed') {
                     notifyLost();
@@ -328,9 +334,20 @@ export const videoViewer = (() => {
                             }
                         }, 5000);
                     }
-                } else if (pc.connectionState === 'connected' && session.disconnectTimer) {
-                    clearTimeout(session.disconnectTimer);
-                    session.disconnectTimer = null;
+                } else if (pc.connectionState === 'connected') {
+                    clearTimeout(session.connectTimer);
+
+                    if (session.disconnectTimer) {
+                        clearTimeout(session.disconnectTimer);
+                        session.disconnectTimer = null;
+                    }
+
+                    // Until now the element is black: an answered offer only means both ends want
+                    // a connection, not that the network allows one.
+                    if (!session.connectedNotified && sessions.has(sessionId)) {
+                        session.connectedNotified = true;
+                        dotNetRef.invokeMethodAsync('OnViewerConnected', sessionId);
+                    }
                 }
             };
 
@@ -413,6 +430,7 @@ export const videoViewer = (() => {
                 const session = sessions.get(sessionId);
                 if (session) {
                     sessions.delete(sessionId);
+                    clearTimeout(session.connectTimer);
                     if (session.disconnectTimer) {
                         clearTimeout(session.disconnectTimer);
                     }

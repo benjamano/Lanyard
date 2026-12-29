@@ -412,6 +412,23 @@ namespace Lanyard.Tests.Services.VideoStreaming
             return publisherMock;
         }
 
+        private (Mock<IVideoPublisherHandle> Publisher, TaskCompletionSource Hangs) CreatePublisherThatHangs(Guid clientId, bool sendsOffer = false)
+        {
+            TaskCompletionSource hangs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            Mock<IVideoPublisherHandle> mock = CreatePublisherMock(clientId);
+            mock.Setup(p => p.StartSessionAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<int>(), It.IsAny<int>()))
+                .Returns(async (Guid sessionId, string _, bool _, int _, int _) =>
+                {
+                    if (sendsOffer)
+                    {
+                        await _service.PublisherSendOfferAsync(sessionId, "offer");
+                    }
+
+                    await hangs.Task;
+                });
+            return (mock, hangs);
+        }
+
         // A kiosk page whose app was restarted: calls into it hang until Blazor gives up on them.
         [TestMethod]
         public async Task ViewerThatNeverAnswers_OnlyEndsItsOwnSession()
@@ -539,6 +556,121 @@ namespace Lanyard.Tests.Services.VideoStreaming
             Assert.IsTrue(retry.IsSuccess, retry.Error);
             secondViewerMock.Verify(v => v.ReceiveOfferAsync(retry.Data, "offer"), Times.Once);
             _clientServiceMock.Verify(c => c.StartVideoPublisherOnClientAsync(clientId, It.IsAny<string>()), Times.Once);
+        }
+
+        // A camera's kiosk loses power and comes back: calls to its old page hang for a minute.
+        [TestMethod]
+        public async Task NewCameraPage_TakesOverAStartStuckOnTheOldOne()
+        {
+            Guid clientId = Guid.NewGuid();
+            (Mock<IVideoPublisherHandle> deadMock, TaskCompletionSource hangs) = CreatePublisherThatHangs(clientId);
+            RegisterPublisherWithToken(deadMock.Object);
+            Mock<IVideoViewerHandle> viewerMock = new();
+            Task<Result<Guid>> asked = CreateSessionAsync(clientId, Guid.NewGuid(), viewerMock.Object);
+
+            RegisterPublisherWithToken(CreatePublisherThatSendsOffers(clientId).Object);
+            Result<Guid> result = await asked.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.IsTrue(result.IsSuccess, result.Error);
+            viewerMock.Verify(v => v.ReceiveOfferAsync(result.Data, "offer"), Times.Once);
+
+            // The old page's minute ends, which mustn't disturb the new one.
+            hangs.SetException(new TaskCanceledException());
+            await Task.Delay(100);
+            Assert.AreEqual(1, _service.GetActiveSessionCount(clientId));
+            viewerMock.Verify(v => v.SessionEndedAsync(It.IsAny<Guid>(), It.IsAny<string?>()), Times.Never);
+            Assert.IsTrue((await CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>())).IsSuccess);
+        }
+
+        // The kiosk is back, but nobody has opened its camera page again. Only the server can ask it to.
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public async Task CameraPageWhoseBrowserHasGone_IsReplacedWithoutWaitingForIt(bool goesWhileStarting)
+        {
+            Guid clientId = Guid.NewGuid();
+            (Mock<IVideoPublisherHandle> deadMock, _) = CreatePublisherThatHangs(clientId);
+            deadMock.Setup(p => p.HasGone).Returns(!goesWhileStarting);
+            RegisterPublisherWithToken(deadMock.Object);
+            Mock<IVideoPublisherHandle> newMock = CreatePublisherThatSendsOffers(clientId);
+            _clientServiceMock
+                .Setup(c => c.StartVideoPublisherOnClientAsync(clientId, It.IsAny<string>()))
+                .Callback<Guid, string>((_, token) => _service.RegisterPublisher(newMock.Object, token))
+                .ReturnsAsync(Result<bool>.Ok(true));
+
+            Task<Result<Guid>> asked = CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>());
+            deadMock.Setup(p => p.HasGone).Returns(true);
+            Result<Guid> result = await asked.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.IsTrue(result.IsSuccess, result.Error);
+            newMock.Verify(p => p.StartSessionAsync(result.Data, "Webcam 1", false, 1920, 1080), Times.Once);
+            deadMock.Verify(p => p.StartSessionAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<int>(), It.IsAny<int>()), Times.Exactly(goesWhileStarting ? 1 : 0));
+            _clientServiceMock.Verify(c => c.StartVideoPublisherOnClientAsync(clientId, It.IsAny<string>()), Times.Once);
+        }
+
+        [TestMethod]
+        public async Task ViewerThatLeft_DoesNotHaveTheKioskOpenItsCameraAgain()
+        {
+            Guid clientId = Guid.NewGuid();
+            (Mock<IVideoPublisherHandle> deadMock, _) = CreatePublisherThatHangs(clientId);
+            RegisterPublisherWithToken(deadMock.Object);
+            using CancellationTokenSource left = new();
+            Task<Result<Guid>> asked = _service.CreateStaffSessionAsync(clientId, "Webcam 1", false, 1280, 720, Mock.Of<IVideoViewerHandle>(), left.Token);
+
+            await left.CancelAsync();
+            deadMock.Setup(p => p.HasGone).Returns(true);
+
+            Assert.IsFalse((await asked.WaitAsync(TimeSpan.FromSeconds(5))).IsSuccess);
+            _clientServiceMock.Verify(c => c.StartVideoPublisherOnClientAsync(It.IsAny<Guid>(), It.IsAny<string>()), Times.Never);
+        }
+
+        [TestMethod]
+        public async Task OldCameraPage_ThrownAwayAfterBeingReplaced_IsNotALostCamera()
+        {
+            Guid clientId = Guid.NewGuid();
+            Mock<IVideoPublisherHandle> oldMock = CreatePublisherMock(clientId);
+            RegisterPublisherWithToken(oldMock.Object);
+            Mock<IVideoViewerHandle> viewerMock = new();
+            Result<Guid> old = await CreateSessionAsync(clientId, Guid.NewGuid(), viewerMock.Object);
+            RegisterPublisherWithToken(CreatePublisherMock(clientId).Object);
+            await CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>());
+
+            _service.UnregisterPublisher(oldMock.Object);
+
+            _events.Verify(x => x.CameraLost(It.IsAny<Guid>(), It.IsAny<string>()), Times.Never);
+            viewerMock.Verify(v => v.SessionEndedAsync(old.Data, "Video source disconnected."), Times.Once);
+        }
+
+        // Its viewer has a connection to the old page by now, and has to close that before the next.
+        [TestMethod]
+        public async Task NewCameraPage_AfterTheOldOneSentItsOffer_FailsTheStartStraightAway()
+        {
+            Guid clientId = Guid.NewGuid();
+            (Mock<IVideoPublisherHandle> deadMock, _) = CreatePublisherThatHangs(clientId, sendsOffer: true);
+            RegisterPublisherWithToken(deadMock.Object);
+            Task<Result<Guid>> asked = CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>());
+
+            RegisterPublisherWithToken(CreatePublisherMock(clientId).Object);
+
+            Assert.IsFalse((await asked.WaitAsync(TimeSpan.FromSeconds(5))).IsSuccess);
+            Assert.AreEqual(0, _service.GetActiveSessionCount(clientId));
+        }
+
+        // Slow rather than dead: it opened the camera after all, so it's told to let go of it.
+        [TestMethod]
+        public async Task OldCameraPage_ThatStartsAfterBeingReplaced_LetsGoOfTheCamera()
+        {
+            Guid clientId = Guid.NewGuid();
+            (Mock<IVideoPublisherHandle> slowMock, TaskCompletionSource opens) = CreatePublisherThatHangs(clientId);
+            RegisterPublisherWithToken(slowMock.Object);
+            Task<Result<Guid>> asked = CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>());
+            RegisterPublisherWithToken(CreatePublisherMock(clientId).Object);
+            Result<Guid> result = await asked.WaitAsync(TimeSpan.FromSeconds(5));
+
+            opens.SetResult();
+            await Task.Delay(100);
+
+            slowMock.Verify(p => p.EndSessionAsync(It.Is<Guid>(id => id != result.Data)), Times.Once);
         }
 
         [TestMethod]

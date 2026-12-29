@@ -40,7 +40,10 @@ public partial class MenuParityTests
         current.ExceptWith(["/privacy", "/whats-new"]);
 
         // The Settings pages themselves: lists of pages the classic menu shows one by one.
-        current.ExceptWith(["/manage/rota/set-up", "/manage/people/set-up"]);
+        current.ExceptWith(["/manage/rota/set-up", "/manage/people/set-up", "/manage/bookings/set-up"]);
+
+        // On What's on in the classic look, which this address goes to there.
+        current.Remove("/manage/sessions");
 
         // Part of Parties in the new look, where its address goes to the same day in the diary.
         classic.Remove("/manage/whats-on");

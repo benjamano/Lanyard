@@ -76,6 +76,12 @@
     // VideoStreamSignalingService's refusal of a kiosk viewer token.
     private const string NotAuthorisedError = "This kiosk is not authorised to open a video stream.";
 
+    // Also the full-screen camera's.
+    internal const string NetworkBlockedError = "The camera is on, but its picture can't get through the network.";
+    internal const string ConnectionLostError = "The video connection was lost.";
+    // The publisher page's, when it's the first to give up on a connection.
+    internal const string ConnectionFailedError = "The WebRTC connection failed.";
+
     private enum ViewState { Idle, Connecting, Live, Error }
 
     // The kiosk the camera is plugged into.
@@ -122,6 +128,9 @@
     private Guid? _sessionId;
     // The last session with a connection in the browser. It has one before its start returns its id.
     private Guid? _connectedSessionId;
+    // The start that connection belongs to, and whether the network has let it through.
+    private int _connectedGeneration;
+    private bool _gotThrough;
     // Bumped whenever a start is superseded (camera changed, retry, dispose) so late results are dropped.
     private int _generation;
     // One quick silent retry after a dropped stream, before showing the error.
@@ -240,7 +249,7 @@
             if (!session.IsSuccess)
             {
                 // A refused viewer token won't fix itself by asking again every few seconds.
-                await SetErrorAsync(FriendlyError(session.Error), retry: session.Error != NotAuthorisedError);
+                await FailStartAsync(FriendlyError(session.Error), retry: session.Error != NotAuthorisedError);
                 return;
             }
 
@@ -259,8 +268,18 @@
                 return;
             }
 
-            await SetErrorAsync(FriendlyError(ex.Message), retry: true);
+            await FailStartAsync(FriendlyError(ex.Message), retry: true);
         }
+    }
+
+    private async Task FailStartAsync(string message, bool retry)
+    {
+        _generation++;
+        // Its picture can have arrived already, and its sound would play on behind the message. Not
+        // awaited first: tidying up can take a minute when the browser is away.
+        Task stopping = StopCurrentAsync();
+        await SetErrorAsync(message, retry);
+        await stopping;
     }
 
     // Null when the camera may be watched from here, else why not.
@@ -319,21 +338,10 @@
             }
 
             _connectedSessionId = sessionId;
+            _connectedGeneration = generation;
+            _gotThrough = false;
             answerSdp = await _videoModule.InvokeAsync<string>("videoViewer.receiveOffer", _videoElementId, sessionId, sdpOffer,
                 Audible, _selfRef, _videoStreamingOptions.Value.ToIceServersJson());
-
-            // Only a start still in progress goes live: a late offer from a session the watchdog
-            // already gave up on mustn't hide the error.
-            if (_state == ViewState.Connecting && generation == _generation)
-            {
-                _state = ViewState.Live;
-                _error = null;
-                // A widget can run for days: each drop after a good stretch gets its quick retry.
-                _autoRetried = false;
-                StateHasChanged();
-                // Before the answer is sent: by the time that's done, this camera may have been replaced.
-                await SetLiveAsync(true);
-            }
         });
 
         if (answerSdp is null)
@@ -367,12 +375,18 @@
     {
         await InvokeAsync(async () =>
         {
-            if (_connectedSessionId == sessionId)
+            bool connected = _connectedSessionId == sessionId;
+            bool neverGotThrough = connected && !_gotThrough && error is ConnectionLostError or ConnectionFailedError;
+
+            if (connected)
             {
                 _connectedSessionId = null;
             }
 
-            if (_sessionId != sessionId)
+            // A camera can offer its picture and drop before its start returns its id.
+            bool starting = _sessionId is null && connected && _connectedGeneration == _generation;
+
+            if (_sessionId != sessionId && !starting)
             {
                 await StopViewerAsync(sessionId);
                 return;
@@ -400,11 +414,11 @@
                 return;
             }
 
-            await SetErrorAsync(FriendlyError(error ?? "The camera stopped."), retry: true);
+            await SetErrorAsync(neverGotThrough ? NetworkBlockedError : FriendlyError(error ?? "The camera stopped."), retry: true);
         });
     }
 
-    private async Task ConnectWatchdogAsync(int generation)
+    private async Task ConnectWatchdogAsync(int generation, bool offered = false)
     {
         try
         {
@@ -422,11 +436,19 @@
                 return;
             }
 
-            // Bumping the generation makes StartAsync end the session if it does come back late.
-            _generation++;
-            // Before tidying up, which can take another minute when the browser is away.
-            await SetErrorAsync("The kiosk's camera didn't respond. Check it's online, then try again.", retry: true);
-            await StopCurrentAsync();
+            // A slow camera's offer can come near the end, and its connection needs time of its own.
+            // The browser gives up on that sooner than this does.
+            if (_connectedSessionId is not null && !offered)
+            {
+                _ = ConnectWatchdogAsync(generation, offered: true);
+                return;
+            }
+
+            // Still connecting, so if the camera has offered its picture, that hasn't got through.
+            // StartAsync ends the session if it does come back late.
+            await FailStartAsync(_connectedSessionId is not null
+                ? NetworkBlockedError
+                : "The kiosk's camera didn't respond. Check it's online, then try again.", retry: true);
         });
     }
 
@@ -472,11 +494,30 @@
     }
 
     [JSInvokable]
+    public Task OnViewerConnected(Guid sessionId) => InvokeAsync(async () =>
+    {
+        // Only a start still in progress goes live: not one that's been replaced, or given up on.
+        if (_connectedSessionId != sessionId || _connectedGeneration != _generation
+            || _state != ViewState.Connecting || _disposeCts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        _gotThrough = true;
+        _state = ViewState.Live;
+        _error = null;
+        // A widget can run for days: each drop after a good stretch gets its quick retry.
+        _autoRetried = false;
+        StateHasChanged();
+        await SetLiveAsync(true);
+    });
+
+    [JSInvokable]
     public async Task OnViewerConnectionLost(Guid sessionId)
     {
         // Not awaited: when the camera's kiosk has lost power it takes a minute, with the last picture still up.
         _ = _signalingService.EndSessionAsync(sessionId);
-        await SessionEndedAsync(sessionId, "The video connection was lost.");
+        await SessionEndedAsync(sessionId, ConnectionLostError);
     }
 
     // The signalling service's messages are written for a kiosk screen; say what to do instead.

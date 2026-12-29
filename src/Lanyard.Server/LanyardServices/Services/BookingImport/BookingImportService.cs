@@ -212,6 +212,37 @@ public sealed class BookingImportService : IBookingImportService
         }
     }
 
+    public async Task<Result<List<int>>> GetSessionLocationIdsAsync(LocationScope scope)
+    {
+        try
+        {
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            List<int> locations = await (
+                    from setting in ctx.BookingImportSettings.AsNoTracking()
+                    join location in ctx.Locations on setting.LocationId equals location.Id
+                    where setting.Enabled && setting.ImportSessions && location.IsActive
+                    select setting.LocationId)
+                .TagWith("Locations where booked sessions come in, for the menu and the Sessions page")
+                .TagWithCallSite()
+                .ToListAsync();
+
+            locations.RemoveAll(x => !SchedulingAccess.CanManageLocation(scope, x));
+
+            if (locations.Count > 0)
+            {
+                HashSet<int> partiesOn = await CompanyFeatureQueries.GetEnabledLocationIdsAsync(ctx, CompanyFeature.Parties);
+                locations.RemoveAll(x => !partiesOn.Contains(x));
+            }
+
+            return Result<List<int>>.Ok(locations);
+        }
+        catch (Exception ex)
+        {
+            return Result<List<int>>.Fail($"Failed to check where booked sessions are on: {ex.Message}");
+        }
+    }
+
     public async Task<Result<BookingImportChoicesView>> SaveChoicesAsync(LocationScope scope, BookingImportChoicesInput input, string actingUserId)
     {
         try

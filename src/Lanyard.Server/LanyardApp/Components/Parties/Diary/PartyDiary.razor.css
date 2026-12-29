@@ -29,6 +29,11 @@
 
 .pd-staff:focus-visible { outline: 2px solid var(--ly-accent-text); outline-offset: 3px; border-radius: 3px; }
 
+.pd-sessions-line { display: none; }
+.pd-sessions-total dd { font-weight: 450; }
+.pd :is(.pd-sessions-line, .pd-sessions-total) ::deep a { color: inherit; text-decoration: underline; text-decoration-color: var(--ly-border-strong); text-underline-offset: 3px; }
+.pd :is(.pd-sessions-line, .pd-sessions-total) ::deep b { font-weight: 620; }
+
 .pd-clash {
     display: flex;
     align-items: center;
@@ -65,6 +70,9 @@
     .pd-totals dt { font-size: var(--ly-text-sm); color: var(--ly-text-3); text-transform: none; }
     .pd-totals dd { font-size: 16px; }
     .pd-staff { min-height: 32px; }
+    .pd-totals > .pd-sessions-total { display: none; }
+    .pd-sessions-line { display: flex; margin: -10px 0 2px; }
+    .pd-sessions-line ::deep a { display: flex; align-items: center; gap: 4px; min-height: 44px; }
 
     .pd-clash { padding: 8px 8px 8px 10px; font-size: var(--ly-text-sm); }
 }
