@@ -37,7 +37,11 @@ public record PartyRoomRules(
 
 public record PartyRoomCountInfo(string Room, int Now, int After);
 
-public record PartyRoomChangeInfo(Guid PartyId, string Name, string Date, string StartTime, string From, string To);
+public record PartyRoomChangeInfo(Guid PartyId, string Name, string Date, string StartTime, int Children, string From, string To)
+{
+    public static PartyRoomChangeInfo Describe(AutoRoomChange x) => new(x.Id, x.Name, RotaTime.LocalDate(x.StartUtc).ToString("yyyy-MM-dd"), RotaTime.LocalTime(x.StartUtc).ToString("HH:mm"),
+        x.Children, x.From ?? PartyAutoRoomService.NoRoom, x.To ?? PartyAutoRoomService.NoRoom);
+}
 
 public record PartyRoomRulesPreview(
     [property: Description("How many upcoming parties have each room now, and would after.")] List<PartyRoomCountInfo> Rooms,
@@ -71,7 +75,7 @@ public class PartyRoomRuleTools(IPartyAutoRoomService autoRooms, AgentCaller cal
 
         return new PartyRoomRulesPreview(
             [.. preview.Rooms.Select(x => new PartyRoomCountInfo(x.Room, x.Now, x.After))],
-            [.. preview.Changes.Select(x => new PartyRoomChangeInfo(x.Id, x.Name, Date(x.StartUtc), Time(x.StartUtc), x.From ?? PartyAutoRoomService.NoRoom, x.To ?? PartyAutoRoomService.NoRoom))]);
+            [.. preview.Changes.Select(PartyRoomChangeInfo.Describe)]);
     }
 
     [McpServerTool(Name = "lanyard_party_room_rules_set", Title = "Set party room rules", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]

@@ -1,7 +1,10 @@
 using Lanyard.Application.Services.Parties;
 using Lanyard.Infrastructure.DataAccess;
+using Lanyard.Infrastructure.DTO;
+using Lanyard.Infrastructure.DTO.Parties;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
+using Lanyard.Tests.Services.Scheduling;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -112,6 +115,36 @@ public class PostgresAutomaticRoomsTests
         await using ApplicationDbContext after = db.CreateContext();
         Assert.AreEqual("Party Room 2", (await after.PartyBookings.SingleAsync(x => x.Id == saved.Id)).Room);
         Assert.AreEqual("Party Room 1", (await after.PartyBookings.SingleAsync(x => x.Id == added.Id)).Room);
+    }
+
+    [TestMethod]
+    public async Task ChangingARoomsNameAndSizeTogether_MovesTheParties_AsThePreviewSaid()
+    {
+        await using PostgresTestDatabase db = await PostgresTestDatabase.CreateAsync();
+        PartyBooking big, small;
+        Guid two;
+
+        await using (ApplicationDbContext ctx = db.CreateContext())
+        {
+            Location location = await SwitchOnAsync(ctx);
+            (big, small) = (Party(location, "Laser"), Party(location, "Laser"));
+            (big.ExpectedChildren, small.ExpectedChildren) = (30, 10);
+            ctx.PartyBookings.AddRange(big, small);
+            await SaveAsync(ctx, big);
+            two = (await ctx.PartyRooms.SingleAsync(x => x.Name == "Party Room 2")).Id;
+        }
+
+        PartyRoomService rooms = new(SchedulingTestHelpers.GetFactory(db.Options), roomAssigner: Assigner());
+        List<AutoRoomChange> moves = (await rooms.PreviewSizeAsync(SchedulingTestHelpers.AdminScope, two, 20)).Data!;
+        Result<PartyRoom> saved = await rooms.UpdateRoomAsync(SchedulingTestHelpers.AdminScope, two, "Laser room", 20, "someone");
+        Assert.IsTrue(saved.IsSuccess, saved.Error);
+
+        await using ApplicationDbContext after = db.CreateContext();
+        Assert.AreEqual("Party Room 1", (await after.PartyBookings.SingleAsync(x => x.Id == big.Id)).Room);
+        Assert.AreEqual("Laser room", (await after.PartyBookings.SingleAsync(x => x.Id == small.Id)).Room);
+        Assert.IsTrue(moves.Any(x => x.Id == big.Id && x.To == "Party Room 1"));
+        Assert.AreEqual(20, (await after.PartyRooms.SingleAsync(x => x.Id == two)).MaxChildren);
+        Assert.AreEqual(0, (await rooms.PreviewSizeAsync(SchedulingTestHelpers.AdminScope, two, 20)).Data!.Count);
     }
 
     // One save is held until the other is waiting for it, so they overlap every time.

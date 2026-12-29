@@ -17,6 +17,8 @@ namespace Lanyard.Mcp.Tools;
 
 public record PartyRoomInfo(Guid Id, string Name, [property: Description("The most children automatic rooms put in it. Null is no limit.")] int? HoldsUpTo);
 
+public record PartyRoomSizePreview([property: Description("Parties already booked that would change room. Empty when nobody would.")] List<PartyRoomChangeInfo> Changes);
+
 public record UnlistedRoomInfo(string Name, int Bookings);
 
 public record PartyMenuItemInfo(Guid Id, string Kind, string Name, string? Description, string? Allergens);
@@ -90,13 +92,20 @@ public class PartySetupTools(
         return await GetAsync(location);
     }
 
+    [McpServerTool(Name = "lanyard_party_rooms_preview", Title = "Preview a room's size", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Which parties already booked would change room if a room held this many children. Changes nothing.")]
+    public async Task<PartyRoomSizePreview> PreviewSizeAsync(Guid roomId, [Description("0 for no limit.")] int holdsUpTo) =>
+        new([.. AgentCaller.Unwrap(await rooms.PreviewSizeAsync(await caller.GetScopeAsync(), roomId, holdsUpTo == 0 ? null : holdsUpTo)).Select(PartyRoomChangeInfo.Describe)]);
+
     [McpServerTool(Name = "lanyard_party_rooms_save", Title = "Add or change a party room", Destructive = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Adds a room to a location's list, or changes one if you pass its id. A new name also changes the location's bookings, kiosks and automations that name the room. "
-        + "With automatic rooms on, how many children it holds decides which parties can be put in it. Parties already booked move only when something on their day is next saved.")]
+        + "With automatic rooms on, how many children it holds decides which parties can be put in it, and a new number can move parties already booked. "
+        + "Show the person lanyard_party_rooms_preview first; if it lists any, this only saves with moveBookedParties.")]
     public async Task<PartyRoomInfo> SaveRoomAsync(
         [Description("Needed for a new room. Leave out to keep the name.")] string? name = null,
         [Description("Leave out to add a room.")] Guid? roomId = null,
         [Description("The most children it holds. 0 for no limit. Leave out to keep it as it is.")] int? holdsUpTo = null,
+        [Description("The person has seen which parties already booked will change room, and agreed.")] bool moveBookedParties = false,
         [Description("Where to add it. Leave out for your current location.")] int? locationId = null)
     {
         LocationScope scope = await caller.GetScopeAsync();
@@ -108,6 +117,12 @@ public class PartySetupTools(
             PartyRoom saved = AgentCaller.Unwrap(await rooms.GetRoomAsync(scope, id));
             size = holdsUpTo is null ? saved.MaxChildren : size;
             name ??= saved.Name;
+
+            if (!moveBookedParties && AgentCaller.Unwrap(await rooms.PreviewSizeAsync(scope, id, size)) is { Count: > 0 } moves)
+            {
+                throw new ModelContextProtocol.McpException($"Nothing was saved. This would move {moves.Count} booked {(moves.Count == 1 ? "party" : "parties")}. "
+                    + "Show the person lanyard_party_rooms_preview, then save again with moveBookedParties if they agree.");
+            }
         }
 
         PartyRoom room = AgentCaller.Unwrap(roomId is Guid existing

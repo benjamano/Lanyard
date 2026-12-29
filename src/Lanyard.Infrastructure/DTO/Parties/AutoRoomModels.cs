@@ -32,4 +32,4 @@ public record AutoRoomsPreview(List<AutoRoomCount> Rooms, List<AutoRoomChange> C
 public record AutoRoomCount(string Room, int Now, int After);
 
 /// <summary>From and To are a room's name or "Whole venue", and null for no room.</summary>
-public record AutoRoomChange(Guid Id, string Name, DateTime StartUtc, string? From, string? To);
+public record AutoRoomChange(Guid Id, string Name, DateTime StartUtc, string? From, string? To, int Children);

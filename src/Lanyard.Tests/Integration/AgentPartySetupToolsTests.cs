@@ -131,6 +131,36 @@ public class AgentPartySetupToolsTests : AgentWorkTestBase
     }
 
     [TestMethod]
+    public async Task ARoomSizeThatMovesBookedParties_IsOnlySavedOnceTheMovesAreAgreed()
+    {
+        (_, McpClient admin) = await SignInAsync("roommovesadmin", "Admin");
+        await using McpClient _a = admin;
+        Guid small = Id(await CallAsync(admin, "lanyard_party_rooms_save", new { name = "Jungle" }));
+        Guid big = Id(await CallAsync(admin, "lanyard_party_rooms_save", new { name = "Space" }));
+        await CallAsync(admin, "lanyard_party_room_rules_set", new { on = true, includePartiesAlreadyBooked = true, rules = new[] { new { wholeVenue = false, roomIds = new[] { small, big } } } });
+        Guid party = Id(await CallAsync(admin, "lanyard_parties_add", new { date = "2027-07-10", startTime = "14:00", endTime = "16:00", childName = "Ava", contactName = "Sam", contactPhone = "01234 567890", children = 30 }));
+
+        async Task<string?> RoomAsync()
+        {
+            string? room = null;
+            await WithDbAsync(async (ctx, _) => room = (await ctx.PartyBookings.AsNoTracking().SingleAsync(x => x.Id == party)).Room);
+
+            return room;
+        }
+
+        JsonElement move = Items(await CallAsync(admin, "lanyard_party_rooms_preview", new { roomId = small, holdsUpTo = 20 }), "changes").Single();
+        Assert.AreEqual("Jungle", move.GetProperty("from").GetString());
+        Assert.AreEqual("Space", move.GetProperty("to").GetString());
+
+        await RefusalAsync(admin, "lanyard_party_rooms_save", new { roomId = small, holdsUpTo = 20 });
+        Assert.AreEqual("Jungle", await RoomAsync());
+
+        await CallAsync(admin, "lanyard_party_rooms_save", new { roomId = small, holdsUpTo = 20, moveBookedParties = true });
+        Assert.AreEqual("Space", await RoomAsync());
+        await CallAsync(admin, "lanyard_party_rooms_save", new { roomId = small, holdsUpTo = 25 });
+    }
+
+    [TestMethod]
     public async Task StaffingLine_IsForAPartyTypeOrAPrivateHire_NeverBoth()
     {
         StaffPosition host = new() { CompanyId = ApplicationDbContext.SeedPlay2DayCompanyId, Name = "Party host" };
@@ -194,6 +224,7 @@ public class AgentPartySetupToolsTests : AgentWorkTestBase
         await RefusalAsync(manager, "lanyard_party_settings_get", new { locationId = Wisbech });
         await RefusalAsync(manager, "lanyard_party_rooms_save", new { name = "Mine", locationId = Wisbech });
         await RefusalAsync(manager, "lanyard_party_rooms_save", new { roomId = wisbech.Id, holdsUpTo = 5 });
+        await RefusalAsync(manager, "lanyard_party_rooms_preview", new { roomId = wisbech.Id, holdsUpTo = 5 });
         await RefusalAsync(manager, "lanyard_party_rooms_remove", new { roomId = wisbech.Id });
 
         (_, McpClient staff) = await SignInAsync("setupstaff", "Staff");
