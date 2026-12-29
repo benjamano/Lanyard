@@ -90,6 +90,36 @@ public class CameraScenario : VirtualKioskScenario
         Assert.IsFalse(kiosk.Output.Contains("Received StartVideoPublisher"), "The kiosk was told to start its camera again, though the camera never stopped.");
     });
 
+    [TestMethod(DisplayName = "A camera's kiosk loses power: its last picture goes, and the camera comes back when it does")]
+    public Task CameraLosesPower() => RunAsync(async () =>
+    {
+        KioskProcess kiosk = StartKiosk();
+        Guid clientId = await PairAsync(kiosk);
+        FakeCamera camera = await PlugInCameraAsync(clientId);
+
+        await ShowDashboardAsync(clientId, new LiveCaptureWidget { ClientId = clientId, DeviceName = "fake_device_0", FillTile = true, GridW = 12, GridH = 6 });
+        await SeeCameraAsync("The camera, on a dashboard");
+
+        await camera.CutPowerAsync();
+        DateTime cut = DateTime.UtcNow;
+
+        // The browser takes about ten seconds to be sure the picture has stopped.
+        await WaitUntilAsync("the camera's last picture to go", TimeSpan.FromSeconds(35), () =>
+        {
+            using DesktopScreenshot screen = Desktop.TakeScreenshot();
+            return Task.FromResult(!ShowsCamera(screen));
+        });
+
+        Note($"The last picture went {(DateTime.UtcNow - cut).TotalSeconds:0} seconds after the camera lost power.");
+        using (DesktopScreenshot gone = Desktop.TakeScreenshot())
+        {
+            KeepPicture(gone, "The camera has no power, and its last picture has gone");
+        }
+
+        await PlugInCameraAsync(clientId);
+        await SeeCameraAsync("The camera has its power back");
+    });
+
     private static bool ShowsCamera(DesktopScreenshot screen) => screen.ShareOf(FakeCamera.Colour) > 0.8;
 
     private async Task SeeCameraAsync(string caption)

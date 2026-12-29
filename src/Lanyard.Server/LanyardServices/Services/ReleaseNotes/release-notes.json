@@ -1757,7 +1757,7 @@
   {
     "version": "1.5.5",
     "releaseDate": "2026-12-28",
-    "summary": "Kiosks can test their own equipment every night and tell you when something has stopped working.",
+    "summary": "Set holiday opening hours once and Lanyard switches to them for you. Kiosks can test their own equipment every night, and Insights shows people booked into sessions, when parties were booked, and online ticket takings.",
     "details": [
       "Admins can have a kiosk test itself every night, after its scheduled restart or at a set time. It's off for every kiosk until you turn it on under Self-test on the kiosk's page.",
       "Choose what to test: speakers, lights, laser tag, shows, screens and cameras. The beep and the light flash each have their own tick.",
@@ -1766,7 +1766,17 @@
       "Test now asks what to test, instead of always testing everything and beeping. It can check cameras too.",
       "At night the laser tag test checks the network card but doesn't look for game messages, because the laser tag box may be switched off.",
       "AI agents acting for an Admin can choose what to test and set up the nightly test.",
-      "Self-tests need kiosk client 1.0.58 or later."
+      "Self-tests need kiosk client 1.0.58 or later.",
+      "Insights counts the people booked online into sessions such as open play, where Booking import brings them in. Choose Booked into sessions in Typical week to see them hour by hour. The CSV has them too, and AI agents can read them.",
+      "Insights has four new cards in the new look: party bookings made each week, how far ahead parties are booked, online ticket takings each week, and how full sessions were. They're for Admins and Managers and show totals only, and AI agents can read them.",
+      "Takings are what was paid online, without walk-ins or refunds. To add them to sessions already brought in, an Admin can press Bring in past sessions again on Booking import.",
+      "Fixed: when a camera's kiosk lost power, its last picture could stay on screen for over a minute. It now goes within about 15 seconds.",
+      "Fixed: changing from a camera whose kiosk has gone offline could wait up to a minute before starting the new one, and a camera that dropped soon after starting could say it didn't respond instead of trying again.",
+      "Each location can have two weeks of opening hours: Term time and Holidays. Admins set both from Opening hours on the Companies & locations page.",
+      "Lanyard uses the holiday hours on the school and bank holidays in the location's Holidays list, and goes back to term time after the last day. With no holiday hours set, holidays use the term time week.",
+      "Fixed: a day marked closed in the Holidays list now counts as closed everywhere. Before, kiosk alerts, screens that show opening hours, scheduled announcements and automation still followed the usual week.",
+      "On a day marked closed, screens that show today's opening hours say Closed today, and no announcement schedule plays, not even one at a set time.",
+      "AI agents acting for an Admin can look up and change both weeks of opening hours."
     ]
   }
 ]

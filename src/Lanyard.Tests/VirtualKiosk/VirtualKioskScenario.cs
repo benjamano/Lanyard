@@ -51,6 +51,7 @@ public abstract class VirtualKioskScenario
     private readonly Dictionary<string, LineLog> _logs = [];
     private string? _clientFolder;
     private string? _failure;
+    private string? _skipped;
     private bool _ran;
     private PostgresTestDatabase? _database;
     private VirtualKioskServer? _server;
@@ -114,7 +115,7 @@ public abstract class VirtualKioskScenario
 
         try
         {
-            if (TestContext.CurrentTestOutcome != UnitTestOutcome.Passed)
+            if (TestContext.CurrentTestOutcome != UnitTestOutcome.Passed && _skipped is null)
             {
                 TakeFailurePicture();
             }
@@ -395,6 +396,12 @@ public abstract class VirtualKioskScenario
         SoundRecording recording = recorder.Stop(Path.Combine(Folder, "sound.wav"));
         Note($"Heard: {recording.Describe(TestSongs.LowTone, TestSongs.HighTone)}");
 
+        // It would look like a song cut short.
+        if (recording.Lost > TimeSpan.FromMilliseconds(50))
+        {
+            throw new VirtualKioskException($"The recording is missing {recording.Lost.TotalSeconds:0.00} seconds of sound because this PC was too busy to keep up, so it can't show what the kiosk played.");
+        }
+
         return recording;
     }
 
@@ -568,13 +575,22 @@ public abstract class VirtualKioskScenario
         {
             await steps();
         }
-        catch (Exception ex) when (ex is not AssertInconclusiveException)
+        catch (AssertInconclusiveException ex)
+        {
+            _skipped = WhySkipped(ex);
+            throw;
+        }
+        catch (Exception ex)
         {
             // The first one is what went wrong; a clean-up that fails after it is only the result.
             _failure ??= ex is VirtualKioskException or AssertFailedException ? ex.Message : ex.ToString();
             throw;
         }
     }
+
+    // Without the words MSTest puts in front.
+    internal static string WhySkipped(AssertInconclusiveException ex) =>
+        ex.Message.IndexOf(". ", StringComparison.Ordinal) is >= 0 and int end ? ex.Message[(end + 2)..] : ex.Message;
 
     private void TakeFailurePicture()
     {
@@ -602,6 +618,7 @@ public abstract class VirtualKioskScenario
             _failure is null && TestContext.CurrentTestOutcome == UnitTestOutcome.Passed,
             _clock.Elapsed.TotalSeconds,
             _failure,
+            _failure is null ? _skipped : null,
             _notes,
             _pictures);
 
@@ -613,5 +630,5 @@ public abstract class VirtualKioskScenario
     // report.json, which .github/scripts/virtual-kiosk/comment.mjs turns into the pull request comment.
     private sealed record ReportPicture(string File, string Small, string Caption, string Size);
 
-    private sealed record ReportScenario(string Name, bool Passed, double Seconds, string? Failure, IReadOnlyList<string> Notes, IReadOnlyList<ReportPicture> Pictures);
+    private sealed record ReportScenario(string Name, bool Passed, double Seconds, string? Failure, string? Skipped, IReadOnlyList<string> Notes, IReadOnlyList<ReportPicture> Pictures);
 }

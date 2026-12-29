@@ -2,7 +2,8 @@
 @using Lanyard.Infrastructure.DTO.Scheduling
 
 @* Every total for the period beside the one before. A row nobody at this venue can use is left out:
-   no laser rows without laser games, no party rows without Parties, no staff rows without the rota. *@
+   no laser rows without laser games, no party rows without Parties, no session rows where none are
+   brought in, no staff rows without the rota. *@
 
 <LyCard Title="Figures">
     <table class="figures">
@@ -69,6 +70,11 @@
             {
                 yield return new("Parties", now.Parties, before.Parties);
                 yield return new("Party children, as booked", now.ExpectedChildren, before.ExpectedChildren);
+            }
+
+            if (Report.Summary.HasSessionData)
+            {
+                yield return new("Booked into sessions online", now.BookedPeople, Report.HasSessionsBefore ? before.BookedPeople : null);
             }
 
             if (StaffingEnabled)

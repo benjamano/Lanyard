@@ -9,8 +9,8 @@ namespace Lanyard.Application.Services;
 /// <summary>The engine's cached view of a kiosk, for checking conditions that name one.</summary>
 public sealed record AutomationClientInfo(int CompanyId, string Name);
 
-/// <summary>The engine's cached view of a location and its active opening hours.</summary>
-public sealed record AutomationLocationInfo(int CompanyId, string Name, IReadOnlyList<LocationOpeningHours> Hours);
+/// <summary>The engine's cached view of a location and when it's open.</summary>
+public sealed record AutomationLocationInfo(int CompanyId, string Name, OpeningCalendar Opening);
 
 /// <param name="IsMisconfigured">
 /// True when the condition can never pass as saved (bad JSON, a deleted kiosk, a kiosk in another
@@ -182,7 +182,7 @@ public static class AutomationConditionEvaluator
 
                 // No hours set reads as closed rather than misconfigured: it's a normal state for a
                 // new location, and "outside opening hours" rules should still run.
-                bool isOpen = OpeningHoursRules.IsOpen(location.Hours, venueLocal);
+                bool isOpen = location.Opening.IsOpen(venueLocal);
 
                 if (isOpen == wanted.Open)
                 {
@@ -194,7 +194,12 @@ public static class AutomationConditionEvaluator
                     return AutomationConditionCheck.NotMet($"{location.Name} is open");
                 }
 
-                return AutomationConditionCheck.NotMet(location.Hours.Any(h => h.IsActive)
+                if (location.Opening.ClosedDay(DateOnly.FromDateTime(venueLocal)) is RotaHoliday closed)
+                {
+                    return AutomationConditionCheck.NotMet($"{location.Name} is closed today ({closed.Name})");
+                }
+
+                return AutomationConditionCheck.NotMet(location.Opening.HasHours
                     ? $"{location.Name} is closed (it was {venueLocal:HH:mm} on {venueLocal.DayOfWeek})"
                     : $"{location.Name} has no opening hours set");
             }

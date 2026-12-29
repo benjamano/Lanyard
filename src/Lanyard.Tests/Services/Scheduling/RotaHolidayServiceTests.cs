@@ -1,3 +1,4 @@
+using Lanyard.Application.Services;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.Scheduling;
 using Lanyard.Infrastructure.DataAccess;
@@ -8,6 +9,7 @@ using Lanyard.Infrastructure.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Moq;
 
 namespace Lanyard.Tests.Services.Scheduling;
 
@@ -21,8 +23,8 @@ public class RotaHolidayServiceTests
         public override DateTimeOffset GetUtcNow() => now;
     }
 
-    private static RotaHolidayService GetService(DbContextOptions<ApplicationDbContext> options) =>
-        new(SchedulingTestHelpers.GetFactory(options), NullLogger<RotaHolidayService>.Instance);
+    private static RotaHolidayService GetService(DbContextOptions<ApplicationDbContext> options, IAutomationEngineService? engine = null) =>
+        new(SchedulingTestHelpers.GetFactory(options), engine ?? Mock.Of<IAutomationEngineService>(), NullLogger<RotaHolidayService>.Instance);
 
     private static RotaHoliday New(int locationId, RotaHolidayKind kind, DateOnly start, DateOnly? end = null, string name = "Half term") => new()
     {
@@ -33,6 +35,23 @@ public class RotaHolidayServiceTests
         StartDate = start,
         EndDate = end ?? start
     };
+
+    [TestMethod]
+    public async Task SavingAndRemovingAHoliday_RefreshesTheAutomationRules()
+    {
+        // "During opening hours" conditions keep the holidays with the rules.
+        DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
+        (_, Location ipswich) = await SchedulingTestHelpers.SeedCompanyAsync(options);
+        LocationScope scope = SchedulingTestHelpers.ManagerScopeFor(ipswich);
+        Mock<IAutomationEngineService> engine = new();
+        RotaHolidayService service = GetService(options, engine.Object);
+
+        Result<RotaHoliday> saved = await service.SaveHolidayAsync(scope, New(ipswich.Id, RotaHolidayKind.Closed, new DateOnly(2026, 12, 25)), ManagerId);
+        engine.Verify(x => x.InvalidateRuleCache(), Times.Once);
+
+        await service.RemoveHolidayAsync(scope, saved.Data!.Id, ManagerId);
+        engine.Verify(x => x.InvalidateRuleCache(), Times.Exactly(2));
+    }
 
     [TestMethod]
     public async Task SaveHolidayAsync_CreatesForTheLocationsCompany_AndListsIt()

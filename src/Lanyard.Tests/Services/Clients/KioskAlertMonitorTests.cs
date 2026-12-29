@@ -210,6 +210,38 @@ public class KioskAlertMonitorTests
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task Offline_WaitsOutAClosedDay_WithOrWithoutHoursSet(bool withHours)
+    {
+        Harness harness = await BuildAsync();
+        UserProfile manager = await SeedPersonAsync(harness, "Mia", "Manager");
+        DateOnly today = RotaTime.LocalDate(Now);
+
+        if (withHours)
+        {
+            await SetOpeningHoursAsync(harness, new TimeOnly(10, 0), new TimeOnly(22, 0));
+        }
+
+        await using (ApplicationDbContext ctx = new(harness.Options))
+        {
+            ctx.RotaHolidays.Add(new RotaHoliday
+            {
+                CompanyId = harness.Company.Id, LocationId = harness.Location.Id, Name = "Refit", Kind = RotaHolidayKind.Closed, StartDate = today, EndDate = today
+            });
+            await ctx.SaveChangesAsync();
+        }
+
+        await SeedKioskAsync(harness, Now - Silent);
+        await harness.SweepAsync();
+        Assert.IsEmpty(harness.Dispatcher.Jobs);
+
+        harness.Clock.Advance(TimeSpan.FromDays(1));
+        await harness.SweepAsync();
+        Assert.HasCount(1, harness.JobsFor(manager.Id));
+    }
+
+    [TestMethod]
     public async Task BackOnline_FollowsAnOfflineAlertWithHowLongItWasDown()
     {
         Harness harness = await BuildAsync();

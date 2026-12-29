@@ -11,7 +11,8 @@ public enum InsightsMetric
     Staff,
     GamesPerStaffHour,
     PartyGames,
-    ExpectedChildren
+    ExpectedChildren,
+    BookedPeople
 }
 
 // Labels and number formats shared by the Insights page and its dashboard widget.
@@ -45,12 +46,14 @@ public static class InsightsDisplay
         return query.Count == 0 ? "/manage/insights" : $"/manage/insights?{string.Join('&', query)}";
     }
 
-    // The party measures only mean something for a company using Parties.
+    // The party measures only mean something for a company using Parties, and the session one where
+    // sessions are brought in.
     // Nor do the game ones at a venue with no laser games.
-    public static List<InsightsMetric> MetricsFor(bool hasPartyData, bool hasGames = true) =>
+    public static List<InsightsMetric> MetricsFor(bool hasPartyData, bool hasSessionData, bool hasGames = true) =>
         [.. Enum.GetValues<InsightsMetric>()
             .Where(x => hasPartyData || x is not (InsightsMetric.PartyGames or InsightsMetric.ExpectedChildren))
-            .Where(x => hasGames || x is InsightsMetric.Staff or InsightsMetric.ExpectedChildren)];
+            .Where(x => hasSessionData || x is not InsightsMetric.BookedPeople)
+            .Where(x => hasGames || x is InsightsMetric.Staff or InsightsMetric.ExpectedChildren or InsightsMetric.BookedPeople)];
 
     public static string ShortDay(DayOfWeek day) => RotaFormat.Uk.DateTimeFormat.GetAbbreviatedDayName(day);
 
@@ -62,6 +65,7 @@ public static class InsightsDisplay
         InsightsMetric.GamesPerStaffHour => "Games per staff hour",
         InsightsMetric.PartyGames => "Party games",
         InsightsMetric.ExpectedChildren => "Party children",
+        InsightsMetric.BookedPeople => "Booked into sessions",
         _ => metric.ToString()
     };
 
@@ -73,11 +77,15 @@ public static class InsightsDisplay
         InsightsMetric.GamesPerStaffHour => cell.GamesPerStaffHour ?? 0,
         InsightsMetric.PartyGames => cell.AveragePartyGames,
         InsightsMetric.ExpectedChildren => cell.AverageExpectedChildren,
+        InsightsMetric.BookedPeople => cell.AverageBookedPeople,
         _ => 0
     };
 
     // One decimal place, and no ".0" on whole numbers, so a grid of small values stays readable.
     public static string Format(decimal value) => Math.Round(value, 1).ToString("0.#", RotaFormat.Uk);
+
+    // Dozens or hundreds, so whole numbers, but never 0 for a few.
+    public static string People(decimal value) => value is > 0 and < 1 ? "<1" : Math.Round(value).ToString("#,0", RotaFormat.Uk);
 
     public static string Format(decimal? value, string whenMissing = "–") => value is decimal v ? Format(v) : whenMissing;
 
@@ -152,6 +160,27 @@ public static class InsightsDisplay
     public static string BlockName(InsightsBlock block) =>
         $"{RotaFormat.Uk.DateTimeFormat.GetDayName(block.Day)} {block.FromHour:00}:00 – {block.ToHour % 24:00}:00";
 
+    // The top of a chart's scale: the next round even number up, so the line halfway is a whole number too.
+    public static int ScaleTop(decimal highest)
+    {
+        int size = 1;
+
+        while (size * 10 < highest)
+        {
+            size *= 10;
+        }
+
+        return new[] { 2, 4, 6, 8, 10 }.Select(x => x * size).First(x => x >= highest);
+    }
+
+    // "Usually 5 weeks ahead"
+    public static string LeadTime(int days) =>
+        days == 0 ? "Usually on the day"
+        : days < 14 ? $"Usually {days} {(days == 1 ? "day" : "days")} ahead"
+        : $"Usually {Math.Round(days / 7m, MidpointRounding.AwayFromZero)} weeks ahead";
+
+    public static string Pounds(decimal value) => $"£{Math.Round(value, MidpointRounding.AwayFromZero).ToString("#,0", RotaFormat.Uk)}";
+
     // For svg positions, which need a full stop whatever the culture.
     public static string Percent(decimal value) => $"{Math.Round(value, 3).ToString(System.Globalization.CultureInfo.InvariantCulture)}%";
 
@@ -167,7 +196,8 @@ public static class InsightsDisplay
         string weeks = cell.Samples == 1 ? "1 week" : $"{cell.Samples} weeks";
         string parties = cell.PartySamples == 0 ? string.Empty
             : $". A party on {cell.PartySamples} of {cell.Samples} weeks, {Format(cell.AveragePartyGames)} party games and {Format(cell.AverageExpectedChildren)} children on average";
+        string sessions = cell.BookedPeople == 0 ? string.Empty : $". {People(cell.AverageBookedPeople)} booked into sessions on average";
 
-        return $"{CellName(cell)}: {Format(cell.AverageGames)} games, {Format(cell.AveragePlayers)} players, {staff}{rate} (average of {weeks}){parties}{flag}";
+        return $"{CellName(cell)}: {Format(cell.AverageGames)} games, {Format(cell.AveragePlayers)} players, {staff}{rate} (average of {weeks}){parties}{sessions}{flag}";
     }
 }

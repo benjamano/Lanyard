@@ -11,6 +11,9 @@ export function setVideoVolume(id, volume) {
 }
 
 const liveCaptureStreams = {};
+// Goes up each time a video element's camera is started or stopped, so a camera that opens late can
+// tell it's no longer wanted.
+const liveCaptureStarts = {};
 
 // Acquires a MediaStream for the capture device whose label best matches deviceLabel
 // (exact match first, then contains; empty label = default camera). Throws on failure.
@@ -186,12 +189,18 @@ async function openWithRetry(constraints) {
 export async function startLiveCapture(videoElementId, deviceLabel, enableAudio) {
     try {
         stopLiveCapture(videoElementId);
+        const start = liveCaptureStarts[videoElementId];
 
         const scale = window.devicePixelRatio || 1;
         const targetWidth = Math.round((window.screen.width || 1920) * scale);
         const targetHeight = Math.round((window.screen.height || 1080) * scale);
 
         const stream = await acquireCaptureStream(deviceLabel, enableAudio, targetWidth, targetHeight);
+
+        if (liveCaptureStarts[videoElementId] !== start) {
+            stream.getTracks().forEach(t => t.stop());
+            return "";
+        }
 
         const video = document.getElementById(videoElementId);
         if (!video) {
@@ -218,6 +227,8 @@ export async function startLiveCapture(videoElementId, deviceLabel, enableAudio)
 }
 
 export function stopLiveCapture(videoElementId) {
+    liveCaptureStarts[videoElementId] = (liveCaptureStarts[videoElementId] || 0) + 1;
+
     try {
         const stream = liveCaptureStreams[videoElementId];
         if (stream) {

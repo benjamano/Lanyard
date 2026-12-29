@@ -292,7 +292,7 @@ public sealed partial class DemoSeeder
             ChecklistId = checklist.Id,
             VenueDate = date,
             Name = checklist.Name,
-            DueUtc = ChecklistRules.DueUtc(checklist, date, hours),
+            DueUtc = ChecklistRules.DueUtc(checklist, date, new OpeningCalendar(hours, [])),
             CreateDate = startedUtc,
         };
 

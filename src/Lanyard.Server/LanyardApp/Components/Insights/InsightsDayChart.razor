@@ -110,15 +110,7 @@
     {
         decimal highest = Days.Count == 0 ? 0 : Days.Max(d => Lines ? SeriesList.Max(s => s.Value(d)) : SeriesList.Sum(s => s.Value(d)));
 
-        // The next round even number up, so the line halfway is a whole number too.
-        int size = 1;
-
-        while (size * 10 < highest)
-        {
-            size *= 10;
-        }
-
-        Top = new[] { 2, 4, 6, 8, 10 }.Select(x => x * size).First(x => x >= highest);
+        Top = InsightsDisplay.ScaleTop(highest);
     }
 
     private string Y(decimal value) => InsightsDisplay.Percent(100m - value * 100m / Top);

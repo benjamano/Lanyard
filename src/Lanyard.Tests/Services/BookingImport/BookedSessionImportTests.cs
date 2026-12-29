@@ -74,8 +74,8 @@ public class BookedSessionImportTests
             .Callback((JustStepVisit visit, DateOnly _, DateOnly _, bool _, CancellationToken _) => visit.SignedIn = signsIn)
             .ReturnsAsync(answer);
 
-    private static ExternalSessionDto Session(int inDays = 5, string name = Play, int bookings = 3, int children = 6, int? adults = 4, int? places = null) =>
-        new(name, Today.AddDays(inDays), new TimeOnly(10, 0), new TimeOnly(13, 30), bookings, children, adults, places);
+    private static ExternalSessionDto Session(int inDays = 5, string name = Play, int bookings = 3, int children = 6, int? adults = 4, int? places = null, decimal? takings = 30) =>
+        new(name, Today.AddDays(inDays), new TimeOnly(10, 0), new TimeOnly(13, 30), bookings, children, adults, places, takings);
 
     private void Sessions(Result<ExternalSessionsDto> answer) =>
         _client.Setup(c => c.FetchSessionsAsync(It.IsAny<JustStepVisit>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<IReadOnlyCollection<DateOnly>>(), It.IsAny<CancellationToken>()))
@@ -126,6 +126,23 @@ public class BookedSessionImportTests
         Assert.AreEqual(1, third.SessionsChanged);
         BookedSession saved = (await SavedAsync(all: true)).Single();
         Assert.AreEqual((4, 8, 5, new DateTime(2027, 3, 6, 10, 0, 0)), (saved.Bookings, saved.Children, saved.Adults, saved.StartUtc));
+    }
+
+    [TestMethod]
+    public async Task Takings_FollowTheReport_AndAreKeptWhileTheBookingsAreTheSame()
+    {
+        await ImportAsync(Session(takings: 45.5m));
+        await ImportAsync(Session(takings: null));
+        Assert.AreEqual(45.5m, (await SavedAsync()).Single().Takings);
+
+        await ImportAsync(Session(bookings: 4, takings: null));
+        Assert.IsNull((await SavedAsync()).Single().Takings);
+
+        await ImportAsync(Session(bookings: 4, takings: 60));
+        Assert.AreEqual(60, (await SavedAsync()).Single().Takings);
+
+        await ImportAsync(Session(inDays: 6));
+        Assert.AreEqual(0, (await SavedAsync(all: true)).First().Takings, "Nobody is booked into it any more.");
     }
 
     [TestMethod]

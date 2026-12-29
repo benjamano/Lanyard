@@ -1188,6 +1188,10 @@ namespace Lanyard.Infrastructure.DataAccess
                 .IsUnique();
 
             modelBuilder.Entity<BookedSession>()
+                .Property(x => x.Takings)
+                .HasPrecision(10, 2);
+
+            modelBuilder.Entity<BookedSession>()
                 .HasOne(x => x.Location)
                 .WithMany()
                 .HasForeignKey(x => x.LocationId)

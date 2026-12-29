@@ -23,6 +23,9 @@ public readonly record struct PartyFact(
     PrivateHireKind? HireKind,
     int ExpectedChildren);
 
+// A session people book tickets for, such as open play: its times and how many are booked in online.
+public readonly record struct SessionFact(DateTime StartUtc, DateTime EndUtc, int People);
+
 // The demand-and-staffing sums, kept free of I/O so the service, the export and the tests agree.
 //
 // Every bucket is a venue-local hour (RotaTime). The UK only ever moves its clocks by a whole
@@ -74,12 +77,15 @@ public static class InsightsRules
         public decimal Rota;
         public int Parties;
         public int ExpectedChildren;
+        public int BookedPeople;
     }
 
     private sealed class DayTotals
     {
         public int Parties;
         public int ExpectedChildren;
+        public int Sessions;
+        public int BookedPeople;
     }
 
     // A laser tag hire has the arena for the whole booking, so every game during it is the hire's.
@@ -319,14 +325,15 @@ public static class InsightsRules
         IReadOnlyCollection<GameFact> games,
         IReadOnlyCollection<WorkSpan> clocked,
         IReadOnlyCollection<WorkSpan> rota,
-        IReadOnlyCollection<LocationOpeningHours> openingHours,
+        OpeningCalendar opening,
         IReadOnlyCollection<MusicDaypart> dayparts,
         IReadOnlyCollection<PartyFact>? parties = null,
         int? laserTagOffsetMinutes = null,
-        IReadOnlySet<DateOnly>? closedDays = null)
+        IReadOnlyCollection<SessionFact>? sessions = null,
+        DateOnly? sessionsSince = null)
     {
         parties ??= [];
-        closedDays ??= new HashSet<DateOnly>();
+        sessions ??= [];
 
         DateTime rangeStartUtc = RotaTime.StartOfDayUtc(from);
         DateTime rangeEndUtc = RotaTime.StartOfDayUtc(to.AddDays(1));
@@ -373,41 +380,61 @@ public static class InsightsRules
             }
         }
 
-        // A party is on in every hour it overlaps; on the night the clocks go back both real 01:00
-        // hours are one slot, so a party is only counted once in it.
-        Dictionary<DateOnly, DayTotals> partyDays = [];
+        // A party or session is on in every hour it overlaps; on the night the clocks go back both real
+        // 01:00 hours are one slot, so it's only counted once in it.
+        IEnumerable<SlotTotals> SlotsDuring(DateTime startUtc, DateTime endUtc) =>
+            SplitIntoHours(startUtc < rangeStartUtc ? rangeStartUtc : startUtc, endUtc > rangeEndUtc ? rangeEndUtc : endUtc)
+                .Select(x => LocalHour(x.HourStartUtc))
+                .Distinct()
+                .Select(x => totals[new SlotKey(x.Date, x.Hour)]);
+
+        // Days and the totals count it once, on the day it starts. Null when that's outside the range.
+        Dictionary<DateOnly, DayTotals> bookedDays = [];
+
+        DayTotals? DayFor(DateTime startUtc)
+        {
+            DateOnly startDay = RotaTime.LocalDate(startUtc);
+
+            if (startDay < from || startDay > to)
+            {
+                return null;
+            }
+
+            if (!bookedDays.TryGetValue(startDay, out DayTotals? day))
+            {
+                bookedDays[startDay] = day = new DayTotals();
+            }
+
+            return day;
+        }
+
+        foreach (SessionFact session in sessions)
+        {
+            foreach (SlotTotals slot in SlotsDuring(session.StartUtc, session.EndUtc))
+            {
+                slot.BookedPeople += Math.Max(0, session.People);
+            }
+
+            if (DayFor(session.StartUtc) is DayTotals day)
+            {
+                day.Sessions++;
+                day.BookedPeople += Math.Max(0, session.People);
+            }
+        }
+
         int partiesWithoutLaserTime = 0;
 
         foreach (PartyFact party in parties)
         {
-            DateTime start = party.StartUtc < rangeStartUtc ? rangeStartUtc : party.StartUtc;
-            DateTime end = party.EndUtc > rangeEndUtc ? rangeEndUtc : party.EndUtc;
-            HashSet<SlotKey> seen = [];
-
-            foreach ((DateTime hourStart, _) in SplitIntoHours(start, end))
+            foreach (SlotTotals slot in SlotsDuring(party.StartUtc, party.EndUtc))
             {
-                (DateOnly date, int hour) = LocalHour(hourStart);
-                SlotKey key = new(date, hour);
-
-                if (seen.Add(key))
-                {
-                    SlotTotals slot = totals[key];
-                    slot.Parties++;
-                    slot.ExpectedChildren += Math.Max(0, party.ExpectedChildren);
-                }
+                slot.Parties++;
+                slot.ExpectedChildren += Math.Max(0, party.ExpectedChildren);
             }
 
-            // Days and the totals count a party once, on the day it starts.
-            DateOnly startDay = RotaTime.LocalDate(party.StartUtc);
-
-            if (startDay < from || startDay > to)
+            if (DayFor(party.StartUtc) is not DayTotals day)
             {
                 continue;
-            }
-
-            if (!partyDays.TryGetValue(startDay, out DayTotals? day))
-            {
-                partyDays[startDay] = day = new DayTotals();
             }
 
             day.Parties++;
@@ -422,20 +449,7 @@ public static class InsightsRules
         AddSpans(totals, clocked, rangeStartUtc, rangeEndUtc, (slot, hours) => slot.Clocked += hours);
         AddSpans(totals, rota, rangeStartUtc, rangeEndUtc, (slot, hours) => slot.Rota += hours);
 
-        List<LocationOpeningHours> activeHours = [.. openingHours.Where(x => x.IsActive)];
-        bool hasOpeningHours = activeHours.Count > 0;
         List<MusicDaypart> activeDayparts = [.. dayparts.Where(x => x.IsActive)];
-
-        // Early hours can belong to the night before, so a closed day takes away its own opening hours
-        // and leaves the previous night's to finish.
-        List<LocationOpeningHours> HoursFor(DateOnly date)
-        {
-            DateOnly dayBefore = date.AddDays(-1);
-            bool closed = closedDays.Contains(date), closedBefore = closedDays.Contains(dayBefore);
-
-            return !closed && !closedBefore ? activeHours : [.. activeHours.Where(x =>
-                !(closed && x.DayOfWeek == date.DayOfWeek) && !(closedBefore && x.DayOfWeek == dayBefore.DayOfWeek))];
-        }
 
         List<InsightsSlot> slots = [];
 
@@ -449,13 +463,13 @@ public static class InsightsRules
             // With no opening hours set, any hour something happened in is taken as open.
             // A day marked Closed isn't open, so it stays out of the averages; anything that did
             // happen on it still counts in the totals.
-            bool isOpen = hasOpeningHours
-                ? OpeningHoursRules.IsOpen(HoursFor(key.Date), local)
-                : hasActivity && !closedDays.Contains(key.Date);
+            bool isOpen = opening.HasHours
+                ? opening.IsOpen(local)
+                : hasActivity && !opening.IsClosedDay(key.Date);
             string? daypart = activeDayparts.Count > 0 ? MusicDaypartRules.Resolve(activeDayparts, local)?.Daypart.Name : null;
 
             slots.Add(new InsightsSlot(key.Date, key.Hour, isOpen, daypart, t.Games, t.Players, t.Clocked, t.Rota,
-                t.PartyGames, t.Parties, t.ExpectedChildren));
+                t.PartyGames, t.Parties, t.ExpectedChildren, key.Date >= sessionsSince ? t.BookedPeople : null));
         }
 
         List<InsightsCell> rawCells = [.. slots
@@ -476,7 +490,9 @@ public static class InsightsRules
                 g.Count(x => !x.HasParty),
                 g.Where(x => !x.HasParty).Sum(x => x.Games),
                 g.Where(x => !x.HasParty).Sum(x => x.ClockedHours),
-                g.Where(x => !x.HasParty).Sum(x => x.RotaHours)))
+                g.Where(x => !x.HasParty).Sum(x => x.RotaHours),
+                g.Sum(x => x.BookedPeople ?? 0),
+                g.Count(x => x.BookedPeople is not null)))
             .OrderBy(x => ((int)x.Day + 6) % 7)
             .ThenBy(x => x.Hour)];
 
@@ -487,9 +503,11 @@ public static class InsightsRules
             slots.Sum(x => x.RotaHours),
             slots.Where(x => x.IsOpen).Sum(x => x.ClockedHours),
             slots.Sum(x => x.PartyGames),
-            partyDays.Values.Sum(x => x.Parties),
-            partyDays.Values.Sum(x => x.ExpectedChildren),
-            partiesWithoutLaserTime);
+            bookedDays.Values.Sum(x => x.Parties),
+            bookedDays.Values.Sum(x => x.ExpectedChildren),
+            partiesWithoutLaserTime,
+            bookedDays.Values.Sum(x => x.Sessions),
+            bookedDays.Values.Sum(x => x.BookedPeople));
 
         decimal? median = Median(rawCells.Where(IsTypicalRateSample).Select(x => x.GamesPerStaffHour!.Value));
         int days = to.DayNumber - from.DayNumber + 1;
@@ -530,8 +548,10 @@ public static class InsightsRules
                 g.Sum(x => x.RotaHours),
                 g.Count(x => x.IsOpen),
                 g.Sum(x => x.PartyGames),
-                partyDays.GetValueOrDefault(g.Key)?.Parties ?? 0,
-                partyDays.GetValueOrDefault(g.Key)?.ExpectedChildren ?? 0))
+                bookedDays.GetValueOrDefault(g.Key)?.Parties ?? 0,
+                bookedDays.GetValueOrDefault(g.Key)?.ExpectedChildren ?? 0,
+                bookedDays.GetValueOrDefault(g.Key)?.Sessions ?? 0,
+                g.Key >= sessionsSince ? bookedDays.GetValueOrDefault(g.Key)?.BookedPeople ?? 0 : null))
             .OrderBy(x => x.Date)];
 
         List<InsightsDaypartRow> daypartRows = [.. slots

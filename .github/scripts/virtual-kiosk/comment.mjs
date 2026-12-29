@@ -13,8 +13,11 @@ export function readReports(folder) {
     return fs.readdirSync(folder, { withFileTypes: true })
         .filter(entry => entry.isDirectory() && fs.existsSync(path.join(folder, entry.name, 'report.json')))
         .map(entry => ({ id: entry.name, ...JSON.parse(fs.readFileSync(path.join(folder, entry.name, 'report.json'), 'utf8')) }))
-        .sort((a, b) => a.passed - b.passed || a.name.localeCompare(b.name));
+        .sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name));
 }
+
+// What failed first, then what skipped itself, then what passed.
+const order = report => report.passed ? 2 : report.skipped ? 1 : 0;
 
 // The name a picture has on the screenshots branch, where every scenario's share one folder.
 export const publishedName = (report, picture) => `${report.id}-${picture.small}`;
@@ -75,7 +78,10 @@ async function publishPictures({ core, exec, folder, reports }) {
 // finished: whether the run itself succeeded. If it didn't and yet no scenario failed, it stopped
 // part of the way, and the ones it never got to have no report to say so.
 export function buildComment({ reports, finished, pictureUrl = () => null, runUrl, commit }) {
-    const failed = reports.filter(report => !report.passed);
+    const skipped = reports.filter(report => report.skipped);
+    const failed = reports.filter(report => !report.passed && !report.skipped);
+    const ran = reports.length - skipped.length;
+    const alsoSkipped = skipped.length === 0 ? '' : `, ${skipped.length} skipped`;
     const footer = `[Full-size pictures, sound recordings and logs](${runUrl}#artifacts)${commit ? ` · ${commit.slice(0, 7)}` : ''}`;
 
     if (reports.length === 0) {
@@ -88,20 +94,25 @@ export function buildComment({ reports, finished, pictureUrl = () => null, runUr
     const lines = [
         marker,
         stopped ? '## Virtual kiosk: it stopped before it finished'
-            : failed.length === 0 ? `## Virtual kiosk: all ${reports.length} passed`
-            : `## Virtual kiosk: ${failed.length} of ${reports.length} failed`,
+            : ran === 0 ? '## Virtual kiosk: everything was skipped'
+            : failed.length === 0 ? `## Virtual kiosk: all ${ran} passed${alsoSkipped}`
+            : `## Virtual kiosk: ${failed.length} of ${ran} failed${alsoSkipped}`,
         '',
         stopped ? `These ran, but anything not listed didn't. [See what went wrong](${runUrl}).`
             : 'The kiosk app built from this branch, on a real Windows PC with a screen and a sound card.',
         '',
         '| | Scenario | Took |',
         '|---|---|---|',
-        ...reports.map(report => `| ${report.passed ? '✅' : '❌'} | ${cell(report.name)} | ${Math.round(report.seconds)} s |`),
+        ...reports.map(report => `| ${report.passed ? '✅' : report.skipped ? '⏭️' : '❌'} | ${cell(report.name)} | ${Math.round(report.seconds)} s |`),
     ];
 
     for (const report of failed) {
         lines.push('', `### ❌ ${text(report.name)}`, '', '```', fence(report.failure ?? 'It stopped without saying why. The run\'s log has more.'), '```');
         lines.push(...pictures(report, pictureUrl, report.pictures.slice(-1)));
+    }
+
+    if (skipped.length > 0) {
+        lines.push('', '### Skipped', '', ...skipped.map(report => `- **${text(report.name)}**: ${text(report.skipped)}`));
     }
 
     const notes = reports.filter(report => report.notes.length > 0);

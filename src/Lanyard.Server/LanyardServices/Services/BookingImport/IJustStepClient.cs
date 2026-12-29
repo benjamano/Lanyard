@@ -14,6 +14,10 @@ public interface IJustStepClient
     Task<Result<IReadOnlyList<ExternalBookingDto>>> FetchBookingsAsync(
         JustStepVisit visit, DateOnly from, DateOnly to, bool withEmails, CancellationToken cancellationToken = default);
 
+    // When each party between the two dates (inclusive) was booked, by reference, in venue time.
+    Task<Result<IReadOnlyDictionary<string, DateTime>>> FetchBookedDatesAsync(
+        JustStepVisit visit, DateOnly from, DateOnly to, CancellationToken cancellationToken = default);
+
     // Who is booked into sessions between the two dates (inclusive), as totals only, and how many places
     // there are on each of placesDays that could be read (Just Step has none for days that have passed).
     Task<Result<ExternalSessionsDto>> FetchSessionsAsync(

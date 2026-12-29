@@ -19,10 +19,57 @@
             <li><strong>Games per day</strong> shows walk-in and party games separately.</li>
         </ul>
         <FluentText>
-            Insights shows counts only: no child's name, contact details, allergies or prices. <strong>Export CSV</strong>
-            adds four columns at the end: Walk-in games, Party games, Parties on and Expected children.
+            Insights never shows a child's name, contact details, allergies or what a party costs. <strong>Export CSV</strong>
+            adds four columns: Walk-in games, Party games, Parties on and Expected children.
         </FluentText>
     </HelpSection>
+
+    <HelpSection Title="People booked into sessions">
+        <FluentText>
+            When Booking import brings in sessions such as open play, Insights also counts
+            the people booked into them. It's children and adults together, booked online only, so walk-ins aren't in it.
+            If the number of adults isn't known for a session, only its children are counted.
+        </FluentText>
+        <ul>
+            <li><strong>@(Look.IsNew ? "Booked into sessions online" : "Booked into sessions")</strong>: everyone booked into the sessions starting in the range.</li>
+            <li>In <strong>Typical week</strong>, choose <strong>Booked into sessions</strong> to see how many are booked in for
+                each hour, on average. A session counts in every hour it's on. Weeks before the first session was brought in
+                are left out of the average.</li>
+            <li><strong>Export CSV</strong> adds a Booked into sessions column at the end.</li>
+            @if (Look.IsNew)
+            {
+                <li>A dash for the earlier period means its sessions weren't all brought in. An Admin can fill them in with
+                    <strong>Bring in past sessions</strong> on Booking import.</li>
+            }
+        </ul>
+        <FluentText>These numbers don't change which hours are flagged.</FluentText>
+    </HelpSection>
+
+    @if (Look.IsNew)
+    {
+        <HelpSection Title="Bookings, takings and full sessions">
+            <FluentText>
+                These cards are at the bottom of the page, for a location that has parties or booked sessions. They show totals only,
+                and each one appears once there's something to show in it.
+            </FluentText>
+            <ul>
+                <li><strong>Party bookings made each week</strong>: counted in the week the booking was made, not the week of the
+                    party. Cancelled parties are left out.</li>
+                <li><strong>How far ahead parties are booked</strong>: the time from the booking to the party, for those same bookings.</li>
+                <li><strong>Online ticket takings each week</strong>: what was paid online, counted in the week of the session.
+                    Walk-ins and refunds aren't in it, because Just Step Online doesn't give them.</li>
+                <li><strong>How full sessions were</strong>: the average share of places booked online, for the 8 fullest days and times.
+                    Walk-ins aren't counted, nor are the adults of a session where the number isn't known, so a session can be busier than it says.</li>
+                <li>A date such as <strong>From 9 January</strong> means Lanyard doesn't have all the figures before that day, so they
+                    aren't counted or compared. An Admin can fill in earlier takings with <strong>Bring in past sessions</strong> on
+                    Booking import. Earlier bookings and places can't be filled in.</li>
+                <li>A party can have no booking date because Just Step Online doesn't give one or Lanyard hasn't read it yet. After an
+                    update it can take a day to read them all. The card says how many there are.</li>
+                <li>Nothing is compared when the dates you chose end today, or when too many figures are missing.</li>
+            </ul>
+            <FluentText>They aren't in <strong>Export CSV</strong>.</FluentText>
+        </HelpSection>
+    }
 
     <HelpSection Title="How a game is matched to a party">
         <FluentText>
