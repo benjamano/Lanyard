@@ -89,6 +89,10 @@ public interface IBookingImportService
     // upcoming imported parties and any already set to a kind of hire, most used first.
     Task<Result<BookingImportChoicesView>> GetChoicesAsync(LocationScope scope, int locationId);
 
+    // Whether booked sessions come in: the import is on, with sessions among what it brings. An Admin who
+    // gives no location is told about any of the company's.
+    Task<Result<bool>> AreSessionsOnAsync(LocationScope scope, int? locationId);
+
     // Parties already imported change at the next import. Switching requests off deletes the ones stored
     // at the location, and switching sessions off hides the ones still to come.
     Task<Result<BookingImportChoicesView>> SaveChoicesAsync(LocationScope scope, BookingImportChoicesInput input, string actingUserId);

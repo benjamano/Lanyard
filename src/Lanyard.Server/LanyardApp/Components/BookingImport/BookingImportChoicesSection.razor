@@ -4,6 +4,7 @@
 @using Lanyard.Infrastructure.Enum
 
 @inject IBookingImportService _bookingImportService
+@inject Lanyard.App.Components.Layout.Staff.Shell.ShellNavState _shell
 
 @* What comes in with a location's parties, and which Just Step party types are private hires. New look
    only, like Party rooms. *@
@@ -193,6 +194,7 @@
             }
 
             Show(result.Data);
+            _shell.RaiseSessionsSwitched();
             _toastService.ShowSuccess("Saved. It takes effect at the next import.");
         }
         finally

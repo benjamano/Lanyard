@@ -212,6 +212,28 @@ public sealed class BookingImportService : IBookingImportService
         }
     }
 
+    public async Task<Result<bool>> AreSessionsOnAsync(LocationScope scope, int? locationId)
+    {
+        try
+        {
+            if (locationId is int location ? !SchedulingAccess.CanManageLocation(scope, location) : !scope.IsAdmin)
+            {
+                return Result<bool>.Fail(NoAccess);
+            }
+
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+            return Result<bool>.Ok(await ctx.BookingImportSettings
+                .AsNoTracking()
+                .TagWith("Whether booked sessions come in, for the menu and the Sessions page")
+                .TagWithCallSite()
+                .AnyAsync(x => (locationId == null || x.LocationId == locationId) && x.Enabled && x.ImportSessions));
+        }
+        catch (Exception ex)
+        {
+            return Result<bool>.Fail($"Failed to check whether booked sessions are on: {ex.Message}");
+        }
+    }
+
     public async Task<Result<BookingImportChoicesView>> SaveChoicesAsync(LocationScope scope, BookingImportChoicesInput input, string actingUserId)
     {
         try

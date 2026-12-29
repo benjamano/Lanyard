@@ -1,0 +1,278 @@
+@page "/manage/sessions"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin,Manager")]
+@attribute [RequiresFeature(CompanyFeature.Parties)]
+
+@using Lanyard.App.Components.Parties.Diary
+@using Lanyard.App.Components.WhatsOn
+@using Lanyard.Application.Services.BookingImport
+@using Lanyard.Application.Services.WhatsOn
+@using Lanyard.Infrastructure.DTO.Scheduling
+@using Lanyard.Infrastructure.DTO.WhatsOn
+
+@implements IDisposable
+
+@inject IWhatsOnService _whatsOnService
+@inject IBookingImportService _bookingImportService
+
+<PageTitle>Sessions</PageTitle>
+
+@* The classic look has these on What's on, with the day's parties. *@
+@if (Look.IsNew)
+{
+    <div class="ss">
+        <LyPageBar Name="Sessions" Period="@Period" PeriodLong="@PeriodLong" Place="@Place"
+                   OnPrevious="@(() => Go(_date.AddDays(_week ? -7 : -1), _week))" OnNext="@(() => Go(_date.AddDays(_week ? 7 : 1), _week))"
+                   PreviousLabel="@(_week ? "Previous week" : "Previous day")" NextLabel="@(_week ? "Next week" : "Next day")"
+                   HelpArea="@HelpRegistry.Sessions" HelpTopic="overview">
+            <View>
+                <LySegmented TValue="bool" Options="@ViewOptions" Value="@_week" ValueChanged="@(week => Go(_date, week))" AriaLabel="View" />
+                <LyButton Disabled="@(_date == _today)" OnClick="@(() => Go(_today, _week))">Today</LyButton>
+                <LyTextField Label="Date" Type="date" Value="@(_typedDate ?? _date.ToString("yyyy-MM-dd"))" ValueChanged="@OnDatePicked" />
+                @if (_locations.Count > 1)
+                {
+                    <LySelect TItem="PartyLocationOption" Label="Location" Items="@_locations" OptionText="@(x => x.Name)" OptionValue="@(x => x.Id.ToString())"
+                              SelectedValue="@_locationId?.ToString()" SelectedValueChanged="@OnLocationChanged" />
+                }
+            </View>
+        </LyPageBar>
+
+        @if (_loadError is not null)
+        {
+            <LyAlert Tone="LyTone.Danger" Title="Couldn't load sessions">
+                <p class="ss-error">@_loadError</p>
+                @if (_locationId is not null)
+                {
+                    <LyButton Size="LySize.Small" OnClick="@LoadAsync">Try again</LyButton>
+                }
+            </LyAlert>
+        }
+        else if (_loading)
+        {
+            <LySkeleton Shape="@(_week ? LySkeletonShape.Table : LySkeletonShape.Rows)" Count="4" Card="true" />
+        }
+        else if (Shown.Count == 0)
+        {
+            @* Sessions already brought in stay when it's switched off, so a past day can still have some. *@
+            <LyEmptyState Icon="ticket" Title="@(_on ? "No sessions" : "Booked sessions is off")" Actions="@(!_on && _scope?.IsAdmin == true ? ImportLink : null)" />
+        }
+        else
+        {
+            SessionTotals totals = SessionTotals.Of(Shown);
+
+            <dl class="ss-totals">
+                <div><dt>Children</dt><dd>@totals.Children.ToString("N0")</dd></div>
+                @if (totals.Adults is int adults)
+                {
+                    <div><dt>Adults</dt><dd>@adults.ToString("N0")</dd></div>
+                }
+                <div><dt>Bookings</dt><dd>@totals.Bookings.ToString("N0")</dd></div>
+            </dl>
+
+            @if (_week)
+            {
+                <SessionWeek Days="@(_range?.Days ?? [])" Today="@_today" DayHref="@(day => Href(day, week: false))" />
+            }
+            else
+            {
+                <BookedSessions Sessions="@Shown" ShowHeading="false" />
+            }
+        }
+    </div>
+}
+
+@code {
+    private static readonly IReadOnlyList<(bool Value, string Label, string? Icon)> ViewOptions = [(false, "Day", null), (true, "Week", null)];
+
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    [SupplyParameterFromQuery(Name = "location")] public int? LocationQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "date")] public string? DateQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "view")] public string? ViewQuery { get; set; }
+
+    private LocationScope? _scope;
+    private List<PartyLocationOption> _locations = [];
+    private int? _locationId;
+    private DateOnly _today;
+    private DateOnly _date;
+    private bool _week;
+
+    // A date still being typed: the box keeps it until it's one worth going to.
+    private string? _typedDate;
+
+    private bool _on;
+    private bool _loading = true;
+    private string? _loadError;
+    private (int? Location, DateOnly Date, bool Week)? _loaded;
+    private int _load;
+    private WhatsOnRange? _range;
+    private Timer? _clock;
+
+    private DateOnly WeekStart => RotaTime.GetWeekStart(_date);
+
+    private IReadOnlyList<WhatsOnSession> Shown => [.. _range?.Days.SelectMany(x => x.Sessions) ?? []];
+
+    private string Period => _week ? PartyDiaryText.WeekLabel(WeekStart, "MMM") : _date.ToString("ddd d MMM", RotaFormat.Uk);
+
+    private string PeriodLong => _week
+        ? $"{PartyDiaryText.WeekLabel(WeekStart, "MMMM")} {WeekStart.AddDays(6).Year}"
+        : _date.ToString("dddd d MMMM yyyy", RotaFormat.Uk);
+
+    private string Place => _locations.FirstOrDefault(x => x.Id == _locationId) is PartyLocationOption location ? $"Sessions, {location.Name}" : "Sessions";
+
+    private RenderFragment ImportLink => __builder =>
+    {
+        <LyButton Href="@($"/manage/booking-import?location={_locationId}")">Booking import</LyButton>
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Look.IsNew)
+        {
+            _navigationManager.NavigateTo(_navigationManager.GetUriWithQueryParameters("/manage/whats-on", new Dictionary<string, object?>
+            {
+                ["date"] = DateQuery,
+                ["view"] = ViewQuery,
+                ["location"] = LocationQuery
+            }), replace: true);
+            return;
+        }
+
+        _today = RotaTime.Today(DateTime.UtcNow);
+
+        Result<LocationScope> scopeResult = await _currentLocationContext.GetScopeAsync();
+
+        if (!scopeResult.IsSuccess || scopeResult.Data is null)
+        {
+            _loadError = $"Couldn't work out which location you're signed in to: {scopeResult.Error}";
+            return;
+        }
+
+        // A Manager sees the location they signed in under (the service enforces the same rule); an Admin
+        // may pick any active location.
+        if (scopeResult.Data.IsAdmin)
+        {
+            Result<List<Location>> locations = await _companyLocationService.GetLocationsAsync();
+
+            _locations = [.. (locations.Data ?? []).OrderBy(x => x.GetDisplayName()).Select(x => new PartyLocationOption(x.Id, x.GetDisplayName()))];
+        }
+        else if (scopeResult.Data.LocationId is int own)
+        {
+            _locations = [new PartyLocationOption(own, scopeResult.Data.LocationDisplayName ?? "Your location")];
+        }
+
+        _scope = scopeResult.Data;
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _clock = new Timer(_ => _ = InvokeAsync(TickAsync), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_scope is null)
+        {
+            return;
+        }
+
+        _typedDate = null;
+        _week = string.Equals(ViewQuery, "week", StringComparison.OrdinalIgnoreCase);
+        _date = PartyDiaryText.ParseDay(DateQuery) ?? _today;
+
+        _locationId = LocationQuery is int requested && _locations.Any(x => x.Id == requested) ? requested
+            : _scope.LocationId is int own && _locations.Any(x => x.Id == own) ? own
+            : _locations.FirstOrDefault()?.Id;
+
+        if (_locationId is null)
+        {
+            _loadError = "There are no active locations yet.";
+            return;
+        }
+
+        if (_loaded == (_locationId, _date, _week))
+        {
+            return;
+        }
+
+        // The day before stays up while the next one loads; a different shape of page doesn't.
+        _loading = _loaded is null || _loaded.Value.Week != _week || _loaded.Value.Location != _locationId;
+        _loaded = (_locationId, _date, _week);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_scope is null || _locationId is not int location)
+        {
+            return;
+        }
+
+        // Stepping quickly through the days: only the last one asked for is shown.
+        int load = ++_load;
+        (DateOnly from, DateOnly to) = _week ? (WeekStart, WeekStart.AddDays(6)) : (_date, _date);
+
+        Result<bool> on = await _bookingImportService.AreSessionsOnAsync(_scope, location);
+        Result<WhatsOnRange> range = await _whatsOnService.GetRangeAsync(_scope, location, from, to, includeCancelled: false);
+
+        if (load != _load)
+        {
+            return;
+        }
+
+        _loading = false;
+        _loadError = on.Error ?? range.Error;
+        _on = on.Data;
+        _range = range.Data;
+    }
+
+    private async Task TickAsync()
+    {
+        DateOnly today = RotaTime.Today(DateTime.UtcNow);
+
+        // Left open overnight: "today" is another day now, and so is a page that was only showing today.
+        if (_scope is not null && today != _today)
+        {
+            _today = today;
+            await OnParametersSetAsync();
+        }
+
+        // A session that has finished no longer says how many places are left.
+        StateHasChanged();
+    }
+
+    private string Href(DateOnly date, bool week) => _navigationManager.GetUriWithQueryParameters("/manage/sessions", new Dictionary<string, object?>
+    {
+        ["date"] = date == _today ? null : date.ToString("yyyy-MM-dd"),
+        ["view"] = week ? "week" : null,
+        ["location"] = _locations.Count > 1 ? _locationId : LocationQuery
+    });
+
+    private void Go(DateOnly date, bool week) => _navigationManager.NavigateTo(Href(date, week));
+
+    private void OnDatePicked(string? value)
+    {
+        _typedDate = null;
+
+        if (PartyDiaryText.ParseDay(value) is DateOnly date)
+        {
+            Go(date, _week);
+        }
+        else if (!string.IsNullOrEmpty(value))
+        {
+            _typedDate = value;
+        }
+    }
+
+    private void OnLocationChanged(string? value)
+    {
+        if (int.TryParse(value, out int id) && id != _locationId)
+        {
+            _navigationManager.NavigateTo(_navigationManager.GetUriWithQueryParameter("location", id));
+        }
+    }
+
+    public void Dispose() => _clock?.Dispose();
+}

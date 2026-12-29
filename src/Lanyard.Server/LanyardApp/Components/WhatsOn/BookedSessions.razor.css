@@ -23,12 +23,14 @@
 }
 
 .bs time { color: var(--ly-text-2, var(--colorNeutralForeground2)); }
-.bs h3 { margin: 2px 0 10px; font-size: inherit; font-weight: 600; overflow-wrap: anywhere; }
+.bs h3 { margin: 2px 0 10px; font-size: inherit; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .bs p { margin: 0; }
 
 .bs-booked { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; margin-top: auto; }
 .bs-booked strong { font-family: var(--ly-font-display, var(--fontFamilyBase)); font-size: 28px; font-weight: 650; line-height: 1.15; font-variant-numeric: normal; }
 .bs-left, .bs-who { color: var(--ly-text-2, var(--colorNeutralForeground2)); }
+
+.bs-full { font-weight: 620; }
 
 .bs-meter { height: 8px; margin: 10px 0 2px; border-radius: 4px; background: var(--ly-border, var(--colorNeutralStroke2)); overflow: hidden; }
 .bs-meter i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--ly-text, var(--colorNeutralForeground1)); }

@@ -36,6 +36,21 @@ public static class SetUpPages
         return new("Settings", "/manage/rota/set-up", "calendar", NavLinkMatch.All, Keywords: "setup set-up") { FullName = "Rota settings", Contents = pages };
     }
 
+    // For managers, at a location with parties. Only Admins set up the import, so a Manager's link opens the
+    // one page they'd have, instead of a list of it.
+    public static NavItem Bookings(bool isAdmin)
+    {
+        NavItem parties = new("Party settings", "/manage/parties/settings", "party-popper", Keywords: "rooms menus setup set-up") { ListIcon = "party-popper" };
+
+        return isAdmin
+            ? new("Settings", "/manage/bookings/set-up", "calendar-days", NavLinkMatch.All, Keywords: "setup set-up")
+            {
+                FullName = "Bookings settings",
+                Contents = [new("Booking import", "/manage/booking-import", "calendar-days", Keywords: "just step") { ListIcon = "refresh-cw" }, parties]
+            }
+            : parties with { Label = "Settings", FullName = "Party settings" };
+    }
+
     // For managers.
     public static NavItem People(IReadOnlySet<CompanyFeature> hidden)
     {

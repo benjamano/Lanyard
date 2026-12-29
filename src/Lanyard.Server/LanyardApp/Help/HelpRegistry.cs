@@ -87,6 +87,7 @@ public static class HelpRegistry
     public const string Insights = "insights";
     public const string WhatsOn = "whats-on";
     public const string Parties = "parties";
+    public const string Sessions = "sessions";
     public const string PartyDay = "party-day";
     public const string BookingImport = "booking-import";
     public const string Feedback = "feedback";
@@ -374,7 +375,19 @@ public static class HelpRegistry
                 new("printing", "Printing"),
                 new("settings", "Settings & printouts")
             ],
-            ["/manage/parties"],
+            ["/manage/parties", "/manage/bookings/set-up"],
+            Roles: "Admin,Manager",
+            Feature: CompanyFeature.Parties),
+
+        new(Sessions,
+            "Sessions",
+            "How many people are booked into each session, such as open play or a disco, for a day or a week.",
+            HelpAudience.Managers,
+            () => new Icons.Regular.Size20.TicketDiagonal(),
+            [
+                new("overview", "Booked sessions")
+            ],
+            ["/manage/sessions"],
             Roles: "Admin,Manager",
             Feature: CompanyFeature.Parties),
 

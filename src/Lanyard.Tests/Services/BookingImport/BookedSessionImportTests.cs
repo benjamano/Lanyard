@@ -1,4 +1,5 @@
 using Lanyard.Application.Services.BookingImport;
+using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.OperationsAlerts;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
@@ -67,6 +68,34 @@ public class BookedSessionImportTests
         Result<BookingImportChoicesView> saved = await _service.SaveChoicesAsync(SchedulingTestHelpers.AdminScope,
             new BookingImportChoicesInput(_location.Id, false, false, false, false, on, []), "admin");
         Assert.IsTrue(saved.IsSuccess, saved.Error);
+    }
+
+    [TestMethod]
+    public async Task AreSessionsOn_NeedsBothTheImportAndSessionsSwitchedOn()
+    {
+        Assert.IsTrue((await _service.AreSessionsOnAsync(SchedulingTestHelpers.AdminScope, _location.Id)).Data);
+
+        // No location is any of the company's, for an Admin's menu.
+        Assert.IsTrue((await _service.AreSessionsOnAsync(SchedulingTestHelpers.AdminScope, null)).Data);
+        Assert.IsFalse((await _service.AreSessionsOnAsync(SchedulingTestHelpers.AdminScope, _location.Id + 1)).Data);
+
+        await SwitchAsync(false);
+        Assert.IsFalse((await _service.AreSessionsOnAsync(SchedulingTestHelpers.AdminScope, null)).Data);
+
+        await SwitchAsync(true);
+        await _service.SaveSettingsAsync(SchedulingTestHelpers.AdminScope,
+            new BookingImportSettingsInput(_location.Id, false, "venue@example.com", null, 1, 7, 23), "admin");
+        Assert.IsFalse((await _service.AreSessionsOnAsync(SchedulingTestHelpers.AdminScope, _location.Id)).Data);
+    }
+
+    [TestMethod]
+    public async Task AreSessionsOn_AnswersAManagerAboutTheirOwnLocationOnly()
+    {
+        LocationScope manager = SchedulingTestHelpers.ManagerScopeFor(_location);
+
+        Assert.IsTrue((await _service.AreSessionsOnAsync(manager, _location.Id)).Data);
+        Assert.IsFalse((await _service.AreSessionsOnAsync(manager, _location.Id + 1)).IsSuccess);
+        Assert.IsFalse((await _service.AreSessionsOnAsync(manager, null)).IsSuccess);
     }
 
     private void Parties(Result<IReadOnlyList<ExternalBookingDto>> answer, bool signsIn = true) =>

@@ -6,13 +6,14 @@
 @inject IWhatsOnService _whatsOnService
 @inject IPartyBookingService _partyBookingService
 @inject IPartyRoomService _partyRoomService
+@inject Lanyard.Application.Services.BookingImport.IBookingImportService _bookingImportService
 
 <div class="pd @(_picked is not null || _showStaff || _draft is not null ? "has-panel" : null)">
     <LyPageBar Name="Parties" Period="@Period" PeriodLong="@PeriodLong" Place="@Place" Filtered="@Filtered"
                OnPrevious="@Step(-1)" OnNext="@Step(1)"
                PreviousLabel="@(_view == PartyDiaryView.Week ? "Previous week" : "Previous day")" NextLabel="@(_view == PartyDiaryView.Week ? "Next week" : "Next day")"
                HelpArea="@HelpRegistry.Parties" HelpTopic="diary" Under="@(_view == PartyDiaryView.List ? Search : null)"
-               MainLabel="@(Booking ? null : "Book a party")" MainShort="Book" MainIcon="plus" MainHref="@NewHref()">
+               MainLabel="@(Booking ? null : "Book a party")" MainShort="Book" MainIcon="plus" MainHref="@NewHref()" Extra="@(ShowsPartyDay ? PartyDayButton : null)">
         <View>
             @if (!Booking)
             {
@@ -37,6 +38,10 @@
             <LyCheckbox Label="Show cancelled" Value="@_includeCancelled" ValueChanged="@SetIncludeCancelledAsync" />
         </View>
         <More>
+            @if (ShowsPartyDay)
+            {
+                <LyBarItem Icon="party-popper" Label="Party day" Href="@PartyDayHref" NarrowOnly="true" />
+            }
             <LyBarItem Icon="layout-dashboard" Label="Rooms" Href="@SettingsHref" />
             <LyBarItem Icon="file-text" Label="Printouts" Href="/manage/parties/printouts" />
         </More>
@@ -74,7 +79,12 @@
             <LyAlert Tone="LyTone.Warning" Class="pd-warning">@warning</LyAlert>
         }
 
-        @if (_range.Totals.Items > 0 || StaffCount > 0 || BookedIn is not null)
+        @if (_sessions is not null)
+        {
+            <div class="pd-sessions-line">@SessionsLink</div>
+        }
+
+        @if (_range.Totals.Items > 0 || StaffCount > 0 || _sessions is not null)
         {
             <dl class="pd-totals">
                 @if (_range.Totals is { Items: > 0 } totals)
@@ -95,13 +105,13 @@
                         <div><dt>Provisional</dt><dd>@totals.Provisional</dd></div>
                     }
                 }
-                @if (BookedIn is string booked)
-                {
-                    <div><dt>Booked into sessions</dt><dd>@booked</dd></div>
-                }
                 @if (_view == PartyDiaryView.Day)
                 {
                     <div><dt>Staff on</dt><dd><button type="button" class="pd-staff" @onclick="@ShowStaff">@StaffCount</button></dd></div>
+                }
+                @if (_sessions is not null)
+                {
+                    <div class="pd-sessions-total"><dt class="ly-sr-only">Sessions</dt><dd>@SessionsLink</dd></div>
                 }
             </dl>
         }
@@ -112,8 +122,6 @@
         }
         else if (_day is not null)
         {
-            <BookedSessions Sessions="@(_range.Day(_date)?.Sessions ?? [])" />
-
             @foreach (PartyDiaryLayout.Clash clash in _day.Clashes)
             {
                 (string who, string where) = PartyDiaryText.Clash(clash);
@@ -219,6 +227,9 @@
 
     private List<string> _rooms = [];
     private WhatsOnRange? _range;
+
+    // Who is booked into sessions on the days shown. Null with nobody booked, or with sessions switched off.
+    private SessionTotals? _sessions;
     private PartyDiaryLayout.Day? _day;
     private List<PartyBooking> _parties = [];
 
@@ -238,14 +249,14 @@
     private string? Period => _view switch
     {
         PartyDiaryView.Day => _date.ToString("ddd d MMM", RotaFormat.Uk),
-        PartyDiaryView.Week => WeekLabel("MMM"),
+        PartyDiaryView.Week => PartyDiaryText.WeekLabel(WeekStart, "MMM"),
         _ => null
     };
 
     private string? PeriodLong => _view switch
     {
         PartyDiaryView.Day => _date.ToString("dddd d MMMM yyyy", RotaFormat.Uk),
-        PartyDiaryView.Week => $"{WeekLabel("MMMM")} {WeekStart.AddDays(6).Year}",
+        PartyDiaryView.Week => $"{PartyDiaryText.WeekLabel(WeekStart, "MMMM")} {WeekStart.AddDays(6).Year}",
         _ => null
     };
 
@@ -256,8 +267,6 @@
     private string? LocationName => _locations.FirstOrDefault(x => x.Id == _locationId)?.Name;
 
     private bool Filtered => _includeCancelled || (_view == PartyDiaryView.List && (_past || _payment != AnyPayment));
-
-    private string? BookedIn => BookedSessions.Total(_range?.Days.SelectMany(x => x.Sessions) ?? []);
 
     private int StaffCount => _view == PartyDiaryView.Day ? _range?.Day(_date)?.Staff.Select(x => x.UserId).Distinct().Count() ?? 0 : 0;
 
@@ -299,14 +308,20 @@
         </div>
     };
 
-    private string WeekLabel(string month)
-    {
-        DateOnly end = WeekStart.AddDays(6);
+    // Party day is only ever about today.
+    private bool ShowsPartyDay => !Booking && _view == PartyDiaryView.Day && _date == _today;
 
-        return WeekStart.Month == end.Month
-            ? $"{WeekStart.Day} – {end.ToString($"d {month}", RotaFormat.Uk)}"
-            : $"{WeekStart.ToString($"d {month}", RotaFormat.Uk)} – {end.ToString($"d {month}", RotaFormat.Uk)}";
-    }
+    private string PartyDayHref => _locationId is int id ? $"/party-day?location={id}" : "/party-day";
+
+    private RenderFragment PartyDayButton => __builder =>
+    {
+        <LyButton Href="@PartyDayHref">Party day</LyButton>
+    };
+
+    private RenderFragment SessionsLink => __builder =>
+    {
+        <a href="@SessionsHref"><b>@_sessions?.Booked.ToString("N0")</b> @_sessions?.Noun into sessions</a>
+    };
 
     protected override async Task OnInitializedAsync()
     {
@@ -414,6 +429,9 @@
             range = await _whatsOnService.GetRangeAsync(_scope, location, from, to, _includeCancelled);
         }
 
+        SessionTotals sessions = SessionTotals.Of(range?.Data?.Days.SelectMany(x => x.Sessions) ?? []);
+        bool sessionsOn = sessions.Booked > 0 && (await _bookingImportService.AreSessionsOnAsync(_scope, location)).Data;
+
         if (load != _load)
         {
             return;
@@ -430,6 +448,7 @@
         _rooms = [.. (rooms.Data ?? []).Select(x => x.Name)];
         _parties = parties?.Data ?? [];
         _range = range?.Data;
+        _sessions = sessionsOn ? sessions : null;
 
         // The open party moves with its new room, and closes if it's no longer on this day.
         _picked = _picked is null ? null : _range?.Day(_date)?.Items.FirstOrDefault(x => x.Id == _picked.Id);
@@ -472,6 +491,13 @@
         ["date"] = date == _today ? null : date.ToString("yyyy-MM-dd"),
         ["view"] = view == PartyDiaryView.Day ? null : view.ToString().ToLowerInvariant(),
         ["location"] = location ?? (_locations.Count > 1 ? _locationId : LocationQuery)
+    });
+
+    private string SessionsHref => _navigationManager.GetUriWithQueryParameters("/manage/sessions", new Dictionary<string, object?>
+    {
+        ["date"] = _date == _today ? null : _date.ToString("yyyy-MM-dd"),
+        ["view"] = _view == PartyDiaryView.Week ? "week" : null,
+        ["location"] = _locationId
     });
 
     private string NewHref(int? minute = null, string? room = null) => _navigationManager.GetUriWithQueryParameters("/manage/parties/new", new Dictionary<string, object?>

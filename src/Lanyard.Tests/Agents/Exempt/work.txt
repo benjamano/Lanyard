@@ -75,6 +75,7 @@ IAnnouncementService.GetKioskAnnouncementsAsync | Feeds the widget on a kiosk. l
 IWhatsOnService.GetKioskDayAsync | The same day for a signed-out kiosk. lanyard_whats_on gives the day.
 IWhatsOnService.GetDashboardDayAsync | Feeds the What's on widget and TV screens. lanyard_whats_on gives the day.
 IDemandInsightsService.GetSummaryAsync | Feeds the Insights widget. lanyard_insights_report includes it.
+IBookingImportService.AreSessionsOnAsync | Decides whether the menu shows Sessions. lanyard_booking_import_get says whether they are on.
 IBookingImportService.RunImportAsync | Background job. lanyard_booking_import_run imports now.
 
 # Party requests

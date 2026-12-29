@@ -19,6 +19,16 @@ public static class PartyDiaryText
             : room;
     }
 
+    // "4 – 10 Jan", "28 Dec – 3 Jan". The month as "MMM" or "MMMM".
+    public static string WeekLabel(DateOnly start, string month)
+    {
+        DateOnly end = start.AddDays(6);
+
+        return start.Month == end.Month
+            ? $"{start.Day} – {end.ToString($"d {month}", RotaFormat.Uk)}"
+            : $"{start.ToString($"d {month}", RotaFormat.Uk)} – {end.ToString($"d {month}", RotaFormat.Uk)}";
+    }
+
     // "14 children" / "28 guests".
     public static string People(WhatsOnItem item) => item.CountsGuests
         ? WhatsOnFormat.Plural(item.Children, "guest", "guests")
