@@ -430,7 +430,7 @@
         }
 
         SessionTotals sessions = SessionTotals.Of(range?.Data?.Days.SelectMany(x => x.Sessions) ?? []);
-        bool sessionsOn = sessions.Booked > 0 && (await _bookingImportService.AreSessionsOnAsync(_scope, location)).Data;
+        bool sessionsOn = sessions.Booked > 0 && (await _bookingImportService.GetSessionLocationIdsAsync(_scope)).Data?.Contains(location) == true;
 
         if (load != _load)
         {

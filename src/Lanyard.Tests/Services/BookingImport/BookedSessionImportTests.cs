@@ -7,6 +7,7 @@ using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Tests.Services.Scheduling;
+using Lanyard.Tests.TestUtilities;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -70,32 +71,58 @@ public class BookedSessionImportTests
         Assert.IsTrue(saved.IsSuccess, saved.Error);
     }
 
-    [TestMethod]
-    public async Task AreSessionsOn_NeedsBothTheImportAndSessionsSwitchedOn()
+    private async Task<List<int>> SessionLocationsAsync(LocationScope? scope = null)
     {
-        Assert.IsTrue((await _service.AreSessionsOnAsync(SchedulingTestHelpers.AdminScope, _location.Id)).Data);
+        Result<List<int>> result = await _service.GetSessionLocationIdsAsync(scope ?? SchedulingTestHelpers.AdminScope);
+        Assert.IsTrue(result.IsSuccess, result.Error);
+        return result.Data!;
+    }
 
-        // No location is any of the company's, for an Admin's menu.
-        Assert.IsTrue((await _service.AreSessionsOnAsync(SchedulingTestHelpers.AdminScope, null)).Data);
-        Assert.IsFalse((await _service.AreSessionsOnAsync(SchedulingTestHelpers.AdminScope, _location.Id + 1)).Data);
+    [TestMethod]
+    public async Task SessionLocations_NeedBothTheImportAndSessionsSwitchedOn()
+    {
+        CollectionAssert.AreEqual(new[] { _location.Id }, await SessionLocationsAsync());
 
         await SwitchAsync(false);
-        Assert.IsFalse((await _service.AreSessionsOnAsync(SchedulingTestHelpers.AdminScope, null)).Data);
+        Assert.IsEmpty(await SessionLocationsAsync());
 
         await SwitchAsync(true);
         await _service.SaveSettingsAsync(SchedulingTestHelpers.AdminScope,
             new BookingImportSettingsInput(_location.Id, false, "venue@example.com", null, 1, 7, 23), "admin");
-        Assert.IsFalse((await _service.AreSessionsOnAsync(SchedulingTestHelpers.AdminScope, _location.Id)).Data);
+        Assert.IsEmpty(await SessionLocationsAsync());
     }
 
     [TestMethod]
-    public async Task AreSessionsOn_AnswersAManagerAboutTheirOwnLocationOnly()
+    public async Task SessionLocations_LeaveOutOnesAManagerDoesNotRun()
     {
-        LocationScope manager = SchedulingTestHelpers.ManagerScopeFor(_location);
+        CollectionAssert.AreEqual(new[] { _location.Id }, await SessionLocationsAsync(SchedulingTestHelpers.ManagerScopeFor(_location)));
 
-        Assert.IsTrue((await _service.AreSessionsOnAsync(manager, _location.Id)).Data);
-        Assert.IsFalse((await _service.AreSessionsOnAsync(manager, _location.Id + 1)).IsSuccess);
-        Assert.IsFalse((await _service.AreSessionsOnAsync(manager, null)).IsSuccess);
+        Location other = new() { Id = _location.Id + 1, Name = "Harbourside", CompanyId = _company.Id };
+        Assert.IsEmpty(await SessionLocationsAsync(SchedulingTestHelpers.ManagerScopeFor(other)));
+    }
+
+    // The settings of a closed location, or one that stopped using Parties, stay as they were.
+    [TestMethod]
+    public async Task SessionLocations_LeaveOutClosedOnes_AndOnesWithoutParties()
+    {
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            await TestFeatures.SwitchOffForCompanyAsync(ctx, _company.Id, CompanyFeature.Parties);
+            await ctx.SaveChangesAsync();
+        }
+
+        Assert.IsEmpty(await SessionLocationsAsync());
+
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            await TestFeatures.SwitchOnEverywhereAsync(ctx);
+            Assert.HasCount(1, await SessionLocationsAsync());
+
+            (await ctx.Locations.SingleAsync(x => x.Id == _location.Id)).IsActive = false;
+            await ctx.SaveChangesAsync();
+        }
+
+        Assert.IsEmpty(await SessionLocationsAsync());
     }
 
     private void Parties(Result<IReadOnlyList<ExternalBookingDto>> answer, bool signsIn = true) =>

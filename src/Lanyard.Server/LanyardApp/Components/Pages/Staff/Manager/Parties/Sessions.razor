@@ -92,6 +92,10 @@
     private LocationScope? _scope;
     private List<PartyLocationOption> _locations = [];
     private int? _locationId;
+
+    // Where the page opens without a location in the address: the one signed in to, unless sessions only
+    // come in somewhere else.
+    private int? _usualLocation;
     private DateOnly _today;
     private DateOnly _date;
     private bool _week;
@@ -160,6 +164,12 @@
             _locations = [new PartyLocationOption(own, scopeResult.Data.LocationDisplayName ?? "Your location")];
         }
 
+        List<int> on = (await _bookingImportService.GetSessionLocationIdsAsync(scopeResult.Data)).Data ?? [];
+
+        _usualLocation = scopeResult.Data.LocationId is int signedIn && (on.Count == 0 || on.Contains(signedIn))
+            ? signedIn
+            : _locations.FirstOrDefault(x => on.Contains(x.Id))?.Id ?? scopeResult.Data.LocationId;
+
         _scope = scopeResult.Data;
     }
 
@@ -183,7 +193,7 @@
         _date = PartyDiaryText.ParseDay(DateQuery) ?? _today;
 
         _locationId = LocationQuery is int requested && _locations.Any(x => x.Id == requested) ? requested
-            : _scope.LocationId is int own && _locations.Any(x => x.Id == own) ? own
+            : _usualLocation is int usual && _locations.Any(x => x.Id == usual) ? usual
             : _locations.FirstOrDefault()?.Id;
 
         if (_locationId is null)
@@ -198,7 +208,8 @@
         }
 
         // The day before stays up while the next one loads; a different shape of page doesn't.
-        _loading = _loaded is null || _loaded.Value.Week != _week || _loaded.Value.Location != _locationId;
+        // Still loading means nothing for this shape has come yet, however many days have been stepped through.
+        _loading = _loading || _loaded is null || _loaded.Value.Week != _week || _loaded.Value.Location != _locationId;
         _loaded = (_locationId, _date, _week);
         await LoadAsync();
     }
@@ -214,7 +225,7 @@
         int load = ++_load;
         (DateOnly from, DateOnly to) = _week ? (WeekStart, WeekStart.AddDays(6)) : (_date, _date);
 
-        Result<bool> on = await _bookingImportService.AreSessionsOnAsync(_scope, location);
+        Result<List<int>> on = await _bookingImportService.GetSessionLocationIdsAsync(_scope);
         Result<WhatsOnRange> range = await _whatsOnService.GetRangeAsync(_scope, location, from, to, includeCancelled: false);
 
         if (load != _load)
@@ -224,7 +235,7 @@
 
         _loading = false;
         _loadError = on.Error ?? range.Error;
-        _on = on.Data;
+        _on = on.Data?.Contains(location) == true;
         _range = range.Data;
     }
 

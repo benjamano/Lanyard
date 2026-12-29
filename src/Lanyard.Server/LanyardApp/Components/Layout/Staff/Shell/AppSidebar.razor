@@ -676,7 +676,7 @@
     private async Task RefreshSessionsOnAsync()
     {
         Result<LocationScope> scope = await _currentLocationContext.GetScopeAsync();
-        _sessionsOn = scope.Data is not null && (await BookingImport.AreSessionsOnAsync(scope.Data, scope.Data.IsAdmin ? null : scope.Data.LocationId)).Data;
+        _sessionsOn = scope.Data is not null && (await BookingImport.GetSessionLocationIdsAsync(scope.Data)).Data is { Count: > 0 };
     }
 
     private void OnSessionsSwitched()
