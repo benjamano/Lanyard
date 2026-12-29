@@ -1798,7 +1798,7 @@
   },
   {
     "version": "1.5.7",
-    "releaseDate": "2026-12-30",
+    "releaseDate": "2026-12-29",
     "summary": "The section or tab you have open is now in the page's address, so you can share it and go back through them.",
     "details": [
       "Changed: choosing a section or tab now puts it in the address. The browser's Back and Forward buttons move between the ones you've opened, and refreshing the page keeps your place.",
