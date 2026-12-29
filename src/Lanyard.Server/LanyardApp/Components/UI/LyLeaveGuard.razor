@@ -2,6 +2,7 @@
 
 @* Asks before leaving a page that has unsaved changes. Moving to another page in Lanyard opens a
    "Leave without saving?" window; closing or reloading the tab gets the browser's own warning.
+   Another section of the same page (SectionAddress) isn't leaving, and nothing is asked.
    LySaveBar includes one for its Dirty state, so a page only adds this itself when what counts as
    unsaved differs from what the bar shows (a new party has no Discard, but typing into it still counts). *@
 
@@ -44,6 +45,11 @@
         if (_asking)
         {
             context.PreventNavigation();
+            return;
+        }
+
+        if (SectionAddress.IsOnlyAnotherSection(new Uri(_navigationManager.Uri), _navigationManager.ToAbsoluteUri(context.TargetLocation)))
+        {
             return;
         }
 

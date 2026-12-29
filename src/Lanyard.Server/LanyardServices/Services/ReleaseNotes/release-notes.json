@@ -1795,5 +1795,16 @@
       "Fixed: a live camera's sound could keep playing behind an error message.",
       "Fixed: a live camera that dropped just as it started could show a black picture marked as live for up to a minute."
     ]
+  },
+  {
+    "version": "1.5.7",
+    "releaseDate": "2026-12-30",
+    "summary": "The section or tab you have open is now in the page's address, so you can share it and go back through them.",
+    "details": [
+      "Changed: choosing a section or tab now puts it in the address. The browser's Back and Forward buttons move between the ones you've opened, and refreshing the page keeps your place.",
+      "Copy the address to send somebody straight to that section. They still need access to the page.",
+      "This works in a kiosk's settings, Booking import, Party settings, a person's page, the training dashboard, My shifts, Time off requests, Operations alerts and Help.",
+      "Removed: the line under the comment box in Send feedback. Feedback still includes your name and the page you're on."
+    ]
   }
 ]

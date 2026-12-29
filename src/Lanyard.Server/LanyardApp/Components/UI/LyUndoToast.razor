@@ -139,7 +139,7 @@
         _ = InvokeAsync(() => _undoService.FlushAsync());
     }
 
-    private string PathOf(string uri) => _navigationManager.ToAbsoluteUri(uri).AbsolutePath.TrimEnd('/');
+    private string PathOf(string uri) => SectionAddress.PageOf(_navigationManager.ToAbsoluteUri(uri));
 
     // Only the browser can tell whether the toast can be reached, so the shell's script looks and
     // calls SetCovered when the answer changes.

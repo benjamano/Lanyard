@@ -23,7 +23,7 @@
         <LyPageBar Name="Operations alerts" Count="@(_counts is null || _showHistory ? null : _counts.Open + _counts.Acknowledged)" CountLabel="open"
                    Filtered="@(ActiveFilters.Count > 0)" HelpArea="@HelpRegistry.OperationsAlerts">
             <Under>
-                <LySegmented TValue="bool" Options="@ViewOptions" Value="@_showHistory" ValueChanged="@ShowHistoryAsync" AriaLabel="Which alerts to show" />
+                <LySegmented TValue="bool" Options="@ViewOptions" Value="@_showHistory" ValueChanged="@ChooseViewAsync" AriaLabel="Which alerts to show" />
             </Under>
             <View>
                 <LySelect TItem="FilterOption" Label="Type" Items="@TypeOptions" OptionText="@(x => x.Label)" OptionValue="@(x => x.Value)"
@@ -69,9 +69,9 @@
     <div class="ops-toolbar">
         <div class="ops-views" role="group" aria-label="Which alerts to show">
             <FluentButton Appearance="@(_showHistory ? ButtonAppearance.Outline : ButtonAppearance.Primary)"
-                          aria-pressed="@(!_showHistory)" OnClick="() => ShowHistoryAsync(false)">Open</FluentButton>
+                          aria-pressed="@(!_showHistory)" OnClick="() => ChooseViewAsync(false)">Open</FluentButton>
             <FluentButton Appearance="@(_showHistory ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
-                          aria-pressed="@_showHistory" OnClick="() => ShowHistoryAsync(true)">History (90 days)</FluentButton>
+                          aria-pressed="@_showHistory" OnClick="() => ChooseViewAsync(true)">History (90 days)</FluentButton>
         </div>
 
         <div class="ops-filters">
@@ -199,6 +199,13 @@
         _ => "No open alerts"
     };
 
+    [SupplyParameterFromQuery(Name = "view")]
+    public string? ViewQuery { get; set; }
+
+    private SectionMoves _moves = default!;
+
+    private bool HistoryInAddress => string.Equals(ViewQuery, "history", StringComparison.OrdinalIgnoreCase);
+
     private record FilterOption(string Value, string Label);
 
     private const string Any = "";
@@ -250,6 +257,8 @@
     protected override async Task OnInitializedAsync()
     {
         _now = _timeProvider.GetUtcNow().UtcDateTime;
+        _moves = new(_navigationManager);
+        _showHistory = HistoryInAddress;
 
         Result<OperationsAlertViewer> viewer = await _alerts.GetViewerAsync();
 
@@ -273,6 +282,9 @@
 
         await LoadAsync();
     }
+
+    // Back, Forward or a link, once the page is open.
+    protected override Task OnParametersSetAsync() => _viewer is null || _moves.IsOlder(_navigationManager.Uri) ? Task.CompletedTask : ShowHistoryAsync(HistoryInAddress);
 
     protected override void OnAfterRender(bool firstRender)
     {
@@ -423,6 +435,16 @@
         {
             _toastService.ShowError(next.Error ?? "Couldn't load more alerts.");
         }
+    }
+
+    private Task ChooseViewAsync(bool history)
+    {
+        if (_showHistory != history)
+        {
+            _moves.GoTo("view", history ? "history" : null);
+        }
+
+        return ShowHistoryAsync(history);
     }
 
     private async Task ShowHistoryAsync(bool history)

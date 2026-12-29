@@ -245,6 +245,19 @@
     [SupplyParameterFromQuery(Name = "location")]
     public int? LocationQuery { get; set; }
 
+    // Upcoming or recent; Waiting is the usual one.
+    [SupplyParameterFromQuery(Name = "view")]
+    public string? ViewQuery { get; set; }
+
+    private SectionMoves moves = default!;
+
+    private TimeOffListFilter FilterInAddress => ViewQuery?.ToLowerInvariant() switch
+    {
+        "upcoming" => TimeOffListFilter.Upcoming,
+        "recent" => TimeOffListFilter.Recent,
+        _ => TimeOffListFilter.Pending
+    };
+
     private static readonly (TimeOffListFilter, string)[] Filters =
     [
         (TimeOffListFilter.Pending, "Waiting"),
@@ -278,6 +291,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        moves = new(_navigationManager);
         Result<LocationScope> scopeResult = await _currentLocationContext.GetScopeAsync();
         Result<string> userResult = await _securityService.GetCurrentUserIdAsync();
 
@@ -314,7 +328,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (scope is null)
+        if (scope is null || moves.IsOlder(_navigationManager.Uri))
         {
             return;
         }
@@ -329,8 +343,9 @@
             return;
         }
 
-        if (locationId != loadedLocationId)
+        if (locationId != loadedLocationId || filter != FilterInAddress)
         {
+            filter = FilterInAddress;
             companyId = companyByLocation.TryGetValue(locationId.Value, out int company) ? company : null;
             await LoadAsync();
         }
@@ -385,6 +400,7 @@
     private async Task SetFilterAsync(TimeOffListFilter value)
     {
         filter = value;
+        moves.GoTo("view", value == TimeOffListFilter.Pending ? null : value.ToString().ToLowerInvariant());
         await LoadAsync();
     }
 
@@ -392,7 +408,7 @@
     {
         if (int.TryParse(value, out int id))
         {
-            _navigationManager.NavigateTo($"/manage/rota/time-off?location={id}");
+            _navigationManager.NavigateTo(_navigationManager.GetUriWithQueryParameter("location", id));
         }
     }
 
