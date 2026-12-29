@@ -82,11 +82,12 @@ export const videoPublisher = (() => {
     }
 
     // The size of the first frame the track actually delivers, or why it couldn't be read.
-    // Reads a clone so the shared track is never touched. Never throws.
+    // Reads a clone so the shared track is never touched. Never throws. Returns how to give up: a
+    // camera that sends nothing would otherwise be kept open by the clone.
     function reportFirstFrameSize(track, done) {
         if (typeof MediaStreamTrackProcessor === 'undefined') {
             done('unknown (no MediaStreamTrackProcessor)');
-            return;
+            return () => { };
         }
 
         const clone = track.clone();
@@ -107,6 +108,8 @@ export const videoPublisher = (() => {
                 clone.stop();
             }
         })();
+
+        return () => clone.stop();
     }
 
     function releaseShared(deviceKey) {
@@ -124,6 +127,7 @@ export const videoPublisher = (() => {
         if (!session) return;
         sessions.delete(sessionId);
         try { session.pc.close(); } catch { }
+        session.stopReadingFrame?.();
         releaseShared(session.deviceKey);
     }
 
@@ -161,7 +165,7 @@ export const videoPublisher = (() => {
                     // The mode Chrome asked for isn't always what arrives: a card whose mode another
                     // program set (or its power-on default) can keep sending that. Report the size
                     // of a real frame too.
-                    reportFirstFrameSize(video, size => report('capture-frames', `first frame ${size}`));
+                    sessions.get(sessionId).stopReadingFrame = reportFirstFrameSize(video, size => report('capture-frames', `first frame ${size}`));
                 }
 
                 // A shared stream may carry audio this viewer didn't ask for; don't send it.
@@ -361,9 +365,11 @@ export const videoViewer = (() => {
             await pc.setRemoteDescription({ type: 'offer', sdp: sdpOffer });
             session.remoteDescSet = true;
 
-            const early = earlyCandidates.get(sessionId) || [];
+            // Those that came before the offer, then those that came while it was being applied.
+            const waiting = [...(earlyCandidates.get(sessionId) || []), ...session.pendingCandidates];
             earlyCandidates.delete(sessionId);
-            for (const candidate of early) {
+            session.pendingCandidates = [];
+            for (const candidate of waiting) {
                 await pc.addIceCandidate(candidate).catch(() => { });
             }
 
@@ -415,9 +421,10 @@ export const videoViewer = (() => {
                 earlyCandidates.delete(sessionId);
 
                 // Only blank the element if it's showing this session: a replacement session on
-                // the same element may already be live when an old one is cleaned up.
+                // the same element may already be live when an old one is cleaned up, including an
+                // old one that never got a picture.
                 const video = document.getElementById(videoElementId);
-                if (video && session && (!session.stream || video.srcObject === session.stream)) {
+                if (video && session?.stream && video.srcObject === session.stream) {
                     video.srcObject = null;
                 }
             } catch {

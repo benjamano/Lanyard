@@ -29,13 +29,17 @@ public record KioskLog(Guid KioskId, string FetchedAt, string FetchedBy, string?
 
 public record SelfTestCheck(string Group, string Check, string Outcome, string? Detail, string? Hint);
 
-public record SelfTestRun(Guid Id, string StartedAt, string? RunBy, string Status, string? Error, string? Version, bool FlashedLights, List<SelfTestCheck> Checks);
+public record SelfTestRun(Guid Id, string StartedAt, string? RunBy, string Status, string? Error, string? Version, bool Nightly, List<string>? Tested, List<SelfTestCheck> Checks);
+
+public record KioskHappening(string Time, string? Until, string Kind, string What, string? Detail, bool Problem);
+
+public record KioskHistory(Guid KioskId, string From, string Until, string? KeptSince, bool OlderLeftOut, List<KioskHappening> Happened);
 
 // The Diagnostics and Self-test dialogs on the Kiosks page, and who signed in on a kiosk: Admin only.
 [McpServerToolType]
 [Authorize(Roles = "Admin")]
 public class KioskDiagnosticsTools(
-    IClientDiagnosticsService diagnostics, IKioskSelfTestService selfTest, IKioskSignInLogService signIns, AgentKiosks kiosks)
+    IClientDiagnosticsService diagnostics, IKioskSelfTestService selfTest, IKioskSignInLogService signIns, IKioskTimelineService timelines, AgentKiosks kiosks)
 {
     [McpServerTool(Name = "lanyard_kiosks_log", Title = "Read a kiosk's log", Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("A kiosk's log, oldest line first. With only the kiosk's id, it's the latest lines since the kiosk last started. "
@@ -77,8 +81,8 @@ public class KioskDiagnosticsTools(
             throw new McpException("before must be the olderLinesBefore from an earlier answer.");
         }
 
-        DateTime? fromUtc = from is null ? null : MinuteUtc(from, nameof(from));
-        DateTime? untilUtc = until is null ? null : EndOfMinuteUtc(until);
+        DateTime? fromUtc = from is null ? null : AgentKiosks.MinuteUtc(from, nameof(from));
+        DateTime? untilUtc = until is null ? null : AgentKiosks.EndOfMinuteUtc(until);
 
         if (fromUtc > untilUtc)
         {
@@ -104,7 +108,48 @@ public class KioskDiagnosticsTools(
     }
 
     private static List<KioskLogLine> Lines(IEnumerable<ClientLogLineDTO> lines) =>
-        [.. lines.Select(x => new KioskLogLine(RotaTime.ToVenueLocal(x.TimestampUtc).ToString("yyyy-MM-dd HH:mm:ss"), x.Level, x.Category, x.Message))];
+        [.. lines.Select(x => new KioskLogLine(AgentKiosks.LocalToTheSecond(x.TimestampUtc), x.Level, x.Category, x.Message))];
+
+    private const int MaxHappenings = 300;
+
+    [McpServerTool(Name = "lanyard_kiosks_timeline", Title = "What happened to a kiosk", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("What happened to a kiosk, oldest first: restarts and crashes, going offline and coming back, updates, camera drops, screen changes, "
+        + "laser games, alerts and self-tests. Kept for 90 days, and works while the kiosk is offline. Start here when something went wrong, then use "
+        + "lanyard_kiosks_log or lanyard_captures_games for the same time to see why. Give around for one moment, or from and until for a period; "
+        + "with none of them it's the last 24 hours. ServerRestarted means Lanyard itself restarted, not the kiosk.")]
+    public async Task<KioskHistory> TimelineAsync(
+        Guid kioskId,
+        [Description("Venue time, like 2027-01-31 14:30. Gives half an hour either side. Leave out from and until.")] string? around = null,
+        [Description("Venue time, like 2027-01-31 14:00. Without until, it runs for a day.")] string? from = null,
+        [Description("Venue time, like 2027-01-31 18:00. No more than 7 days after from. Without from, it's the day up to then.")] string? until = null,
+        [Description("Only what may need looking into.")] bool problemsOnly = false)
+    {
+        await kiosks.RequireAsync(kioskId);
+
+        if (around is not null && (from is not null || until is not null))
+        {
+            throw new McpException("Give around, or from and until, not both.");
+        }
+
+        DateTime? fromUtc = from is null ? null : AgentKiosks.MinuteUtc(from, nameof(from));
+        DateTime? untilUtc = until is null ? null : AgentKiosks.EndOfMinuteUtc(until);
+
+        if (around is not null)
+        {
+            DateTime moment = AgentKiosks.MinuteUtc(around, nameof(around));
+            (fromUtc, untilUtc) = (moment.AddMinutes(-30), moment.AddMinutes(30));
+        }
+
+        DateTime end = untilUtc ?? fromUtc?.AddDays(1) ?? DateTime.UtcNow;
+        DateTime start = fromUtc ?? end.AddDays(-1);
+
+        KioskTimeline timeline = AgentCaller.Unwrap(await timelines.GetAsync(kioskId, start, end, problemsOnly));
+
+        return new KioskHistory(
+            kioskId, AgentKiosks.Local(start), AgentKiosks.Local(end), AgentKiosks.Local(timeline.KeptSinceUtc), timeline.Entries.Count > MaxHappenings,
+            [.. timeline.Entries.TakeLast(MaxHappenings).Select(x => new KioskHappening(
+                AgentKiosks.LocalToTheSecond(x.AtUtc), x.UntilUtc is DateTime done ? AgentKiosks.LocalToTheSecond(done) : null, x.Kind.ToString(), x.What, x.Detail, x.IsProblem))]);
+    }
 
     [McpServerTool(Name = "lanyard_kiosks_screenshots", Title = "See a kiosk's screens", Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Pictures of what a kiosk's screens show right now. It must be connected, unless you only want the pictures taken last.")]
@@ -137,18 +182,19 @@ public class KioskDiagnosticsTools(
     }
 
     [McpServerTool(Name = "lanyard_kiosks_self_test", Title = "Test a kiosk", Destructive = false, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Runs a kiosk's self-test: screens, sound, lights, laser tag, network. In the venue a short beep plays unless music is playing. It can take up to a minute.")]
+    [Description("Tests parts of a kiosk now. It can take a couple of minutes. The kiosk must be connected and up to date. To test it every night, see lanyard_kiosks_update.")]
     public async Task<SelfTestRun> SelfTestAsync(
         Guid kioskId,
-        [Description("Also turns every light to full for one second. Don't do this while the venue is in use unless you've been told to.")] bool flashLights = false)
+        [Description("Any of Speakers, Lights, LaserTag, Shows, Screens, Camera, Beep and Flash. Beep plays a short beep, unless music is on, and needs Speakers. "
+            + "Flash turns every light to full for one second and needs Lights. Don't use Beep or Flash while the venue is in use unless you've been told to.")] List<string> parts)
     {
         await kiosks.RequireAsync(kioskId);
 
-        return Describe(AgentCaller.Unwrap(await selfTest.RunAsync(kioskId, flashLights)));
+        return Describe(AgentCaller.Unwrap(await selfTest.RunAsync(kioskId, AgentKiosks.SelfTestPartsOf(parts))));
     }
 
     [McpServerTool(Name = "lanyard_kiosks_self_test_history", Title = "Past kiosk tests", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("A kiosk's last self-tests, newest first.")]
+    [Description("A kiosk's last self-tests, newest first, with nightly ones that were skipped and why. Kept for 90 days.")]
     public async Task<List<SelfTestRun>> SelfTestHistoryAsync(Guid kioskId, [Description("1 to 50")] int take = 10)
     {
         await kiosks.RequireAsync(kioskId);
@@ -164,7 +210,7 @@ public class KioskDiagnosticsTools(
     {
         await kiosks.RequireAsync(kioskId);
 
-        KioskSignInLog log = AgentCaller.Unwrap(await signIns.GetAsync(kioskId, take, until is null ? null : EndOfMinuteUtc(until)));
+        KioskSignInLog log = AgentCaller.Unwrap(await signIns.GetAsync(kioskId, take, until is null ? null : AgentKiosks.EndOfMinuteUtc(until)));
 
         return new KioskPeople(
             [.. log.SignedIn.Select(x => new KioskPersonSignedIn(x.SignInId, x.Screen.DisplayIndex, x.DisplayName, x.Method.ToString(), AgentKiosks.Local(x.StartedAtUtc)))],
@@ -188,21 +234,9 @@ public class KioskDiagnosticsTools(
         return await SignInsAsync(kioskId);
     }
 
-    private static DateTime EndOfMinuteUtc(string value) => MinuteUtc(value, "until").AddMinutes(1).AddTicks(-1);
-
-    private static DateTime MinuteUtc(string value, string parameter)
-    {
-        if (!DateTime.TryParseExact(value, "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime local))
-        {
-            throw new McpException($"{parameter} must be a date and time like 2027-01-31 14:30.");
-        }
-
-        return RotaTime.ToUtc(DateOnly.FromDateTime(local), TimeOnly.FromDateTime(local));
-    }
-
     private static string RequestedBy(ClaimsPrincipal user) => user.Identity?.Name ?? "An Admin";
 
     private static SelfTestRun Describe(KioskSelfTestRunView x) => new(
-        x.Id, AgentKiosks.Local(x.RequestedAtUtc), x.RequestedByName, x.Status.ToString(), x.Error, x.ClientVersion, x.FlashRequested,
+        x.Id, AgentKiosks.Local(x.RequestedAtUtc), x.RequestedByName, x.Status.ToString(), x.Error, x.ClientVersion, x.IsNightly, AgentKiosks.Names(x.Parts),
         [.. x.Groups.SelectMany(g => g.Checks.Select(c => new SelfTestCheck(g.Title, c.Title, c.Outcome.ToString(), c.Detail, c.Hint)))]);
 }

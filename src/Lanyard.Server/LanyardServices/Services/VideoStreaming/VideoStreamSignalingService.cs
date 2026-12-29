@@ -1,3 +1,4 @@
+using Lanyard.Application.Services.Clients;
 using Lanyard.Infrastructure.DTO;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -5,7 +6,7 @@ using System.Collections.Concurrent;
 
 namespace Lanyard.Application.Services.VideoStreaming;
 
-public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVideoStreamTokenService tokenService, ILogger<VideoStreamSignalingService> logger) : IVideoStreamSignalingService
+public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVideoStreamTokenService tokenService, IKioskEventLog kioskEvents, ILogger<VideoStreamSignalingService> logger) : IVideoStreamSignalingService
 {
     private static readonly TimeSpan PublisherStartTimeout = TimeSpan.FromSeconds(15);
 
@@ -26,6 +27,7 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
     {
         public required Guid SessionId { get; init; }
         public required Guid SourceClientId { get; init; }
+        public required string DeviceName { get; init; }
         public required IVideoViewerHandle Viewer { get; init; }
         public required IVideoPublisherHandle Publisher { get; init; }
 
@@ -73,6 +75,7 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
             if (_sessions.TryRemove(session.SessionId, out _))
             {
                 session.FailedWith = "Video source disconnected.";
+                kioskEvents.CameraLost(session.SourceClientId, session.DeviceName);
                 _ = NotifyViewerSessionEndedAsync(session, "Video source disconnected.");
             }
         }
@@ -128,6 +131,7 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
             {
                 SessionId = sessionId,
                 SourceClientId = sourceClientId,
+                DeviceName = deviceName,
                 Viewer = viewer,
                 Publisher = publisher
             };
@@ -155,6 +159,8 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
             {
                 return Result<Guid>.Fail(session.FailedWith ?? "The video source stopped before the picture started.");
             }
+
+            kioskEvents.CameraBack(sourceClientId, deviceName);
 
             _logger.LogInformation("Video session {SessionId} created ({ViewerKind}): client {ClientId} device '{DeviceName}'", sessionId, viewerKind, sourceClientId, deviceName);
 
@@ -280,6 +286,7 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
             : error;
 
         session.FailedWith = error;
+        kioskEvents.CameraLost(session.SourceClientId, session.DeviceName);
 
         _logger.LogWarning("Video session {SessionId} failed on the publisher: {Error}", sessionId, error);
 
@@ -287,6 +294,27 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
         _ = NotifyViewerSessionEndedAsync(session, error);
 
         return Task.CompletedTask;
+    }
+
+    public void PublisherReportFirstFrame(Guid sessionId, string detail)
+    {
+        if (_sessions.TryGetValue(sessionId, out SessionState? session))
+        {
+            // Not awaited, for the same reason as the offer: the publisher is waiting for this method.
+            _ = TellViewerFirstFrameAsync(session, detail);
+        }
+    }
+
+    private async Task TellViewerFirstFrameAsync(SessionState session, string detail)
+    {
+        try
+        {
+            await session.Viewer.FirstFrameAsync(session.SessionId, detail);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Viewer for video session {SessionId} could not be told about its first frame.", session.SessionId);
+        }
     }
 
     public int GetActiveSessionCount(Guid clientId)

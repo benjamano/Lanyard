@@ -41,6 +41,7 @@ public static class BookingImportDisplay
     {
         BookingImportTrigger.Scheduled => "Scheduled",
         BookingImportTrigger.Manual => "Run now",
+        BookingImportTrigger.PastSessions => "Past sessions",
         _ => trigger.ToString()
     };
 
@@ -65,13 +66,22 @@ public static class BookingImportDisplay
             parts.Add(run.Failed == 1 ? "1 couldn't be imported" : $"{run.Failed} couldn't be imported");
         }
 
+        if (run.SessionsChanged > 0)
+        {
+            parts.Add(run.SessionsChanged == 1 ? "1 session changed" : $"{run.SessionsChanged:N0} sessions changed");
+        }
+
         if (parts.Count == 0)
         {
-            return run.BookingsSeen == 0 ? "No bookings found" : "Nothing changed";
+            return run.BookingsSeen + run.SessionsSeen == 0 ? "No bookings found" : "Nothing changed";
         }
 
         return string.Join(", ", parts);
     }
+
+    // What went wrong, with the parties and with the sessions.
+    public static string? Problems(BookingImportRunView run) =>
+        string.Join(" ", new[] { run.Error, run.SessionsError }.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct()) is { Length: > 0 } text ? text : null;
 
     // "2 minutes ago" style relative time for the most recent run.
     public static string Ago(TimeSpan elapsed)

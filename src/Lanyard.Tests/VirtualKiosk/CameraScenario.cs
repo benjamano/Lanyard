@@ -1,5 +1,8 @@
+using Lanyard.Infrastructure.DTO.VideoDevices;
+using Lanyard.Shared.Projection.Shows;
 using Lanyard.Infrastructure.Models;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using SkiaSharp;
 
 namespace Lanyard.Tests.VirtualKiosk;
 
@@ -7,6 +10,8 @@ namespace Lanyard.Tests.VirtualKiosk;
 [TestCategory(Category)]
 public class CameraScenario : VirtualKioskScenario
 {
+    private static readonly SKColor Teal = SKColor.Parse("#0B6E6E");
+
     // The server keeps the old page for three minutes after the app closes. Whatever that page does to
     // the camera shows within the first two and a half.
     private static readonly TimeSpan Watched = TimeSpan.FromSeconds(150);
@@ -44,6 +49,44 @@ public class CameraScenario : VirtualKioskScenario
         }
 
         await SeeCameraAsync($"Still there {Watched.TotalSeconds:0} seconds after the restart, having never gone away");
+        Assert.IsFalse(kiosk.Output.Contains("Received StartVideoPublisher"), "The kiosk was told to start its camera again, though the camera never stopped.");
+    });
+
+    [TestMethod(DisplayName = "A show goes from a full-screen camera to another scene and back, every time")]
+    public Task CameraInAShow() => RunAsync(async () =>
+    {
+        KioskProcess kiosk = StartKiosk();
+        Guid clientId = await PairAsync(kiosk);
+        await PlugInCameraAsync(clientId);
+
+        List<ShowScene> scenes = ScenesFrom([new TestScene(Teal, "Not the camera", TimeSpan.FromSeconds(10))]);
+        scenes.Add(new ShowScene
+        {
+            SortOrder = 1,
+            Name = "The camera",
+            Layout = SceneLayout.Full,
+            BackgroundKind = SceneBackgroundKind.Colour,
+            BackgroundColour = "#000000",
+            Transition = SceneTransition.Cut,
+            AdvanceKind = SceneAdvanceKind.AfterTime,
+            DurationMilliseconds = 15_000,
+            Layers =
+            [
+                new ShowSceneLayer
+                {
+                    Kind = SceneLayerKind.Camera,
+                    SettingsJson = SceneLayerSettingsJson.Serialize(new CameraLayerSettings { VideoDevice = VideoDeviceParameterValue.Format(clientId, "fake_device_0") })
+                }
+            ]
+        });
+        await ShowScenesAsync(clientId, scenes);
+
+        for (int time = 1; time <= 3; time++)
+        {
+            await SeeAsync(Teal, $"The other scene, time {time}");
+            await SeeCameraAsync($"The camera, time {time}");
+        }
+
         Assert.IsFalse(kiosk.Output.Contains("Received StartVideoPublisher"), "The kiosk was told to start its camera again, though the camera never stopped.");
     });
 

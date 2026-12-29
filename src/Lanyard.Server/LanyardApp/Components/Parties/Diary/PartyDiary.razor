@@ -74,7 +74,7 @@
             <LyAlert Tone="LyTone.Warning" Class="pd-warning">@warning</LyAlert>
         }
 
-        @if (_range.Totals.Items > 0 || StaffCount > 0)
+        @if (_range.Totals.Items > 0 || StaffCount > 0 || BookedIn is not null)
         {
             <dl class="pd-totals">
                 @if (_range.Totals is { Items: > 0 } totals)
@@ -95,6 +95,10 @@
                         <div><dt>Provisional</dt><dd>@totals.Provisional</dd></div>
                     }
                 }
+                @if (BookedIn is string booked)
+                {
+                    <div><dt>Booked into sessions</dt><dd>@booked</dd></div>
+                }
                 @if (_view == PartyDiaryView.Day)
                 {
                     <div><dt>Staff on</dt><dd><button type="button" class="pd-staff" @onclick="@ShowStaff">@StaffCount</button></dd></div>
@@ -108,6 +112,8 @@
         }
         else if (_day is not null)
         {
+            <BookedSessions Sessions="@(_range.Day(_date)?.Sessions ?? [])" />
+
             @foreach (PartyDiaryLayout.Clash clash in _day.Clashes)
             {
                 (string who, string where) = PartyDiaryText.Clash(clash);
@@ -250,6 +256,8 @@
     private string? LocationName => _locations.FirstOrDefault(x => x.Id == _locationId)?.Name;
 
     private bool Filtered => _includeCancelled || (_view == PartyDiaryView.List && (_past || _payment != AnyPayment));
+
+    private string? BookedIn => BookedSessions.Total(_range?.Days.SelectMany(x => x.Sessions) ?? []);
 
     private int StaffCount => _view == PartyDiaryView.Day ? _range?.Day(_date)?.Staff.Select(x => x.UserId).Distinct().Count() ?? 0 : 0;
 

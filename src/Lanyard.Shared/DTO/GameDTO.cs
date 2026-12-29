@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Text;
 using Lanyard.Shared.Enum;
+using Lanyard.Shared.LaserGame;
 
 namespace Lanyard.Shared.DTO;
 
@@ -35,8 +36,12 @@ public class LaserGameStatusDTO
     /// <summary>
     /// The mode the control box last reported, or null until it has reported one (and always null
     /// from kiosks older than 1.0.50, which don't send it). Null means "assume teams".
+    /// Between games it's the next game's, so ask <see cref="LaserGameModes.ModeOfScores"/> about the scores.
     /// </summary>
     public GameMode? GameMode { get; set; }
+
+    /// <summary>The mode <see cref="PlayerScores"/> were played in. Null from kiosks older than 1.0.57.</summary>
+    public GameMode? ScoresGameMode { get; set; }
 
     public List<PlayerScoreDTO> PlayerScores { get; set; } = [];
 

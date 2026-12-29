@@ -34,7 +34,11 @@ public enum OperationsAlertType
     // Someone asked to have their account deleted (Account Management), raised by
     // AccountDeletionService company-wide, so only Admins see it. Resolved when an Admin approves
     // (GDPR erase) or declines, or the person cancels.
-    AccountDeletionRequested = 15
+    AccountDeletionRequested = 15,
+
+    // A kiosk failed its nightly self-test. Resolved when a test of the same things passes, or when
+    // the nightly test is turned off.
+    KioskSelfTestFailed = 16
 }
 
 // Higher is more urgent, so "at least Warning" is a plain comparison. Always shown with its text

@@ -1,4 +1,6 @@
-﻿using Lanyard.Client.Enrolment;
+﻿using Lanyard.Client.Diagnostics;
+using Lanyard.Client.Enrolment;
+using Lanyard.Shared.Enum;
 using Lanyard.Client.Security;
 using Lanyard.Shared.Contracts;
 using Lanyard.Shared.SignalR;
@@ -170,6 +172,7 @@ public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxCont
         KioskCredentials.Forget();
 
         // The Watchdog relaunches the client straight away on this exit code.
+        KioskLog.Closing(KioskLastExit.Requested);
         Environment.Exit(RestartRequestedExitCode);
     }
 
@@ -529,20 +532,26 @@ public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxCont
         {
             _logger.LogInformation("Sending available video devices to server...");
 
-            IEnumerable<ClientAvailableVideoDeviceDTO> devices = DsDevice.GetDevicesOfCat(FilterCategory.VideoInputDevice)
-                .Select(x => new ClientAvailableVideoDeviceDTO()
-                {
-                    ClientId = Guid.Parse(Environment.GetEnvironmentVariable("LANYARD_CLIENT_ID")!),
-                    DeviceName = x.Name,
-                    DeviceId = x.ClassID,
-                });
-
-            await _connection!.InvokeAsync("UpdateAvailableVideoDevices", devices);
+            await SendVideoDevicesAsync(_connection!);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error sending available video devices to server: {Message}", ex.Message);
         }
+    }
+
+    /// <summary>Tells the server which cameras are plugged in now. Also done before a self-test of them.</summary>
+    public static async Task SendVideoDevicesAsync(HubConnection connection)
+    {
+        IEnumerable<ClientAvailableVideoDeviceDTO> devices = DsDevice.GetDevicesOfCat(FilterCategory.VideoInputDevice)
+            .Select(x => new ClientAvailableVideoDeviceDTO()
+            {
+                ClientId = Guid.Parse(Environment.GetEnvironmentVariable("LANYARD_CLIENT_ID")!),
+                DeviceName = x.Name,
+                DeviceId = x.ClassID,
+            });
+
+        await connection.InvokeAsync("UpdateAvailableVideoDevices", devices);
     }
 
     public async Task SendLaserGameStatusAsync(LaserGameStatusDTO status)

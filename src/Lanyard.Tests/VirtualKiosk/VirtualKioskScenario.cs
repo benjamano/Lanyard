@@ -143,7 +143,7 @@ public abstract class VirtualKioskScenario
 
     // The kiosk app on its own. Pass LanyardClient.Watchdog.exe to start it through the Watchdog, as
     // a venue PC does at logon.
-    private protected KioskProcess StartKiosk(string program = "Lanyard.Client.exe")
+    private protected KioskProcess StartKiosk(string program = "Lanyard.Client.exe", IReadOnlyDictionary<string, string>? settings = null)
     {
         string path = Path.Combine(_clientFolder!, program);
 
@@ -152,7 +152,7 @@ public abstract class VirtualKioskScenario
             throw new VirtualKioskException($"There's no {program} in {_clientFolder}. {ClientFolderVariable} should be the folder the kiosk app was published to.");
         }
 
-        KioskProcess kiosk = KioskProcess.Start(path, Cable.Url, NewLog("kiosk"));
+        KioskProcess kiosk = KioskProcess.Start(path, Cable.Url, NewLog("kiosk"), settings);
         _started.Add(kiosk);
 
         return kiosk;
@@ -240,7 +240,7 @@ public abstract class VirtualKioskScenario
     // A show the kiosk could be given, without giving it. Returns its id.
     private protected Task<Guid> SaveShowAsync(params TestScene[] scenes) => SaveShowAsync(ScenesFrom(scenes));
 
-    private static List<ShowScene> ScenesFrom(TestScene[] scenes) =>
+    private protected static List<ShowScene> ScenesFrom(TestScene[] scenes) =>
         [.. scenes.Select((scene, index) => new ShowScene
         {
             SortOrder = index,
@@ -301,7 +301,7 @@ public abstract class VirtualKioskScenario
         }]);
     }
 
-    private async Task ShowScenesAsync(Guid clientId, List<ShowScene> scenes)
+    private protected async Task ShowScenesAsync(Guid clientId, List<ShowScene> scenes)
     {
         Guid programId = await SaveShowAsync(scenes);
 

@@ -1,3 +1,4 @@
+using Lanyard.Application.Services.Features;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.Scheduling;
 using Lanyard.Infrastructure.DataAccess;
@@ -139,6 +140,7 @@ public class WhatsOnService(
     {
         int? companyId;
         List<WhatsOnStaff> staff;
+        List<WhatsOnSession> sessions;
 
         await using (ApplicationDbContext ctx = await _factory.CreateDbContextAsync())
         {
@@ -156,6 +158,10 @@ public class WhatsOnService(
             }
 
             staff = await GetStaffAsync(ctx, locationId, from, to);
+
+            // They come in with the parties, so without Parties nothing keeps them right.
+            sessions = await CompanyFeatureQueries.IsEnabledForLocationAsync(ctx, locationId, CompanyFeature.Parties)
+                ? await GetSessionsAsync(ctx, locationId, from, to) : [];
         }
 
         List<WhatsOnItem> items = [];
@@ -178,14 +184,17 @@ public class WhatsOnService(
             }
         }
 
-        return Build(locationId, from, to, items, staff, warnings);
+        return Build(locationId, from, to, items, staff, warnings, sessions);
     }
 
     // Buckets entries and shifts into every venue-local day of the range, earliest first.
-    public static WhatsOnRange Build(int locationId, DateOnly from, DateOnly to, IEnumerable<WhatsOnItem> items, IEnumerable<WhatsOnStaff> staff, List<string> warnings)
+    public static WhatsOnRange Build(int locationId, DateOnly from, DateOnly to, IEnumerable<WhatsOnItem> items, IEnumerable<WhatsOnStaff> staff, List<string> warnings,
+        IEnumerable<WhatsOnSession>? sessions = null)
     {
         ILookup<DateOnly, WhatsOnItem> itemsByDay = items.ToLookup(x => x.LocalDate);
         ILookup<DateOnly, WhatsOnStaff> staffByDay = staff.ToLookup(x => RotaTime.LocalDate(x.StartUtc));
+
+        ILookup<DateOnly, WhatsOnSession> sessionsByDay = (sessions ?? []).ToLookup(x => RotaTime.LocalDate(x.StartUtc));
 
         List<WhatsOnDay> days = [];
 
@@ -194,10 +203,27 @@ public class WhatsOnService(
             List<WhatsOnItem> dayItems = itemsByDay[day].OrderBy(x => x.StartUtc).ThenBy(x => x.Title).ToList();
             List<WhatsOnStaff> dayStaff = staffByDay[day].OrderBy(x => x.StartUtc).ThenBy(x => x.Name).ToList();
 
-            days.Add(new WhatsOnDay(day, dayItems, dayStaff, WhatsOnTotals.For(dayItems)));
+            days.Add(new WhatsOnDay(day, dayItems, dayStaff, WhatsOnTotals.For(dayItems))
+            {
+                Sessions = [.. sessionsByDay[day].OrderBy(x => x.StartUtc).ThenBy(x => x.Name)]
+            });
         }
 
         return new WhatsOnRange(locationId, from, to, days, warnings);
+    }
+
+    private static async Task<List<WhatsOnSession>> GetSessionsAsync(ApplicationDbContext ctx, int locationId, DateOnly from, DateOnly to)
+    {
+        DateTime fromUtc = RotaTime.StartOfDayUtc(from);
+        DateTime toUtc = RotaTime.StartOfDayUtc(to.AddDays(1));
+
+        return await ctx.BookedSessions
+            .AsNoTracking()
+            .TagWith("Booked sessions at a location in a date range, for whats-on")
+            .TagWithCallSite()
+            .Where(x => x.LocationId == locationId && x.IsActive && x.StartUtc >= fromUtc && x.StartUtc < toUtc)
+            .Select(x => new WhatsOnSession(x.Id, x.Name, x.StartUtc, x.EndUtc, x.Bookings, x.Children, x.Adults, x.Places))
+            .ToListAsync();
     }
 
     // The rota as staff were last told it (the Published* snapshot, like the calendar feed), so a

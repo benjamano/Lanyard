@@ -1,0 +1,54 @@
+.log-form {
+    display: grid;
+    grid-template-columns: 160px 120px 120px minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.log-form ::deep .ly-segmented { white-space: nowrap; }
+.log-alert { margin-bottom: 16px; }
+
+.log-lines {
+    max-height: min(68vh, 720px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+    font-size: 12px;
+    line-height: 1.55;
+    transition: opacity var(--ly-fast) var(--ly-ease);
+}
+
+.log-lines.loading { opacity: .5; }
+
+.log-lines > div {
+    display: grid;
+    grid-template-columns: 64px 44px 140px minmax(0, 1fr);
+    gap: 10px;
+    padding: 5px 20px;
+    border-top: 1px solid var(--ly-border-subtle);
+}
+
+.log-lines > div:first-child { border-top: 0; }
+.log-lines .time, .log-lines .category { color: var(--ly-text-3); }
+.log-lines .category { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.log-lines .level { font-weight: 600; }
+.log-lines .message { overflow-wrap: anywhere; white-space: pre-wrap; color: var(--ly-text); }
+.log-lines .warn .level { color: var(--ly-warning); }
+.log-lines .error .level { color: var(--ly-danger); }
+.log-lines .error { background: color-mix(in oklab, var(--ly-danger) 7%, var(--ly-surface)); }
+
+.log-more, .log-foot { display: flex; justify-content: center; padding: 10px; }
+.log-more { border-bottom: 1px solid var(--ly-border-subtle); }
+.log-foot { border-top: 1px solid var(--ly-border-subtle); }
+
+@media (max-width: 767.98px) {
+    .log-form { grid-template-columns: 1.45fr 1fr 1fr; gap: 10px; }
+    .log-form ::deep .log-search, .log-form ::deep .log-level-choice { grid-column: 1 / -1; }
+    .log-form ::deep .ly-input { padding-inline: 10px; }
+    .log-form ::deep .ly-icon + .ly-input { padding-left: 36px; }
+    .log-form ::deep input[type="date"]::-webkit-calendar-picker-indicator,
+    .log-form ::deep input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
+    .log-lines > div { grid-template-columns: auto auto minmax(0, 1fr); gap: 2px 8px; padding: 8px 14px; }
+    .log-lines .message { grid-column: 1 / -1; }
+}

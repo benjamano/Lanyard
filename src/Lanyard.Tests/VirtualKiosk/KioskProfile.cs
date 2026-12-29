@@ -14,6 +14,9 @@ internal static class KioskProfile
     // Where the kiosk keeps its log.
     public static readonly string Logs = Path.Combine(Identity, "logs");
 
+    // Where it keeps the laser games it records by itself.
+    public static readonly string LaserGames = Path.Combine(Identity, "laser-games");
+
     private static readonly string Songs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), "LanyardCache");
 
     private static readonly string[] Folders =

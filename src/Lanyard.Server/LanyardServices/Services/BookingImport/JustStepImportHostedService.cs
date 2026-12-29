@@ -102,7 +102,7 @@ public sealed class JustStepImportHostedService(
                 .AsNoTracking()
                 .TagWith("Last import run time per location, to decide which imports are due")
                 .TagWithCallSite()
-                .Where(x => locationIds.Contains(x.LocationId))
+                .Where(x => locationIds.Contains(x.LocationId) && x.Trigger != BookingImportTrigger.PastSessions)
                 .GroupBy(x => x.LocationId)
                 .Select(g => new { LocationId = g.Key, Last = g.Max(x => x.StartedAtUtc) })
                 .ToDictionaryAsync(x => x.LocationId, x => x.Last, cancellationToken);

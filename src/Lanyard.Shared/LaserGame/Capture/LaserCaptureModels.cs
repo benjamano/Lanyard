@@ -62,7 +62,11 @@ public sealed record LaserCaptureHeader
 /// <param name="SourceIp">The control box address the packet came from.</param>
 /// <param name="DestinationIp">The address it was sent to.</param>
 /// <param name="Payload">The UDP payload exactly as the control box sent it.</param>
-public sealed record LaserCapturePacket(long OffsetMs, string? SourceIp, string? DestinationIp, byte[] Payload);
+public sealed record LaserCapturePacket(long OffsetMs, string? SourceIp, string? DestinationIp, byte[] Payload)
+{
+    /// <summary>True when letters in the payload were replaced before it was kept. Its length is unchanged.</summary>
+    public bool Masked { get; init; }
+}
 
 /// <summary>Written when recording stops cleanly. A file without one was cut off, e.g. by a crash.</summary>
 public sealed record LaserCaptureFooter
@@ -76,6 +80,12 @@ public sealed record LaserCaptureFooter
 
     /// <summary>Complete games (a start followed by an end) seen while recording.</summary>
     public int Games { get; init; }
+
+    /// <summary>When the game ended. Only in the recordings a kiosk makes by itself, and only if it saw the end.</summary>
+    public long? GameEndedMs { get; init; }
+
+    /// <summary>Packets Lanyard couldn't make sense of. Only in the recordings a kiosk makes by itself.</summary>
+    public long? Unrecognised { get; init; }
 }
 
 /// <summary>A whole recording, read back.</summary>

@@ -1,0 +1,136 @@
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace Lanyard.Tests.Components.Clients;
+
+// Runs video-stream.js itself in Node, with a pretend connection in place of the browser's.
+[TestClass]
+public class VideoStreamScriptTests
+{
+    // Addresses the camera can be reached at arrive while its offer is still being taken in. Losing
+    // one can mean no picture.
+    private const string AddressesDuringTheOffer = """
+        import { videoViewer } from './video-stream.js';
+
+        const added = [];
+        let takeOffer;
+        globalThis.RTCPeerConnection = class {
+            addEventListener() { }
+            setRemoteDescription() { return new Promise(done => takeOffer = done); }
+            async addIceCandidate(candidate) { added.push(candidate.candidate); }
+            async createAnswer() { return { sdp: 'answer' }; }
+            async setLocalDescription() { }
+        };
+        const page = { invokeMethodAsync: async () => { } };
+        const arrives = name => videoViewer.addIceCandidate('session', JSON.stringify({ candidate: name }));
+
+        await arrives('before');
+        const answer = videoViewer.receiveOffer('video', 'session', 'offer', false, page, '[]');
+        await arrives('during');
+        await arrives('during too');
+        takeOffer();
+        await answer;
+        await arrives('after');
+
+        console.log(added.join(', '));
+        """;
+
+    [TestMethod]
+    public async Task Viewer_AddsEveryAddressThatArrivesAroundTheOffer()
+    {
+        Assert.AreEqual("before, during, during too, after", await RunAsync(AddressesDuringTheOffer));
+    }
+
+    // The first camera's offer fails, a second one goes live on the same video, and only then is the
+    // first one tidied up. Last, the second is stopped too.
+    private const string StoppingAFailedCamera = """
+        import { videoViewer } from './video-stream.js';
+
+        const video = { srcObject: null, play: async () => { } };
+        globalThis.document = { getElementById: () => video };
+        globalThis.RTCPeerConnection = class {
+            addEventListener() { }
+            async setRemoteDescription({ sdp }) {
+                if (sdp === 'broken') throw new Error('broken offer');
+                await this.ontrack({ streams: [sdp] });
+            }
+            async createAnswer() { return { sdp: 'answer' }; }
+            async setLocalDescription() { }
+            close() { }
+        };
+        const page = { invokeMethodAsync: async () => { } };
+
+        await videoViewer.receiveOffer('video', 'first', 'broken', false, page, '[]').catch(() => { });
+        await videoViewer.receiveOffer('video', 'second', 'second picture', false, page, '[]');
+        videoViewer.stop('first', 'video');
+        const afterFirst = video.srcObject;
+        videoViewer.stop('second', 'video');
+
+        console.log(`${afterFirst}, then ${video.srcObject}`);
+        """;
+
+    [TestMethod]
+    public async Task Stop_CameraThatNeverHadAPicture_LeavesTheNewerOneShowing()
+    {
+        Assert.AreEqual("second picture, then null", await RunAsync(StoppingAFailedCamera));
+    }
+
+    private static async Task<string> RunAsync(string script)
+    {
+        string folder = Directory.CreateTempSubdirectory("video-stream").FullName;
+
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(folder, "js"));
+            File.Copy(Path.Combine(WebRoot(), "video-stream.js"), Path.Combine(folder, "video-stream.js"));
+            File.Copy(Path.Combine(WebRoot(), "js", "liveCapture.js"), Path.Combine(folder, "js", "liveCapture.js"));
+            await File.WriteAllTextAsync(Path.Combine(folder, "package.json"), """{ "type": "module" }""");
+            await File.WriteAllTextAsync(Path.Combine(folder, "test.js"), script);
+
+            using Process node = StartNode(folder);
+            Task<string> output = node.StandardOutput.ReadToEndAsync();
+            Task<string> errors = node.StandardError.ReadToEndAsync();
+
+            try
+            {
+                await node.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+            }
+            catch (TimeoutException)
+            {
+                node.Kill(entireProcessTree: true);
+                await node.WaitForExitAsync();
+                throw;
+            }
+
+            Assert.AreEqual(0, node.ExitCode, await errors);
+            return (await output).Trim();
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    private static Process StartNode(string folder)
+    {
+        try
+        {
+            return Process.Start(new ProcessStartInfo("node", "test.js")
+            {
+                WorkingDirectory = folder,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            })!;
+        }
+        // CI's machines all have Node, so there it's a failure rather than a skip.
+        catch (System.ComponentModel.Win32Exception) when (Environment.GetEnvironmentVariable("CI") is null)
+        {
+            Assert.Inconclusive("Node isn't installed on this PC.");
+            throw;
+        }
+    }
+
+    private static string WebRoot([CallerFilePath] string thisFile = "") =>
+        Path.Combine(Path.GetDirectoryName(thisFile)!, "../../../Lanyard.Server/LanyardApp/wwwroot");
+}

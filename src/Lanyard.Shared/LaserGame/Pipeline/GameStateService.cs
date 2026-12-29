@@ -20,11 +20,22 @@ public class GameStateService : IGameStateService
 
     private GameStatus _gameStatus = GameStatus.NotStarted;
 
+    // Neither is cleared between games: the box only sends its settings when they change, so a game
+    // with none sent before it has the last one's.
     private TimeSpan _gameLength = TimeSpan.Zero;
-
-    // Not cleared between games: the box only reports the mode while a game runs or its settings
-    // change, and the scoreboard should keep showing the last game in its own layout.
     private GameMode? _gameMode;
+
+    // The scores stay up until the next game starts, so they need the mode they were played in.
+    private GameMode? _scoresGameMode;
+
+    // Set on the box during a game, for the one after it.
+    private GameMode? _nextGameMode;
+    private TimeSpan? _nextGameLength;
+
+    // The real box's settings, kept while a replay has its own.
+    private GameMode? _liveGameMode;
+    private TimeSpan _liveGameLength = TimeSpan.Zero;
+
     private TimeSpan _timeRemaining = TimeSpan.Zero;
 
     private List<PlayerScoreDTO> _currentPlayerScores = [];
@@ -46,14 +57,21 @@ public class GameStateService : IGameStateService
     {
         lock (_lock)
         {
+            if (_source == LaserPacketSource.Live)
+            {
+                (_liveGameMode, _liveGameLength) = (_gameMode, _gameLength);
+            }
+
             _source = source;
             _gameStatus = GameStatus.NotStarted;
             _timeRemaining = TimeSpan.Zero;
-            _gameLength = TimeSpan.Zero;
             _currentPlayerScores = [];
 
             // The other source's mode would put its layout on this one's scoreboard.
-            _gameMode = null;
+            (_gameMode, _gameLength) = source == LaserPacketSource.Live ? (_liveGameMode, _liveGameLength) : (null, TimeSpan.Zero);
+            _scoresGameMode = null;
+            _nextGameMode = null;
+            _nextGameLength = null;
         }
 
         // Deliberately no GameEnded: nothing finished, the game was abandoned. The publish this
@@ -70,6 +88,7 @@ public class GameStateService : IGameStateService
         {
             _gameStatus = GameStatus.InGame;
             _currentPlayerScores = [];
+            _scoresGameMode = _gameMode;
         }
 
         GameStateChanged?.Invoke();
@@ -84,7 +103,7 @@ public class GameStateService : IGameStateService
             _gameStatus = GameStatus.NotStarted;
         }
 
-        // Fire the transition publish before clearing TimeRemaining/GameLength: the server's
+        // Fire the transition publish before clearing TimeRemaining or taking the next game's settings: the server's
         // edge-triggered game-result recording (SignalRControlHub.UpdateLaserGameStatus ->
         // GameResultService.RecordCompletedGameAsync) reads TotalTimeSeconds off this exact
         // publish to persist the finished game's duration, so the real values must still be in
@@ -96,11 +115,29 @@ public class GameStateService : IGameStateService
         // stray score packet) can't keep echoing this finished game's stale countdown.
         // Deliberately NOT touching CurrentPlayerScores - that persists until HandleGameStarted()
         // by design (see the comment in SignalRControlHub.UpdateLaserGameStatus).
+        bool changed;
+
         lock (_lock)
         {
             _timeRemaining = TimeSpan.Zero;
-            _gameLength = TimeSpan.Zero;
+            changed = TakeNextSettings();
         }
+
+        if (changed)
+        {
+            GameStateChanged?.Invoke();
+        }
+    }
+
+    // Call with _lock held.
+    private bool TakeNextSettings()
+    {
+        (GameMode? mode, TimeSpan length) = (_nextGameMode ?? _gameMode, _nextGameLength ?? _gameLength);
+        bool changed = mode != _gameMode || length != _gameLength;
+        (_gameMode, _gameLength) = (mode, length);
+        (_nextGameMode, _nextGameLength) = (null, null);
+
+        return changed;
     }
 
     public void HandleGameGetReady()
@@ -108,6 +145,9 @@ public class GameStateService : IGameStateService
         lock (_lock)
         {
             _gameStatus = GameStatus.GetReady;
+
+            // The end of the last game may have been missed.
+            TakeNextSettings();
         }
 
         GameStateChanged?.Invoke();
@@ -166,6 +206,7 @@ public class GameStateService : IGameStateService
                 TotalTimeSeconds = (int)Math.Max(0, _gameLength.TotalSeconds),
                 PlayerCount = playerScores.Count,
                 GameMode = _gameMode,
+                ScoresGameMode = _scoresGameMode,
                 PlayerScores = playerScores,
                 LastUpdateUtc = DateTime.UtcNow,
                 IsReplay = _source == LaserPacketSource.Replay
@@ -225,6 +266,11 @@ public class GameStateService : IGameStateService
             }
 
             _gameMode = gameMode;
+
+            if (_gameStatus == GameStatus.InGame)
+            {
+                _scoresGameMode = gameMode;
+            }
         }
 
         GameStateChanged?.Invoke();
@@ -238,11 +284,27 @@ public class GameStateService : IGameStateService
         }
     }
 
-    public void UpdateGameLength(TimeSpan gameLength)
+    public void UpdateSettings(LaserPacketSource source, GameMode? gameMode, TimeSpan? gameLength)
     {
         lock (_lock)
         {
-            _gameLength = gameLength;
+            if (source != _source)
+            {
+                if (source == LaserPacketSource.Live)
+                {
+                    (_liveGameMode, _liveGameLength) = (gameMode ?? _liveGameMode, gameLength ?? _liveGameLength);
+                }
+
+                return;
+            }
+
+            _nextGameMode = gameMode ?? _nextGameMode;
+            _nextGameLength = gameLength ?? _nextGameLength;
+
+            if (_gameStatus == GameStatus.InGame || !TakeNextSettings())
+            {
+                return;
+            }
         }
 
         GameStateChanged?.Invoke();

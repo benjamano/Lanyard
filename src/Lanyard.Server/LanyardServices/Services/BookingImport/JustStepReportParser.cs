@@ -1,6 +1,9 @@
 using System.Globalization;
+using System.Net.Mail;
 using System.Text.RegularExpressions;
 using AngleSharp.Html.Parser;
+using Lanyard.Infrastructure.Enum;
+using Lanyard.Infrastructure.Models;
 
 namespace Lanyard.Application.Services.BookingImport;
 
@@ -9,7 +12,8 @@ namespace Lanyard.Application.Services.BookingImport;
 //
 // The report is grouped by day: a header row carries just "Friday 02-01-2026", then that day's
 // booking rows follow until the next header. A booking row has twelve cells and an all-digits first
-// cell (the party ref). "Totals for ..." rows and sub-tables (add-ons) are ignored.
+// cell (the party ref). "Totals for ..." rows are ignored. A day's extras (food) come after its totals:
+// a row with the party ref, the time and a table of what was ordered.
 public static partial class JustStepReportParser
 {
     // Columns, in order, of a booking row.
@@ -26,6 +30,14 @@ public static partial class JustStepReportParser
     private const int ColBookType = 11;
 
     private const int MinCells = 12;
+
+    // Columns of an extras line.
+    private const int ExtraTitle = 0;
+    private const int ExtraQty = 1;
+    private const int ExtraOptions = 2;   // "Hot Food~!Cold Food~!"
+    private const int ExtraRequest = 3;   // typed by the customer
+    private const int ExtraCells = 4;
+    private const int ExtrasRowCells = 3;
 
     // The headings those columns have, as letters only so spacing and punctuation don't matter.
     private static readonly string[] Headings =
@@ -51,6 +63,10 @@ public static partial class JustStepReportParser
         bool headingsSeen = false;
         bool dayHasBooking = false;
 
+        // The table of extras is inside its party's row, so its lines come straight after that row.
+        string? extrasRef = null;
+        Dictionary<string, List<List<string>>> extras = [];
+
         foreach (AngleSharp.Dom.IElement row in document.QuerySelectorAll("tr"))
         {
             // Only the row's own cells. Party food is a table inside a row, and counting its cells too would
@@ -59,6 +75,24 @@ public static partial class JustStepReportParser
 
             if (cells.Count == 0)
             {
+                continue;
+            }
+
+            if (cells.Count == ExtraCells)
+            {
+                if (extrasRef is not null)
+                {
+                    extras[extrasRef].Add(cells);
+                }
+
+                continue;
+            }
+
+            extrasRef = cells.Count == ExtrasRowCells && AllDigits().IsMatch(cells[ColRef]) ? cells[ColRef] : null;
+
+            if (extrasRef is not null)
+            {
+                extras.TryAdd(extrasRef, []);
                 continue;
             }
 
@@ -136,12 +170,81 @@ public static partial class JustStepReportParser
         }
 
         // A day still open means the report stopped partway.
-        return headingsSeen && currentDate is null ? bookings : null;
+        if (!headingsSeen || currentDate is not null)
+        {
+            return null;
+        }
+
+        return [.. bookings.Select(x => extras.TryGetValue(x.Ref, out List<List<string>>? lines) ? x with { Food = ParseFood(lines), Request = ParseRequest(lines) } : x)];
     }
 
-    private static string LettersOnly(string value) => string.Concat(value.Where(char.IsAsciiLetter)).ToLowerInvariant();
+    // The email for each party ref, from the report that has them (report_type=3). Empty when that report
+    // isn't laid out as expected: nothing is lost by leaving emails out.
+    public static IReadOnlyDictionary<string, string> ParseEmails(string html)
+    {
+        Dictionary<string, string> emails = [];
+        int column = -1;
 
-    private static string Collapse(string? value) => WhitespaceRun().Replace(value ?? string.Empty, " ").Trim();
+        foreach (AngleSharp.Dom.IElement row in new HtmlParser().ParseDocument(html).QuerySelectorAll("tr"))
+        {
+            List<string> cells = [.. row.Children.Where(c => c.LocalName is "td" or "th").Select(c => Collapse(c.TextContent))];
+
+            if (column < 0)
+            {
+                column = cells.Count > 0 && LettersOnly(cells[ColRef]) == "partyref" ? cells.FindIndex(c => LettersOnly(c) == "telnoemail") : -1;
+                continue;
+            }
+
+            if (cells.Count > column && AllDigits().IsMatch(cells[ColRef]) && Email().Match(cells[column]) is { Success: true } email
+                && MailAddress.TryCreate(email.Value, out _))
+            {
+                emails[cells[ColRef]] = email.Value;
+            }
+        }
+
+        return emails;
+    }
+
+    // "Choose Food Type" with "Hot Food~!" chosen, or a line that is itself "Hot food" or "Cold lunch box".
+    // The title only counts when the option doesn't say: "Choose hot or cold food" isn't an answer.
+    private static ImportedPartyFood? ParseFood(List<List<string>> lines)
+    {
+        HashSet<string> kinds = [.. lines
+            .Where(x => ParseInt(x[ExtraQty]) > 0)
+            .SelectMany(x => Food().Matches(x[ExtraOptions]) is { Count: > 0 } chosen ? chosen : Food().Matches(x[ExtraTitle]))
+            .SelectMany(m => m.Groups["kind"].Captures)
+            .Select(c => c.Value.ToLowerInvariant())];
+
+        return (kinds.Contains("hot"), kinds.Contains("cold")) switch
+        {
+            (true, true) => ImportedPartyFood.Both,
+            (true, false) => ImportedPartyFood.Hot,
+            (false, true) => ImportedPartyFood.Cold,
+            _ => null
+        };
+    }
+
+    private static string? ParseRequest(List<List<string>> lines)
+    {
+        string text = string.Join("\n", lines
+            .Where(x => LettersOnly(x[ExtraRequest]) != "requests" || LettersOnly(x[ExtraTitle]) != "title")
+            .Select(x => string.Concat(x[ExtraRequest].Where(c => !char.IsControl(c))).Trim())
+            .Where(x => x.Length > 0)
+            .Distinct());
+
+        if (text.Length > PartyBookingRequest.MaxLength)
+        {
+            // Never half of an emoji.
+            int end = char.IsHighSurrogate(text[PartyBookingRequest.MaxLength - 1]) ? PartyBookingRequest.MaxLength - 1 : PartyBookingRequest.MaxLength;
+            text = text[..end];
+        }
+
+        return text.Length == 0 ? null : text;
+    }
+
+    internal static string LettersOnly(string value) => string.Concat(value.Where(char.IsAsciiLetter)).ToLowerInvariant();
+
+    internal static string Collapse(string? value) => WhitespaceRun().Replace(value ?? string.Empty, " ").Trim();
 
     // "Lewis Kelley,2016-01-02,Boy" -> name + DOB. The 1970-01-01 placeholder means "not entered".
     private static (string Name, DateOnly? Dob) ParseChild(string cell)
@@ -161,7 +264,7 @@ public static partial class JustStepReportParser
 
     // Pulls up to two clock times out of free text, e.g. "11:30AM - 01:30PM", "4.30pm to 6.30pm",
     // "Adventure Play Party10:30AM - 12:30PM". A time with no am/pm takes it from the other one.
-    private static (TimeOnly? Start, TimeOnly? End) ParseTimes(string text)
+    internal static (TimeOnly? Start, TimeOnly? End) ParseTimes(string text)
     {
         MatchCollection matches = TimeToken().Matches(text);
 
@@ -223,26 +326,32 @@ public static partial class JustStepReportParser
         return decimal.TryParse(cleaned, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal value) ? value : null;
     }
 
-    private static int ParseInt(string cell)
+    internal static int ParseInt(string cell)
     {
         string digits = NonDigits().Replace(cell, string.Empty);
         return int.TryParse(digits, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value) ? value : 0;
     }
 
-    private static DateOnly? ParseUkDate(string value) =>
+    internal static DateOnly? ParseUkDate(string value) =>
         DateOnly.TryParseExact(value, "dd-MM-yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date) ? date : null;
 
     [GeneratedRegex(@"^(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\s+(?<date>\d{2}-\d{2}-\d{4})$", RegexOptions.IgnoreCase)]
-    private static partial Regex DayHeader();
+    internal static partial Regex DayHeader();
 
     [GeneratedRegex(@"^Totals for (?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b", RegexOptions.IgnoreCase)]
-    private static partial Regex DayTotals();
+    internal static partial Regex DayTotals();
 
     [GeneratedRegex(@"^\d+$")]
-    private static partial Regex AllDigits();
+    internal static partial Regex AllDigits();
 
     [GeneratedRegex(@"(?<h>\d{1,2})[:.](?<m>\d{2})\s*(?<ap>am|pm)?", RegexOptions.IgnoreCase)]
     private static partial Regex TimeToken();
+
+    [GeneratedRegex(@"(?<!\b(?:hot|cold)\s*(?:\bor\b|/)\s*)\b(?:(?<kind>hot|cold)\s*(?:\band\b|&|\+)\s*)?(?<kind>hot|cold)\s+(?:food|lunch|meal)", RegexOptions.IgnoreCase)]
+    private static partial Regex Food();
+
+    [GeneratedRegex(@"[^\s/,;<>]+@[^\s/,;<>]+")]
+    private static partial Regex Email();
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex WhitespaceRun();

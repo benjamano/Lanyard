@@ -1,3 +1,4 @@
+using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.Enum;
 using Lanyard.Shared.Kiosk;
 
@@ -27,15 +28,17 @@ public static class KioskSelfTestCatalogue
         [SelfTestCheckKeys.WebView2Runtime] = "WebView2 runtime",
         [SelfTestCheckKeys.WebView2Windows] = "Projection screens",
         [SelfTestCheckKeys.DisplaysList] = "Screens connected",
+        [SelfTestCheckKeys.CameraPicture] = "Sends a picture",
     };
 
     private static readonly Dictionary<string, string> GroupTitles = new()
     {
-        [SelfTestCheckKeys.GroupAudio] = "Audio",
-        [SelfTestCheckKeys.GroupDmx] = "DMX lighting",
-        [SelfTestCheckKeys.GroupCapture] = "Laser tag network",
-        [SelfTestCheckKeys.GroupWebView2] = "Projection display",
+        [SelfTestCheckKeys.GroupAudio] = "Speakers",
+        [SelfTestCheckKeys.GroupDmx] = "Lights",
+        [SelfTestCheckKeys.GroupCapture] = "Laser tag",
+        [SelfTestCheckKeys.GroupWebView2] = "Shows",
         [SelfTestCheckKeys.GroupDisplays] = "Screens",
+        [SelfTestCheckKeys.GroupCamera] = "Camera",
     };
 
     private const string RestartHint = "Restart the kiosk from the Kiosks page (Restart, then Restart Lanyard client). If it happens again, send the kiosk's log from Diagnostics.";
@@ -75,6 +78,9 @@ public static class KioskSelfTestCatalogue
         [(SelfTestCheckKeys.WebView2Runtime, SelfTestCodes.Outdated)] = "Run Windows Update, or reinstall the Evergreen WebView2 Runtime from Microsoft.",
         [(SelfTestCheckKeys.WebView2Windows, SelfTestCodes.WindowNotLoaded)] = "Use Screens on the Kiosks page to see what's showing, then restart the kiosk.",
         [(SelfTestCheckKeys.DisplaysList, SelfTestCodes.NoDisplays)] = "Check the screens are switched on and their cables are plugged into the PC, then restart the kiosk.",
+        [(SelfTestCheckKeys.CameraPicture, SelfTestCodes.CameraMissing)] = "A dashboard or show uses this camera. Plug it back in, or choose another camera there.",
+        [(SelfTestCheckKeys.CameraPicture, SelfTestCodes.CameraNotStarted)] = "Close anything else on the PC that uses the camera, then unplug it, plug it back in and test again.",
+        [(SelfTestCheckKeys.CameraPicture, SelfTestCodes.NoPicture)] = "Check the camera's cable and that it's on. For a capture card, check the device plugged into it is on too.",
         [(SelfTestCheckKeys.WebView2Windows, SelfTestCodes.ShowingOffline)] = "The kiosk lost the server and is showing its offline copy. Check the PC's internet connection; it switches back on its own.",
     };
 
@@ -87,7 +93,7 @@ public static class KioskSelfTestCatalogue
     public static int GroupOrder(string group)
     {
         int index = Array.IndexOf(
-            [SelfTestCheckKeys.GroupAudio, SelfTestCheckKeys.GroupDmx, SelfTestCheckKeys.GroupCapture, SelfTestCheckKeys.GroupWebView2, SelfTestCheckKeys.GroupDisplays],
+            [SelfTestCheckKeys.GroupAudio, SelfTestCheckKeys.GroupDmx, SelfTestCheckKeys.GroupCapture, SelfTestCheckKeys.GroupWebView2, SelfTestCheckKeys.GroupDisplays, SelfTestCheckKeys.GroupCamera],
             group);
 
         return index < 0 ? int.MaxValue : index;
@@ -125,6 +131,58 @@ public static class KioskSelfTestCatalogue
         // A skip with no specific advice (e.g. traffic right after start-up) needs nothing doing.
         return outcome == SelfTestOutcome.Skipped ? null : RestartHint;
     }
+
+    // What went wrong in a few words, for a list or an alert.
+    private static readonly Dictionary<string, string> ShortProblems = new()
+    {
+        [SelfTestCodes.NoOutputDevices] = "no speakers found",
+        [SelfTestCodes.PreferredMissing] = "chosen speakers not connected",
+        [SelfTestCodes.NoDefault] = "no sound output",
+        [SelfTestCodes.NotDefault] = "wrong sound output",
+        [SelfTestCodes.PlaybackFailed] = "couldn't play sound",
+        [SelfTestCodes.DriverMissing] = "DMX driver not installed",
+        [SelfTestCodes.IndexNotFound] = "chosen DMX interface not plugged in",
+        [SelfTestCodes.PortNotOpen] = "DMX interface not open",
+        [SelfTestCodes.NotSending] = "nothing being sent",
+        [SelfTestCodes.WriteFailed] = "DMX interface stopped accepting data",
+        [SelfTestCodes.NpcapMissing] = "Npcap not installed",
+        [SelfTestCodes.NicNotFound] = "chosen network card not found",
+        [SelfTestCodes.NotRunning] = "not listening",
+        [SelfTestCodes.FallbackDevice] = "using another network card",
+        [SelfTestCodes.NoTraffic] = "nothing arriving",
+        [SelfTestCodes.NoGamePackets] = "no game messages arriving",
+        [SelfTestCodes.Missing] = "WebView2 not installed",
+        [SelfTestCodes.Outdated] = "WebView2 out of date",
+        [SelfTestCodes.WindowNotLoaded] = "a screen hasn't loaded",
+        [SelfTestCodes.ShowingOffline] = "showing the offline copy",
+        [SelfTestCodes.NoDisplays] = "no screens connected",
+        [SelfTestCodes.CameraMissing] = "not connected",
+        [SelfTestCodes.CameraNotStarted] = "didn't start",
+        [SelfTestCodes.NoPicture] = "no picture",
+        [SelfTestCodes.TimedOut] = "took too long",
+    };
+
+    /// <summary>What went wrong, by group, like "Camera: no picture. Speakers: no sound output". Null when nothing did.</summary>
+    public static string? Problems(IEnumerable<ClientSelfTestCheck> checks, SelfTestOutcome outcome) =>
+        Problems(checks.OrderBy(x => x.SortOrder).Select(x => (x.Key, x.Outcome, x.Code)), outcome);
+
+    public static string? Problems(IEnumerable<(string Key, SelfTestOutcome Outcome, string? Code)> checks, SelfTestOutcome outcome)
+    {
+        List<string> groups = [.. checks
+            .Where(x => x.Outcome == outcome)
+            .GroupBy(x => SelfTestCheckKeys.GroupOf(x.Key))
+            .OrderBy(x => GroupOrder(x.Key))
+            .Select(x => $"{GroupTitle(x.Key)}: {string.Join(", ", x.Select(c => ShortProblem(c.Key, c.Code)).Distinct())}")];
+
+        return groups.Count == 0 ? null : string.Join(". ", groups);
+    }
+
+    private static string ShortProblem(string key, string? code) => (key, code) switch
+    {
+        (SelfTestCheckKeys.DmxDevice, SelfTestCodes.NoDevices) => "DMX interface not plugged in",
+        (SelfTestCheckKeys.CaptureNic, SelfTestCodes.NoDevices) => "no network cards found",
+        _ => code is not null && ShortProblems.TryGetValue(code, out string? text) ? text : $"{Title(key)} failed"
+    };
 
     /// <summary>Every (key, code) pair with a specific hint, for the tests.</summary>
     public static IEnumerable<(string Key, string Code)> KnownHints => Hints.Keys;

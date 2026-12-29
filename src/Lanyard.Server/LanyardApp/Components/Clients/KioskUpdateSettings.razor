@@ -4,7 +4,7 @@
 @using Lanyard.Shared.Enum
 @using System.Globalization
 
-@inject IClientService _clientService
+@inject IKioskActions _kioskActions
 
 @* The Updates section of a kiosk's page: what it runs, and which version it should. *@
 <LyCard Title="Updates">
@@ -98,20 +98,7 @@
 
         try
         {
-            Result<bool> result = await _clientService.RequestUpdateCheckAsync(ClientId);
-
-            if (!result.IsSuccess)
-            {
-                _toastService.ShowError(result.Error ?? "The update check failed.");
-            }
-            else if (result.Data)
-            {
-                _toastService.ShowSuccess("The kiosk is downloading the update. It restarts by itself when it's done.");
-            }
-            else
-            {
-                _toastService.ShowInfo("This kiosk is already on the version it should be on.");
-            }
+            await _kioskActions.UpdateNowAsync(ClientId);
         }
         finally
         {

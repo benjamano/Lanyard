@@ -26,3 +26,9 @@ export function jumpTo(id) {
     }
     heading.focus({ preventScroll: true });
 }
+
+// Brings the first field that needs fixing into view, after a save that was refused.
+export function showProblem() {
+    const field = [...document.querySelectorAll('[aria-invalid="true"]')].find(x => x.getClientRects().length > 0);
+    (field?.querySelector('[role="alert"]') ?? field)?.scrollIntoView({ block: 'center' });
+}

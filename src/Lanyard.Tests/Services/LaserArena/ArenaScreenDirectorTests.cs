@@ -194,6 +194,22 @@ public class ArenaScreenDirectorTests
     }
 
     [TestMethod]
+    public void ChangingTheModeForTheNextGame_LeavesTheWinnerOfThisOneAlone()
+    {
+        PlayGame();
+        LaserGameStatusDTO changed = Status(GameStatus.NotStarted, 0, Gun(1, 900), Gun(2, 500, Team.Green));
+        changed.GameMode = GameMode.StandardSolo;
+        changed.ScoresGameMode = GameMode.FastTeam;
+        _director.Apply(changed, Start.AddSeconds(102));
+
+        ArenaScreenView winner = At(103);
+        Assert.AreEqual(ArenaPhase.Winner, winner.Phase);
+        Assert.AreEqual("Red wins", winner.Result);
+        Assert.IsFalse(winner.Solo);
+        Assert.AreEqual("Fast team", winner.Mode);
+    }
+
+    [TestMethod]
     public void AGameWithOneTeamInIt_IsWonByAGun_AsThePastGamesListSays()
     {
         // Kiosks before 1.0.50 send no mode, and the box tags every solo player with the same team.

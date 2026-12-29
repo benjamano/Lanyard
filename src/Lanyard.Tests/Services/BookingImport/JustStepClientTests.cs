@@ -36,8 +36,8 @@ public class JustStepClientTests
         return response;
     }
 
-    private static Task<Lanyard.Infrastructure.DTO.Result<IReadOnlyList<ExternalBookingDto>>> Fetch(JustStepClient client)
-        => client.FetchBookingsAsync("user@example.com", "pw", new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31));
+    private static Task<Lanyard.Infrastructure.DTO.Result<IReadOnlyList<ExternalBookingDto>>> Fetch(JustStepClient client, bool withEmails = false)
+        => client.FetchBookingsAsync(new JustStepVisit("user@example.com", "pw"), new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31), withEmails);
 
     [TestMethod]
     public void IsEmailVerificationGate_SpotsRedirectOrPageWording()
@@ -167,6 +167,40 @@ public class JustStepClientTests
 
         Assert.IsTrue(result.IsSuccess, result.Error);
         Assert.AreEqual("101", result.Data!.Single().Ref);
+    }
+
+    private sealed class DroppedConnection : MemoryStream
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => throw new IOException("The response ended prematurely.");
+    }
+
+    // Answers the ordinary report, then drops the connection partway through the one with the emails.
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task Fetch_ConnectionDropsPartwayThrough_OnlyFailsForTheReportItself(bool onEmails)
+    {
+        int reports = 0;
+        JustStepClient client = GetClient(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/admin/login" when request.Method == HttpMethod.Get => Html(LoginPage),
+            "/admin/login" => Redirect("https://juststeponline.com/admin"),
+            "/admin/booking-reports" => Html("<script>var TOKEN = 'report-token';</script>"),
+            _ => ++reports == (onEmails ? 2 : 1) ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new DroppedConnection()) } : Html(OneBooking)
+        });
+
+        var result = await Fetch(client, withEmails: true);
+
+        Assert.AreEqual(onEmails, result.IsSuccess, result.Error);
+
+        if (onEmails)
+        {
+            Assert.AreEqual("101", result.Data!.Single().Ref);
+        }
+        else
+        {
+            Assert.AreEqual("Couldn't reach Just Step Online. Check the connection and try again.", result.Error);
+        }
     }
 
     [TestMethod]

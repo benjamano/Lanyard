@@ -31,7 +31,13 @@ public record WhatsOnEntry(
 
 public record WhatsOnShift(string Name, string? Position, string Start, string End);
 
-public record WhatsOnDayInfo(string Date, List<WhatsOnEntry> Items, List<WhatsOnShift> Staff, WhatsOnTotals Totals);
+public record WhatsOnDayInfo(string Date, List<WhatsOnEntry> Items, List<WhatsOnShift> Staff, WhatsOnTotals Totals,
+    [property: Description("Sessions people book tickets for, such as open play, as totals. Only those booked online: walk-ins aren't counted.")] List<WhatsOnSessionInfo> Sessions);
+
+public record WhatsOnSessionInfo(
+    string Name, string Start, string End, int Bookings, int Children,
+    [property: Description("Left out when it isn't known.")] int? Adults,
+    [property: Description("How many people it holds, children and adults together. Left out when it isn't known.")] int? Places, int? PlacesLeft);
 
 public record WhatsOnInfo(int LocationId, List<WhatsOnDayInfo> Days, WhatsOnTotals Totals, List<string> Warnings);
 
@@ -124,7 +130,7 @@ public class AlertTools(IOperationsAlertService alerts, AgentCaller caller)
 public class WhatsOnTools(IWhatsOnService whatsOn, AgentCaller caller)
 {
     [McpServerTool(Name = "lanyard_whats_on", Title = "What's on", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Everything booked at a location day by day, with who is working and the totals to plan for: children, food and money still owed. Up to 62 days.")]
+    [Description("Everything booked at a location day by day, with who is working and the totals to plan for: children, food and money still owed. Booked sessions are listed apart from parties. Up to 62 days.")]
     public async Task<WhatsOnInfo> GetAsync(
         [Description("First day, yyyy-MM-dd.")] string from,
         [Description("Last day, yyyy-MM-dd. Leave out for just the first day.")] string? to = null,
@@ -146,7 +152,8 @@ public class WhatsOnTools(IWhatsOnService whatsOn, AgentCaller caller)
             [.. x.Markers.Select(m => $"{m.Label} {RotaTime.LocalTime(m.AtUtc):HH:mm}")], x.Children, x.Adults, x.Room, x.TakesWholeVenue, x.HostName, x.AllergyNotes is not null,
             x.MenuType?.ToString(), x.IsProvisional, x.IsCancelled, x.PaymentStatus?.ToString(), x.BalanceDue))],
         [.. day.Staff.Select(x => new WhatsOnShift(x.Name, x.Position, AgentText.DateAndTime(x.StartUtc), AgentText.DateAndTime(x.EndUtc)))],
-        day.Totals);
+        day.Totals,
+        [.. day.Sessions.Select(x => new WhatsOnSessionInfo(x.Name, AgentText.DateAndTime(x.StartUtc), AgentText.DateAndTime(x.EndUtc), x.Bookings, x.Children, x.Adults, x.Places, x.PlacesLeft))]);
 }
 
 // The Insights page.

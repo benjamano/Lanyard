@@ -296,54 +296,12 @@ public sealed class KioskLogWriter
         {
             if (day <= today.AddDays(-_options.KeepDays))
             {
-                TryDelete(path);
+                DiskSpace.TryDelete(path);
                 old.Remove((day, path));
             }
         }
 
-        // Only if that would be enough. If something else has filled the disk, the history is worth more
-        // than the little room it takes.
-        if (BytesShort() is long needed and > 0 && old.Sum(x => LengthOf(x.Path)) >= needed)
-        {
-            foreach ((DateOnly _, string path) in old)
-            {
-                TryDelete(path);
-
-                if (BytesShort() <= 0)
-                {
-                    break;
-                }
-            }
-        }
-
-        _diskFull = BytesShort() > 0;
-    }
-
-    // Zero when the free space can't be told, so the log is still written.
-    private long BytesShort() => _freeBytes() is long free ? _options.MinimumFreeBytes - free : 0;
-
-    private static long LengthOf(string path)
-    {
-        try
-        {
-            return new FileInfo(path).Length;
-        }
-        catch (IOException)
-        {
-            return 0;
-        }
-    }
-
-    private static void TryDelete(string path)
-    {
-        try
-        {
-            File.Delete(path);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // Tried again in a minute.
-        }
+        _diskFull = !DiskSpace.MakeRoom([.. old.Select(x => x.Path)], _freeBytes, _options.MinimumFreeBytes);
     }
 
     private void CloseFile()

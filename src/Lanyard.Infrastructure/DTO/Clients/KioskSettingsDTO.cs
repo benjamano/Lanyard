@@ -22,6 +22,13 @@ public sealed record KioskSettingsValues
     /// <summary>Null while the box is empty.</summary>
     public TimeOnly? RestartTime { get; init; } = new(4, 0);
 
+    public bool NightlyTest { get; init; }
+    public bool NightlyTestAfterRestart { get; init; } = true;
+
+    /// <summary>Null while the box is empty.</summary>
+    public TimeOnly? NightlyTestTime { get; init; } = new(4, 30);
+    public SelfTestParts NightlyTestParts { get; init; }
+
     public bool OfflineEnabled { get; init; }
     public string OfflineAfterSeconds { get; init; } = string.Empty;
     public string OfflineCacheMb { get; init; } = string.Empty;
@@ -77,6 +84,10 @@ public sealed record KioskSettingsValues
         };
     }
 }
+
+/// <param name="AfterRestart">After the scheduled restart, when there is one. Otherwise at <paramref name="Time"/>.</param>
+/// <param name="Time">In the venue's time.</param>
+public sealed record KioskNightlyTestChoices(bool Enabled, bool AfterRestart, TimeOnly Time, SelfTestParts Parts);
 
 public sealed record KioskSettingsOption(string Id, string Name, bool IsMissing = false);
 

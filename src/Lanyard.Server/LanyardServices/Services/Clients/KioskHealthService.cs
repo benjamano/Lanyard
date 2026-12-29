@@ -14,6 +14,7 @@ public class KioskHealthService(
     IDbContextFactory<ApplicationDbContext> factory,
     IOptions<KioskHealthOptions> options,
     TimeProvider timeProvider,
+    IKioskEventLog kioskEvents,
     ILogger<KioskHealthService> logger) : IKioskHealthService
 {
     // Anyone holding the shared kiosk secret can call the hub as any client, so a report is
@@ -40,6 +41,8 @@ public class KioskHealthService(
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.ClientId == clientId);
 
+            KioskRestart? restart = null;
+
             if (snapshot == null)
             {
                 if (!await ctx.Clients
@@ -57,10 +60,19 @@ public class KioskHealthService(
             {
                 return Result<bool>.Ok(false);
             }
+            else
+            {
+                restart = KioskRestart.Find(snapshot, report, now);
+            }
 
             Apply(snapshot, report, now);
 
             await ctx.SaveChangesAsync();
+
+            if (restart is not null)
+            {
+                kioskEvents.Restarted(clientId, restart);
+            }
 
             return Result<bool>.Ok(true);
         }

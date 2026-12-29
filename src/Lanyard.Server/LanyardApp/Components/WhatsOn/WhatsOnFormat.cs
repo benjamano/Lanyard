@@ -29,5 +29,5 @@ public static class WhatsOnFormat
         return string.Join(", ", new[] { first, item.Room }.Where(x => !string.IsNullOrWhiteSpace(x)));
     }
 
-    public static string Plural(int count, string one, string many) => $"{count} {(count == 1 ? one : many)}";
+    public static string Plural(int count, string one, string many) => $"{count:N0} {(count == 1 ? one : many)}";
 }

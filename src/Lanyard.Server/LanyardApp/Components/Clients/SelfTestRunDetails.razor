@@ -1,0 +1,54 @@
+@using Lanyard.Shared.Enum
+
+@* One self-test's result, whether somebody ran it or it was the nightly one. *@
+<section class="self-test-result" aria-label="Self-test result">
+    <LyAlert Tone="@KioskSelfTestDisplay.Tone(Run)" Title="@KioskSelfTestDisplay.ShortResult(Run)">
+        @if (Run.Status != ClientSelfTestStatus.Completed)
+        {
+            <div>@Run.Error</div>
+        }
+        <div>@(Run.IsNightly ? "Nightly self-test" : $"Run by {KioskSelfTestDisplay.RequestedBy(Run)}")@(string.IsNullOrEmpty(Run.ClientVersion) ? null : $", kiosk version {Run.ClientVersion}")</div>
+    </LyAlert>
+
+    @foreach (KioskSelfTestGroupView group in KioskSelfTestDisplay.WorstFirst(Run))
+    {
+        <div>
+            <h3 class="self-test-group-title">@group.Title</h3>
+            <ul class="self-test-checks">
+                @foreach (KioskSelfTestCheckView check in group.Checks)
+                {
+                    <li class="self-test-check @KioskSelfTestDisplay.OutcomeClass(check.Outcome)">
+                        <span class="self-test-icon"><LyIcon Name="@KioskSelfTestDisplay.OutcomeIcon(check.Outcome)" Size="18" /></span>
+                        <div class="self-test-body">
+                            <div class="self-test-heading">
+                                <span class="self-test-title">@check.Title</span>
+                                <span class="self-test-outcome">@KioskSelfTestDisplay.OutcomeLabel(check.Outcome)</span>
+                            </div>
+                            @if (!string.IsNullOrEmpty(check.Detail))
+                            {
+                                <div class="self-test-detail">@check.Detail</div>
+                            }
+                            @if (check.Hint != null)
+                            {
+                                <div class="self-test-hint"><strong>What to do:</strong> @check.Hint</div>
+                            }
+                            @if (!Run.IsNightly && KioskSelfTestDisplay.AskSomeoneNearby(check) is string ask)
+                            {
+                                <div class="self-test-ask">@ask</div>
+                            }
+                        </div>
+                    </li>
+                }
+            </ul>
+        </div>
+    }
+
+    @if (KioskSelfTestDisplay.NotPicked(Run) is string notPicked)
+    {
+        <p class="self-test-not-picked">@notPicked</p>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public required KioskSelfTestRunView Run { get; set; }
+}

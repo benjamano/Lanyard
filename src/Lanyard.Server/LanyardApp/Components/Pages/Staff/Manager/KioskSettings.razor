@@ -2,6 +2,7 @@
 @attribute [Authorize(Roles = "Admin")]
 
 @using Lanyard.App.Components.Clients
+@using Lanyard.App.Components.Clients.History
 @using Lanyard.App.Components.Manager
 @using Lanyard.App.Components.Music
 @using Lanyard.Application.Services.Clients
@@ -23,6 +24,7 @@
 @inject IPartyBookingService _partyBookings
 @inject ITenantContext _tenantContext
 @inject IKioskActions _kioskActions
+@inject IJSRuntime _js
 
 @* One kiosk's settings. The classic look keeps them in a window on the Kiosks page. *@
 <PageTitle>@(_view?.Values.Name ?? "Kiosk")</PageTitle>
@@ -66,13 +68,13 @@
             {
                 <LyButton Icon="refresh-cw" Disabled="@(!IsConnected)" Title="@(IsConnected ? null : "The kiosk is offline")"
                           OnClick="RestartAsync">Restart</LyButton>
-                <KioskMoreMenu Kiosk="@_kiosk" Appearance="ButtonAppearance.Outline" />
+                <KioskMoreMenu Kiosk="@_kiosk" ShowTimeline="false" Appearance="ButtonAppearance.Outline" />
             }
-            <HelpButton AreaKey="@HelpRegistry.Kiosks" Topic="settings" />
+            <HelpButton AreaKey="@HelpRegistry.Kiosks" Topic="@(_section is Timeline or Logs or LaserGames ? "history" : _section == SelfTest ? "self-test" : "settings")" />
         </Actions>
     </LyPageHeader>
 
-    <LySections @bind-Value="_section" AriaLabel="Kiosk settings">
+    <LySections Value="@_section" ValueChanged="ChooseSection" AriaLabel="Kiosk settings">
         <LySection Id="@General" Label="General" Icon="@(new Icons.Regular.Size16.Settings())" Deferred="true">
             <div class="kiosk-stack">
                 <LyCard Title="Details">
@@ -123,6 +125,10 @@
             <LyCard Title="Health">
                 <ClientHealthDetails ClientId="@ClientId" />
             </LyCard>
+        </LySection>
+
+        <LySection Id="@SelfTest" Label="Self-test" Icon="@(new Icons.Regular.Size16.TaskListSquareLtr())" Deferred="true">
+            <KioskSelfTestSection @ref="_selfTests" ClientId="@ClientId" Kiosk="@_kiosk" View="@_view" Values="@_values" ValuesChanged="@(v => Set(v))" ErrorFor="@ErrorFor" IsConnected="@IsConnected" />
         </LySection>
 
         <LySection Id="@Screens" Label="Screens" Icon="@(new Icons.Regular.Size16.Desktop())" Deferred="true">
@@ -259,10 +265,22 @@
                 <ClientSecuritySettings ClientId="@ClientId" ClientName="@_saved.Name" />
             </LyCard>
         </LySection>
+
+        <LySection Id="@Timeline" Label="Timeline" Icon="@(new Icons.Regular.Size16.DataTrending())" Deferred="true">
+            <KioskTimelineSection ClientId="@ClientId" @bind-Day="_timelineDay" @bind-ProblemsOnly="_problemsOnly" OnOpenLog="OpenLog" OnOpenGame="OpenGame" />
+        </LySection>
+
+        <LySection Id="@Logs" Label="Logs" Icon="@(new Icons.Regular.Size16.DocumentText())" Deferred="true">
+            <KioskLogSection Kiosk="@_kiosk" Version="@_view.ReportedVersion" @bind-Period="_logPeriod" />
+        </LySection>
+
+        <LySection Id="@LaserGames" Label="Laser games" Icon="@(new Icons.Regular.Size16.History())" Deferred="true">
+            <KioskLaserGamesSection Kiosk="@_kiosk" Version="@_view.ReportedVersion" OpenGame="@_openGame" />
+        </LySection>
     </LySections>
 
-    @* Health and Security have nothing to save, but the bar stays if something in another section does. *@
-    @if (IsDirty || _section is not (Health or Security))
+    @* These have nothing to save, but the bar stays if something in another section does. *@
+    @if (IsDirty || _section is not (Health or Security or Timeline or Logs or LaserGames))
     {
         <LySaveBar Class="kiosk-savebar" Dirty="@IsDirty" GuardWhen="@(() => IsDirty)" Saving="@_saving" OnSave="SaveAsync" OnDiscard="Discard" />
     }
@@ -271,6 +289,7 @@
 @code {
     private const string General = "general";
     private const string Health = "health";
+    private const string SelfTest = "self-test";
     private const string Screens = "screens";
     private const string SignIn = "sign-in";
     private const string Music = "music";
@@ -278,6 +297,9 @@
     private const string Laser = "laser-tag";
     private const string Updates = "updates";
     private const string Security = "security";
+    private const string Timeline = "timeline";
+    private const string Logs = "logs";
+    private const string LaserGames = "laser-games";
 
     private const string NoChoice = "none";
     private const int EventCoalesceMs = 750;
@@ -285,6 +307,8 @@
     // Where to look when something isn't right. Anything else is in General.
     private static readonly Dictionary<string, string> SectionOf = new()
     {
+        [nameof(KioskSettingsValues.NightlyTestParts)] = SelfTest,
+        [nameof(KioskSettingsValues.NightlyTestTime)] = SelfTest,
         [nameof(KioskSettingsValues.OfflineAfterSeconds)] = Screens,
         [nameof(KioskSettingsValues.OfflineCacheMb)] = Screens,
         [nameof(KioskSettingsValues.SignIn)] = SignIn,
@@ -313,10 +337,18 @@
     private string? _loadError;
     private string? _section = General;
     private bool _saving;
+    private bool _showProblem;
+    private KioskSelfTestSection? _selfTests;
     private int _saves;
 
     // From a save that found something wrong until one that doesn't, so fixing one gun shows straight away.
     private bool _showGunErrors;
+
+    // Kept here so they're as they were left after a look at another section.
+    private DateOnly? _timelineDay;
+    private bool _problemsOnly;
+    private KioskLogPeriod _logPeriod = new(RotaTime.Today(DateTime.UtcNow));
+    private KioskTimelineEntry? _openGame;
 
     // Whether it's connected and has a camera, kept up to date while the page is open.
     private ClientConnectedWithCapabilitiesDTO? _kiosk;
@@ -373,9 +405,33 @@
         _errors = new Dictionary<string, string>();
         _loadError = null;
         _section = OpenOn ?? General;
+        _timelineDay = null;
+        _problemsOnly = false;
+        _logPeriod = new(RotaTime.Today(DateTime.UtcNow));
+        _openGame = null;
 
         await LoadKioskAsync();
         await LoadSettingsAsync();
+    }
+
+    // The save bar is always in view, and what needs fixing may not be.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_showProblem || _saving)
+        {
+            return;
+        }
+
+        _showProblem = false;
+
+        try
+        {
+            await using IJSObjectReference module = await _js.InvokeAsync<IJSObjectReference>("import", "./js/lySectionNav.js");
+            await module.InvokeVoidAsync("showProblem");
+        }
+        catch (JSDisconnectedException)
+        {
+        }
     }
 
     protected override void OnAfterRender(bool firstRender)
@@ -386,6 +442,24 @@
             _fleetEvents.OnChanged += OnFleetChanged;
             _quietCheck = new Timer(_ => _ = RefreshKioskAsync(), null, QuietCheckInterval, QuietCheckInterval);
         }
+    }
+
+    private void ChooseSection(string? section)
+    {
+        _section = section;
+        _openGame = null;
+    }
+
+    private void OpenLog(KioskLogPeriod period)
+    {
+        _logPeriod = period;
+        _section = Logs;
+    }
+
+    private void OpenGame(KioskTimelineEntry game)
+    {
+        _openGame = game;
+        _section = LaserGames;
     }
 
     private void OnFleetChanged(int companyId)
@@ -584,6 +658,9 @@
                 {
                     _section = sections.First();
                 }
+
+                _selfTests?.ShowSettings();
+                _showProblem = true;
 
                 return;
             }

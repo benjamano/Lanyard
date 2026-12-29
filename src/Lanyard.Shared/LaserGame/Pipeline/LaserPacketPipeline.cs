@@ -78,6 +78,11 @@ public sealed class LaserPacketPipeline(ILaserGameActions actions, IGameStateSer
 
                 if (!StartsAGame(decodedData))
                 {
+                    if (LaserGameActions.TryReadSettings(decodedData, out GameMode? mode, out TimeSpan? length))
+                    {
+                        gameState.UpdateSettings(source, mode, length);
+                    }
+
                     // Idle chatter from the control box while a replay runs.
                     Interlocked.Increment(ref _ignoredLivePackets);
                     return;

@@ -60,7 +60,7 @@
                                 {
                                     <LyIcon Name="triangle-exclamation-point" Size="14" />
                                 }
-                                @next.ShortTitle at @RotaFormat.LocalTime(next.Steps[0].DueUtc)
+                                @next.ShortTitle at @RotaFormat.LocalTime(next.NeedsRoomUtc)
                             </p>
                         }
                     </li>
@@ -104,6 +104,6 @@
     {
         null => "Free",
         { HasLeft: true } gone => $"To clear after {PartyDayText.FirstName(gone)}",
-        PartyDayParty here => $"{here.ShortTitle} until {RotaFormat.LocalTime(here.Step(PartyDayStepKind.Finish)!.DueUtc)}"
+        PartyDayParty here => $"{here.ShortTitle} until {RotaFormat.LocalTime(here.LeavesRoomUtc)}"
     };
 }

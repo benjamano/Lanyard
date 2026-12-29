@@ -1,0 +1,121 @@
+.history-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.history-day { display: inline-flex; align-items: center; gap: 4px; }
+
+/* The date is the button: the box for choosing one lies over it, unseen. */
+.history-date {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-width: 172px;
+    height: 34px;
+    border-radius: var(--ly-r-md);
+}
+
+.history-date strong { font-weight: 600; }
+.history-date:hover { background: var(--ly-hover); }
+.history-date:focus-within { outline: 2px solid var(--ly-accent); outline-offset: 1px; }
+
+.history-date input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.history-date input::-webkit-calendar-picker-indicator {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    cursor: pointer;
+}
+
+.history-stack { display: grid; gap: 16px; }
+
+.history-strip { padding: 16px 20px 12px; }
+
+.history-track {
+    position: relative;
+    height: 28px;
+    border-radius: var(--ly-r-sm);
+    background: color-mix(in oklab, var(--ly-success) 22%, var(--ly-surface));
+    overflow: hidden;
+}
+
+.history-track i { position: absolute; top: 0; bottom: 0; min-width: 3px; }
+.history-track .off { background: color-mix(in oklab, var(--ly-danger) 72%, var(--ly-surface)); }
+.history-track .none { background: var(--ly-surface-sunken); }
+.history-track .game { top: auto; height: 8px; border-radius: 2px; background: color-mix(in oklab, var(--ly-text) 72%, transparent); }
+
+.history-hours {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+    font-size: var(--ly-text-xs);
+    font-variant-numeric: tabular-nums;
+    color: var(--ly-text-3);
+}
+
+.history-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    margin-top: 10px;
+    font-size: var(--ly-text-xs);
+    color: var(--ly-text-2);
+}
+
+.history-key span { display: inline-flex; align-items: center; gap: 6px; }
+.history-key b { width: 10px; height: 10px; border-radius: 2px; background: color-mix(in oklab, var(--ly-success) 22%, var(--ly-surface)); }
+.history-key .off { background: color-mix(in oklab, var(--ly-danger) 72%, var(--ly-surface)); }
+.history-key .game { background: color-mix(in oklab, var(--ly-text) 72%, transparent); }
+
+.history-row { align-items: flex-start; min-height: 0; padding-block: 12px; }
+.history-row .ly-list-title, .history-row .ly-list-meta { white-space: normal; overflow-wrap: anywhere; line-height: 20px; }
+.history-row ::deep .ly-icon { flex: none; margin-top: 1px; color: var(--ly-text-3); }
+.history-row.bad ::deep .ly-icon { color: var(--ly-danger); }
+.history-row.warn ::deep .ly-icon { color: var(--ly-warning); }
+
+.history-time {
+    flex: 0 0 48px;
+    font-size: var(--ly-text-sm);
+    font-variant-numeric: tabular-nums;
+    line-height: 20px;
+    color: var(--ly-text-3);
+}
+
+.history-link {
+    flex: none;
+    margin: -12px -8px;
+    padding: 12px 8px;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: var(--ly-text-sm);
+    font-weight: 550;
+    line-height: 20px;
+    color: var(--ly-accent-text);
+    cursor: pointer;
+}
+
+.history-link:hover { text-decoration: underline; }
+
+@media (max-width: 767.98px) {
+    .history-day { width: 100%; justify-content: space-between; }
+    .history-date { flex: 1; height: 44px; }
+    .history-strip { padding: 14px 14px 12px; }
+    .history-hours .wide { display: none; }
+    .history-row { padding-inline: 14px; gap: 10px; }
+}

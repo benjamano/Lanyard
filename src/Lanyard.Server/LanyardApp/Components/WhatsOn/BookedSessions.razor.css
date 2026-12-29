@@ -1,0 +1,40 @@
+/* The second colour in each pair is for the classic look, which has none of the --ly- ones. */
+.bs { margin-bottom: 20px; font-variant-numeric: tabular-nums; }
+.bs h2 { margin: 0 0 10px; font-size: 16px; font-weight: 620; }
+
+.bs ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 14px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.bs li {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 14px 16px;
+    border: 1px solid var(--ly-border, var(--colorNeutralStroke2));
+    border-radius: var(--ly-r-lg, var(--borderRadiusLarge));
+    background: var(--ly-surface, var(--colorNeutralBackground1));
+    color: var(--ly-text, var(--colorNeutralForeground1));
+}
+
+.bs time { color: var(--ly-text-2, var(--colorNeutralForeground2)); }
+.bs h3 { margin: 2px 0 10px; font-size: inherit; font-weight: 600; overflow-wrap: anywhere; }
+.bs p { margin: 0; }
+
+.bs-booked { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; margin-top: auto; }
+.bs-booked strong { font-family: var(--ly-font-display, var(--fontFamilyBase)); font-size: 28px; font-weight: 650; line-height: 1.15; font-variant-numeric: normal; }
+.bs-left, .bs-who { color: var(--ly-text-2, var(--colorNeutralForeground2)); }
+
+.bs-meter { height: 8px; margin: 10px 0 2px; border-radius: 4px; background: var(--ly-border, var(--colorNeutralStroke2)); overflow: hidden; }
+.bs-meter i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--ly-text, var(--colorNeutralForeground1)); }
+.bs-who { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.bs .bs-who { margin-top: 8px; }
+
+@media (max-width: 767.98px) {
+    .bs ul { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+}

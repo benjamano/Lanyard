@@ -1,4 +1,5 @@
 using Lanyard.Infrastructure.DTO;
+using Lanyard.Infrastructure.DTO.Clients;
 using Lanyard.Shared.Enum;
 
 namespace Lanyard.Application.Services;
@@ -9,9 +10,13 @@ public interface IKioskSelfTestService
     /// Asks a connected kiosk to test its hardware and stores what it reports. Succeeds with the
     /// stored run whenever the request reached the kiosk, including when the kiosk then timed out
     /// or was too old (the run's Status and Error say so), and fails when it never could: the
-    /// caller isn't an Admin of the kiosk's company, the kiosk is offline, or a test just ran.
+    /// caller isn't an Admin of the kiosk's company, nothing was picked, the kiosk is offline or
+    /// needs updating, or a test just ran.
     /// </summary>
-    Task<Result<KioskSelfTestRunView>> RunAsync(Guid clientId, bool flashDmx);
+    Task<Result<KioskSelfTestRunView>> RunAsync(Guid clientId, SelfTestParts parts);
+
+    /// <summary>Turns the kiosk's nightly self-test on or off and says what it tests and when.</summary>
+    Task<Result<bool>> SetNightlyAsync(Guid clientId, KioskNightlyTestChoices choices);
 
     /// <summary>The kiosk's most recent runs, newest first. Empty for a kiosk the caller can't see.</summary>
     Task<Result<List<KioskSelfTestRunView>>> GetHistoryAsync(Guid clientId, int take = 10);
@@ -24,13 +29,17 @@ public class KioskSelfTestRunView
     public DateTime RequestedAtUtc { get; set; }
     public DateTime? CompletedAtUtc { get; set; }
 
-    /// <summary>Who ran it, or null once their account has been erased.</summary>
+    /// <summary>Who ran it, or null for the nightly test and once their account has been erased.</summary>
     public string? RequestedByName { get; set; }
 
     public ClientSelfTestStatus Status { get; set; }
     public string? Error { get; set; }
     public string? ClientVersion { get; set; }
     public bool FlashRequested { get; set; }
+    public bool IsNightly { get; set; }
+
+    /// <summary>What was picked. Null for a run from before anything could be.</summary>
+    public SelfTestParts? Parts { get; set; }
 
     public List<KioskSelfTestGroupView> Groups { get; set; } = [];
 
