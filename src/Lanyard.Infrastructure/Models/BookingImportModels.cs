@@ -148,6 +148,9 @@ namespace Lanyard.Infrastructure.Models
         public int? Places { get; set; }
         public DateTime? PlacesCheckedUtc { get; set; }
 
+        // What was paid online for the bookings, as one total. Null when it was never read.
+        public decimal? Takings { get; set; }
+
         // False once it's no longer on the external system.
         public bool IsActive { get; set; } = true;
 

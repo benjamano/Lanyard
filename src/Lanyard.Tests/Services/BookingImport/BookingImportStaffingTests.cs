@@ -48,6 +48,8 @@ public class BookingImportStaffingTests
         ISystemDbContextFactory factory = SchedulingTestHelpers.GetFactory(options);
 
         Mock<IJustStepClient> client = new();
+        client.Setup(c => c.FetchBookedDatesAsync(It.IsAny<JustStepVisit>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<IReadOnlyDictionary<string, DateTime>>.Ok(new Dictionary<string, DateTime>()));
         Mock<IPartyStaffingWatch> watch = new();
         watch.Setup(w => w.CheckDaysAsync(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<DateOnly>>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result<PartyStaffingCheckOutcome>.Ok(PartyStaffingCheckOutcome.Empty));

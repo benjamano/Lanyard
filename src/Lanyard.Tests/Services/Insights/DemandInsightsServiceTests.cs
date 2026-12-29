@@ -526,6 +526,169 @@ public class DemandInsightsServiceTests
         Assert.IsTrue(result.Data.Figures.Cells.All(x => x.RateSamples == x.Samples));
     }
 
+    // ---- Sessions ----
+
+    private static async Task AddSessionAsync(Fixture f, Location location, DateTime startUtc, int children = 70, int? adults = 30, bool isActive = true, int? companyId = null)
+    {
+        await using ApplicationDbContext ctx = new(f.Options);
+        ctx.BookedSessions.Add(new BookedSession
+        {
+            Id = Guid.NewGuid(),
+            CompanyId = companyId ?? f.Company.Id,
+            LocationId = location.Id,
+            ExternalSource = "JustStepOnline",
+            Name = "Open play",
+            StartUtc = startUtc,
+            EndUtc = startUtc.AddHours(2),
+            Bookings = 40,
+            Children = children,
+            Adults = adults,
+            IsActive = isActive
+        });
+        await ctx.SaveChangesAsync();
+    }
+
+    [TestMethod]
+    public async Task GetSummary_CountsOnlySessionsStillOnAtThisLocationOfThisCompany()
+    {
+        Fixture f = await SeedAsync();
+        await AddSessionAsync(f, f.Ipswich, Local(Monday, 13));
+        await AddSessionAsync(f, f.Ipswich, Local(Monday, 13), children: 5, adults: null);
+        await AddSessionAsync(f, f.Ipswich, Local(Monday, 13), isActive: false);
+        await AddSessionAsync(f, f.Wisbech, Local(Monday, 13));
+        await AddSessionAsync(f, f.Ipswich, Local(Monday, 13), companyId: f.OtherCompany.Id);
+
+        InsightsSummary summary = (await ServiceFor(f).GetSummaryAsync(AdminScope(f), Week)).Data!;
+
+        Assert.IsTrue(summary.HasSessionData);
+        Assert.AreEqual((2, 105), (summary.Figures.Totals.Sessions, summary.Figures.Totals.BookedPeople));
+        Assert.AreEqual(105, summary.Figures.Slots.Single(x => x.Date == Monday && x.Hour == 14).BookedPeople);
+    }
+
+    [TestMethod]
+    public async Task GetSummary_PutsSessionsInTheHolidayWeeksHours_AndCountsThemOnAClosedDay()
+    {
+        Fixture f = await SeedAsync();
+        DateOnly tuesday = Monday.AddDays(1);
+
+        await using (ApplicationDbContext ctx = new(f.Options))
+        {
+            // Closes at 14:00 in term time and 20:00 in the holidays.
+            ctx.LocationOpeningHours.AddRange(Enum.GetValues<DayOfWeek>().SelectMany(d => new[] { (OpeningHoursWeek.Usual, 14), (OpeningHoursWeek.Holiday, 20) }
+                .Select(x => new LocationOpeningHours { LocationId = f.Ipswich.Id, Week = x.Item1, DayOfWeek = d, OpensAt = new TimeOnly(10, 0), ClosesAt = new TimeOnly(x.Item2, 0), IsActive = true })));
+            await ctx.SaveChangesAsync();
+        }
+
+        await CloseAsync(f, f.Ipswich, Monday, tuesday, RotaHolidayKind.SchoolHoliday);
+        await CloseAsync(f, f.Ipswich, tuesday, tuesday);
+        await AddSessionAsync(f, f.Ipswich, Local(Monday, 18));
+        await AddSessionAsync(f, f.Ipswich, Local(tuesday, 18), children: 5, adults: null);
+
+        InsightsFigures figures = (await ServiceFor(f).GetSummaryAsync(AdminScope(f), Week)).Data!.Figures;
+
+        CollectionAssert.AreEqual(new[] { 10, 0, 4 }, figures.Days.Take(3).Select(x => x.OpenHours).ToArray(), "Holiday week, closed, then term time.");
+        Assert.AreEqual((2, 105), (figures.Totals.Sessions, figures.Totals.BookedPeople), "Booked sessions still count on a closed day.");
+
+        InsightsCell evening = figures.Cells.Single(x => x.Day == DayOfWeek.Monday && x.Hour == 18);
+        Assert.AreEqual(100, evening.BookedPeople, "18:00 is only open in the holidays.");
+        Assert.IsFalse(figures.Cells.Any(x => x.Day == DayOfWeek.Tuesday && x.Hour == 18));
+    }
+
+    [TestMethod]
+    public async Task GetSummary_LeavesSessionsOut_WhenPartiesIsOffOrNoneHaveStartedYet()
+    {
+        Fixture f = await SeedAsync();
+        await AddSessionAsync(f, f.Ipswich, Local(Week.To.AddDays(1), 13));
+        Assert.IsFalse((await ServiceFor(f).GetSummaryAsync(AdminScope(f), Week)).Data!.HasSessionData);
+
+        await AddSessionAsync(f, f.Ipswich, Local(Monday, 13));
+        await SwitchOffAsync(f, CompanyFeature.Parties);
+        InsightsSummary off = (await ServiceFor(f).GetSummaryAsync(AdminScope(f), Week)).Data!;
+
+        Assert.IsFalse(off.HasSessionData);
+        Assert.AreEqual(0, off.Figures.Totals.BookedPeople);
+    }
+
+    [TestMethod]
+    public async Task GetReport_OnlyComparesSessions_WhenTheyWereBroughtInForThePeriodBefore()
+    {
+        Fixture f = await SeedAsync();
+        await AddSessionAsync(f, f.Ipswich, Local(Monday, 13));
+        Assert.IsFalse((await ServiceFor(f).GetReportAsync(AdminScope(f), Week)).Data!.HasSessionsBefore);
+
+        await AddSessionAsync(f, f.Ipswich, Local(Monday.AddDays(-7), 13), children: 20, adults: 10);
+        InsightsReport report = (await ServiceFor(f).GetReportAsync(AdminScope(f), Week)).Data!;
+
+        Assert.IsTrue(report.HasSessionsBefore);
+        Assert.AreEqual((100, 30), (report.Summary.Figures.Totals.BookedPeople, report.Previous.Totals.BookedPeople));
+    }
+
+    // One day is set against the same day a week earlier, which here is before any were brought in.
+    [TestMethod]
+    public async Task GetReport_OneDay_DoesntCompareSessionsWithADayBeforeTheFirst()
+    {
+        Fixture f = await SeedAsync();
+        await AddSessionAsync(f, f.Ipswich, Local(Monday.AddDays(-4), 13));
+        await AddSessionAsync(f, f.Ipswich, Local(Monday, 13));
+
+        InsightsReport report = (await ServiceFor(f).GetReportAsync(AdminScope(f), new InsightsQuery(null, Monday, Monday))).Data!;
+
+        Assert.IsTrue(report.Summary.HasSessionData);
+        Assert.IsFalse(report.HasSessionsBefore);
+    }
+
+    [TestMethod]
+    public async Task GetReport_BookingsAreThisLocationsOnly_AndNoneWithoutParties()
+    {
+        Fixture f = await SeedAsync();
+
+        await using (ApplicationDbContext ctx = new(f.Options))
+        {
+            PartyBooking Party(Location location, DateTime startUtc, string? source, DateTime? bookedAt, PartyBookingStatus status = PartyBookingStatus.Booked) => new()
+            {
+                Id = Guid.NewGuid(), CompanyId = location.CompanyId, LocationId = location.Id, StartUtc = startUtc, EndUtc = startUtc.AddHours(2), Status = status,
+                CreateDate = Local(Monday.AddDays(1), 9), ExternalSource = source, ExternalRef = source is null ? null : $"{Guid.NewGuid()}", ExternalBookedAtUtc = bookedAt
+            };
+            BookedSession Session(Location location, DateTime startUtc) => new()
+            {
+                Id = Guid.NewGuid(), CompanyId = location.CompanyId, LocationId = location.Id, ExternalSource = "JustStepOnline", Name = "Open play",
+                StartUtc = startUtc, EndUtc = startUtc.AddHours(3), Bookings = 10, Children = 40, Adults = 20, Places = 120, Takings = 250
+            };
+
+            DateTime later = Local(Monday.AddDays(40), 11);
+            ctx.PartyBookings.AddRange(
+                Party(f.Ipswich, Local(Monday.AddDays(-60), 11), "JustStepOnline", null),
+                Party(f.Ipswich, later, "JustStepOnline", Local(Monday, 20)),
+                Party(f.Ipswich, later, null, null),
+                Party(f.Ipswich, Local(Monday.AddDays(-300), 11), null, null),
+                Party(f.Ipswich, later, "JustStepOnline", null),
+                Party(f.Ipswich, later, "JustStepOnline", Local(Monday, 20), PartyBookingStatus.Cancelled),
+                Party(f.Wisbech, later, "JustStepOnline", Local(Monday, 20)),
+                Party(f.OtherLocation, later, "JustStepOnline", Local(Monday, 20)));
+            ctx.BookedSessions.AddRange(Session(f.Ipswich, Local(Monday, 13)), Session(f.Wisbech, Local(Monday, 13)), Session(f.OtherLocation, Local(Monday, 13)));
+            await ctx.SaveChangesAsync();
+        }
+
+        InsightsBookings bookings = (await ServiceFor(f).GetReportAsync(AdminScope(f), Week)).Data!.Bookings!;
+        Assert.AreEqual((3m, 1, 250m), (bookings.PartiesMade!.Total, bookings.PartiesMade.Unknown, bookings.Takings!.Total));
+        Assert.AreEqual(50, bookings.Fullness!.Times.Single().Percent);
+
+        await SwitchOffAsync(f, CompanyFeature.Parties);
+        Assert.IsNull((await ServiceFor(f).GetReportAsync(AdminScope(f), Week)).Data!.Bookings);
+    }
+
+    [TestMethod]
+    public async Task ExportCsv_AddsBookedPeopleAtTheEnd()
+    {
+        Fixture f = await SeedAsync();
+        await AddSessionAsync(f, f.Ipswich, Local(Monday, 13));
+
+        string[] lines = Encoding.UTF8.GetString((await ServiceFor(f).ExportCsvAsync(AdminScope(f), Week)).Data!.Content).Split("\r\n");
+
+        StringAssert.EndsWith(lines[0], ",Expected children,Booked into sessions");
+        StringAssert.EndsWith(lines.Single(x => x.StartsWith("2026-10-05,Monday,14:00")), ",0,0,0,0,100");
+    }
+
     [TestMethod]
     public async Task GetSummary_RefusesAManagerWhenInsightsIsSwitchedOff_ButNotAnAdmin()
     {

@@ -2,7 +2,7 @@ namespace Lanyard.Application.Services.BookingImport;
 
 // One session as counted from Just Step Online, in venue-local time. Totals only: the people behind them
 // are added up while the reports are read and go no further.
-public sealed record ExternalSessionDto(string Name, DateOnly Date, TimeOnly Start, TimeOnly End, int Bookings, int Children, int? Adults, int? Places);
+public sealed record ExternalSessionDto(string Name, DateOnly Date, TimeOnly Start, TimeOnly End, int Bookings, int Children, int? Adults, int? Places, decimal? Takings);
 
 // PlacesDays are the days whose places were read, so a session missing on one of them isn't on sale.
 // Unread is how many bookings had no session time that could be read.

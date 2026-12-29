@@ -42,19 +42,39 @@ public record WhatsOnSessionInfo(
 public record WhatsOnInfo(int LocationId, List<WhatsOnDayInfo> Days, WhatsOnTotals Totals, List<string> Warnings);
 
 public record InsightsTotalsInfo(
-    int Games, int WalkInGames, int Players, int Parties, int ExpectedChildren, decimal? ClockedHours, decimal? RotaHours, decimal? LabourHoursPerGame, decimal? GamesPerStaffHour);
+    int Games, int WalkInGames, int Players, int Parties, int ExpectedChildren, decimal? ClockedHours, decimal? RotaHours, decimal? LabourHoursPerGame, decimal? GamesPerStaffHour,
+    [property: Description("People booked online into sessions such as open play. Walk-ins aren't counted, nor the adults of a session where the number isn't known. Left out when it isn't known.")] int? BookedIntoSessions);
 
-public record InsightsDayInfo(string Date, int Games, int Players, int Parties, decimal? ClockedHours, decimal? RotaHours);
+public record InsightsDayInfo(string Date, int Games, int Players, int Parties, decimal? ClockedHours, decimal? RotaHours, int? BookedIntoSessions);
 
-public record InsightsHourInfo(string Day, string Hour, decimal AverageGames, decimal AveragePlayers, decimal? AverageStaff, decimal? AverageRotaStaff, string? Flag);
+public record InsightsHourInfo(string Day, string Hour, decimal AverageGames, decimal AveragePlayers, decimal? AverageStaff, decimal? AverageRotaStaff, string? Flag,
+    [property: Description("People booked online into the sessions on in that hour. Left out when it isn't known.")] decimal? AverageBookedIntoSessions);
 
 public record InsightsDaypartInfo(string Name, int Games, int Players, decimal? ClockedHours, decimal? RotaHours);
 
 public record InsightsComparisonInfo(string Measure, string Verdict, string From, string To, int Now, int Before, int? PercentChange);
 
+public record InsightsWeekInfo(string From, string To, decimal Value);
+
+public record InsightsWeeklyInfo(
+    decimal Total, [property: Description("The same days before. Left out when it isn't all known.")] decimal? Before,
+    [property: Description("Only counted from this day, because it isn't known for the days before. Left out when it covers them all.")] string? CountedFrom, List<InsightsWeekInfo> Weeks,
+    [property: Description("Parties with no booking date, or sessions with no takings, that may be missing from the total.")] int NotKnown);
+
+public record InsightsLeadBandInfo(string HowFarAhead, int Parties);
+
+public record InsightsFullTimeInfo(string Day, string Start, int Sessions, decimal PercentBooked);
+
+public record InsightsBookingsInfo(
+    [property: Description("Party bookings by the week they were made, not the week of the party.")] InsightsWeeklyInfo? PartyBookingsMade,
+    [property: Description("Half of those parties were booked further ahead than this.")] int? UsualDaysAhead, List<InsightsLeadBandInfo>? HowFarAheadPartiesAreBooked,
+    [property: Description("Pounds, by the week of the session. Online bookings only, without walk-ins or refunds.")] InsightsWeeklyInfo? OnlineTicketTakings,
+    [property: Description("The average share of places booked online at each weekday and time, fullest first.")] List<InsightsFullTimeInfo>? HowFullSessionsWere, string? FullnessKnownFrom);
+
 public record InsightsInfo(
     int LocationId, string Location, string From, string To, InsightsTotalsInfo Totals, InsightsTotalsInfo Before, InsightsComparisonInfo Comparison,
-    List<InsightsDayInfo> Days, List<InsightsHourInfo> TypicalWeek, List<InsightsDaypartInfo> Dayparts, string? NoFlagsBecause);
+    List<InsightsDayInfo> Days, List<InsightsHourInfo> TypicalWeek, List<InsightsDaypartInfo> Dayparts, string? NoFlagsBecause,
+    [property: Description("When parties were booked, what sessions took online and how full they were. A part is left out when there's nothing for it.")] InsightsBookingsInfo? Bookings);
 
 // The Operations alerts page. The service works out who is asking and shows a Manager only their
 // own location's.
@@ -163,7 +183,7 @@ public class WhatsOnTools(IWhatsOnService whatsOn, AgentCaller caller)
 public class InsightsTools(IDemandInsightsService insights, AgentCaller caller, AgentLookups lookups, TimeProvider timeProvider)
 {
     [McpServerTool(Name = "lanyard_insights_report", Title = "Demand and staffing", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("How busy a location was against how many staff were in, compared with the same number of days before: totals, each day, and a typical week hour by hour with the hours that had too few or too many staff. Up to 93 days.")]
+    [Description("How busy a location was against how many staff were in, compared with the same number of days before: totals, each day, and a typical week hour by hour with the hours that had too few or too many staff. Also party bookings made each week and how far ahead, online ticket takings, and how full sessions were. Up to 93 days.")]
     public async Task<InsightsInfo> ReportAsync(
         [Description("First day, yyyy-MM-dd. Leave out for the last 28 days.")] string? from = null,
         [Description("Last day, yyyy-MM-dd. Leave out for yesterday.")] string? to = null,
@@ -175,24 +195,36 @@ public class InsightsTools(IDemandInsightsService insights, AgentCaller caller, 
 
         // As on the page: no staff figures without scheduling.
         bool staffing = await lookups.IsFeatureOnAsync(CompanyFeature.StaffScheduling);
+        bool sessions = summary.HasSessionData;
 
         return new InsightsInfo(
             summary.LocationId, summary.LocationName, AgentText.Date(summary.From), AgentText.Date(summary.To),
-            Describe(figures.Totals, staffing), Describe(report.Previous.Totals, staffing),
+            Describe(figures.Totals, staffing, sessions), Describe(report.Previous.Totals, staffing, report.HasSessionsBefore),
             new InsightsComparisonInfo(report.Comparison.Measure.ToString(), report.Comparison.Verdict.ToString(),
                 AgentText.Date(report.Comparison.PreviousFrom), AgentText.Date(report.Comparison.PreviousTo), report.Comparison.Now, report.Comparison.Before, report.Comparison.PercentChange),
             [.. figures.Days.Select(x => new InsightsDayInfo(
-                AgentText.Date(x.Date), x.Games, x.Players, x.Parties, If(staffing, x.ClockedHours), If(staffing, x.RotaHours)))],
-            [.. figures.Cells.Where(x => x.Samples > 0 && (x.Games > 0 || x.Players > 0 || x.ClockedHours > 0 || x.RotaHours > 0)).Select(x => new InsightsHourInfo(
+                AgentText.Date(x.Date), x.Games, x.Players, x.Parties, If(staffing, x.ClockedHours), If(staffing, x.RotaHours), x.BookedPeople))],
+            [.. figures.Cells.Where(x => x.Samples > 0 && (x.Games > 0 || x.Players > 0 || x.ClockedHours > 0 || x.RotaHours > 0 || x.BookedPeople > 0)).Select(x => new InsightsHourInfo(
                 x.Day.ToString(), $"{x.Hour:00}:00", Math.Round(x.AverageGames, 1), Math.Round(x.AveragePlayers, 1),
                 If(staffing, x.AverageStaff), If(staffing, x.AverageRotaStaff),
-                staffing && x.Flag is StaffingFlag.Understaffed or StaffingFlag.Overstaffed or StaffingFlag.NoClockIns ? x.Flag.ToString() : null))],
+                staffing && x.Flag is StaffingFlag.Understaffed or StaffingFlag.Overstaffed or StaffingFlag.NoClockIns ? x.Flag.ToString() : null,
+                x.BookedSamples > 0 ? Math.Round(x.AverageBookedPeople, 1) : null))],
             [.. figures.Dayparts.Select(x => new InsightsDaypartInfo(x.Name, x.Games, x.Players, If(staffing, x.ClockedHours), If(staffing, x.RotaHours)))],
-            staffing && !figures.FlagsAvailable ? figures.FlagsUnavailableReason : null);
+            staffing && !figures.FlagsAvailable ? figures.FlagsUnavailableReason : null,
+            report.Bookings is { HasAny: true } bookings ? Describe(bookings) : null);
     }
 
+    private static InsightsBookingsInfo Describe(InsightsBookings bookings) => new(
+        Describe(bookings.PartiesMade), bookings.LeadTimes?.MedianDays, bookings.LeadTimes?.Bands.ConvertAll(x => new InsightsLeadBandInfo(x.Label, x.Parties)),
+        Describe(bookings.Takings), bookings.Fullness?.Times.ConvertAll(x => new InsightsFullTimeInfo(x.Day.ToString(), $"{x.Start:HH:mm}", x.Sessions, Math.Round(x.Percent, 1))),
+        bookings.Fullness?.Since is DateOnly since ? AgentText.Date(since) : null);
+
+    private static InsightsWeeklyInfo? Describe(InsightsWeekly? weekly) => weekly is null ? null : new(
+        weekly.Total, weekly.Before, weekly.Since is DateOnly since ? AgentText.Date(since) : null,
+        weekly.Weeks.ConvertAll(x => new InsightsWeekInfo(AgentText.Date(x.From), AgentText.Date(x.To), x.Value)), weekly.Unknown);
+
     [McpServerTool(Name = "lanyard_insights_export", Title = "Export insights as CSV", ReadOnly = true, OpenWorld = false)]
-    [Description("The same figures as a CSV with a row for every hour of every day. Counts and hours only, no names. Up to 93 days.")]
+    [Description("The demand and staffing figures as a CSV with a row for every hour of every day. When parties were booked, ticket takings and how full sessions were aren't in it. Counts and hours only, no names. Up to 93 days.")]
     public async Task<List<ContentBlock>> ExportAsync(
         [Description("First day, yyyy-MM-dd. Leave out for the last 28 days.")] string? from = null,
         [Description("Last day, yyyy-MM-dd. Leave out for yesterday.")] string? to = null,
@@ -213,7 +245,7 @@ public class InsightsTools(IDemandInsightsService insights, AgentCaller caller, 
 
     private static decimal? If(bool shown, decimal? value) => shown && value is decimal number ? Math.Round(number, 1) : null;
 
-    private static InsightsTotalsInfo Describe(InsightsTotals x, bool staffing) => new(
+    private static InsightsTotalsInfo Describe(InsightsTotals x, bool staffing, bool sessions) => new(
         x.Games, x.WalkInGames, x.Players, x.Parties, x.ExpectedChildren,
-        If(staffing, x.ClockedHours), If(staffing, x.RotaHours), If(staffing, x.LabourHoursPerGame), If(staffing, x.GamesPerStaffHour));
+        If(staffing, x.ClockedHours), If(staffing, x.RotaHours), If(staffing, x.LabourHoursPerGame), If(staffing, x.GamesPerStaffHour), sessions ? x.BookedPeople : null);
 }

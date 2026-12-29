@@ -335,13 +335,13 @@ public static class HelpRegistry
 
         new(Insights,
             "Insights",
-            "Comparing games and party bookings with staff hours, and the hours where staffing didn't match demand.",
+            "Comparing games, parties and booked sessions with staff hours, and the hours where staffing didn't match demand.",
             HelpAudience.Managers,
             () => new Icons.Regular.Size20.DataArea(),
             [
                 new("overview", "Figures"),
                 new("week", "Typical week & flags"),
-                new("parties", "Parties")
+                new("parties", "Parties & sessions")
             ],
             ["/manage/insights"],
             Roles: "Admin,Manager",
