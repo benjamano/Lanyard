@@ -28,6 +28,23 @@
         </FluentText>
     </HelpSection>
 
+    <HelpSection Title="Room sizes">
+        <FluentText>
+            To say how many children a room takes, edit it under <strong>Rooms</strong> in
+            <a href="/manage/parties/settings">Party settings</a> and fill in <strong>Holds up to (children)</strong>. A room left blank
+            has no limit. If any room has a number:
+        </FluentText>
+        <ul>
+            <li>A party is never put in a room that's too small for it.</li>
+            <li>A party that only fits one of its rule's rooms gets that room first, even over a party with a higher rule.</li>
+            <li>When two parties with the same rule want the same room, the one with the most children gets it.</li>
+            <li>Before the day, a bigger party booked later can take a room and move a smaller one, but never out of a room
+                somebody chose.</li>
+            <li>Only the rooms in a party's rule are used. A party too big for all of them is left without a room, even if another
+                room would hold it.</li>
+        </ul>
+    </HelpSection>
+
     <HelpSection Title="Saving">
         <FluentText>
             Press <strong>Save</strong>, then choose which parties the rules are for:
@@ -46,7 +63,8 @@
         <ul>
             <li>A room somebody chose for a party stays, unless the party's rule gives it <strong>The whole venue</strong>. A party
                 somebody left without a room stays without one in the same way.</li>
-            <li>On the day itself, no party changes room, unless someone changes its time or type.</li>
+            <li>On the day itself, no party changes room, unless someone changes its time or type. It stays in its room even if more
+                children are coming than the room holds.</li>
             <li>A <strong>Private hire: Laser tag + Play</strong> always takes every room, even if somebody chose one for it.</li>
         </ul>
         <FluentText>
@@ -57,7 +75,8 @@
     <HelpSection Title="When no room is free">
         <FluentText>
             The party is left without a room. It's listed under <strong>Need a room</strong>, and a message above that day's diary says
-            so. Press <strong>Choose room</strong> to pick one yourself.
+            so. If it has too many children for a room, the list says which one. Press <strong>Choose room</strong> to pick one
+            yourself.
         </FluentText>
     </HelpSection>
 </HelpTab>

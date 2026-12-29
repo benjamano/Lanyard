@@ -44,6 +44,8 @@ public class PartyWhatsOnSource(IPartyBookingService partyBookingService, ICompa
     public static WhatsOnItem ToItem(PartyBooking party, PartyRoomSetup? rooms)
     {
         (DateTime StartUtc, DateTime EndUtc)? inRoom = rooms is null || party.TakesWholeVenue ? null : PartyRoomRules.RoomTimes(party, PartyRoomRules.RuleFor(party, rooms.Rules));
+        bool needsRoom = rooms is not null && PartyRoomRules.NeedsRoom(party, rooms);
+        List<string> tooSmall = needsRoom ? PartyRoomRules.TooBigFor(party, rooms!) : [];
         List<WhatsOnMarker> markers = [];
 
         if (party.EatTimeUtc is DateTime eat)
@@ -88,7 +90,9 @@ public class PartyWhatsOnSource(IPartyBookingService partyBookingService, ICompa
             Room = string.IsNullOrWhiteSpace(party.Room) ? null : party.Room,
             RoomStartUtc = inRoom?.StartUtc,
             RoomEndUtc = inRoom?.EndUtc,
-            NeedsRoom = rooms is not null && PartyRoomRules.NeedsRoom(party, rooms),
+            NeedsRoom = needsRoom,
+            RoomsTooSmall = tooSmall.Count > 0 && tooSmall.Count == PartyRoomRules.RuleFor(party, rooms!.Rules)!.Rooms.Count ? tooSmall : [],
+            NoRoomIsBigEnough = needsRoom && PartyRoomRules.NoRoomIsBigEnough(party, rooms!),
             HostName = party.PartyHost is null ? null : RotaNames.For(party.PartyHost),
             AllergyNotes = string.IsNullOrWhiteSpace(party.AllergyNotes) ? null : party.AllergyNotes,
             IsProvisional = party.ExternalIsProvisional,

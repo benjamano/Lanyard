@@ -7,16 +7,24 @@
     align-items: center;
     gap: 2px;
     min-height: 52px;
+    padding: 6px 0;
     border-top: 1px solid var(--ly-border-subtle);
 }
 
 .prs li:first-child { border-top: 0; }
 .prs b { flex: 1; min-width: 0; font-weight: 560; overflow-wrap: anywhere; }
 .prs span { margin-right: 10px; color: var(--ly-text-3); }
+.prs .prs-size { display: block; margin: 1px 0 0; color: var(--ly-text-2); font-size: 13px; font-weight: 400; }
 
-.prs-form { display: flex; flex: 1; flex-wrap: wrap; align-items: flex-end; gap: 8px; padding: 10px 0; }
+.prs-form { display: flex; flex: 1; flex-wrap: wrap; align-items: flex-start; gap: 8px; padding: 10px 0; }
 .prs-form ::deep .ly-field { flex: 1 1 220px; }
+.prs-form ::deep .prs-holds { flex: 0 1 180px; }
+
+/* Down past a label, so the buttons stay beside the boxes when an error shows under one. */
+.prs-actions { display: flex; gap: 8px; margin-top: calc(1.5 * var(--ly-text-sm) + 8px); }
 
 @media (max-width: 767.98px) {
     .prs li ::deep .ly-btn { min-width: 44px; min-height: 44px; }
+    .prs-form ::deep .ly-field, .prs-form ::deep .prs-holds { flex: 1 1 100%; }
+    .prs-actions { margin-top: 0; }
 }

@@ -1,5 +1,6 @@
 using Lanyard.App.Components.WhatsOn;
 using Lanyard.App.Extensions;
+using Lanyard.Infrastructure.DTO.Parties;
 using Lanyard.Infrastructure.DTO.Scheduling;
 using Lanyard.Infrastructure.DTO.WhatsOn;
 using Lanyard.Infrastructure.Enum;
@@ -51,9 +52,21 @@ public static class PartyDiaryText
             $"{where} from {RotaFormat.LocalTime(clash.FromUtc)} to {RotaFormat.LocalTime(clash.ToUtc)}");
     }
 
-    // "No room is free for Leo from 11:30 to 13:30".
-    public static (string Who, string When) NeedsRoom(WhatsOnItem item) =>
-        ($"No room is free for {FirstName(item)}", $"from {RotaFormat.LocalTime(item.InRoomFromUtc)} to {RotaFormat.LocalTime(item.InRoomUntilUtc)}");
+    // "No room is free for Leo from 11:30 to 13:30", "No room is big enough for Leo (52 children)" or
+    // "Party Room 1 is too small for Leo (30 children)" when that's the only room its rule has.
+    public static (string Who, string Why) NeedsRoom(WhatsOnItem item) =>
+        item.NoRoomIsBigEnough ? ($"No room is big enough for {FirstName(item)}", $"({WhatsOnFormat.Children(item.Children, item.CountsGuests)})")
+        : item.RoomsTooSmall.Count > 0 ? ($"{List(item.RoomsTooSmall)} {(item.RoomsTooSmall.Count == 1 ? "is" : "are")} too small for {FirstName(item)}", $"({WhatsOnFormat.Children(item.Children, item.CountsGuests)})")
+        : ($"No room is free for {FirstName(item)}", $"from {RotaFormat.LocalTime(item.InRoomFromUtc)} to {RotaFormat.LocalTime(item.InRoomUntilUtc)}");
+
+    // "52 children, no room is big enough", or null when its size isn't why it has no room.
+    public static string? TooBig(PartyNeedingRoom party) =>
+        party.NoRoomIsBigEnough ? $"{WhatsOnFormat.Children(party.Children, party.CountsGuests)}, no room is big enough"
+        : party.TooBigFor.Count > 0 ? $"{WhatsOnFormat.Children(party.Children, party.CountsGuests)}, too big for {List(party.TooBigFor)}"
+        : null;
+
+    private static string List(IReadOnlyList<string> names) =>
+        names.Count < 2 ? string.Concat(names) : $"{string.Join(", ", names.SkipLast(1))} and {names[^1]}";
 
     // "Leo" from "Leo, 7": the age would make the sentence hard to follow.
     private static string FirstName(WhatsOnItem item) => item.CountsGuests

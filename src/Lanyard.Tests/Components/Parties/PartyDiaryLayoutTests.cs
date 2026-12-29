@@ -1,4 +1,5 @@
 using Lanyard.App.Components.Parties.Diary;
+using Lanyard.Infrastructure.DTO.Parties;
 using Lanyard.Infrastructure.DTO.WhatsOn;
 using Lanyard.Infrastructure.Models;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -135,6 +136,28 @@ public class PartyDiaryLayoutTests
         Assert.AreEqual("Late", Build([late, early], now: "12:00").NeedRoom.Single().Title);
         Assert.IsEmpty(Build([late, early], past: true).NeedRoom);
         Assert.IsEmpty(Build([early, Party("Whole", "11:00", "13:00", null, whole: true)]).NeedRoom, "The clash with the whole-venue party already says so.");
+    }
+
+    [TestMethod]
+    public void NeedsRoom_SaysWhetherItsTheTimeOrTheSize()
+    {
+        WhatsOnItem party = Party("Leo", "11:00", "13:00", null) with { NeedsRoom = true, Children = 52, ShortTitle = "Leo, 7" };
+        static string Text(WhatsOnItem item) => string.Join(' ', PartyDiaryText.NeedsRoom(item).Who, PartyDiaryText.NeedsRoom(item).Why);
+
+        Assert.AreEqual("No room is free for Leo from 11:00 to 13:00", Text(party));
+        Assert.AreEqual("No room is big enough for Leo (52 children)", Text(party with { NoRoomIsBigEnough = true, RoomsTooSmall = ["A", "B"] }));
+        Assert.AreEqual("A is too small for Leo (52 children)", Text(party with { RoomsTooSmall = ["A"] }));
+        Assert.AreEqual("A, B and C are too small for Leo (52 children)", Text(party with { RoomsTooSmall = ["A", "B", "C"] }));
+    }
+
+    [TestMethod]
+    public void TooBig_SaysWhichRoomsAPartyIsTooBigFor()
+    {
+        PartyNeedingRoom party = new(Guid.NewGuid(), "Leo, turning 7", At("11:00"), 30, []);
+
+        Assert.IsNull(PartyDiaryText.TooBig(party), "Its rooms were only taken.");
+        Assert.AreEqual("30 children, too big for A and B", PartyDiaryText.TooBig(party with { TooBigFor = ["A", "B"] }));
+        Assert.AreEqual("1 guest, no room is big enough", PartyDiaryText.TooBig(party with { Children = 1, CountsGuests = true, TooBigFor = ["A"], NoRoomIsBigEnough = true }));
     }
 
     [TestMethod]

@@ -43,7 +43,11 @@ public static class PartyRoomRules
         [.. rooms.Select(x => x.Name)],
         settings.AutoRoomClearMinutes,
         settings.AutoRoomSinceUtc,
-        rooms.Where(x => x.MaxChildren is not null).ToDictionary(x => x.Name, x => x.MaxChildren!.Value));
+        Holds(rooms));
+
+    /// <summary>How many children each room takes, without the rooms that have no limit.</summary>
+    public static Dictionary<string, int> Holds(IEnumerable<PartyRoom> rooms) =>
+        rooms.Where(x => x.MaxChildren is not null).ToDictionary(x => x.Name, x => x.MaxChildren!.Value);
 
     /// <summary>Whether a room takes all of a party's children. No number on either is no limit.</summary>
     public static bool IsBigEnough(string room, PartyBooking party, PartyRoomSetup setup) =>
@@ -52,6 +56,10 @@ public static class PartyRoomRules
     /// <summary>The rooms a party's rule would give it that are too small for its children.</summary>
     public static List<string> TooBigFor(PartyBooking party, PartyRoomSetup setup) =>
         [.. (RuleFor(party, setup.Rules)?.Rooms ?? []).Where(x => !IsBigEnough(x, party, setup))];
+
+    /// <summary>Whether a party has more children than any room at the location takes.</summary>
+    public static bool NoRoomIsBigEnough(PartyBooking party, PartyRoomSetup setup) =>
+        setup.Rooms.Count > 0 && setup.Rooms.All(x => !IsBigEnough(x, party, setup));
 
     /// <summary>The rule for a party: the first that matches its type, or null when none does.</summary>
     public static PartyRoomPick? RuleFor(PartyBooking party, IReadOnlyList<PartyRoomPick> rules) => rules.FirstOrDefault(x => Matches(x, party));

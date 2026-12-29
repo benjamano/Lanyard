@@ -1,0 +1,13 @@
+.prm { margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
+.prm li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--ly-border-subtle); }
+.prm-party { min-width: 0; overflow-wrap: anywhere; }
+.prm-party b { display: block; color: var(--ly-text); font-weight: 560; }
+.prm-party span { color: var(--ly-text-2); }
+.prm-change { display: flex; flex: none; align-items: center; gap: 6px; max-width: 55%; color: var(--ly-text-2); }
+.prm-change b { color: var(--ly-text); font-weight: 600; }
+
+@media (max-width: 767.98px) {
+    .prm li { flex-wrap: wrap; gap: 6px 12px; }
+    .prm-party { flex: 1 1 100%; }
+    .prm-change { flex: 0 1 auto; max-width: 100%; font-size: var(--ly-text-sm); }
+}

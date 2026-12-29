@@ -1,3 +1,4 @@
+@using Lanyard.App.Components.Parties.Diary
 @using Lanyard.App.Components.WhatsOn
 @using Lanyard.Application.Services.Parties
 @using Lanyard.Infrastructure.DTO.Parties
@@ -137,7 +138,13 @@
                         @foreach (PartyNeedingRoom party in _saved.NeedRoom)
                         {
                             <li @key="party.Id">
-                                <span><b>@party.Name</b> <span>@When(party.StartUtc)</span></span>
+                                <span>
+                                    <b>@party.Name</b> <span>@When(party.StartUtc)</span>
+                                    @if (PartyDiaryText.TooBig(party) is string tooBig)
+                                    {
+                                        <span class="prr-big">@tooBig</span>
+                                    }
+                                </span>
                                 <LyButton Size="LySize.Small" AriaLabel="@($"Choose a room for {party.Name}")" Href="@DiaryHref(party)">Choose room</LyButton>
                             </li>
                         }

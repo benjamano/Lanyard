@@ -1806,5 +1806,18 @@
       "This works in a kiosk's settings, Booking import, Party settings, a person's page, the training dashboard, My shifts, Time off requests, Operations alerts and Help.",
       "Removed: the line under the comment box in Send feedback. Feedback still includes your name and the page you're on."
     ]
+  },
+  {
+    "version": "1.5.8",
+    "releaseDate": "2026-12-29",
+    "summary": "You can set how many children each party room holds, and automatic rooms take it into account.",
+    "details": [
+      "New: each room in Party settings has Holds up to (children). Leave it blank for no limit. Nothing changes until you enter a number.",
+      "Automatic party rooms never put a party in a room that's too small. A party that only fits one room gets it first, and when two parties with the same rule want the same room, the one with the most children gets it.",
+      "Before the day, a bigger party booked later can move a smaller one to another room. A room somebody chose is never changed because of size.",
+      "If changing a room's number would move parties already booked, you see which ones and can cancel.",
+      "Need a room and the diary say when a party is too big for a room. When you choose a room yourself, a room that's too small shows how many it holds, and you can still choose it.",
+      "AI agents can look up and set how many children a room holds, and see which parties would move first."
+    ]
   }
 ]

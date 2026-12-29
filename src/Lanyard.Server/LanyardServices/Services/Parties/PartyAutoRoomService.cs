@@ -314,7 +314,7 @@ public class PartyAutoRoomService(
             [
                 .. coming
                     .Where(x => PartyRooms.Normalise(x.Room) is null && !x.TakesWholeVenue && x.RoomSource != PartyRoomSource.Person)
-                    .Select(x => new PartyNeedingRoom(x.Id, Name(x), x.StartUtc, x.ExpectedChildren, PartyRoomRules.TooBigFor(x, setup)))
+                    .Select(x => new PartyNeedingRoom(x.Id, Name(x), x.StartUtc, x.ExpectedChildren, PartyRoomRules.TooBigFor(x, setup), PartyRoomRules.NoRoomIsBigEnough(x, setup), x.IsPrivateHire))
             ]);
     }
 
@@ -358,7 +358,7 @@ public class PartyAutoRoomService(
         return (plan, [.. bookings
             .Where(x => x.StartUtc > nowUtc)
             .Select(x => new AutoRoomChange(x.Id, Name(x), x.StartUtc, Place(x),
-                plan.TryGetValue(x.Id, out PartyPlace? place) ? place.WholeVenue ? WholeVenue : place.Room : Place(x), x.ExpectedChildren))]);
+                plan.TryGetValue(x.Id, out PartyPlace? place) ? place.WholeVenue ? WholeVenue : place.Room : Place(x), x.ExpectedChildren, x.IsPrivateHire))]);
     }
 
     /// <summary>The coming parties that this setup would put somewhere else.</summary>

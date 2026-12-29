@@ -138,11 +138,11 @@
 
             @foreach (WhatsOnItem party in _day.NeedRoom)
             {
-                (string who, string when) = PartyDiaryText.NeedsRoom(party);
+                (string who, string why) = PartyDiaryText.NeedsRoom(party);
 
                 <div class="pd-clash" role="status" @key="party.Id">
                     <LyIcon Name="triangle-exclamation-point" Size="16" />
-                    <span><b>@who</b> @when</span>
+                    <span><b>@who</b> @why</span>
                     @if (!Booking)
                     {
                         <LyButton Size="LySize.Small" OnClick="@(() => Open(party))">Choose room</LyButton>
@@ -167,7 +167,7 @@
     }
     else if (_scope is not null && _picked is not null && _range?.Day(_date) is WhatsOnDay pickedDay)
     {
-        <PartyPeek Scope="@_scope" Item="@_picked" Items="@pickedDay.Items" Rooms="@PartyDiaryLayout.AllRooms(_rooms, pickedDay.Items)" OnClose="@ClosePanel" OnChanged="@LoadAsync" />
+        <PartyPeek Scope="@_scope" Item="@_picked" Items="@pickedDay.Items" Rooms="@PartyDiaryLayout.AllRooms(_rooms, pickedDay.Items)" Holds="@_holds" OnClose="@ClosePanel" OnChanged="@LoadAsync" />
     }
     else if (_showStaff && _range?.Day(_date) is WhatsOnDay staffDay)
     {
@@ -226,6 +226,7 @@
     private int _load;
 
     private List<string> _rooms = [];
+    private Dictionary<string, int> _holds = [];
     private WhatsOnRange? _range;
 
     // Who is booked into sessions on the days shown. Null with nobody booked, or with sessions switched off.
@@ -446,6 +447,7 @@
         }
 
         _rooms = [.. (rooms.Data ?? []).Select(x => x.Name)];
+        _holds = PartyRoomRules.Holds(rooms.Data ?? []);
         _parties = parties?.Data ?? [];
         _range = range?.Data;
         _sessions = sessionsOn ? sessions : null;
