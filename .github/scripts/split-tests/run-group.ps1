@@ -16,6 +16,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+if ($Group -lt 1 -or $Group -gt $Of) {
+    throw "There's no group $Group of $Of."
+}
+
 $project = Join-Path $PSScriptRoot '../../../src/Lanyard.Tests' -Resolve
 
 # A test in this namespace starts the whole app, which takes about 4 seconds. The others average
@@ -97,6 +101,11 @@ $mine = foreach ($class in $classes) {
 
 Write-Host "Group $Group of ${Of}: $($mine.Count) of $($classes.Count) test classes, weighing $($weights[$Group - 1]) (all groups: $($weights -join ', '))."
 
+# Without this, an empty filter would run every test.
+if (-not $mine) {
+    throw "Group $Group has no tests to run."
+}
+
 if ($PlanOnly) {
     $mine.Name
     return
@@ -123,6 +132,8 @@ $result = $LASTEXITCODE
 Get-ChildItem $working -Filter '*.trx' | Move-Item -Destination $Output
 Get-ChildItem $working -Filter 'coverage.cobertura.xml' -Recurse | Select-Object -First 1 |
     Move-Item -Destination (Join-Path $Output "coverage-$Group.cobertura.xml")
-Remove-Item $working -Recurse -Force
+
+# Windows can still have a file open here, which mustn't fail tests that passed.
+Remove-Item $working -Recurse -Force -ErrorAction SilentlyContinue
 
 exit $result

@@ -81,7 +81,7 @@ jobs:
   # The tests, shared between machines that run at the same time. Each works out its own share, so
   # there's no list to maintain (.github/scripts/split-tests/run-group.ps1). Each also does its own
   # build: sharing one takes longer, because of the upload and download. To change the number of
-  # groups, change it here and in build-and-test.
+  # groups, change every 4 here, in coverage and in build-and-test.
   tests:
     name: tests (${{ matrix.group }} of 4)
     runs-on: windows-latest
@@ -140,9 +140,10 @@ jobs:
         continue-on-error: true
         shell: pwsh
         run: |
-          $reports = Get-ChildItem -Path "${{ github.workspace }}/TestResults" -Filter 'coverage-*.cobertura.xml' -Recurse -ErrorAction SilentlyContinue
-          if (-not $reports) {
-            Write-Host "::warning::No coverage files were produced; skipping the coverage report."
+          # Some of the groups on their own would make the coverage look far lower than it is.
+          $reports = @(Get-ChildItem -Path "${{ github.workspace }}/TestResults" -Filter 'coverage-*.cobertura.xml' -Recurse -ErrorAction SilentlyContinue)
+          if ($reports.Count -ne 4) {
+            Write-Host "::warning::Only $($reports.Count) of 4 groups left a coverage file; skipping the coverage report."
             exit 0
           }
 
@@ -171,6 +172,8 @@ jobs:
           name: code-coverage-report
           path: coverage-report
           if-no-files-found: ignore
+          # For when a group is run again.
+          overwrite: true
 
       - name: Comment coverage summary on PR
         if: |
@@ -253,7 +256,7 @@ jobs:
 
   # Tests that need a real Postgres (TestCategory "Postgres"): query translation, the tenant filter
   # in SQL, raw-SQL constraints and the migrations themselves. EF InMemory can't check any of
-  # those. Its own job because build-and-test runs on Windows, which can't host the Linux
+  # those. Its own job because the tests job runs on Windows, which can't host the Linux
   # postgres service container; there these tests are skipped as inconclusive.
   postgres-tests:
     runs-on: ubuntu-latest
