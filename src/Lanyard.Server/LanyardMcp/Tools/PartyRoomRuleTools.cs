@@ -17,9 +17,12 @@ public record PartyRoomRuleEntry(
     [property: Description("How many minutes they have it. Leave out for until they leave.")] int? ForMinutes = null,
     [property: Description("The rule's id if it's already saved. Leave out for a new one.")] Guid? RuleId = null);
 
-public record PartyNeedingRoomInfo(Guid PartyId, string Name, string Date, string StartTime);
+public record PartyNeedingRoomInfo(
+    Guid PartyId, string Name, string Date, string StartTime, int Children,
+    [property: Description("Rooms its rule would give it that don't hold that many children. Any others were taken.")] List<string> TooBigFor);
 
-public record PartyRoomOptionInfo(Guid Id, string Name, [property: Description("No longer a room, but a rule still names it.")] bool Removed);
+public record PartyRoomOptionInfo(Guid Id, string Name, [property: Description("No longer a room, but a rule still names it.")] bool Removed,
+    [property: Description("The most children it's given automatically. Null is no limit.")] int? HoldsUpTo);
 
 public record PartyTypeCount(string? PartyType, string? PrivateHireKind, int Parties);
 
@@ -113,9 +116,9 @@ public class PartyRoomRuleTools(IPartyAutoRoomService autoRooms, AgentCaller cal
         location, x.IsOn,
         [.. x.Rules.Select(r => new PartyRoomRuleEntry(r.WholeVenue, r.RoomIds, r.Words, r.AnyPrivateHire, r.FromMinutes, r.ForMinutes, r.Id == Guid.Empty ? null : r.Id))],
         x.ClearMinutes, x.CoversBooked,
-        [.. x.Rooms.Select(r => new PartyRoomOptionInfo(r.Id, r.Name, r.Removed))],
+        [.. x.Rooms.Select(r => new PartyRoomOptionInfo(r.Id, r.Name, r.Removed, r.MaxChildren))],
         [.. x.Types.Select(t => new PartyTypeCount(string.IsNullOrWhiteSpace(t.PartyType) ? null : t.PartyType, t.HireKind?.ToString(), t.Parties))],
-        [.. x.NeedRoom.Select(p => new PartyNeedingRoomInfo(p.Id, p.Name, Date(p.StartUtc), Time(p.StartUtc)))]);
+        [.. x.NeedRoom.Select(p => new PartyNeedingRoomInfo(p.Id, p.Name, Date(p.StartUtc), Time(p.StartUtc), p.Children, p.TooBigFor))]);
 
     private static string Date(DateTime utc) => RotaTime.LocalDate(utc).ToString("yyyy-MM-dd");
 

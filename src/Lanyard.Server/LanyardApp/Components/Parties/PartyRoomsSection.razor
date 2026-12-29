@@ -149,7 +149,7 @@
 
         bool saved = await RunAsync(userId => id == Guid.Empty
             ? _partyRoomService.AddRoomAsync(Scope, LocationId, name, userId)
-            : _partyRoomService.RenameRoomAsync(Scope, id, name, userId));
+            : _partyRoomService.UpdateRoomAsync(Scope, id, name, _rooms?.FirstOrDefault(x => x.Id == id)?.MaxChildren, userId));
 
         if (saved)
         {

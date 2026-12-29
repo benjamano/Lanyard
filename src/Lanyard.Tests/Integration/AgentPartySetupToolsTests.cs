@@ -93,6 +93,44 @@ public class AgentPartySetupToolsTests : AgentWorkTestBase
     }
 
     [TestMethod]
+    public async Task RoomSizes_AreSavedKeptAndCleared_AndSayWhichPartiesAreTooBig()
+    {
+        (_, McpClient admin) = await SignInAsync("roomsizesadmin", "Admin");
+        await using McpClient _a = admin;
+
+        Guid small = Id(await CallAsync(admin, "lanyard_party_rooms_save", new { name = "Jungle", holdsUpTo = 20 }));
+        Guid big = Id(await CallAsync(admin, "lanyard_party_rooms_save", new { name = "Space" }));
+
+        async Task<int?> HoldsAsync(object change)
+        {
+            JsonElement holds = (await CallAsync(admin, "lanyard_party_rooms_save", change)).GetProperty("holdsUpTo");
+
+            return holds.ValueKind == JsonValueKind.Null ? null : holds.GetInt32();
+        }
+
+        Assert.AreEqual(45, await HoldsAsync(new { roomId = big, holdsUpTo = 45 }), "the name can be left out");
+        Assert.AreEqual(45, await HoldsAsync(new { roomId = big, name = "Outer space" }), "a rename keeps the size");
+        Assert.IsNull(await HoldsAsync(new { roomId = big, holdsUpTo = 0 }));
+        Assert.AreEqual(45, await HoldsAsync(new { roomId = big, holdsUpTo = 45 }));
+        await RefusalAsync(admin, "lanyard_party_rooms_save", new { roomId = big, holdsUpTo = -1 });
+        await RefusalAsync(admin, "lanyard_party_rooms_save", new { holdsUpTo = 10 });
+
+        await CallAsync(admin, "lanyard_party_room_rules_set", new { on = true, rules = new[] { new { wholeVenue = false, roomIds = new[] { small, big } } } });
+        Guid party = Id(await CallAsync(admin, "lanyard_parties_add", new { date = "2027-07-10", startTime = "14:00", endTime = "16:00", childName = "Ava", contactName = "Sam", contactPhone = "01234 567890", children = 52 }));
+
+        JsonElement rules = await CallAsync(admin, "lanyard_party_room_rules_get");
+        Assert.AreEqual(20, Items(rules, "rooms").Single(x => Id(x) == small).GetProperty("holdsUpTo").GetInt32());
+        JsonElement waiting = Items(rules, "needRoom").Single();
+        Assert.AreEqual(52, waiting.GetProperty("children").GetInt32());
+        CollectionAssert.AreEqual(new[] { "Jungle", "Outer space" }, waiting.GetProperty("tooBigFor").EnumerateArray().Select(x => x.GetString()).ToArray());
+
+        string put = (await CallAsync(admin, "lanyard_parties_set_room", new { partyId = party, room = "Jungle" })).GetProperty("message").GetString()!;
+        StringAssert.Contains(put, "is in Jungle");
+        StringAssert.Contains(put, "holds up to 20 children, and 52 are coming");
+        Assert.IsFalse((await CallAsync(admin, "lanyard_parties_set_room", new { partyId = party })).GetProperty("message").GetString()!.Contains("holds"));
+    }
+
+    [TestMethod]
     public async Task StaffingLine_IsForAPartyTypeOrAPrivateHire_NeverBoth()
     {
         StaffPosition host = new() { CompanyId = ApplicationDbContext.SeedPlay2DayCompanyId, Name = "Party host" };
@@ -155,6 +193,7 @@ public class AgentPartySetupToolsTests : AgentWorkTestBase
         await using McpClient _m = manager;
         await RefusalAsync(manager, "lanyard_party_settings_get", new { locationId = Wisbech });
         await RefusalAsync(manager, "lanyard_party_rooms_save", new { name = "Mine", locationId = Wisbech });
+        await RefusalAsync(manager, "lanyard_party_rooms_save", new { roomId = wisbech.Id, holdsUpTo = 5 });
         await RefusalAsync(manager, "lanyard_party_rooms_remove", new { roomId = wisbech.Id });
 
         (_, McpClient staff) = await SignInAsync("setupstaff", "Staff");

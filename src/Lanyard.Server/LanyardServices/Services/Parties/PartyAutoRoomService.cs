@@ -300,6 +300,7 @@ public class PartyAutoRoomService(
             rules.Add(new AutoRoomRule(Guid.Empty, null, false, AllOthers: true, false, [.. rooms.Where(x => x.IsActive).Select(x => x.Id)]));
         }
 
+        PartyRoomSetup setup = PartyRoomRules.Setup(settings, rows, [.. rooms.Where(x => x.IsActive)]);
         List<PartyBooking> coming = [.. (await ComingAsync(ctx, locationId)).Where(x => x.StartUtc > Now)];
 
         return new AutoRooms(
@@ -308,7 +309,7 @@ public class PartyAutoRoomService(
             rules,
             settings.AutoRoomSinceUtc is null,
             rows.Count == 0 ? null : rows.Max(x => x.UpdateDate),
-            [.. rooms.Where(x => x.IsActive || rules.Any(rule => rule.RoomIds.Contains(x.Id))).Select(x => new AutoRoomOption(x.Id, x.Name, !x.IsActive))],
+            [.. rooms.Where(x => x.IsActive || rules.Any(rule => rule.RoomIds.Contains(x.Id))).Select(x => new AutoRoomOption(x.Id, x.Name, !x.IsActive, x.MaxChildren))],
             [.. coming
                 .Where(x => x.HireKind != PrivateHireKind.LaserTagAndPlay)
                 .GroupBy(x => (Type: x.PartyType.Trim(), x.HireKind))
@@ -319,7 +320,7 @@ public class PartyAutoRoomService(
             [
                 .. coming
                     .Where(x => PartyRooms.Normalise(x.Room) is null && !x.TakesWholeVenue && x.RoomSource != PartyRoomSource.Person)
-                    .Select(x => new PartyNeedingRoom(x.Id, Name(x), x.StartUtc))
+                    .Select(x => new PartyNeedingRoom(x.Id, Name(x), x.StartUtc, x.ExpectedChildren, PartyRoomRules.TooBigFor(x, setup)))
             ]);
     }
 

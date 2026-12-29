@@ -49,6 +49,10 @@ public static class PartyRoomRules
     public static bool IsBigEnough(string room, PartyBooking party, PartyRoomSetup setup) =>
         setup.Holds?.Any(x => PartyRooms.Matches(x.Key, room) && party.ExpectedChildren > x.Value) != true;
 
+    /// <summary>The rooms a party's rule would give it that are too small for its children.</summary>
+    public static List<string> TooBigFor(PartyBooking party, PartyRoomSetup setup) =>
+        [.. (RuleFor(party, setup.Rules)?.Rooms ?? []).Where(x => !IsBigEnough(x, party, setup))];
+
     /// <summary>The rule for a party: the first that matches its type, or null when none does.</summary>
     public static PartyRoomPick? RuleFor(PartyBooking party, IReadOnlyList<PartyRoomPick> rules) => rules.FirstOrDefault(x => Matches(x, party));
 
