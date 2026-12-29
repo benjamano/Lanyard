@@ -11,8 +11,9 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Lanyard.Tests.VirtualKiosk;
 
-// An opening time announcement, on a day that starts out marked closed and turns into a school holiday.
-// Term time opens at another time of day, so hearing it at all means the holiday hours were used.
+// An opening time announcement in a school holiday, on a day that's marked closed until after it was due.
+// Term time opens at another time of day, so hearing it at all means the holiday hours were used, and
+// only the closed day can be what kept it quiet.
 [TestClass]
 [TestCategory(Category)]
 public class OpeningHoursScenario : VirtualKioskScenario
@@ -41,9 +42,9 @@ public class OpeningHoursScenario : VirtualKioskScenario
         }
 
         await SetHoursAsync(termTime: opens.AddHours(12), holidays: opens);
-        await MarkTodayAsync(RotaHolidayKind.Closed);
         await ChangeAsync(async db =>
         {
+            db.RotaHolidays.AddRange(Today(RotaHolidayKind.SchoolHoliday), Today(RotaHolidayKind.Closed));
             (await db.Clients.SingleAsync(x => x.Id == clientId)).LocationId = Ipswich;
             db.AudioClipSchedules.Add(new AudioClipSchedule
             {
@@ -63,7 +64,8 @@ public class OpeningHoursScenario : VirtualKioskScenario
         await WaitUntilTimeAsync(opensUtc + LongEnoughToHaveStarted);
 
         TimeSpan reopened = listening.Elapsed;
-        await MarkTodayAsync(RotaHolidayKind.SchoolHoliday);
+        await ChangeAsync(async db =>
+            (await db.RotaHolidays.SingleAsync(x => x.LocationId == Ipswich && x.Kind == RotaHolidayKind.Closed)).IsActive = false);
 
         await WaitUntilAsync("the kiosk to say it played the announcement", TimeSpan.FromSeconds(75), async () =>
         {
@@ -104,18 +106,11 @@ public class OpeningHoursScenario : VirtualKioskScenario
         return [.. Enum.GetValues<DayOfWeek>().Select(day => new OpeningHoursWindow(day, opens, opens.AddHours(1)))];
     }
 
-    private Task MarkTodayAsync(RotaHolidayKind kind) => ChangeAsync(async db =>
+    private static RotaHoliday Today(RotaHolidayKind kind)
     {
         DateOnly today = RotaTime.LocalDate(DateTime.UtcNow);
-        RotaHoliday? marked = await db.RotaHolidays.SingleOrDefaultAsync(x => x.LocationId == Ipswich && x.StartDate == today);
 
-        if (marked is not null)
-        {
-            marked.Kind = kind;
-            return;
-        }
-
-        db.RotaHolidays.Add(new RotaHoliday
+        return new RotaHoliday
         {
             Id = Guid.NewGuid(),
             CompanyId = ApplicationDbContext.SeedPlay2DayCompanyId,
@@ -125,6 +120,6 @@ public class OpeningHoursScenario : VirtualKioskScenario
             StartDate = today,
             EndDate = today,
             CreateDate = DateTime.UtcNow
-        });
-    });
+        };
+    }
 }
