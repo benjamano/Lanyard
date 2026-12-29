@@ -40,7 +40,7 @@
         }
         else
         {
-            <LySections AriaLabel="Booking import" Value="@_section" ValueChanged="@(x => _section = x)">
+            <LySections AriaLabel="Booking import" Query="section">
                 <LySection Id="connection" Label="Just Step Online">
                     <div class="bi-section">
                     <section class="bi-card">
@@ -313,11 +313,6 @@ else
     [SupplyParameterFromQuery(Name = "location")]
     public int? LocationQuery { get; set; }
 
-    [SupplyParameterFromQuery(Name = "section")]
-    public string? SectionQuery { get; set; }
-
-    // The open section, kept while another location loads.
-    private string? _section;
     private int _locationKey;
 
     private record LocationOption(int Id, string Name, int CompanyId);
@@ -358,7 +353,6 @@ else
         }
 
         scope = scopeResult.Data;
-        _section = SectionQuery;
 
         Result<List<Location>> locationsResult = await _companyLocationService.GetLocationsAsync();
 
@@ -387,11 +381,13 @@ else
             return;
         }
 
-        if (before != location)
+        // Choosing a section changes the address too, and mustn't put back what they've typed.
+        if (before == location && settings is not null)
         {
-            settings = null;
+            return;
         }
 
+        settings = null;
         await LoadAsync(location);
     }
 

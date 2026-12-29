@@ -26,7 +26,7 @@
         }
         else
         {
-            <LySections AriaLabel="Party settings">
+            <LySections AriaLabel="Party settings" Query="section">
                 <LySection Id="rooms" Label="Rooms">
                     <div class="ps-section"><PartyRoomsSection Scope="@scope" LocationId="@location" /></div>
                 </LySection>
@@ -434,6 +434,7 @@ else
             return;
         }
 
+        int? before = locationId;
         locationId = LocationQuery is int requested && locationOptions.Any(l => l.Id == requested)
             ? requested
             : scope.LocationId is int own && locationOptions.Any(l => l.Id == own)
@@ -446,6 +447,13 @@ else
             return;
         }
 
+        // Choosing a section changes the address too, and mustn't put back what they've typed.
+        if (before == location && settings is not null)
+        {
+            return;
+        }
+
+        settings = null;
         hasPartyPages = await _partyPageService.IsOnAsync(location);
         Result<PartyLocationSettings> result = await _partySettingsService.GetSettingsAsync(scope, location);
 
