@@ -10,6 +10,8 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
 {
     private static readonly TimeSpan PublisherStartTimeout = TimeSpan.FromSeconds(15);
 
+    private static readonly TimeSpan GoneCheckInterval = TimeSpan.FromSeconds(1);
+
     // The browser's own words for a camera that won't open, from a publisher page still running
     // a cached copy of liveCapture.js from before it explained the error itself.
     private const string RawCameraStartError = "Could not start video source";
@@ -35,6 +37,12 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
         // StartSessionAsync returns (e.g. the camera won't open), when the viewer doesn't know
         // the session id yet and would drop the news, so CreateSession returns it as the error.
         public string? FailedWith { get; set; }
+
+        // Set once the publisher has offered its picture, when the viewer opens a connection to it.
+        public bool Offered { get; set; }
+
+        // Completes when another publisher takes over from this one.
+        public TaskCompletionSource PublisherReplaced { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     public bool RegisterPublisher(IVideoPublisherHandle publisher, string? publisherToken)
@@ -54,6 +62,11 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
         if (_pendingPublishers.TryRemove(publisher.ClientId, out TaskCompletionSource<IVideoPublisherHandle>? pending))
         {
             pending.TrySetResult(publisher);
+        }
+
+        foreach (SessionState session in _sessions.Values.Where(x => x.SourceClientId == publisher.ClientId && !ReferenceEquals(x.Publisher, publisher)))
+        {
+            session.PublisherReplaced.TrySetResult();
         }
 
         return true;
@@ -115,7 +128,7 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
     {
         try
         {
-            if (!_publishers.TryGetValue(sourceClientId, out IVideoPublisherHandle? publisher))
+            if (!_publishers.TryGetValue(sourceClientId, out IVideoPublisherHandle? publisher) || publisher.HasGone)
             {
                 publisher = await WaitForPublisherAsync(sourceClientId, cancellationToken);
             }
@@ -138,9 +151,34 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
 
             _sessions[sessionId] = session;
 
+            // One that registered just now couldn't see this session to tell it.
+            if (_publishers.TryGetValue(sourceClientId, out IVideoPublisherHandle? latest) && !ReferenceEquals(latest, publisher))
+            {
+                session.PublisherReplaced.TrySetResult();
+            }
+
             try
             {
-                await publisher.StartSessionAsync(sessionId, deviceName, enableAudio, idealWidth, idealHeight);
+                Task starting = publisher.StartSessionAsync(sessionId, deviceName, enableAudio, idealWidth, idealHeight);
+
+                while (!starting.IsCompleted && !session.PublisherReplaced.Task.IsCompleted && !publisher.HasGone)
+                {
+                    await Task.WhenAny(starting, session.PublisherReplaced.Task, Task.Delay(GoneCheckInterval, CancellationToken.None));
+                }
+
+                // A page that has gone takes a minute to fail, and its kiosk can be back well before that.
+                if (!starting.IsCompleted)
+                {
+                    _sessions.TryRemove(sessionId, out _);
+                    _ = AbandonStartAsync(session, starting);
+
+                    // With an offer, the viewer has a connection to the old page to close before it asks again.
+                    return session.Offered
+                        ? Result<Guid>.Fail("The video publisher is no longer reachable.")
+                        : await CreateSessionCoreAsync(sourceClientId, deviceName, enableAudio, idealWidth, idealHeight, viewer, viewerKind, cancellationToken);
+                }
+
+                await starting;
             }
             catch (Exception ex)
             {
@@ -177,13 +215,31 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
         }
     }
 
+    // The publisher went, or was replaced, before it had started this session. If it was only slow, it has the
+    // camera open by the end, and has to let go of it.
+    private async Task AbandonStartAsync(SessionState session, Task starting)
+    {
+        _logger.LogInformation("Video session {SessionId} left the old video publisher for client {ClientId}, which hadn't started it.", session.SessionId, session.SourceClientId);
+
+        try
+        {
+            await starting;
+            await session.Publisher.EndSessionAsync(session.SessionId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogInformation(ex, "The old video publisher for client {ClientId} has gone.", session.SourceClientId);
+            UnregisterPublisher(session.Publisher);
+        }
+    }
+
     private async Task<IVideoPublisherHandle?> WaitForPublisherAsync(Guid sourceClientId, CancellationToken cancellationToken)
     {
         TaskCompletionSource<IVideoPublisherHandle> pending = _pendingPublishers.GetOrAdd(sourceClientId,
             _ => new TaskCompletionSource<IVideoPublisherHandle>(TaskCreationOptions.RunContinuationsAsynchronously));
 
         // A publisher may have registered between the dictionary check and the TCS creation.
-        if (_publishers.TryGetValue(sourceClientId, out IVideoPublisherHandle? racedPublisher))
+        if (_publishers.TryGetValue(sourceClientId, out IVideoPublisherHandle? racedPublisher) && !racedPublisher.HasGone)
         {
             _pendingPublishers.TryRemove(sourceClientId, out _);
             return racedPublisher;
@@ -224,7 +280,13 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
         {
             // Not awaited: the publisher's StartSessionAsync waits for this method, and a viewer whose
             // page has gone takes a minute to fail. Waiting for it made the publisher look dead.
-            _ = DeliverOfferAsync(session, sdpOffer);
+            session.Offered = true;
+
+            // Its start may have been abandoned in between.
+            if (_sessions.ContainsKey(sessionId))
+            {
+                _ = DeliverOfferAsync(session, sdpOffer);
+            }
         }
 
         return Task.CompletedTask;

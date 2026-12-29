@@ -76,6 +76,85 @@ public class VideoStreamScriptTests
         Assert.AreEqual("second picture, then null", await RunAsync(StoppingAFailedCamera));
     }
 
+    // The network lets nothing through at first, then it does. Last, news of a camera already stopped.
+    private const string Connecting = """
+        import { videoViewer } from './video-stream.js';
+
+        const said = [];
+        const connections = [];
+        globalThis.document = { getElementById: () => null };
+        globalThis.RTCPeerConnection = class {
+            constructor() { connections.push(this); }
+            addEventListener() { }
+            async setRemoteDescription() { }
+            async createAnswer() { return { sdp: 'answer' }; }
+            async setLocalDescription() { }
+            close() { }
+        };
+        const page = { invokeMethodAsync: async (name, id) => { said.push(`${name} ${id}`); } };
+        const becomes = (index, state) => { connections[index].connectionState = state; connections[index].onconnectionstatechange(); };
+
+        await videoViewer.receiveOffer('video', 'blocked', 'offer', false, page, '[]');
+        becomes(0, 'connecting');
+        becomes(0, 'failed');
+        await videoViewer.receiveOffer('video', 'open', 'offer', false, page, '[]');
+        becomes(1, 'connected');
+        await videoViewer.receiveOffer('video', 'stopped', 'offer', false, page, '[]');
+        videoViewer.stop('stopped', 'video');
+        becomes(2, 'connected');
+
+        console.log(said.join(', '));
+        """;
+
+    [TestMethod]
+    public async Task Viewer_SaysItsConnectedOnlyOnceItIs()
+    {
+        Assert.AreEqual("OnViewerConnectionLost blocked, OnViewerConnected open", await RunAsync(Connecting));
+    }
+
+    // With no address to try, a browser never says the connection failed.
+    private const string NothingToTry = """
+        import { videoViewer } from './video-stream.js';
+
+        const said = [];
+        const connections = [];
+        globalThis.RTCPeerConnection = class {
+            constructor() { connections.push(this); }
+            addEventListener() { }
+            async setRemoteDescription() { }
+            async createAnswer() { return { sdp: 'answer' }; }
+            async setLocalDescription() { }
+        };
+        const page = { invokeMethodAsync: async (name, id) => { said.push(`${name} ${id}`); } };
+
+        await videoViewer.receiveOffer('video', 'open', 'offer', false, page, '[]');
+        connections[0].connectionState = 'connected';
+        connections[0].onconnectionstatechange();
+        await videoViewer.receiveOffer('video', 'blocked', 'offer', false, page, '[]');
+        endLongWaits();
+
+        console.log(said.join(', '));
+        """;
+
+    [TestMethod]
+    public async Task Viewer_GivesUpOnAConnectionThatNeverGetsThrough()
+    {
+        Assert.AreEqual("OnViewerConnected open, OnViewerConnectionLost blocked", await RunAsync(NothingToTry));
+    }
+
+    // Seconds, which a test hasn't got: they end when it says so.
+    private const string HeldWaits = """
+        const wait = globalThis.setTimeout, stopWaiting = globalThis.clearTimeout, longWaits = new Map();
+        globalThis.setTimeout = (run, ms) => {
+            if (ms < 1000) return wait(run, ms);
+            const id = {};
+            longWaits.set(id, run);
+            return id;
+        };
+        globalThis.clearTimeout = id => longWaits.delete(id) || stopWaiting(id);
+        globalThis.endLongWaits = () => longWaits.forEach(run => run());
+        """;
+
     // The page opens a camera itself, which takes a while, and is given another one meanwhile.
     private const string ReplacedWhileOpening = """
         import { startLiveCapture, stopLiveCapture } from './js/liveCapture.js';
@@ -133,6 +212,7 @@ public class VideoStreamScriptTests
             File.Copy(Path.Combine(WebRoot(), "js", "liveCapture.js"), Path.Combine(folder, "js", "liveCapture.js"));
             await File.WriteAllTextAsync(Path.Combine(folder, "package.json"), """{ "type": "module" }""");
             await File.WriteAllTextAsync(Path.Combine(folder, "test.js"), script);
+            await File.WriteAllTextAsync(Path.Combine(folder, "waits.js"), HeldWaits);
 
             using Process node = StartNode(folder);
             Task<string> output = node.StandardOutput.ReadToEndAsync();
@@ -162,7 +242,7 @@ public class VideoStreamScriptTests
     {
         try
         {
-            return Process.Start(new ProcessStartInfo("node", "test.js")
+            return Process.Start(new ProcessStartInfo("node", "--import ./waits.js test.js")
             {
                 WorkingDirectory = folder,
                 RedirectStandardOutput = true,

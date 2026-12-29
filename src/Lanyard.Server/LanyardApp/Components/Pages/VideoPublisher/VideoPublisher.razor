@@ -12,6 +12,7 @@
 @inject IOptions<VideoStreamingOptions> _videoStreamingOptions
 @inject IJSRuntime JS
 @inject ILogger<VideoPublisher> _logger
+@inject Lanyard.App.Services.ICircuitConnection _connection
 
 <PageTitle>Video publisher</PageTitle>
 
@@ -46,6 +47,11 @@
 
     [SupplyParameterFromQuery(Name = "token")]
     public string? Token { get; set; }
+
+    // Longer than a browser takes to come back after a blip in the network.
+    private static readonly TimeSpan GoneAfter = TimeSpan.FromSeconds(10);
+
+    public bool HasGone => _connection.AwayFor > GoneAfter;
 
     private DotNetObjectReference<VideoPublisher>? _selfRef;
     // video-stream.js, imported before this page registers as a publisher - so set whenever a
