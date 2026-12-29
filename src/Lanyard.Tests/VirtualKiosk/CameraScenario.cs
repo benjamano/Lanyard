@@ -60,25 +60,7 @@ public class CameraScenario : VirtualKioskScenario
         await PlugInCameraAsync(clientId);
 
         List<ShowScene> scenes = ScenesFrom([new TestScene(Teal, "Not the camera", TimeSpan.FromSeconds(10))]);
-        scenes.Add(new ShowScene
-        {
-            SortOrder = 1,
-            Name = "The camera",
-            Layout = SceneLayout.Full,
-            BackgroundKind = SceneBackgroundKind.Colour,
-            BackgroundColour = "#000000",
-            Transition = SceneTransition.Cut,
-            AdvanceKind = SceneAdvanceKind.AfterTime,
-            DurationMilliseconds = 15_000,
-            Layers =
-            [
-                new ShowSceneLayer
-                {
-                    Kind = SceneLayerKind.Camera,
-                    SettingsJson = SceneLayerSettingsJson.Serialize(new CameraLayerSettings { VideoDevice = VideoDeviceParameterValue.Format(clientId, "fake_device_0") })
-                }
-            ]
-        });
+        scenes.Add(CameraScene(clientId, sortOrder: 1));
         await ShowScenesAsync(clientId, scenes);
 
         for (int time = 1; time <= 3; time++)
@@ -100,6 +82,47 @@ public class CameraScenario : VirtualKioskScenario
         await ShowDashboardAsync(clientId, new LiveCaptureWidget { ClientId = clientId, DeviceName = "fake_device_0", FillTile = true, GridW = 12, GridH = 6 });
         await SeeCameraAsync("The camera, on a dashboard");
 
+        await LosePowerAsync(camera, clientId);
+    });
+
+    [TestMethod(DisplayName = "A full-screen camera's kiosk loses power: its last picture goes, and the camera comes back when it does")]
+    public Task FullScreenCameraLosesPower() => RunAsync(async () =>
+    {
+        KioskProcess kiosk = StartKiosk();
+        Guid clientId = await PairAsync(kiosk);
+        FakeCamera camera = await PlugInCameraAsync(clientId);
+
+        await ShowScenesAsync(clientId, [CameraScene(clientId)]);
+        await SeeCameraAsync("The camera, filling the screen");
+
+        await LosePowerAsync(camera, clientId);
+    });
+
+    [TestMethod(DisplayName = "The network blocks a full-screen camera's video: the screen says so, and goes on saying so")]
+    public Task NetworkBlocksVideo() => RunAsync(async () =>
+    {
+        KioskProcess kiosk = StartKiosk();
+        Guid clientId = await PairAsync(kiosk);
+        await PlugInCameraAsync(clientId, videoBlocked: true);
+
+        await ShowScenesAsync(clientId, [CameraScene(clientId)]);
+        await WaitUntilAsync("the screen to say why there's no picture", TimeSpan.FromSeconds(90), () => Task.FromResult(HasWords()));
+
+        // Long enough for it to have tried again twice.
+        DateTime said = DateTime.UtcNow;
+        while (DateTime.UtcNow - said < TimeSpan.FromSeconds(45))
+        {
+            await Task.Delay(TimeSpan.FromSeconds(1));
+            Assert.IsTrue(HasWords(), $"The screen went black {(DateTime.UtcNow - said).TotalSeconds:0} seconds after it said why there's no picture.");
+        }
+
+        using DesktopScreenshot screen = Desktop.TakeScreenshot();
+        KeepPicture(screen, "The camera is on, but the network blocks its video");
+    });
+
+    private async Task LosePowerAsync(FakeCamera camera, Guid clientId)
+    {
+        int soFar = ServerLogSoFar;
         await camera.CutPowerAsync();
         DateTime cut = DateTime.UtcNow;
 
@@ -116,9 +139,42 @@ public class CameraScenario : VirtualKioskScenario
             KeepPicture(gone, "The camera has no power, and its last picture has gone");
         }
 
+        // The server used to wait a minute for the page that had gone before it asked for another.
+        await KioskOpensItsCameraPageAsync(clientId, soFar, TimeSpan.FromSeconds(45));
+        Note($"The kiosk had opened its camera page again {(DateTime.UtcNow - cut).TotalSeconds:0} seconds after the camera lost power.");
+
         await PlugInCameraAsync(clientId);
+        DateTime back = DateTime.UtcNow;
         await SeeCameraAsync("The camera has its power back");
-    });
+        Note($"The camera was on screen {(DateTime.UtcNow - back).TotalSeconds:0} seconds after its power came back.");
+    }
+
+    // On a black screen, where a camera would be.
+    private static bool HasWords()
+    {
+        using DesktopScreenshot screen = Desktop.TakeScreenshot();
+        return screen.ShareOf(SKColors.Black) is > 0.8 and < 0.9995;
+    }
+
+    private static ShowScene CameraScene(Guid clientId, int sortOrder = 0) => new()
+    {
+        SortOrder = sortOrder,
+        Name = "The camera",
+        Layout = SceneLayout.Full,
+        BackgroundKind = SceneBackgroundKind.Colour,
+        BackgroundColour = "#000000",
+        Transition = SceneTransition.Cut,
+        AdvanceKind = SceneAdvanceKind.AfterTime,
+        DurationMilliseconds = 15_000,
+        Layers =
+        [
+            new ShowSceneLayer
+            {
+                Kind = SceneLayerKind.Camera,
+                SettingsJson = SceneLayerSettingsJson.Serialize(new CameraLayerSettings { VideoDevice = VideoDeviceParameterValue.Format(clientId, "fake_device_0") })
+            }
+        ]
+    };
 
     private static bool ShowsCamera(DesktopScreenshot screen) => screen.ShareOf(FakeCamera.Colour) > 0.8;
 

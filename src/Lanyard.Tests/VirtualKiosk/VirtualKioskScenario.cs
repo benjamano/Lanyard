@@ -160,15 +160,22 @@ public abstract class VirtualKioskScenario
     }
 
     // A camera plugged into this kiosk (see FakeCamera), ready before anything asks to show it.
-    private protected async Task<FakeCamera> PlugInCameraAsync(Guid clientId)
+    private protected async Task<FakeCamera> PlugInCameraAsync(Guid clientId, bool videoBlocked = false)
     {
         int soFar = _logs["server"].Count;
-        FakeCamera camera = FakeCamera.Start(Server, clientId);
+        FakeCamera camera = FakeCamera.Start(Server, clientId, videoBlocked);
         _started.Add(camera);
         await _logs["server"].WaitForAsync($"Video publisher registered for client {clientId}", TimeSpan.FromSeconds(60), soFar);
 
         return camera;
     }
+
+    // Until the kiosk has opened its own camera page, which it does when the server has given up on the
+    // last one. There's no camera on this PC for it to find.
+    private protected Task KioskOpensItsCameraPageAsync(Guid clientId, int after, TimeSpan timeout) =>
+        _logs["server"].WaitForAsync($"Video publisher registered for client {clientId}", timeout, after);
+
+    private protected int ServerLogSoFar => _logs["server"].Count;
 
     // Closes the camera's window, and comes back once the server has let go of it. Screens showing it
     // are told at once, and try again a few seconds later.
