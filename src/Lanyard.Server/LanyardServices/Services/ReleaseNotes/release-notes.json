@@ -1782,8 +1782,14 @@
   {
     "version": "1.5.6",
     "releaseDate": "2026-12-29",
-    "summary": "Live cameras come back sooner after a power cut, and say when the network is blocking them.",
+    "summary": "Parties and sessions each have their own page under Bookings, and live cameras come back sooner after a power cut.",
     "details": [
+      "New: Parties in the menu is now called Bookings. For Managers and Admins it has Parties, Sessions, Printouts and Settings.",
+      "New: Sessions shows how many people are booked into each session, for a day or a week, and which ones are full. It's in the menu when booked sessions is switched on.",
+      "Changed: Parties shows only parties. A link there says how many people are booked into sessions, and opens Sessions.",
+      "Changed: for Managers and Admins, Party day is now a button on today's Parties page. On a phone it's in the menu with three dots. Search still finds it, and phone tabs you've chosen stay as they are.",
+      "Changed: Booking import and Party settings are now under Settings in Bookings. A Manager's Settings opens Party settings.",
+      "Fixed: a long session name had a big gap between its lines.",
       "Fixed: when a network blocked a live camera's video, the picture stayed black or went on starting for ever. The screen now says the camera is on but its picture can't get through the network. The Clients page and signed-in dashboards also show Try again.",
       "Fixed: when a camera's kiosk lost power, the picture could take over a minute to come back once the kiosk was on again. It now usually takes about 20 seconds.",
       "Fixed: a live camera's sound could keep playing behind an error message.",
