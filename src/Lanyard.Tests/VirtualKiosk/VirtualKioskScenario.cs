@@ -589,7 +589,8 @@ public abstract class VirtualKioskScenario
     }
 
     // Without the words MSTest puts in front.
-    internal static string WhySkipped(AssertInconclusiveException ex) => ex.Message[(ex.Message.IndexOf(". ", StringComparison.Ordinal) + 2)..];
+    internal static string WhySkipped(AssertInconclusiveException ex) =>
+        ex.Message.IndexOf(". ", StringComparison.Ordinal) is >= 0 and int end ? ex.Message[(end + 2)..] : ex.Message;
 
     private void TakeFailurePicture()
     {

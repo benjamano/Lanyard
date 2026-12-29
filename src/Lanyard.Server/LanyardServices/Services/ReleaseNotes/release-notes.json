@@ -1775,7 +1775,7 @@
       "Each location can have two weeks of opening hours: Term time and Holidays. Admins set both from Opening hours on the Companies & locations page.",
       "Lanyard uses the holiday hours on the school and bank holidays in the location's Holidays list, and goes back to term time after the last day. With no holiday hours set, holidays use the term time week.",
       "Fixed: a day marked closed in the Holidays list now counts as closed everywhere. Before, kiosk alerts, screens that show opening hours, scheduled announcements and automation still followed the usual week.",
-      "On a day marked closed, screens that show today's opening hours say Closed today with the holiday's name, and no announcement schedule plays, not even one at a set time.",
+      "On a day marked closed, screens that show today's opening hours say Closed today, and no announcement schedule plays, not even one at a set time.",
       "AI agents acting for an Admin can look up and change both weeks of opening hours."
     ]
   }

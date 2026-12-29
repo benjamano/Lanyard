@@ -150,7 +150,7 @@ public class ArenaScreenServiceTests
         DateOnly today = RotaTime.LocalDate(Now);
         SetOpening(new OpeningCalendar(SaturdayHours,
             [new RotaHoliday { CompanyId = CompanyId, LocationId = 7, Name = "Refit", Kind = RotaHolidayKind.Closed, StartDate = today, EndDate = today }]));
-        Assert.AreEqual("Closed today – Refit", (await LoadAsync()).OpeningHours);
+        Assert.AreEqual("Closed today", (await LoadAsync()).OpeningHours, "The name is for staff.");
     }
 
     [TestMethod]

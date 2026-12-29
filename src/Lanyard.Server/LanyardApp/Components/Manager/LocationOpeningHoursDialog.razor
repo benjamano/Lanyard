@@ -202,6 +202,13 @@
             }
         }
 
+        if (HasHolidayHours && _days!.All(d => d.Windows.Count == 0))
+        {
+            _week = OpeningHoursWeek.Usual;
+            _toastService.ShowError(LocationOpeningHoursService.HolidayWeekNeedsTermTime);
+            return;
+        }
+
         _isSaving = true;
 
         Result<bool> result = await _openingHoursService.SaveOpeningHoursAsync(Content.Id, ToWindows(_days!), ToWindows(_holidayDays));

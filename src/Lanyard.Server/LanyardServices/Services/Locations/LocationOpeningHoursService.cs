@@ -22,6 +22,9 @@ public class LocationOpeningHoursService(
 {
     private const string NoAccessToLocation = "You do not have access to that location.";
 
+    /// <summary>Why a holiday week can't be the only one: every ordinary day would count as closed.</summary>
+    public const string HolidayWeekNeedsTermTime = "Add term time hours too, or remove the holiday hours. Without them, every ordinary day would count as closed.";
+
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
     private readonly IAutomationEngineService _engineService = engineService;
     private readonly ILogger<LocationOpeningHoursService> _logger = logger;
@@ -93,6 +96,14 @@ public class LocationOpeningHoursService(
                 .TagWith("Current active opening hours of the location, to replace them with the new set")
                 .TagWithCallSite()
                 .ToListAsync();
+
+            bool hasUsual = usualWeek is null ? existing.Any(x => x.Week == OpeningHoursWeek.Usual) : usualWeek.Count > 0;
+            bool hasHoliday = holidayWeek is null ? existing.Any(x => x.Week == OpeningHoursWeek.Holiday) : holidayWeek.Count > 0;
+
+            if (hasHoliday && !hasUsual)
+            {
+                return Result<bool>.Fail(HolidayWeekNeedsTermTime);
+            }
 
             Replace(ctx, locationId, OpeningHoursWeek.Usual, existing, usualWeek);
             Replace(ctx, locationId, OpeningHoursWeek.Holiday, existing, holidayWeek);

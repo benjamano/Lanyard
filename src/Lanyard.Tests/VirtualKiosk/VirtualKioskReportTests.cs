@@ -48,6 +48,7 @@ public class VirtualKioskReportTests
         AssertInconclusiveException skipped = Assert.ThrowsExactly<AssertInconclusiveException>(() => Assert.Inconclusive("Too close to midnight. Try later."));
 
         Assert.AreEqual("Too close to midnight. Try later.", VirtualKioskScenario.WhySkipped(skipped));
+        Assert.AreEqual("Too close to midnight", VirtualKioskScenario.WhySkipped(new AssertInconclusiveException("Too close to midnight")));
     }
 
     private static async Task<string> CommentOnAsync(params string[] reports)

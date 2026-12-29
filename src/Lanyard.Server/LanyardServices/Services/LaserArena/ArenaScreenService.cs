@@ -126,12 +126,8 @@ public class ArenaScreenService(
             return null;
         }
 
-        if (opening.ClosedDay(today) is RotaHoliday closed)
-        {
-            return $"Closed today – {closed.Name}";
-        }
-
-        if (!opening.HasHours)
+        // Without the name of a day marked closed: staff write those for themselves, and this is for customers.
+        if (!opening.HasHours && !opening.IsClosedDay(today))
         {
             return null;
         }

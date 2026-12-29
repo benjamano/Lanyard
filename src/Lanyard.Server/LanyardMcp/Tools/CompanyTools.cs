@@ -128,7 +128,7 @@ public class CompanyTools(
         await DescribeHoursAsync(await FindLocationAsync(locationId), AgentCaller.ParseEnum<OpeningHoursWeek>(week, "week"));
 
     [McpServerTool(Name = "lanyard_opening_hours_set", Title = "Set opening hours", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Replaces a location's usual or holiday week; the other one stays as it is. Give every open day, because a day you leave out is closed. An empty holiday week removes it, so school and bank holidays use the usual week.")]
+    [Description("Replaces a location's usual or holiday week; the other one stays as it is. Give every open day, because a day you leave out is closed. An empty holiday week removes it, so school and bank holidays use the usual week. A location can't have a holiday week without a usual one.")]
     public async Task<List<OpeningTime>> SetOpeningHoursAsync(
         OpeningTime[] hours,
         [Description("Leave out for your current location.")] int? locationId = null,

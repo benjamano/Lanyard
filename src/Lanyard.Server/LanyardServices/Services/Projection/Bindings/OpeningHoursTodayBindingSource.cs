@@ -9,10 +9,10 @@ using Microsoft.EntityFrameworkCore;
 namespace Lanyard.Application.Services.Projection.Bindings;
 
 /// <summary>
-/// "Open today 10:00 – 18:00" (several windows joined with commas), "Closed today", or "Closed today
-/// – Christmas Day" on a day marked closed. Nothing - so
-/// the fallback shows - for a kiosk with no location, or a location that has never had hours set,
-/// since "Closed today" would be a guess there.
+/// "Open today 10:00 – 18:00" (several windows joined with commas), or "Closed today". Never
+/// the name of a day marked closed: staff write those for themselves, and this is for customers.
+/// Nothing - so the fallback shows - for a kiosk with no location, or a location that has never had
+/// hours set, since "Closed today" would be a guess there.
 /// </summary>
 public class OpeningHoursTodayBindingSource(ISystemDbContextFactory factory) : IProjectionBindingSource
 {
@@ -33,6 +33,7 @@ public class OpeningHoursTodayBindingSource(ISystemDbContextFactory factory) : I
 
             // The location has to be this company's: the system context has no tenant filter.
             bool isTheirs = await ctx.Locations
+                .AsNoTracking()
                 .TagWith("Whether the kiosk's location is this company's, for the opening hours text binding")
                 .TagWithCallSite()
                 .AnyAsync(l => l.Id == locationId && l.CompanyId == context.CompanyId && l.IsActive, cancellationToken);
@@ -55,12 +56,7 @@ public class OpeningHoursTodayBindingSource(ISystemDbContextFactory factory) : I
 
     public static string? Describe(OpeningCalendar opening, DateOnly today)
     {
-        if (opening.ClosedDay(today) is RotaHoliday closed)
-        {
-            return $"Closed today – {closed.Name}";
-        }
-
-        if (!opening.HasHours)
+        if (!opening.HasHours && !opening.IsClosedDay(today))
         {
             return null;
         }

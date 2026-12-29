@@ -91,7 +91,7 @@ public class OpeningHoursTodayBindingSourceTests
 
     [TestMethod]
     [DataRow(RotaHolidayKind.SchoolHoliday, "Open today 09:00 – 20:00")]
-    [DataRow(RotaHolidayKind.Closed, "Closed today – Half term")]
+    [DataRow(RotaHolidayKind.Closed, "Closed today")]
     public async Task FollowsTheLocationsHolidays(RotaHolidayKind kind, string expected)
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
