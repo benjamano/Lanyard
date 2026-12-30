@@ -26,7 +26,7 @@ public class KioskNotificationTests
 
     private static readonly KioskBackOnlinePayload BackOnline = new(3, ClientId, "Arena PC", "Ipswich", 37, KioskNotices.AdminUrl);
 
-    private static readonly KioskNeedsAttentionPayload NeedsAttention = new(3, ClientId, "Arena PC", "Ipswich", ["DMX device not open"], KioskNotices.ManagerUrl);
+    private static readonly KioskNeedsAttentionPayload NeedsAttention = new(3, ClientId, "Arena PC", "Ipswich", ["DMX device not sending"], KioskNotices.ManagerUrl);
 
     [TestMethod]
     public void Topics_AreManagerOnlyInTheirOwnGroup()
@@ -61,7 +61,7 @@ public class KioskNotificationTests
         Assert.AreEqual(offline.Tag, back.Tag);
 
         Assert.AreEqual("Arena PC needs attention", attention.Title);
-        StringAssert.Contains(attention.Body, "DMX device not open");
+        StringAssert.Contains(attention.Body, "DMX device not sending");
         Assert.AreEqual(PushMessageUrgency.Normal, attention.Urgency);
         Assert.AreEqual("/", attention.Url);
     }

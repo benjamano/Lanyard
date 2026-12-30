@@ -9,11 +9,20 @@ public class DmxController(OpenDmxDevice device, ILogger<DmxController> logger)
     private volatile bool _isConfigured = false;
     private int _warnedNotOpen;
 
+    // One opener at a time, going by the latest index asked for, so a driver that hangs costs one
+    // thread however often the server sends the settings again.
+    private readonly object _openLock = new();
+    private uint? _toOpen;
+    private volatile bool _opening;
+
     /// <summary>
     /// True while frames are going out. Can turn true on its own: an interface that wouldn't open,
     /// or was unplugged, is retried in the background.
     /// </summary>
     public bool IsDeviceOpen => _device.IsOpen;
+
+    /// <summary>True while frames are reaching the interface. An open one can stop answering.</summary>
+    public bool IsSending => _device.IsSending;
 
     /// <summary>True once the server has told this kiosk to drive a DMX device, even if opening it failed.</summary>
     public bool IsConfigured => _isConfigured;
@@ -28,15 +37,54 @@ public class DmxController(OpenDmxDevice device, ILogger<DmxController> logger)
     public DateTime? LastNonZeroFrameUtc => _device.LastNonZeroFrameUtc;
 
     /// <summary>
-    /// Starts driving the interface at the given index. Called on every SignalR (re)connect with
-    /// the same settings, which is now a no-op once it's open. Never throws: it used to throw
-    /// inside the SignalR handler, where nothing caught it usefully.
+    /// Starts driving the interface at the given index, in the background, because the driver can
+    /// take minutes to answer or never do. Called on every SignalR (re)connect with the same
+    /// settings, which does nothing once it's been asked for. Never throws.
     /// </summary>
-    public bool Open(uint dmxUsbDeviceIndex)
+    public void Open(uint dmxUsbDeviceIndex)
     {
         _isConfigured = true;
         ConfiguredIndex = dmxUsbDeviceIndex;
 
+        lock (_openLock)
+        {
+            _toOpen = dmxUsbDeviceIndex;
+
+            if (_opening)
+            {
+                return;
+            }
+
+            _opening = true;
+        }
+
+        _ = Task.Run(OpenWhatWasAskedFor);
+    }
+
+    private void OpenWhatWasAskedFor()
+    {
+        while (true)
+        {
+            uint index;
+
+            lock (_openLock)
+            {
+                if (_toOpen is not uint wanted)
+                {
+                    _opening = false;
+                    return;
+                }
+
+                index = wanted;
+                _toOpen = null;
+            }
+
+            OpenNow(index);
+        }
+    }
+
+    private void OpenNow(uint dmxUsbDeviceIndex)
+    {
         try
         {
             bool opened = _device.Open(dmxUsbDeviceIndex);
@@ -50,13 +98,10 @@ public class DmxController(OpenDmxDevice device, ILogger<DmxController> logger)
             {
                 _logger.LogWarning("DMX device on USB index {DmxUsbDeviceIndex} didn't open ({Error}); retrying in the background", dmxUsbDeviceIndex, _device.LastWriteError);
             }
-
-            return opened;
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error opening DMX device on USB index {DmxUsbDeviceIndex}", dmxUsbDeviceIndex);
-            return false;
         }
     }
 
@@ -103,6 +148,11 @@ public class DmxController(OpenDmxDevice device, ILogger<DmxController> logger)
     // Once per closed spell, not once per message: a scene would otherwise log 40 times a second.
     private void WarnIfNotOpen()
     {
+        if (_opening)
+        {
+            return;
+        }
+
         if (!_device.IsOpen && Interlocked.Exchange(ref _warnedNotOpen, 1) == 0)
         {
             _logger.LogWarning("DMX values arrived while the device isn't open; keeping them for when it is");
@@ -124,14 +174,16 @@ public class DmxController(OpenDmxDevice device, ILogger<DmxController> logger)
         return _device.FlashAsync(duration);
     }
 
-    public bool TryListDevices(out List<(int Index, string? Description, string? SerialNumber)> devices)
+    /// <summary>The interfaces plugged in, or null without the driver. May never finish.</summary>
+    public Task<List<(int Index, string? Description, string? SerialNumber)>?> ListDevicesAsync()
     {
-        return _device.TryListDevices(out devices);
+        return _device.ListDevicesAsync();
     }
 
-    public List<string> GetAvailableDevices()
+    /// <summary>The interfaces' names, for the server. May never finish.</summary>
+    public Task<List<string>> GetAvailableDevicesAsync()
     {
-        return _device.GetAvailableDevices();
+        return _device.GetAvailableDevicesAsync();
     }
 
     public void Close()
