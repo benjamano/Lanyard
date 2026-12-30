@@ -54,10 +54,6 @@
         flex: 1 1 0;
     }
 
-::deep .feedback-hint {
-    color: var(--colorNeutralForeground3);
-}
-
 .feedback-actions {
     display: flex;
     justify-content: flex-end;

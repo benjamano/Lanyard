@@ -71,7 +71,7 @@ theme service) and `html[data-app-theme]` (set before first paint by `bootCloak.
 | `LyAvatar`, `LyKbd` | Initials on a stable colour; a keyboard key. |
 | `LyUndoToast` | "Deleted. Undo", once, in the shell. Pages never render it: they call `_undoService` (see below). |
 | `LyMessages` | "Shift added.", "Couldn't save the shift": every ordinary message, once, in the shell. Pages never render it: they call `_toastService.ShowSuccess`, `ShowError`, `ShowWarning` or `ShowInfo`. It uses the Undo toast's pill and stacks above it, a save bar, the small music player and the bars pages keep along the bottom (`BARS` in `lyMessages.js`; a new one needs `data-ly-bottom-bar`), and moves into a dialog while one is open so it can still be closed. Errors stay until they are closed. The classic look keeps Fluent's toast. |
-| `LySections`, `LySection` | The sections of a long dialog or page, one open at a time: a list down the side on a wide screen, and below 1100px a button naming the open section that opens the list from the bottom of the screen. `Across` puts the list along the top on a wide screen (tables); `Height` for a dialog; `Deferred` on a section draws it only while it's open. In the classic look it's Fluent's tabs. Use it for four or more sections, or names that don't fit side by side on a phone. |
+| `LySections`, `LySection` | The sections of a long dialog or page, one open at a time: a list down the side on a wide screen, and below 1100px a button naming the open section that opens the list from the bottom of the screen. `Across` puts the list along the top on a wide screen (tables); `Height` for a dialog; `Deferred` on a section draws it only while it's open. In the classic look it's Fluent's tabs. On a page, `Query="section"` keeps the open one in the address, so Back goes through them and a link opens the same one (`IdPrefix` for what the ids start with that the address leaves out); a page that opens a section itself calls `OpenAsync`. Use it for four or more sections, or names that don't fit side by side on a phone. |
 | `LySectionNav` | The same button and list for jumping down one long form. Hidden from 1100px. |
 | `LySkeleton` | What is on its way while a page, a card or a dialog loads, as flat blocks in its shape. `Shape` Rows / Table / Fields / Lines / Tiles, `Count`, `Leading` (rows with an avatar or icon), `Card` (draws the card too). See Motion. |
 | `LyLoading` | The same, in a component both looks share: the skeleton in the new look, its own content (the classic spinner) in the classic one. |
@@ -137,7 +137,7 @@ Four rules keep it honest:
    double-click lands on the next row, and taking it would save the first removal for good.
 
 A page whose tabs read the same rows flushes when the tab changes, as `TrainingDashboard.razor` does:
-changing tab isn't a navigation, so nothing else would.
+another tab of the same page leaves the toast alone, so nothing else would.
 
 If the service can refuse for a reason the page can already see (a voice preset announcements still
 use), check that first and take the dialog path, so the refusal isn't news eight seconds later.
@@ -147,6 +147,14 @@ Resting the pointer or the keyboard on the toast stops its clock, and so does an
 toast while it is asking "Leave without saving?", so choosing Stay keeps Undo. `UndoService.Window`
 and `--ly-undo-window` in `lanyard-ui.css` have to match. The toast lifts itself above a save bar and above the Music page's small player; anything else
 that sits along the bottom of a page needs a line beside those two in the CSS.
+
+## Tabs in the address
+
+A page's tabs go in its address: `Query` on `LySections`, or a `SectionMoves` where the tabs are anything
+else (`GoTo("view", key)`, and `IsOlder` when the address changes, as in `OperationsAlerts.razor`). The page then has its parameters set again each time one is
+chosen, so `OnParametersSetAsync` must load only when what it loads by (the location, the dates) has changed, or
+it puts back what somebody has typed. `LyLeaveGuard` doesn't ask about a move between `section`, `tab` or `topic`
+on the same page. Filters stay out of the address unless the page already had them there.
 
 ## Motion
 

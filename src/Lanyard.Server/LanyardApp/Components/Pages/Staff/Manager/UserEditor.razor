@@ -115,7 +115,7 @@ else
             </FluentMessageBar>
         }
 
-        <LySections @bind-Value="activeTabId" AriaLabel="Sections">
+        <LySections Query="tab" IdPrefix="user-" AriaLabel="Sections">
             <LySection Id="user-details" Label="Details" Icon="new Icons.Regular.Size20.Edit()">
                 <EditForm EditContext="@_detailsEditContext" OnValidSubmit="HandleSaveDetails">
                     <DataAnnotationsValidator />
@@ -307,12 +307,6 @@ else
     [Parameter]
     public string UserId { get; set; } = string.Empty;
 
-    // Lets a link land on a tab, e.g. the compliance widget opening someone's Documents tab.
-    [SupplyParameterFromQuery(Name = "tab")]
-    public string? Tab { get; set; }
-
-    private string? activeTabId;
-
     private UserProfile? user;
     private bool isLoadingUser = true;
     private string? loadError;
@@ -391,21 +385,6 @@ else
         {
             await LoadDocumentsAsync();
         }
-    }
-
-    protected override void OnParametersSet()
-    {
-        // Seeded once from the query string (after OnInitializedAsync, so the hidden modules are
-        // known) - after that, tab clicks own this via @bind-Value.
-        activeTabId ??= Tab switch
-        {
-            "password" => "user-password",
-            "account" => "user-account",
-            "documents" when !_hiddenFeatures.Contains(CompanyFeature.Onboarding) => "user-documents",
-            "rota" when !_hiddenFeatures.Contains(CompanyFeature.StaffScheduling) => "user-rota",
-            "danger" => "user-danger",
-            _ => "user-details"
-        };
     }
 
     private async Task LoadUserAsync()
