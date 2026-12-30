@@ -76,10 +76,12 @@ public sealed class KioskStatusReport
             connection = ++_connection;
         }
 
-        if (!await TrySendMusicAsync(connection))
+        Task music = SendMusicAsync(connection);
+
+        if (!await FinishesWithinAsync(music, _stepLimit) && IsCurrent(connection))
         {
-            // The equipment doesn't wait for this.
-            _ = KeepTryingToSendMusicAsync(connection);
+            _logger.LogWarning("The server hasn't acknowledged what the music is doing after {Seconds:0.#}s. Until it does, it can't be told that a song ended",
+                _stepLimit.TotalSeconds);
         }
 
         foreach (Step step in _equipment)
@@ -101,50 +103,51 @@ public sealed class KioskStatusReport
         }
     }
 
-    private async Task KeepTryingToSendMusicAsync(long connection)
+    // Until the server has it or the connection has gone. A slow server is waited for, however long
+    // it takes: sending it all again meanwhile would later tell it an old song is still playing.
+    private async Task SendMusicAsync(long connection)
     {
-        do
+        while (IsCurrent(connection))
         {
-            await Task.Delay(_retryDelay);
-        }
-        while (IsCurrent(connection) && !await TrySendMusicAsync(connection));
-    }
-
-    // True when there's nothing left to do: it was sent, or the connection has gone.
-    private async Task<bool> TrySendMusicAsync(long connection)
-    {
-        try
-        {
-            await Task.Run(_sendMusic).WaitAsync(_stepLimit);
-        }
-        catch (Exception ex)
-        {
-            if (!IsCurrent(connection))
+            try
             {
-                return true;
+                await Task.Run(_sendMusic);
+                MarkReady(connection);
+                return;
+            }
+            catch (Exception ex)
+            {
+                if (!IsCurrent(connection))
+                {
+                    return;
+                }
+
+                _logger.LogWarning(ex, "Couldn't tell the server what the music is doing. Trying again in {RetrySeconds}s; until then it can't be told that a song ended", _retryDelay.TotalSeconds);
             }
 
-            _logger.LogWarning(ex, "Couldn't tell the server what the music is doing. Trying again in {RetrySeconds}s; until then it can't be told that a song ended", _retryDelay.TotalSeconds);
-            return false;
+            await Task.Delay(_retryDelay);
         }
+    }
 
+    private void MarkReady(long connection)
+    {
         // Under the lock, so a connection lost now can't be marked ready after it was marked lost.
         lock (_lock)
         {
-            if (_connection == connection)
+            if (_connection != connection)
             {
-                try
-                {
-                    _ready();
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Couldn't carry on after sending the kiosk's status");
-                }
+                return;
+            }
+
+            try
+            {
+                _ready();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Couldn't carry on after sending the kiosk's status");
             }
         }
-
-        return true;
     }
 
     private async Task SendStepAsync(Step step, long connection)

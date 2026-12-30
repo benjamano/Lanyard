@@ -178,7 +178,15 @@ public sealed class KioskSelfTestRunner(
         }
 
         // Awaited rather than blocked on, so a driver that never answers doesn't cost a thread per test.
+        long started = _timeProvider.GetTimestamp();
         List<(int Index, string? Description, string? SerialNumber)>? found = await _dmxController.ListDevicesAsync();
+
+        // The test was given up on long ago, so it mustn't flash the lights now.
+        if (_timeProvider.GetElapsedTime(started) >= DmxTimeout)
+        {
+            return [];
+        }
+
         bool driverAvailable = found is not null;
         List<SelfTestRules.FtdiDevice> devices = (found ?? []).Select(d => new SelfTestRules.FtdiDevice(d.Index, d.Description, d.SerialNumber)).ToList();
 

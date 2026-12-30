@@ -9,6 +9,12 @@ public class DmxController(OpenDmxDevice device, ILogger<DmxController> logger)
     private volatile bool _isConfigured = false;
     private int _warnedNotOpen;
 
+    // One opener at a time, going by the latest index asked for, so a driver that hangs costs one
+    // thread however often the server sends the settings again.
+    private readonly object _openLock = new();
+    private uint? _toOpen;
+    private volatile bool _opening;
+
     /// <summary>
     /// True while frames are going out. Can turn true on its own: an interface that wouldn't open,
     /// or was unplugged, is retried in the background.
@@ -40,7 +46,41 @@ public class DmxController(OpenDmxDevice device, ILogger<DmxController> logger)
         _isConfigured = true;
         ConfiguredIndex = dmxUsbDeviceIndex;
 
-        _ = Task.Run(() => OpenNow(dmxUsbDeviceIndex));
+        lock (_openLock)
+        {
+            _toOpen = dmxUsbDeviceIndex;
+
+            if (_opening)
+            {
+                return;
+            }
+
+            _opening = true;
+        }
+
+        _ = Task.Run(OpenWhatWasAskedFor);
+    }
+
+    private void OpenWhatWasAskedFor()
+    {
+        while (true)
+        {
+            uint index;
+
+            lock (_openLock)
+            {
+                if (_toOpen is not uint wanted)
+                {
+                    _opening = false;
+                    return;
+                }
+
+                index = wanted;
+                _toOpen = null;
+            }
+
+            OpenNow(index);
+        }
     }
 
     private void OpenNow(uint dmxUsbDeviceIndex)
@@ -108,6 +148,11 @@ public class DmxController(OpenDmxDevice device, ILogger<DmxController> logger)
     // Once per closed spell, not once per message: a scene would otherwise log 40 times a second.
     private void WarnIfNotOpen()
     {
+        if (_opening)
+        {
+            return;
+        }
+
         if (!_device.IsOpen && Interlocked.Exchange(ref _warnedNotOpen, 1) == 0)
         {
             _logger.LogWarning("DMX values arrived while the device isn't open; keeping them for when it is");

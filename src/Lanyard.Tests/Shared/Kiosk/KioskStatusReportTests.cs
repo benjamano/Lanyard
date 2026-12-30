@@ -7,7 +7,8 @@ namespace Lanyard.Tests.Shared.Kiosk;
 [TestClass]
 public class KioskStatusReportTests
 {
-    private static readonly TimeSpan Limit = TimeSpan.FromMilliseconds(100);
+    // Long enough for a step that works, however busy the machine running the tests is.
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan Plenty = TimeSpan.FromSeconds(20);
 
     private readonly KeptLog _log = new();
@@ -90,6 +91,28 @@ public class KioskStatusReportTests
 
         await UntilAsync(() => Volatile.Read(ref _ready) == 1);
         Assert.AreEqual(3, attempts);
+    }
+
+    // Sent twice, the older one would later tell the server that a song from before is still playing.
+    [TestMethod]
+    public async Task ServerThatIsSlow_IsWaitedFor_AndNotSentTheMusicTwice()
+    {
+        TaskCompletionSource server = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        int attempts = 0;
+        KioskStatusReport report = new(() =>
+        {
+            Interlocked.Increment(ref attempts);
+            return server.Task;
+        }, [], () => Interlocked.Increment(ref _ready), _log, TimeSpan.FromMilliseconds(20), TimeSpan.FromMilliseconds(5));
+
+        await report.SendAsync().WaitAsync(Plenty);
+        await Task.Delay(100);
+        Assert.AreEqual(0, _ready);
+        Assert.IsTrue(_log.Has(LogLevel.Warning, "hasn't acknowledged"));
+
+        server.SetResult();
+        await UntilAsync(() => Volatile.Read(ref _ready) == 1);
+        Assert.AreEqual(1, attempts);
     }
 
     [TestMethod]

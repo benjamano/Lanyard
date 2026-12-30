@@ -393,7 +393,8 @@ public class SignalRClient : ISignalRClient
         {
             _logger.LogInformation("Sending available network interfaces to server...");
 
-            IEnumerable<NetworkInterfaceDto> interfaces = NetworkInterface.GetAllNetworkInterfaces()
+            // A list, so the cards are read here and not while the connection is sending.
+            List<NetworkInterfaceDto> interfaces = [.. NetworkInterface.GetAllNetworkInterfaces()
                 .Where(ni => ni.OperationalStatus == OperationalStatus.Up)
                 .Select(x => new NetworkInterfaceDto
                 {
@@ -401,7 +402,7 @@ public class SignalRClient : ISignalRClient
                     Name = x.Name,
                 })
                 .DistinctBy(x => x.PhysicalAddress)
-                .Where(x => x.PhysicalAddress != PhysicalAddress.None.ToString());
+                .Where(x => x.PhysicalAddress != PhysicalAddress.None.ToString())];
 
             await _connection!.InvokeAsync("UpdateAvailableNetworkInterfaces", interfaces);
         }
@@ -548,7 +549,9 @@ public class SignalRClient : ISignalRClient
         {
             _logger.LogInformation("Sending available video devices to server...");
 
-            await SendVideoDevicesAsync(_connection!);
+            List<ClientAvailableVideoDeviceDTO> devices = GetVideoDevices();
+
+            await _connection!.InvokeAsync("UpdateAvailableVideoDevices", devices);
         }
         catch (Exception ex)
         {
@@ -559,16 +562,19 @@ public class SignalRClient : ISignalRClient
     /// <summary>Tells the server which cameras are plugged in now. Also done before a self-test of them.</summary>
     public static async Task SendVideoDevicesAsync(HubConnection connection)
     {
-        IEnumerable<ClientAvailableVideoDeviceDTO> devices = DsDevice.GetDevicesOfCat(FilterCategory.VideoInputDevice)
+        await connection.InvokeAsync("UpdateAvailableVideoDevices", GetVideoDevices());
+    }
+
+    // A list rather than a query, which would ask each camera its name while the connection is
+    // sending. A camera that didn't answer would then hold up everything else the kiosk sends.
+    private static List<ClientAvailableVideoDeviceDTO> GetVideoDevices() =>
+        [.. DsDevice.GetDevicesOfCat(FilterCategory.VideoInputDevice)
             .Select(x => new ClientAvailableVideoDeviceDTO()
             {
                 ClientId = Guid.Parse(Environment.GetEnvironmentVariable("LANYARD_CLIENT_ID")!),
                 DeviceName = x.Name,
                 DeviceId = x.ClassID,
-            });
-
-        await connection.InvokeAsync("UpdateAvailableVideoDevices", devices);
-    }
+            })];
 
     public async Task SendLaserGameStatusAsync(LaserGameStatusDTO status)
     {

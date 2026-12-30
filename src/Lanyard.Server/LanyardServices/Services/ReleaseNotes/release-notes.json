@@ -1829,5 +1829,14 @@
       "Fixed: the form for a hire from Just Step could offer a room it couldn't have, or not let you choose one. It now offers the right rooms.",
       "Fixed: a room picked after changing a booking's location could be lost when you saved. It's now kept."
     ]
+  },
+  {
+    "version": "1.5.10",
+    "releaseDate": "2026-12-30",
+    "summary": "Music goes on to the next song when a kiosk's lights have a fault.",
+    "details": [
+      "Fixed: a fault with a kiosk's DMX device could stop the music at the end of every song until somebody pressed next. Kiosk app 1.0.59.",
+      "A kiosk now needs attention when it stops sending to the lights, even if its DMX device is still open. The alert says \"DMX device not sending\"."
+    ]
   }
 ]
