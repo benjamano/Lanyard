@@ -1,4 +1,6 @@
 using Lanyard.Infrastructure.DTO;
+using Lanyard.Shared.Audio;
+using Lanyard.Shared.Music;
 using Microsoft.Extensions.Logging;
 using NAudio.Wave;
 using System.Net.Http;
@@ -13,6 +15,15 @@ public class MusicPlayer : IMusicPlayer, IDisposable
     public event Action<PlaybackState>? PlaybackStateChanged;
     public event Action<Guid>? PlayingSongChanged;
     public event Action? SongEnded;
+    public event Action<Guid>? SongFailed;
+
+    // A song that "ends" sooner than this had nothing in it.
+    private static readonly TimeSpan _shortestSong = TimeSpan.FromSeconds(2);
+
+    private readonly FailedSongs _failedSongs = new();
+
+    // The song the last load found it couldn't open, if it was the file's fault.
+    private Guid? _couldNotOpen;
 
     private WaveOutEvent? _player;
     private ReadAheadSampleProvider? _song;
@@ -78,6 +89,15 @@ public class MusicPlayer : IMusicPlayer, IDisposable
             // (e.g. VBR MP3), so Position rarely reaches it exactly on a natural end. A short
             // tolerance avoids missing genuine track-end events.
             TimeSpan remaining = song.TotalTime - song.Position;
+            bool nothingInIt = song.PlayedToTheEnd && song.Position < _shortestSong;
+
+            // Only the song's own fault. With the sound card unplugged, every song would fail.
+            if (e.Exception is SongDecodingException || nothingInIt)
+            {
+                _ = FollowFailedSongAsync(QueueIndex, song.Position);
+                return;
+            }
+
             if (!song.PlayedToTheEnd && remaining > TimeSpan.FromMilliseconds(750))
             {
                 _logger.LogInformation(
@@ -87,6 +107,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
             }
 
             _logger.LogInformation("MusicPlayer: Reached end of track {SongId}", QueueIndex);
+            _failedSongs.PlayedThrough();
 
             // Rewind rather than dispose, so a later Play (or a Seek issued while stopped)
             // starts from a sane position instead of replaying the last moment of the track.
@@ -99,6 +120,48 @@ public class MusicPlayer : IMusicPlayer, IDisposable
         catch (Exception ex)
         {
             _logger.LogError(ex, "MusicPlayer: Failed to handle end of playback");
+        }
+    }
+
+    private async Task FollowFailedSongAsync(Guid songId, TimeSpan played)
+    {
+        try
+        {
+            // First, so anything pressed from here on counts.
+            Task<AfterFailedSong> next = _failedSongs.FailedAsync(played);
+
+            SongFailed?.Invoke(songId);
+
+            // Or the server goes on showing it as playing.
+            await UpdateServerPlaybackStatus();
+
+            switch (await next)
+            {
+                case AfterFailedSong.NextSong:
+                    SongEnded?.Invoke();
+                    break;
+
+                case AfterFailedSong.GiveUp:
+                    _logger.LogError("MusicPlayer: {Count} songs in a row couldn't be played, so the music has stopped. Press Play to try again", FailedSongs.GiveUpAfter);
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "MusicPlayer: Failed to carry on after a song that couldn't be played");
+        }
+    }
+
+    private ReadAheadSampleProvider Open(Guid songId, string audioSource)
+    {
+        try
+        {
+            return new ReadAheadSampleProvider(new MediaFoundationReader(audioSource), _logger);
+        }
+        catch
+        {
+            _couldNotOpen = songId;
+            throw;
         }
     }
 
@@ -124,6 +187,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
         try
         {
             Stop(false);
+            _couldNotOpen = null;
 
             _cacheService.SetActiveSong(songId);
 
@@ -148,7 +212,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
 
             QueueIndex = songId;
 
-            ReadAheadSampleProvider song = new(new MediaFoundationReader(audioSource), _logger);
+            ReadAheadSampleProvider song = Open(songId, audioSource);
 
             try
             {
@@ -196,6 +260,8 @@ public class MusicPlayer : IMusicPlayer, IDisposable
             return Result<bool>.Ok(true);
         }
 
+        _failedSongs.SomebodyChose();
+
         // Resume from a pause without reloading, otherwise the track restarts from the beginning.
         if (_player.PlaybackState == PlaybackState.Paused && _song != null)
         {
@@ -213,15 +279,19 @@ public class MusicPlayer : IMusicPlayer, IDisposable
         // Reloading here would throw that position away and always restart from zero.
         if (_song == null)
         {
-            if (QueueIndex == Guid.Empty || !SongAndPlaylistQueue.TryGetValue(QueueIndex, out Guid playlistId))
-            {
-                return Result<bool>.Fail("No song loaded.");
-            }
-
-            Result<bool> loadResult = await Load(QueueIndex, playlistId);
+            // One the server added by itself isn't in the queue, so it can't be loaded again here.
+            bool queued = SongAndPlaylistQueue.TryGetValue(QueueIndex, out Guid playlistId);
+            Result<bool> loadResult = queued && QueueIndex != Guid.Empty
+                ? await Load(QueueIndex, playlistId)
+                : Result<bool>.Fail("No song loaded.");
 
             if (!loadResult.IsSuccess)
             {
+                if (_couldNotOpen is Guid damaged && damaged == QueueIndex)
+                {
+                    _ = FollowFailedSongAsync(damaged, TimeSpan.Zero);
+                }
+
                 return loadResult;
             }
         }
@@ -249,6 +319,8 @@ public class MusicPlayer : IMusicPlayer, IDisposable
             return Result<bool>.Fail("Player not initialised");
         }
 
+        _failedSongs.SomebodyChose();
+
         if (_player.PlaybackState == PlaybackState.Playing)
         {
             _logger.LogInformation("MusicPlayer: Pause");
@@ -264,6 +336,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
     public void Stop(bool notify = true)
     {
         _logger.LogInformation("MusicPlayer: Stop");
+        _failedSongs.SomebodyChose();
 
         _player?.Stop();
         _monitor?.LogPending();

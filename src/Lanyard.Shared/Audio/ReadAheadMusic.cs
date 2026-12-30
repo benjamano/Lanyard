@@ -175,7 +175,7 @@ public sealed class ReadAheadMusic : IDisposable
                     if (_seekTo is null && _failure is not null)
                     {
                         _failureThrown = true;
-                        throw new InvalidOperationException($"The song couldn't be decoded: {_failure.Message}", _failure);
+                        throw new SongDecodingException($"The song couldn't be decoded: {_failure.Message}", _failure);
                     }
 
                     if (_seekTo is null && _ended)

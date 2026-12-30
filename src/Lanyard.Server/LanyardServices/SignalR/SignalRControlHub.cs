@@ -310,6 +310,24 @@ public class SignalRControlHub(
         await _playerService.HandleSongEndedAsync(getClientResult.Data);
     }
 
+    /// <summary>A kiosk couldn't play a song's file. Answers with the song's name, for the kiosk's own log.</summary>
+    public async Task<string?> SongCouldNotBePlayed(Guid songId)
+    {
+        Result<Guid> getClientResult = await _clientService.GetClientIdFromConnectionIdAsync(Context.ConnectionId);
+        if (!getClientResult.IsSuccess)
+        {
+            _logger.LogWarning("Failed to resolve client ID from connection {ConnectionId}: {Error}", Context.ConnectionId, getClientResult.Error);
+            return null;
+        }
+
+        Song? current = _playerService.GetCurrentSong(getClientResult.Data);
+        string? name = current?.Id == songId ? current.Name : null;
+
+        _logger.LogWarning("Client {ClientId} couldn't play song {SongId} ({SongName}). Its file may be damaged", getClientResult.Data, songId, name);
+
+        return name;
+    }
+
     public async Task CurrentPlayingSongChanged(Guid song)
     {
         _logger.LogInformation("Client {ConnectionId} reported new song: {Song}", Context.ConnectionId, song);

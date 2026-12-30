@@ -62,6 +62,7 @@ public class MusicControlHandler : IDisposable
         _musicPlayer.PlaybackStateChanged += OnPlaybackStateChanged;
         _musicPlayer.PlayingSongChanged += OnPlayingSongChanged;
         _musicPlayer.SongEnded += OnSongEnded;
+        _musicPlayer.SongFailed += OnSongFailed;
 
         // A song that ended with nothing after it is looked at again whenever somebody might be
         // able to follow it: the kiosk starts or stops picking its own songs, or the server has
@@ -365,6 +366,26 @@ public class MusicControlHandler : IDisposable
         {
             _logger.LogWarning("Cannot send song ended yet. It will be sent as soon as the server can take it, unless the kiosk goes offline and plays its saved songs first");
         }
+    }
+
+    // The kiosk only knows songs by id, which is no help to whoever has to replace the file.
+    private async void OnSongFailed(Guid songId)
+    {
+        string? name = null;
+
+        if (_connection is { State: HubConnectionState.Connected } connection)
+        {
+            try
+            {
+                name = await connection.InvokeAsync<string?>("SongCouldNotBePlayed", songId);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "The server couldn't say which song {SongId} is", songId);
+            }
+        }
+
+        _logger.LogError("The song {SongName} ({SongId}) couldn't be played. Its file may be damaged, so upload it again", name ?? "with no known name", songId);
     }
 
     private NextSongAction FollowUpSongEnd()

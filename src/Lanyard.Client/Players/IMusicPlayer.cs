@@ -12,6 +12,12 @@ public interface IMusicPlayer
     /// </summary>
     event Action? SongEnded;
 
+    /// <summary>
+    /// Raised when a song's file couldn't be opened or decoded. <see cref="SongEnded"/> follows a
+    /// few seconds later so the music goes on, unless several in a row failed.
+    /// </summary>
+    event Action<Guid>? SongFailed;
+
     Task<Result<bool>> Play();
     Task<Result<bool>> Pause();
     Task<Result<bool>> PlayNext();

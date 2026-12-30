@@ -222,7 +222,7 @@ public class ReadAheadMusicTests
         song.Failure = new InvalidDataException("bad frame");
 
         AssertFrom(0, Read(music, 1));
-        InvalidOperationException thrown = Assert.ThrowsExactly<InvalidOperationException>(() => Read(music, 1));
+        SongDecodingException thrown = Assert.ThrowsExactly<SongDecodingException>(() => Read(music, 1));
         StringAssert.Contains(thrown.Message, "bad frame");
         Assert.IsFalse(music.PlayedToTheEnd);
     }
@@ -235,7 +235,7 @@ public class ReadAheadMusicTests
         CountingSong song = new(seconds: 7) { Failure = new IOException("connection lost") };
         using ReadAheadMusic music = new(song);
 
-        Assert.ThrowsExactly<InvalidOperationException>(() => Read(music, 1));
+        Assert.ThrowsExactly<SongDecodingException>(() => Read(music, 1));
 
         song.Failure = null;
         AssertFrom(0, Read(music, 1));
