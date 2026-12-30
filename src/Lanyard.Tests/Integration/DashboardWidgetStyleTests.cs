@@ -221,6 +221,26 @@ public class DashboardWidgetStyleTests
         StringAssert.Contains(html, "width: 51%");
     }
 
+    [TestMethod]
+    [DataRow(0, false, DisplayName = "Before the box's first time")]
+    [DataRow(597, true, DisplayName = "Once it has given one")]
+    public async Task LaserGame_ShowsNoTime_UntilTheBoxGivesOne(int left, bool shown)
+    {
+        Guid clientId = Guid.NewGuid();
+        _factory.Services.GetRequiredService<ILaserGameStatusStore>().UpdateStatus(clientId, new LaserGameStatusDTO
+        {
+            Status = GameStatus.InGame, GameMode = GameMode.FastTeam, TimeRemainingSeconds = left, TotalTimeSeconds = 600
+        });
+
+        string html = await RenderAsync<RenderClientZoneLaserGameStatusWidget>(new ClientZoneLaserGameStatusWidget { ClientId = clientId, ShowTimeLeft = true });
+
+        Assert.Contains("In game", html);
+        Assert.DoesNotContain(">0:00<", html);
+        Assert.AreEqual(shown, html.Contains(">9:57<"));
+        Assert.HasCount(shown ? 0 : 2, Regex.Matches(html, "is-waiting"), "The clock and bar keep their space until there's a time.");
+        Assert.DoesNotContain("Next game", html);
+    }
+
     // In real time, because the widget has its own timer. Nothing redraws the widget but the widget.
     [TestMethod]
     public async Task LaserGame_AScore_DoesNotPushTheClockBackUp()

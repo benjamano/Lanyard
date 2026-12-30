@@ -94,6 +94,18 @@ public class WidgetDashboardScenario : VirtualKioskScenario
 
         await PublishAsync(clientId, GameStatus.NotStarted);
         await WaitUntilAsync("the countdown to go when the game ends", TimeSpan.FromSeconds(30), () => Task.FromResult(!IsCountingDown()));
+
+        // The next game has started, but the box hasn't said the time yet: no 0:00 over an empty line.
+        double without = EmptyLine();
+        await PublishAsync(clientId, GameStatus.InGame, left: 0);
+        await Task.Delay(TimeSpan.FromSeconds(2));
+
+        using (DesktopScreenshot started = Desktop.TakeScreenshot())
+        {
+            KeepPicture(started, "The next game, before the box says the time");
+        }
+
+        Assert.IsLessThan(without + 0.001, EmptyLine(), "The line for the time left was drawn before there was a time.");
     });
 
     // Notes over the top half and the music under it. Pressed with the mouse only: the button that adds a
@@ -144,11 +156,16 @@ public class WidgetDashboardScenario : VirtualKioskScenario
     internal static bool IsCountingDown() => TimeLeftLine() > 0.002;
 
     // How much of the screen the line takes up, which shrinks with the time left.
-    private static double TimeLeftLine()
+    private static double TimeLeftLine() => ShareOfScreen("#4a4a52");
+
+    // The part of the line behind it, for the time that has gone.
+    private static double EmptyLine() => ShareOfScreen("#d2d2d7");
+
+    private static double ShareOfScreen(string colour)
     {
         using DesktopScreenshot screen = Desktop.TakeScreenshot();
 
-        return screen.ShareOf(SKColor.Parse("#4a4a52"));
+        return screen.ShareOf(SKColor.Parse(colour));
     }
 
     // White tiles with something on them. Before the page has loaded it is all one colour.
