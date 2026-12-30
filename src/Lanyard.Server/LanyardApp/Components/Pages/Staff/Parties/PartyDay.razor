@@ -111,7 +111,8 @@
 
     @if (_board is not null && _open is not null)
     {
-        <PartyDayDetails @key="_open.Id" Party="@_open" Board="@_board" NowUtc="@_now" Busy="@_busy" OnClose="@(() => _openId = null)" OnMark="@MarkAsync" OnUndo="@UndoAsync" OnDelay="@DelayAsync" />
+        <PartyDayDetails @key="_open.Id" Party="@_open" Board="@_board" NowUtc="@_now" Busy="@_busy" OnClose="@(() => _openId = null)" OnMark="@MarkAsync" OnUndo="@UndoAsync" OnDelay="@DelayAsync"
+                         Scope="@(_scope!)" UserId="@(_userId!)" OnLaserDone="@(done => ShowToast(new Toast(done.Text, done.Undo)))" />
     }
 
     <div class="party-day-toast" role="status" aria-live="polite">

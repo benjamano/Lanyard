@@ -174,6 +174,7 @@ namespace Lanyard.Infrastructure.DataAccess
         public DbSet<VoicePreset> VoicePresets { get; set; }
         public DbSet<PartyBooking> PartyBookings { get; set; }
         public DbSet<PartyDayStep> PartyDaySteps { get; set; }
+        public DbSet<PartyLaserGame> PartyLaserGames { get; set; }
         public DbSet<PartyParentLink> PartyParentLinks { get; set; }
         public DbSet<PartyLocationSettings> PartyLocationSettings { get; set; }
         public DbSet<PartyMenuItem> PartyMenuItems { get; set; }
@@ -1109,6 +1110,28 @@ namespace Lanyard.Infrastructure.DataAccess
                 .WithMany()
                 .HasForeignKey(x => x.PartyBookingId)
                 .OnDelete(DeleteBehavior.Cascade);
+
+            // A game is at a party once, however many people (or Lanyard) add it at the same moment.
+            modelBuilder.Entity<PartyLaserGame>()
+                .HasIndex(x => new { x.PartyBookingId, x.GameResultId })
+                .IsUnique()
+                .HasFilter("\"IsActive\"");
+
+            modelBuilder.Entity<PartyLaserGame>()
+                .HasOne(x => x.PartyBooking)
+                .WithMany()
+                .HasForeignKey(x => x.PartyBookingId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<PartyLaserGame>()
+                .HasOne(x => x.GameResult)
+                .WithMany()
+                .HasForeignKey(x => x.GameResultId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<PartyLocationSettings>()
+                .Property(x => x.LaserPartyWords)
+                .HasMaxLength(Lanyard.Infrastructure.Models.PartyLocationSettings.LaserPartyWordsMaxLength);
 
             modelBuilder.Entity<PartyParentLink>()
                 .HasIndex(x => x.PartyBookingId)

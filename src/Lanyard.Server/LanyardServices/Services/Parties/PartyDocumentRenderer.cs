@@ -106,7 +106,7 @@ public static partial class PartyDocumentRenderer
     // double-sided stand - when the card is A5 or smaller; bigger artwork gets a sheet to itself.
     private static void ComposeReservedCard(IDocumentContainer container, PartyDocumentModel model)
     {
-        (float width, float height) = PieceSize(model, PartyArtworkDocument.ReservedCard);
+        (float width, float height) = PieceSize(PartyArtworkDocument.ReservedCard, model.ReservedCard);
 
         PartyArtworkDocument[] copies = SlotFor(width, height) == SheetSlot.Full
             ? [PartyArtworkDocument.ReservedCard]

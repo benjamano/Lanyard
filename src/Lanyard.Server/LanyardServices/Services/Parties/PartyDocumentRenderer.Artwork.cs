@@ -27,7 +27,7 @@ public static partial class PartyDocumentRenderer
     private const float A5Long = 210f;
 
     private static (float Width, float Height) StandardSize(PartyArtworkDocument document) =>
-        document == PartyArtworkDocument.ReservedCard ? (A5Long, A5Short) : (A5Short, A5Long);
+        document is PartyArtworkDocument.ReservedCard or PartyArtworkDocument.LaserCertificate ? (A5Long, A5Short) : (A5Short, A5Long);
 
     private const int DefaultVoucherMonths = 12;
 
@@ -53,16 +53,12 @@ public static partial class PartyDocumentRenderer
         Full
     }
 
-    private static void ComposeArtworkSheets(IDocumentContainer container, PartyDocumentModel model, PartyArtworkDocument[] documents)
-    {
-        List<Placed> pieces = documents
-            .Select(document =>
-            {
-                (float width, float height) = PieceSize(model, document);
-                return new Placed(document, width, height, SlotFor(width, height));
-            })
-            .ToList();
+    private static void ComposeArtworkSheets(IDocumentContainer container, PartyDocumentModel model, PartyArtworkDocument[] documents) =>
+        ComposeSheets(container, [.. documents.Select(document =>
+            Place(PieceSize(document, ArtworkFor(model, document)), x => Piece(x, model, document)))]);
 
+    private static void ComposeSheets(IDocumentContainer container, List<Placed> pieces)
+    {
         for (int i = 0; i < pieces.Count; i++)
         {
             Placed piece = pieces[i];
@@ -82,9 +78,9 @@ public static partial class PartyDocumentRenderer
                         page.Size(PageSizes.A4.Landscape());
                         page.Content().Row(row =>
                         {
-                            row.ConstantItem(HalfLong, Unit.Millimetre).Element(x => Slot(x, model, piece, HalfLong, A4Short - Trim));
+                            row.ConstantItem(HalfLong, Unit.Millimetre).Element(x => Slot(x, piece, HalfLong, A4Short - Trim));
                             row.ConstantItem(CutLine, Unit.Millimetre).Element(CutLineVertical);
-                            row.ConstantItem(HalfLong, Unit.Millimetre).Element(x => Slot(x, model, partner, HalfLong, A4Short - Trim));
+                            row.ConstantItem(HalfLong, Unit.Millimetre).Element(x => Slot(x, partner, HalfLong, A4Short - Trim));
                         });
                         break;
 
@@ -92,23 +88,25 @@ public static partial class PartyDocumentRenderer
                         page.Size(PageSizes.A4);
                         page.Content().Column(column =>
                         {
-                            column.Item().Height(HalfLong, Unit.Millimetre).Element(x => Slot(x, model, piece, A4Short - Trim, HalfLong));
+                            column.Item().Height(HalfLong, Unit.Millimetre).Element(x => Slot(x, piece, A4Short - Trim, HalfLong));
                             column.Item().Height(CutLine, Unit.Millimetre).Element(CutLineHorizontal);
-                            column.Item().Height(HalfLong, Unit.Millimetre).Element(x => Slot(x, model, partner, A4Short - Trim, HalfLong));
+                            column.Item().Height(HalfLong, Unit.Millimetre).Element(x => Slot(x, partner, A4Short - Trim, HalfLong));
                         });
                         break;
 
                     default:
                         bool landscape = piece.Width > piece.Height;
                         page.Size(landscape ? PageSizes.A4.Landscape() : PageSizes.A4);
-                        page.Content().Element(x => Slot(x, model, piece, (landscape ? A4Long : A4Short) - Trim, (landscape ? A4Short : A4Long) - Trim));
+                        page.Content().Element(x => Slot(x, piece, (landscape ? A4Long : A4Short) - Trim, (landscape ? A4Short : A4Long) - Trim));
                         break;
                 }
             });
         }
     }
 
-    private record Placed(PartyArtworkDocument Document, float Width, float Height, SheetSlot Slot);
+    private record Placed(float Width, float Height, SheetSlot Slot, Action<IContainer> Draw);
+
+    private static Placed Place((float Width, float Height) size, Action<IContainer> draw) => new(size.Width, size.Height, SlotFor(size.Width, size.Height), draw);
 
     // Half an A4's long side, less the cut line between the halves.
     private const float CutLine = 0.4f;
@@ -121,7 +119,7 @@ public static partial class PartyDocumentRenderer
     // Centres a piece in its space at its real size, or scaled down to fit when it's bigger (A4
     // artwork on an A4 page, say). Scaled by hand rather than with ScaleToFit, which can't settle
     // two pieces side by side in one row.
-    private static void Slot(IContainer container, PartyDocumentModel model, Placed? piece, float availableWidth, float availableHeight)
+    private static void Slot(IContainer container, Placed? piece, float availableWidth, float availableHeight)
     {
         if (piece is null)
         {
@@ -134,17 +132,13 @@ public static partial class PartyDocumentRenderer
             .Width(piece.Width * scale, Unit.Millimetre)
             .Height(piece.Height * scale, Unit.Millimetre)
             .Scale(scale)
-            .Element(x => Piece(x, model, piece.Document));
+            .Element(piece.Draw);
     }
 
-    private static (float Width, float Height) PieceSize(PartyDocumentModel model, PartyArtworkDocument document)
-    {
-        PartyArtwork? artwork = ArtworkFor(model, document);
-
-        return artwork?.Artwork is null
+    private static (float Width, float Height) PieceSize(PartyArtworkDocument document, PartyArtwork? artwork) =>
+        artwork?.Artwork is null
             ? StandardSize(document)
             : ((float)artwork.Template.WidthMm, (float)artwork.Template.HeightMm);
-    }
 
     private static SheetSlot SlotFor(float width, float height)
     {
@@ -195,6 +189,11 @@ public static partial class PartyDocumentRenderer
             return;
         }
 
+        OwnArtwork(container, artwork, image, kind => FieldValue(kind, model));
+    }
+
+    private static void OwnArtwork(IContainer container, PartyArtwork artwork, byte[] image, Func<PartyTemplateFieldKind, string> value)
+    {
         string? font = artwork.Template.Font == PartyTemplateFont.Handwritten ? HandwrittenFont : null;
 
         container
@@ -206,7 +205,7 @@ public static partial class PartyDocumentRenderer
 
                 foreach (PartyTemplateField field in artwork.Fields)
                 {
-                    string text = FieldValue(field.Kind, model);
+                    string text = value(field.Kind);
 
                     if (text.Length > 0)
                     {

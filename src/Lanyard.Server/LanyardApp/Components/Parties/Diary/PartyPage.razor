@@ -2,13 +2,15 @@
    opens the boxes it's about beside it. *@
 
 @using Lanyard.App.Components.Dialogs
+@using Lanyard.App.Components.Parties.OnTheDay
+@using Lanyard.Infrastructure.DTO.Parties
 
 @inject IPartyBookingService _partyBookingService
 @inject IPartyRequestService _partyRequestService
 
 <PageTitle>@(_party is null ? "Party" : _party.DisplayName)</PageTitle>
 
-<div class="ly-container py @(_editing is not null ? "has-panel" : null)">
+<div class="ly-container py @(_editing is not null || _print is not null ? "has-panel" : null)">
     @if (_loadError is not null)
     {
         <a class="ly-back py-back" href="/manage/parties"><LyIcon Name="arrow-left" Size="14" />Parties</a>
@@ -153,6 +155,12 @@
                     <p class="py-notes">@(_party.Notes ?? (_party.AllergyNotes is null ? _party.IsPrivateHire ? "No notes" : "No allergies or notes" : "No other notes"))</p>
                 </section>
 
+                @if (!Cancelled && _userId is not null)
+                {
+                    <PartyLaserGamesSection @key="_party.Id" Card="true" Scope="@_scope" UserId="@_userId" PartyId="@_party.Id" LocationId="@_party.LocationId"
+                                            Whose="@(_party.IsPrivateHire ? "the hire" : "the party")" OnPrint="@PrintCertificateAsync" OnDone="@(done => _toastService.ShowSuccess($"{done.Text}."))" />
+                }
+
                 @if (!_party.IsPrivateHire)
                 {
                     <section class="py-card">
@@ -218,7 +226,14 @@
             </div>
         </div>
 
-        @if (_editing is Edit part && _draft is not null)
+        @if (_print is not null)
+        {
+            <PartyPanel Title="Print certificate" Subtitle="@_party.DisplayName" OnClose="@(() => _print = null)">
+                <ChildContent><PartyCertificatePicker Games="@_print" @bind-Href="_certificate" /></ChildContent>
+                <Footer><LyButton Class="pp-wide" Variant="LyVariant.Primary" Href="@_certificate" target="_blank">Print</LyButton></Footer>
+            </PartyPanel>
+        }
+        else if (_editing is Edit part && _draft is not null)
         {
             <PartyPanel Title="@EditTitle(part)" Subtitle="@_party.DisplayName" OnClose="@CloseEditAsync" Full="true">
                 <ChildContent>
@@ -252,6 +267,11 @@
     private PartyRequestView? _request;
     private string? _loadError;
     private Guid? _loaded;
+
+    // Choosing whose laser tag certificate to print.
+    private PartyLaserGames? _print;
+    private string? _certificate;
+    private string? _userId;
 
     private Edit? _editing;
     private PartyDraft? _draft;
@@ -337,6 +357,7 @@
             _locations = [.. (locations.Data ?? []).OrderBy(x => x.GetDisplayName()).Select(x => new PartyLocationOption(x.Id, x.GetDisplayName()))];
         }
 
+        _userId = (await _securityService.GetCurrentUserIdAsync()).Data;
         _scope = scope.Data;
     }
 
@@ -347,6 +368,7 @@
             _loaded = BookingId;
             _party = null;
             _request = null;
+            _print = null;
             StopEditing();
             await LoadAsync();
         }
@@ -428,6 +450,7 @@
         }
 
         _errors = [];
+        _print = null;
         _draft = PartyDraft.From(_party);
         _parts = Parts(part);
         _editing = part;
@@ -466,6 +489,15 @@
         finally
         {
             _busy = false;
+        }
+    }
+
+    private async Task PrintCertificateAsync(PartyLaserGames games)
+    {
+        if (!_busy && await MayDiscardAsync())
+        {
+            StopEditing();
+            _print = games;
         }
     }
 

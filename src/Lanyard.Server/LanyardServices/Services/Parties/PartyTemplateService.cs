@@ -23,7 +23,8 @@ public class PartyTemplateService(IDbContextFactory<ApplicationDbContext> factor
     {
         try
         {
-            if (!SchedulingAccess.CanManageCompany(scope, companyId))
+            // Anyone who works there can print a laser tag certificate, so they can read what it looks like.
+            if (!SchedulingAccess.CanManageCompany(scope, companyId) && !(document == PartyArtworkDocument.LaserCertificate && scope.CompanyId == companyId))
             {
                 return Result<PartyDocumentTemplate>.Fail(NoAccess);
             }

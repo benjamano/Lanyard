@@ -1,0 +1,86 @@
+@* Whose certificate to print from a party's laser games. The link it makes is the page's to show, as
+   its Print button. *@
+
+@using Lanyard.App.Components.WhatsOn
+@using Lanyard.Infrastructure.DTO.Parties
+
+<div class="lc" role="radiogroup" aria-label="Whose certificate">
+    @Option(PartyCertificateFor.TopScore, "Top score", TopScore)
+    @if (Games.TeamTopScores.Count > 0)
+    {
+        @Option(PartyCertificateFor.TopOfEachTeam, "Top of each team", string.Join(", ", Games.TeamTopScores.Select(x => $"{x.GunName} {Points(x.Score)}")))
+    }
+    @if (Games.Guns.Count > 1)
+    {
+        @Option(PartyCertificateFor.OneGun, "Another gun", Games.Added.Count switch { 1 => "Choose from the game", 2 => "Choose from both games", int all => $"Choose from all {all} games" })
+    }
+</div>
+
+@if (_for == PartyCertificateFor.OneGun)
+{
+    <label class="lc-gun">
+        <span>Gun</span>
+        <select class="ly-select" value="@_gun" @onchange="@(e => ChooseGunAsync(e.Value?.ToString()))">
+            @for (int i = 0; i < Games.Guns.Count; i++)
+            {
+                <option value="@i">@Games.Guns[i].GunName, @WhatsOnFormat.Plural(Games.Guns[i].Score, "point", "points")</option>
+            }
+        </select>
+    </label>
+}
+
+@code {
+    [Parameter, EditorRequired] public PartyLaserGames Games { get; set; } = default!;
+
+    /// <summary>Where the certificates chosen open as a PDF.</summary>
+    [Parameter] public string? Href { get; set; }
+    [Parameter] public EventCallback<string?> HrefChanged { get; set; }
+
+    private readonly string _name = $"lc-{Guid.NewGuid():N}"[..11];
+    private PartyCertificateFor _for = PartyCertificateFor.TopScore;
+    private int _gun;
+
+    // "Hawk, 4,480 points", or "Hawk and Comet, 4,480 points each".
+    private string TopScore => $"{string.Join(" and ", Games.TopScores.Select(x => x.GunName))}, {Points(Games.TopScores[0].Score)} {(Games.TopScores[0].Score == 1 ? "point" : "points")}{(Games.TopScores.Count > 1 ? " each" : null)}";
+
+    private static string Points(int score) => score.ToString("N0", RotaFormat.Uk);
+
+    private RenderFragment Option(PartyCertificateFor option, string name, string detail) => __builder =>
+    {
+        <label class="lc-option">
+            <input type="radio" name="@_name" checked="@(_for == option)" @onchange="@(() => ChooseAsync(option))" />
+            <span><b>@name</b><small>@detail</small></span>
+        </label>
+    };
+
+    protected override Task OnInitializedAsync() => TellAsync();
+
+    private Task ChooseAsync(PartyCertificateFor option)
+    {
+        _for = option;
+
+        // Whoever won has their own choice above.
+        _gun = Math.Min(Games.TopScores.Count, Games.Guns.Count - 1);
+
+        return TellAsync();
+    }
+
+    private Task ChooseGunAsync(string? value)
+    {
+        _gun = int.TryParse(value, out int index) && index >= 0 && index < Games.Guns.Count ? index : 0;
+
+        return TellAsync();
+    }
+
+    private Task TellAsync()
+    {
+        string query = _for switch
+        {
+            PartyCertificateFor.TopOfEachTeam => "teams",
+            PartyCertificateFor.OneGun => $"gun&game={Games.Guns[_gun].GameId}&gun={Games.Guns[_gun].GunNumber}",
+            _ => "top-score"
+        };
+
+        return HrefChanged.InvokeAsync($"/api/parties/{Games.PartyId}/certificate?for={query}");
+    }
+}

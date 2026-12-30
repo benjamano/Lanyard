@@ -53,6 +53,8 @@
     border-top: 1px solid var(--ly-border);
 }
 
+.pp-foot ::deep .pp-wide { flex: 1; }
+
 @media (max-width: 767.98px) {
     .pp {
         top: auto;

@@ -4547,11 +4547,60 @@ namespace Lanyard.Infrastructure.Migrations
                     b.ToTable("PartyDocumentTemplates");
                 });
 
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.PartyLaserGame", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AddedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("AddedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("GameResultId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsAutomatic")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("PartyBookingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("RemovedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("RemovedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId");
+
+                    b.HasIndex("GameResultId");
+
+                    b.HasIndex("PartyBookingId", "GameResultId")
+                        .IsUnique()
+                        .HasFilter("\"IsActive\"");
+
+                    b.ToTable("PartyLaserGames");
+                });
+
             modelBuilder.Entity("Lanyard.Infrastructure.Models.PartyLocationSettings", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("AddLaserGamesAutomatically")
+                        .HasColumnType("boolean");
 
                     b.Property<int>("AutoRoomClearMinutes")
                         .HasColumnType("integer");
@@ -4567,6 +4616,16 @@ namespace Lanyard.Infrastructure.Migrations
 
                     b.Property<int?>("EatTimeOffsetMinutes")
                         .HasColumnType("integer");
+
+                    b.Property<DateTime?>("LaserGamesAddedUntilUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("LaserGamesPerParty")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("LaserPartyWords")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<int?>("LaserTagOffsetMinutes")
                         .HasColumnType("integer");
@@ -8723,6 +8782,33 @@ namespace Lanyard.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Company");
+                });
+
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.PartyLaserGame", b =>
+                {
+                    b.HasOne("Lanyard.Infrastructure.Models.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Lanyard.Infrastructure.Models.GameResult", "GameResult")
+                        .WithMany()
+                        .HasForeignKey("GameResultId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Lanyard.Infrastructure.Models.PartyBooking", "PartyBooking")
+                        .WithMany()
+                        .HasForeignKey("PartyBookingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Company");
+
+                    b.Navigation("GameResult");
+
+                    b.Navigation("PartyBooking");
                 });
 
             modelBuilder.Entity("Lanyard.Infrastructure.Models.PartyLocationSettings", b =>

@@ -25,10 +25,19 @@ public record PartyMenuItemInfo(Guid Id, string Kind, string Name, string? Descr
 
 public record PartyStaffingRuleInfo(Guid Id, string AppliesTo, string? PartyType, string? PrivateHireKind, Guid PositionId, string? Position, int Staff);
 
+public record PartyLaserTypeInfo(
+    string Name, [property: Description("None, Suggested (staff add its games) or Automatic.")] string Games, [property: Description("It has the arena to itself, so every game while it's here is its own.")] bool HasArena);
+
+public record PartyLaserSetup(
+    [property: Description("A party plays laser tag when its type has one of these, separated by commas. Null is every type.")] string? Words,
+    [property: Description("Games for each party sharing the arena.")] int GamesPerParty,
+    bool AddGamesAutomatically,
+    [property: Description("What that means for each type of party booked here.")] List<PartyLaserTypeInfo> Types);
+
 public record PartySetup(
     int LocationId, int LengthMinutes, int? EatAfterMinutes, int? LaserTagAfterMinutes, List<PartyRoomInfo> Rooms,
     [property: Description("Rooms written on bookings that aren't in the list.")] List<UnlistedRoomInfo> RoomsNotListed,
-    List<PartyMenuItemInfo> Menu, List<PartyStaffingRuleInfo> Staffing, bool ShowNamesOnScreens, bool SayNamesInAnnouncements);
+    List<PartyMenuItemInfo> Menu, List<PartyStaffingRuleInfo> Staffing, bool ShowNamesOnScreens, bool SayNamesInAnnouncements, PartyLaserSetup LaserTag);
 
 public record PartyPrintoutBox(
     [property: Description("What it prints. lanyard_party_printouts_get lists the ones each printout can have.")] string Shows,
@@ -58,12 +67,13 @@ public class PartySetupTools(
     AgentCaller caller, AgentLookups lookups)
 {
     [McpServerTool(Name = "lanyard_party_settings_get", Title = "Party settings", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("How a location's parties are set up: usual times, rooms, menu, how many staff each kind of party needs, and where children's names may be used.")]
+    [Description("How a location's parties are set up: usual times, rooms, menu, how many staff each kind of party needs, where children's names may be used, and which parties play laser tag.")]
     public async Task<PartySetup> GetAsync([Description("Leave out for your current location.")] int? locationId = null)
     {
         int location = await caller.ResolveLocationAsync(locationId);
         LocationScope scope = await caller.GetScopeAsync();
         PartyLocationSettings times = AgentCaller.Unwrap(await settings.GetSettingsAsync(scope, location));
+        PartyLaserSettings laser = PartyLaserSettings.From(times);
 
         return new PartySetup(location, times.DefaultLengthMinutes, times.EatTimeOffsetMinutes, times.LaserTagOffsetMinutes,
             [.. AgentCaller.Unwrap(await rooms.GetRoomsAsync(scope, location)).Select(x => new PartyRoomInfo(x.Id, x.Name, x.MaxChildren))],
@@ -71,7 +81,27 @@ public class PartySetupTools(
             [.. AgentCaller.Unwrap(await settings.GetMenuAsync(scope, location)).Select(x => new PartyMenuItemInfo(x.Id, x.Kind.ToString(), x.Name, x.Description, x.AllergenText))],
             [.. AgentCaller.Unwrap(await staffing.GetRulesAsync(scope, location)).Select(Describe)],
             AgentCaller.Unwrap(await settings.GetShowNamesOnScreensAsync(scope, Company(scope))),
-            AgentCaller.Unwrap(await settings.GetSpeakNamesAloudAsync(scope, Company(scope))));
+            AgentCaller.Unwrap(await settings.GetSpeakNamesAloudAsync(scope, Company(scope))),
+            new PartyLaserSetup(laser.Words, laser.GamesPerParty, laser.AddAutomatically,
+                [.. AgentCaller.Unwrap(await settings.GetLaserPartyTypesAsync(scope, location)).Select(x => new PartyLaserTypeInfo(x.Name, PartyLaserRules.Use(x, laser.Words, laser.AddAutomatically).ToString(), x.HasArena))]));
+    }
+
+    [McpServerTool(Name = "lanyard_party_settings_set_laser_tag", Title = "Which parties play laser tag", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Which types of party play laser tag at a location, how many games each has, and whether finished games are added to them automatically. Only what you pass is changed. "
+        + "Private hires and parties with the whole venue have every game while they're here, whatever the number.")]
+    public async Task<PartySetup> SetLaserTagAsync(
+        [Description("Words in the party type, separated by commas, like: laser, lazer. An empty string means every type.")] string? words = null,
+        [Description("1 to 20, for parties sharing the arena. Staff can always add more by hand.")] int? gamesPerParty = null,
+        [Description("Add a finished game to a party by itself, when only one party could have played it.")] bool? addGamesAutomatically = null,
+        [Description("Leave out for your current location.")] int? locationId = null)
+    {
+        int location = await caller.ResolveLocationAsync(locationId);
+        LocationScope scope = await caller.GetScopeAsync();
+        PartyLaserSettings saved = PartyLaserSettings.From(AgentCaller.Unwrap(await settings.GetSettingsAsync(scope, location)));
+        AgentCaller.Unwrap(await settings.SaveLaserSettingsAsync(scope, location,
+            new PartyLaserSettings(words ?? saved.Words, gamesPerParty ?? saved.GamesPerParty, addGamesAutomatically ?? saved.AddAutomatically), await caller.GetUserIdAsync()));
+
+        return await GetAsync(location);
     }
 
     [McpServerTool(Name = "lanyard_party_settings_set_times", Title = "Usual party times", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
@@ -280,7 +310,7 @@ public class PartySetupTools(
     [McpServerTool(Name = "lanyard_parties_print", Title = "A party's printouts", ReadOnly = true, OpenWorld = false)]
     [Description("A PDF to print for a party. It has the child's name on it. A food sheet says allergies were given but not what they are, so for the kitchen the person must print it from Lanyard. A voucher is signed with your name.")]
     public async Task<List<ContentBlock>> PrintAsync(
-        Guid partyId, [Description("ReservedCard, FoodSheet, Voucher, FeedbackForm, or Pack for all of them.")] string printout, CancellationToken cancellationToken)
+        Guid partyId, [Description("ReservedCard, FoodSheet, Voucher, FeedbackForm, or Pack for all of them. For laser tag certificates use lanyard_party_certificate.")] string printout, CancellationToken cancellationToken)
     {
         string userId = await caller.GetUserIdAsync();
         PartyDocument document = AgentCaller.Unwrap(await documents.BuildAsync(
@@ -335,10 +365,10 @@ public class PartyNameTools(IPartySettingsService settings, AgentCaller caller)
 [RequiresFeature(CompanyFeature.Parties)]
 public class PartyPrintoutTools(IPartyTemplateService templates, IPartyDocumentService documents, IFileLibraryService library, AgentCaller caller, AgentLookups lookups)
 {
-    private const string Which = "Voucher, FeedbackForm or ReservedCard";
+    private const string Which = "Voucher, FeedbackForm, ReservedCard or LaserCertificate";
 
     [McpServerTool(Name = "lanyard_party_printouts_get", Title = "How a printout is set up", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("The artwork, size and boxes of a party voucher, feedback form or reserved card. All locations share them.")]
+    [Description("The artwork, size and boxes of a party voucher, feedback form, reserved card or laser tag certificate. All locations share them.")]
     public async Task<PartyPrintout> GetAsync([Description(Which)] string printout) => Describe(await LoadAsync(Read(printout)));
 
     [McpServerTool(Name = "lanyard_party_printouts_update", Title = "Change a printout", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]

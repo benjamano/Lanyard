@@ -118,6 +118,7 @@ public class PartyDocumentTests
             new PartyTemplateService(SchedulingTestHelpers.GetFactory(options)),
             locations.Object,
             new Mock<IFileService>().Object,
+            new Mock<IPartyLaserGameService>().Object,
             NullLogger<PartyDocumentService>.Instance);
     }
 

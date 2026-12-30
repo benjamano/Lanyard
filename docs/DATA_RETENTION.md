@@ -222,6 +222,13 @@ GDPR erasure doesn't touch them. Cancelling a party keeps the row (it can be rei
 deciding, and a customer erasure request currently means deleting or blanking their bookings by
 hand. If a party's host leaves and their account is deleted, the party just loses its host.
 
+Which laser games a party played (`PartyLaserGame`: the game, the party, when it was added and by
+whom, or that Lanyard added it) is **deleted for good 30 days after the party** by
+`PartyLaserGameRetentionHostedService` (checked twice a day), including games staff took off it.
+Only the link goes: the games, their scores and the booking are untouched. It never holds who had
+which gun. Certificates are made when printed and never stored, and nothing in the PDF, its title or
+its file name says whose party it was.
+
 ### Typed announcements (audio clips)
 
 A typed announcement (`AudioClip` with `Kind = Speech`) keeps its words (`SpeechText`) and the

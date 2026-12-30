@@ -1,0 +1,33 @@
+.lg { margin-top: 14px; padding-top: 16px; border-top: 1px solid var(--ly-border); }
+.lg--card { margin: 0; padding: 18px 20px; border: 1px solid var(--ly-border); border-radius: var(--ly-r-lg); background: var(--ly-surface); }
+.lg h3 { margin: 0 0 8px; font-size: 14px; font-weight: 550; line-height: 1.4; letter-spacing: 0; }
+.lg--card h3 { margin-bottom: 14px; font-size: 16px; font-weight: 620; }
+.lg-error { margin: 0 0 8px; color: var(--ly-danger); }
+
+.lg-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.lg-top p { margin: 0; font-size: 13px; color: var(--ly-text-3); }
+
+.lg-list { margin: 0 0 8px; padding: 0; list-style: none; border: 1px solid var(--ly-border); border-radius: 10px; }
+
+.lg-list li {
+    display: grid;
+    grid-template-columns: 54px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    min-height: 56px;
+    padding: 6px 8px 6px 14px;
+}
+
+.lg-list li + li { border-top: 1px solid var(--ly-border-subtle); }
+.lg-list time { font-family: var(--ly-font-display); font-size: 17px; font-weight: 620; line-height: 1.2; }
+.lg-list b { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 15px; font-weight: 600; }
+.lg-list div > span { color: var(--ly-text-2); }
+
+.lg-act { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.lg-act + .lg-list { margin-top: 8px; }
+.lg-wait { color: var(--ly-text-2); }
+
+@media (max-width: 767.98px) {
+    .lg--card { padding: 16px; }
+    .lg ::deep :is(.ly-btn, fluent-button) { min-height: 44px; }
+}

@@ -19,6 +19,13 @@ public interface IPartySettingsService
     // Leaves the timings alone.
     Task<Result<PartyPageSettings>> SavePageSettingsAsync(LocationScope scope, int locationId, PartyPageSettings page, string actingUserId);
 
+    // Which parties play laser tag, how many games, and whether finished games are added to them
+    // automatically. Leaves the timings alone.
+    Task<Result<PartyLaserSettings>> SaveLaserSettingsAsync(LocationScope scope, int locationId, PartyLaserSettings laser, string actingUserId);
+
+    // The types of party the location books, most used first, then the kinds of private hire.
+    Task<Result<List<PartyLaserType>>> GetLaserPartyTypesAsync(LocationScope scope, int locationId);
+
     // Active items for the location, by kind then sort order.
     Task<Result<List<PartyMenuItem>>> GetMenuAsync(LocationScope scope, int locationId);
 

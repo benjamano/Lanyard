@@ -1,0 +1,9 @@
+h2 { margin: 0; font-size: 16px; font-weight: 620; }
+
+.lt h3 { margin: 0 0 8px; font-size: 14px; font-weight: 550; line-height: 1.4; letter-spacing: 0; }
+.lt ul { margin: 0; padding: 0; list-style: none; border: 1px solid var(--ly-border); border-radius: 10px; }
+.lt li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 8px 14px; }
+.lt li + li { border-top: 1px solid var(--ly-border-subtle); }
+.lt b { min-width: 0; font-weight: 550; overflow-wrap: anywhere; }
+.lt span { display: inline-flex; flex: none; align-items: center; gap: 6px; color: var(--ly-text-2); }
+.lt .on { color: var(--ly-text); }

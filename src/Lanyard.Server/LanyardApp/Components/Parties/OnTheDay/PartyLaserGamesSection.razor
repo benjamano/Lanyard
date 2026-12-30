@@ -1,0 +1,249 @@
+@* The laser games a party played: what it has, what it probably played, and the rest played while it
+   was here. On an open party on Party day, and as a card on the party's own page. Shows nothing when
+   nobody has played. Guns and teams only: nothing here knows who had which gun. *@
+
+@using Lanyard.App.Components.WhatsOn
+@using Lanyard.Application.Services
+@using Lanyard.Application.Services.Parties
+@using Lanyard.Infrastructure.DTO.Parties
+
+@implements IDisposable
+
+@inject IPartyLaserGameService _laserGameService
+@inject IPartyDayEventBus _events
+@inject ILaserGameStatusStore _laserStatus
+@inject TimeProvider _timeProvider
+
+@if (_error is not null || _games is { IsEmpty: false })
+{
+    <section class="lg @(Card ? "lg--card" : null)" aria-labelledby="@_id" aria-busy="@(_busy ? "true" : null)">
+        <h3 id="@_id">Laser games</h3>
+
+        @if (_error is not null)
+        {
+            <p class="lg-error">@_error</p>
+            <PartyDayButton Small="true" OnClick="@LoadAsync">Try again</PartyDayButton>
+        }
+        else if (_games is not null)
+        {
+            @if (_games.Suggested.Count > 0)
+            {
+                <div class="lg-top">
+                    <p>Suggested</p>
+                    @if (_games.Suggested.Count > 1)
+                    {
+                        <PartyDayButton Small="true" Icon="plus" Disabled="@_busy" OnClick="@(() => AddAsync(_games.Suggested))">Add all @_games.Suggested.Count</PartyDayButton>
+                    }
+                </div>
+                @List(_games.Suggested, false)
+            }
+
+            @if (_games.Added.Count > 0)
+            {
+                @if (_games.Suggested.Count > 0)
+                {
+                    <div class="lg-top"><p>Added</p></div>
+                }
+                @List(_games.Added, true)
+            }
+
+            <div class="lg-act">
+                @if (_games.Added.Count > 0)
+                {
+                    @if (!_games.AreScoresFinal(Now))
+                    {
+                        <PartyDayButton Icon="file-text" Disabled="true">Print certificate</PartyDayButton>
+                        <span class="lg-wait">Final scores in @WhatsOnFormat.Plural(SecondsLeft, "second", "seconds")</span>
+                    }
+                    else if (_games.TopScores.Count > 0)
+                    {
+                        <PartyDayButton Icon="file-text" OnClick="@(() => OnPrint.InvokeAsync(_games))">Print certificate</PartyDayButton>
+                    }
+                }
+                @if (_games.Others.Count > 0)
+                {
+                    bool only = _games.Added.Count == 0 && _games.Suggested.Count == 0;
+
+                    <PartyDayButton Quiet="@(!only)" Small="true" Icon="@(only ? "plus" : _more ? "chevron-up" : "chevron-down")" Expanded="@(_more ? "true" : "false")" OnClick="@(() => _more = !_more)">
+                        @(only ? "Add a game" : WhatsOnFormat.Plural(_games.Others.Count, "other game", "other games"))
+                    </PartyDayButton>
+                }
+            </div>
+
+            @if (_more && _games.Others.Count > 0)
+            {
+                @List(_games.Others, false)
+            }
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public LocationScope Scope { get; set; } = default!;
+    [Parameter, EditorRequired] public string UserId { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public Guid PartyId { get; set; }
+    [Parameter, EditorRequired] public int LocationId { get; set; }
+
+    /// <summary>Whose games they are, for the message: "Isla’s party" or "the hire".</summary>
+    [Parameter, EditorRequired] public string Whose { get; set; } = string.Empty;
+
+    /// <summary>Drawn as a card, for a page of them.</summary>
+    [Parameter] public bool Card { get; set; }
+
+    /// <summary>Print was pressed, with the games to choose from.</summary>
+    [Parameter] public EventCallback<PartyLaserGames> OnPrint { get; set; }
+
+    /// <summary>Something was added or removed: what to say, and how to undo it.</summary>
+    [Parameter] public EventCallback<(string Text, Func<Task>? Undo)> OnDone { get; set; }
+
+    private readonly string _id = $"lg-{Guid.NewGuid():N}"[..11];
+
+    private PartyLaserGames? _games;
+    private string? _error;
+    private bool _busy;
+    private bool _more;
+    private int _load;
+    private ITimer? _tick;
+    private bool _disposed;
+
+    private DateTime Now => _timeProvider.GetUtcNow().UtcDateTime;
+
+    private int SecondsLeft => Math.Max(1, (int)Math.Ceiling(((_games?.ScoresFinalUtc ?? Now) - Now).TotalSeconds));
+
+    private RenderFragment List(IReadOnlyList<PartyLaserGameView> games, bool added) => __builder =>
+    {
+        <ul class="lg-list">
+            @foreach (PartyLaserGameView game in games)
+            {
+                string at = RotaFormat.LocalTime(game.StartedUtc);
+
+                <li @key="game.GameId">
+                    <time>@at</time>
+                    <div>
+                        <b>@game.Result @if (added && game.IsAutomatic) { <LyBadge>Automatic</LyBadge> }</b>
+                        <span>@WhatsOnFormat.Plural(game.Players, "player", "players")@(game.AlsoAt.Count > 0 ? $", also at {string.Join(" and ", game.AlsoAt.Select(Curly))}" : null)</span>
+                    </div>
+                    @if (added)
+                    {
+                        <PartyDayButton Quiet="true" Small="true" Disabled="@_busy" AriaLabel="@($"Remove the {at} game")" OnClick="@(() => RemoveAsync([game]))">Remove</PartyDayButton>
+                    }
+                    else
+                    {
+                        <PartyDayButton Small="true" Icon="plus" Disabled="@_busy" AriaLabel="@($"Add the {at} game")" OnClick="@(() => AddAsync([game]))">Add</PartyDayButton>
+                    }
+                </li>
+            }
+        </ul>
+    };
+
+    private static string Curly(string name) => name.Replace('\'', '’');
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _events.OnChanged += OnPartiesChanged;
+            _laserStatus.OnGameRecorded += OnGameRecorded;
+        }
+
+        // Counts down only while there's something to count.
+        bool counting = _games?.AreScoresFinal(Now) == false;
+
+        if (counting && _tick is null && !_disposed)
+        {
+            _tick = _timeProvider.CreateTimer(_ => _ = InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        }
+        else if (!counting)
+        {
+            _tick?.Dispose();
+            _tick = null;
+        }
+    }
+
+    private void OnPartiesChanged(int locationId)
+    {
+        if (locationId == LocationId)
+        {
+            Refresh();
+        }
+    }
+
+    // A game was saved, or its late scores were.
+    private void OnGameRecorded(Guid clientId) => Refresh();
+
+    private void Refresh() => _ = InvokeAsync(async () =>
+    {
+        // What's being saved here answers with the latest list itself.
+        if (!_disposed && !_busy)
+        {
+            await LoadAsync();
+            StateHasChanged();
+        }
+    });
+
+    private async Task LoadAsync()
+    {
+        int load = ++_load;
+        Result<PartyLaserGames> result = await _laserGameService.GetAsync(Scope, PartyId);
+
+        if (load != _load || _disposed)
+        {
+            return;
+        }
+
+        // A refresh that fails leaves what was there.
+        _games = result.Data ?? _games;
+        _error = _games is null ? result.Error ?? "Couldn't load the laser games." : null;
+    }
+
+    private Task AddAsync(IReadOnlyList<PartyLaserGameView> games) => ChangeAsync(games, adding: true, undoing: false);
+
+    private Task RemoveAsync(IReadOnlyList<PartyLaserGameView> games) => ChangeAsync(games, adding: false, undoing: false);
+
+    private async Task ChangeAsync(IReadOnlyList<PartyLaserGameView> games, bool adding, bool undoing)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+
+        try
+        {
+            Guid[] ids = [.. games.Select(x => x.GameId)];
+            Result<PartyLaserGames> result = adding
+                ? await _laserGameService.AddAsync(Scope, PartyId, ids, UserId)
+                : await _laserGameService.RemoveAsync(Scope, PartyId, ids, UserId);
+
+            if (result.Data is null)
+            {
+                _toastService.ShowError(result.Error ?? "Couldn't save that.");
+                return;
+            }
+
+            // Newer than anything still loading.
+            _load++;
+            _games = result.Data;
+
+            string what = games.Count == 1 ? $"{RotaFormat.LocalTime(games[0].StartedUtc)} game" : $"{games.Count} games";
+            await OnDone.InvokeAsync(undoing
+                ? ("Undone", null)
+                : ($"{what} {(adding ? "added to" : "removed from")} {Whose}", () => ChangeAsync(games, !adding, undoing: true)));
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _events.OnChanged -= OnPartiesChanged;
+        _laserStatus.OnGameRecorded -= OnGameRecorded;
+        _tick?.Dispose();
+    }
+}

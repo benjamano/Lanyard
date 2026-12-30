@@ -82,6 +82,27 @@
         </FluentText>
     </HelpSection>
 
+    <HelpSection Title="Laser tag">
+        <FluentText>
+            <strong>Laser tag</strong> on Party settings is in the new look. It decides which finished laser games Lanyard links to a
+            party, so staff can print a certificate for the top score.
+        </FluentText>
+        <ul>
+            <li><strong>Words in laser party types</strong>: a party plays laser tag if its type has one of these. Separate them with commas. Capitals
+                don't matter. Leave it blank for every type. The list underneath shows what your own party types will do.</li>
+            <li><strong>Games per party</strong>: how many games each party has when parties share the arena. It limits what's
+                suggested and what's added automatically. Staff can always add more by hand. Laser tag private hires and parties
+                with the whole venue have every game while they're here, so the number doesn't apply to them.</li>
+            <li><strong>Add games automatically</strong>: adds a finished game to the party that played it, but only when exactly one
+                party could have. If two could, staff choose on <a href="/party-day">Party day</a>. It starts from when you switch it on,
+                and a game staff removed is never added back.</li>
+        </ul>
+        <HelpNote>
+            Games are matched to each party's laser tag time. If a booking has none, Lanyard uses the usual one under
+            <strong>Timings</strong>, or the arrival time if that's blank. If your parties play as soon as they arrive, set it to 0.
+        </HelpNote>
+    </HelpSection>
+
     <HelpSection Title="Party times in automation">
         <FluentText>
             An Admin can make an <a href="/automation">Automation</a> rule with the <strong>Party time</strong> trigger. It runs
@@ -121,11 +142,11 @@
     <HelpSection Title="Printouts">
         <FluentText>
             <a href="/manage/parties/printouts">Printouts</a> lets you use your own artwork for the reserved table card, the free
-            return voucher and the feedback form. These apply at every location in your company. Without artwork, Lanyard prints its standard design with
+            return voucher, the feedback form and the laser tag certificate. These apply at every location in your company. Without artwork, Lanyard prints its standard design with
             your logo and colour.
         </FluentText>
         <FluentText>
-            In the new look the page shows all three. Press <strong>Edit</strong> to change one, or <strong>Preview</strong> to print a sample.
+            In the new look the page shows all four. Press <strong>Edit</strong> to change one, or <strong>Preview</strong> to print a sample.
         </FluentText>
         <ol>
             <li>Export your blank design, with the boxes left empty, as a PNG or JPEG, and upload it. <strong>Save</strong> is greyed
@@ -136,6 +157,8 @@
                 <strong>Add a box</strong> and <strong>Reset to default size and positions</strong> are underneath.</li>
             <li>The reserved table card starts as A5 landscape with one box across the middle for the child's name in capitals.
                 You can add boxes for the arrival time, room, party date, age or host.</li>
+            <li>The laser tag certificate starts as A5 landscape with boxes for the gun name, score and party date. You can add one for the title. Leave a line
+                on your artwork for the player's name, which is written by hand.</li>
             <li>For the voucher, set how many months it's valid for after the party (12 by default, up to 60).</li>
             <li>Press <strong>Save</strong>, then <strong>Preview saved version</strong> to print a sample.</li>
         </ol>

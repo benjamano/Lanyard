@@ -196,6 +196,34 @@ namespace Lanyard.Infrastructure.Models
         public string? UndoneByUserId { get; set; }
     }
 
+    // A laser game that belongs to a party, added on Party day or by Lanyard, to print a certificate from.
+    // Only which game and which party: never who had which gun. One game can be at two parties. Removing
+    // it sets IsActive to false, and Lanyard never adds a removed game back. Rows are deleted for good 30
+    // days after the party; the game itself never is.
+    public class PartyLaserGame : ICompanyOwned
+    {
+        public Guid Id { get; set; }
+
+        public required int CompanyId { get; set; }
+        public Company? Company { get; set; }
+
+        public required Guid PartyBookingId { get; set; }
+        public PartyBooking? PartyBooking { get; set; }
+
+        public required Guid GameResultId { get; set; }
+        public GameResult? GameResult { get; set; }
+
+        // Lanyard added it, not a person, so AddedByUserId is null.
+        public bool IsAutomatic { get; set; }
+
+        public DateTime AddedUtc { get; set; }
+        public string? AddedByUserId { get; set; }
+
+        public bool IsActive { get; set; } = true;
+        public DateTime? RemovedUtc { get; set; }
+        public string? RemovedByUserId { get; set; }
+    }
+
     // How many extra staff a kind of party needs on the rota: "a Lazer + Play party needs 2 more
     // Party Hosts". They work the whole template shift the party falls in (09:00-14:00 for a 10:00
     // party) and do the party as part of it; Auto-build adds them for every booked party. PartyType is matched to the booking's free-text type
@@ -309,6 +337,20 @@ namespace Lanyard.Infrastructure.Models
         public bool AutoRoomEnabled { get; set; }
         public DateTime? AutoRoomSinceUtc { get; set; }
         public int AutoRoomClearMinutes { get; set; } = 30;
+
+        // A party plays laser tag when its type has one of these words (separated by commas). Null is any type.
+        public string? LaserPartyWords { get; set; }
+
+        // How many games a party that shares the arena plays. One with the arena to itself has every game.
+        public int LaserGamesPerParty { get; set; } = 2;
+
+        // Lanyard adds a finished game to the party that played it when only one could have. LaserGamesAddedUntilUtc
+        // is the end of the last game it has looked at, so each is looked at once, whatever happens in between.
+        public bool AddLaserGamesAutomatically { get; set; }
+        public DateTime? LaserGamesAddedUntilUtc { get; set; }
+
+        public const int LaserPartyWordsMaxLength = 200;
+        public const int MaxLaserGamesPerParty = 20;
 
         // What the parent page and invitation say about the venue. A parent can change their answers
         // until 18:00 this many days before the party.

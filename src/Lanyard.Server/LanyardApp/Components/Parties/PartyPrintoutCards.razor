@@ -4,7 +4,7 @@
 
 @inject IPartyTemplateService _partyTemplateService
 
-@* The three printouts as cards, each a small drawing of what comes out of the printer. Edit opens one
+@* The printouts as cards, each a small drawing of what comes out of the printer. Edit opens one
    on its own. The drawing is SVG so everything is placed with attributes, not styles. *@
 <div class="poc">
     @foreach (Printout printout in Printouts)
@@ -62,7 +62,8 @@
     [
         new(PartyArtworkDocument.ReservedCard, "reserved-card", "Reserved table card", "Reserved for", "NOAH", "12:00, Party room 1"),
         new(PartyArtworkDocument.Voucher, "voucher", "Free return voucher", "Presented to", "Noah", "Free return visit"),
-        new(PartyArtworkDocument.FeedbackForm, "feedback-form", "Feedback form", "Tell us", "Your party", "Noah, hosted by Tom")
+        new(PartyArtworkDocument.FeedbackForm, "feedback-form", "Feedback form", "Tell us", "Your party", "Noah, hosted by Tom"),
+        new(PartyArtworkDocument.LaserCertificate, "laser-certificate", "Laser tag certificate", "Top score!", "Hawk", "4,480 points")
     ];
 
     [Parameter, EditorRequired] public LocationScope Scope { get; set; } = default!;

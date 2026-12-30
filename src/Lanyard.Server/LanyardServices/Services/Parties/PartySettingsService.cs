@@ -3,6 +3,7 @@ using Lanyard.Application.Services.Scheduling;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.DTO.Parties;
+using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -279,6 +280,100 @@ public class PartySettingsService(IDbContextFactory<ApplicationDbContext> factor
         catch (Exception ex)
         {
             return Result<PartyPageSettings>.Fail($"Failed to save the parent page settings: {ex.Message}");
+        }
+    }
+
+    public async Task<Result<PartyLaserSettings>> SaveLaserSettingsAsync(LocationScope scope, int locationId, PartyLaserSettings laser, string actingUserId)
+    {
+        try
+        {
+            if (!SchedulingAccess.CanManageLocation(scope, locationId))
+            {
+                return Result<PartyLaserSettings>.Fail(NoAccess);
+            }
+
+            string words = string.Join(", ", PartyRoomRules.ParseWords(laser.Words));
+
+            if (words.Length > PartyLocationSettings.LaserPartyWordsMaxLength)
+            {
+                return Result<PartyLaserSettings>.Fail($"Keep the words under {PartyLocationSettings.LaserPartyWordsMaxLength} characters.");
+            }
+
+            if (laser.GamesPerParty is < 1 or > PartyLocationSettings.MaxLaserGamesPerParty)
+            {
+                return Result<PartyLaserSettings>.Fail($"Choose between 1 and {PartyLocationSettings.MaxLaserGamesPerParty} games per party.");
+            }
+
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            PartyLocationSettings? settings = await ctx.PartyLocationSettings
+                .TagWith("A location's party settings, tracked to change which parties play laser tag")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.LocationId == locationId);
+
+            if (settings is null)
+            {
+                settings = new PartyLocationSettings { Id = Guid.NewGuid(), LocationId = locationId };
+                ctx.PartyLocationSettings.Add(settings);
+            }
+
+            // Only games that finish from now on: nobody asked for the ones already played.
+            if (laser.AddAutomatically && !settings.AddLaserGamesAutomatically)
+            {
+                settings.LaserGamesAddedUntilUtc = DateTime.UtcNow;
+            }
+
+            settings.LaserPartyWords = Trimmed(words);
+            settings.LaserGamesPerParty = laser.GamesPerParty;
+            settings.AddLaserGamesAutomatically = laser.AddAutomatically;
+            settings.UpdateDate = DateTime.UtcNow;
+            settings.UpdatedByUserId = actingUserId;
+
+            await ctx.SaveChangesAsync();
+
+            return Result<PartyLaserSettings>.Ok(PartyLaserSettings.From(settings));
+        }
+        catch (Exception ex)
+        {
+            return Result<PartyLaserSettings>.Fail($"Failed to save the laser tag settings: {ex.Message}");
+        }
+    }
+
+    public async Task<Result<List<PartyLaserType>>> GetLaserPartyTypesAsync(LocationScope scope, int locationId)
+    {
+        try
+        {
+            if (!SchedulingAccess.CanManageLocation(scope, locationId))
+            {
+                return Result<List<PartyLaserType>>.Fail(NoAccess);
+            }
+
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            List<string> types = await ctx.PartyBookings
+                .AsNoTracking()
+                .TagWith("Most used party types at a location, to show which of them play laser tag")
+                .TagWithCallSite()
+                .Where(x => x.LocationId == locationId && x.HireKind == null && x.PartyType != string.Empty)
+                .GroupBy(x => x.PartyType)
+                .OrderByDescending(g => g.Count())
+                .ThenBy(g => g.Key)
+                .Select(g => g.Key)
+                .Take(20)
+                .ToListAsync();
+
+            IReadOnlyList<PartyRoomPick> rules = (await PartyRoomAssigner.LoadSetupAsync(ctx, locationId, CancellationToken.None))?.Rules ?? [];
+
+            return Result<List<PartyLaserType>>.Ok(
+            [
+                .. types.Select(x => new PartyLaserType(x, null, PartyRoomRules.GivesWholeVenue(x, null, rules))),
+                .. System.Enum.GetValues<PrivateHireKind>().Select(x => new PartyLaserType($"Private hire: {x.Label()}", x,
+                    x != PrivateHireKind.PlayOnly || PartyRoomRules.GivesWholeVenue(string.Empty, x, rules)))
+            ]);
+        }
+        catch (Exception ex)
+        {
+            return Result<List<PartyLaserType>>.Fail($"Failed to load the types of party: {ex.Message}");
         }
     }
 

@@ -43,6 +43,11 @@
                         <div><LyButton Variant="LyVariant.Primary" Loading="@isBusy" OnClick="@SaveTimingsAsync">Save timings</LyButton></div>
                     </div>
                 </LySection>
+                <LySection Id="laser-tag" Label="Laser tag">
+                    <div class="ps-section">
+                        <PartyLaserSection @key="location" Scope="@scope" LocationId="@location" Saved="@PartyLaserSettings.From(settings)" SavedChanged="@KeepLaserSettings" />
+                    </div>
+                </LySection>
                 @if (hasPartyPages)
                 {
                     <LySection Id="parent-page" Label="Parent page">
@@ -493,6 +498,14 @@ else
         {
             settings = null;
             _navigationManager.NavigateTo(_navigationManager.GetUriWithQueryParameter("location", id));
+        }
+    }
+
+    private void KeepLaserSettings(PartyLaserSettings saved)
+    {
+        if (settings is not null)
+        {
+            (settings.LaserPartyWords, settings.LaserGamesPerParty, settings.AddLaserGamesAutomatically) = (saved.Words, saved.GamesPerParty, saved.AddAutomatically);
         }
     }
 

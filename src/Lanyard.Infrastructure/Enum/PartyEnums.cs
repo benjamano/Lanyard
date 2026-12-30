@@ -97,7 +97,8 @@ public enum PartyArtworkDocument
 {
     Voucher = 0,
     FeedbackForm = 1,
-    ReservedCard = 2
+    ReservedCard = 2,
+    LaserCertificate = 3
 }
 
 // What goes in a box on the artwork.
@@ -112,7 +113,10 @@ public enum PartyTemplateFieldKind
     ChildAge,
     ChildName,
     ArrivalTime,
-    Room
+    Room,
+    CertificateTitle,
+    GunName,
+    Score
 }
 
 public enum PartyTemplateFont

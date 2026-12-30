@@ -14,6 +14,7 @@ public class PartyDocumentService(
     IPartyTemplateService templateService,
     ICompanyLocationService companyLocationService,
     IFileService fileService,
+    IPartyLaserGameService laserGameService,
     ILogger<PartyDocumentService> logger) : IPartyDocumentService
 {
     private readonly IPartyBookingService _bookingService = bookingService;
@@ -21,6 +22,7 @@ public class PartyDocumentService(
     private readonly IPartyTemplateService _templateService = templateService;
     private readonly ICompanyLocationService _companyLocationService = companyLocationService;
     private readonly IFileService _fileService = fileService;
+    private readonly IPartyLaserGameService _laserGameService = laserGameService;
     private readonly ILogger<PartyDocumentService> _logger = logger;
 
     public async Task<Result<PartyDocument>> BuildAsync(LocationScope scope, Guid bookingId, PartyDocumentType type, string? authorisedBy, bool hideAllergies = false, CancellationToken cancellationToken = default)
@@ -88,6 +90,31 @@ public class PartyDocumentService(
         }
     }
 
+    public async Task<Result<PartyDocument>> BuildCertificateAsync(LocationScope scope, Guid bookingId, PartyCertificateChoice choice, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            Result<PartyCertificates> result = await _laserGameService.GetCertificatesAsync(scope, bookingId, choice);
+
+            if (!result.IsSuccess || result.Data is not PartyCertificates certificates)
+            {
+                return Result<PartyDocument>.Fail(result.Error ?? "Couldn't make the certificate.");
+            }
+
+            (byte[]? logo, string accent, string? companyName) = await ResolveBrandingAsync(certificates.LocationId, cancellationToken);
+            PartyArtwork? artwork = await LoadArtworkAsync(scope, certificates.CompanyId, PartyArtworkDocument.LaserCertificate, cancellationToken);
+            DateOnly day = RotaTime.LocalDate(certificates.PartyStartUtc);
+
+            return Result<PartyDocument>.Ok(new PartyDocument(
+                PartyDocumentRenderer.RenderCertificates(new PartyCertificateModel(certificates.Items, day, logo, accent, companyName, artwork)),
+                $"Laser tag certificate {day:yyyy-MM-dd}.pdf"));
+        }
+        catch (Exception ex)
+        {
+            return Result<PartyDocument>.Fail($"Failed to create the certificate: {ex.Message}");
+        }
+    }
+
     public async Task<Result<PartyDocument>> BuildPreviewAsync(LocationScope scope, int companyId, PartyArtworkDocument document, string? authorisedBy, CancellationToken cancellationToken = default)
     {
         try
@@ -104,6 +131,14 @@ public class PartyDocumentService(
             byte[]? logo = await DownloadAsync(branding.Data?.LogoFileId, cancellationToken);
 
             DateOnly sampleDay = RotaTime.Today(DateTime.UtcNow).AddDays(7);
+
+            if (document == PartyArtworkDocument.LaserCertificate)
+            {
+                PartyCertificateModel certificate = new([new PartyCertificate("Top score!", "Hawk", 4480)], sampleDay, logo,
+                    BrandConstants.ResolveAccentColor(branding.Data?.ThemeColorHex), branding.Data?.Name, artwork);
+
+                return Result<PartyDocument>.Ok(new PartyDocument(PartyDocumentRenderer.RenderCertificates(certificate), "Laser tag certificate preview.pdf"));
+            }
 
             PartyBooking sample = new()
             {

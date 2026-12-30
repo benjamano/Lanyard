@@ -1,0 +1,104 @@
+@* Which parties play laser tag, how many games they play, and whether finished games are added to them
+   automatically. The list shows what the words and the switch do to each type the location books. *@
+
+@using Lanyard.Application.Services.Parties
+@using Lanyard.Infrastructure.DTO.Parties
+
+@inject IPartySettingsService _partySettingsService
+
+<h2>Laser tag</h2>
+<div class="ly-field">
+    <label class="ly-label" for="laser-words"><span>Words in laser party types</span></label>
+    <div class="ly-control">
+        <input id="laser-words" class="ly-input" type="text" placeholder="Any party type" autocomplete="off" maxlength="@PartyLocationSettings.LaserPartyWordsMaxLength"
+               @bind="_words" @bind:event="oninput" />
+    </div>
+</div>
+<LyTextField Label="Games per party" Type="number" min="1" max="@PartyLocationSettings.MaxLaserGamesPerParty" step="1" Value="@_games?.ToString()"
+             ValueChanged="@(v => _games = int.TryParse(v, out int games) ? games : null)" />
+<LyCheckbox Switch="true" Value="@_automatic" ValueChanged="@(on => _automatic = on)" Label="Add games automatically" />
+
+@if (_types is not null)
+{
+    <div class="lt">
+        <h3>@(_automatic ? "Games for each party type" : "Suggest games for")</h3>
+        <ul>
+            @foreach (PartyLaserType type in _types)
+            {
+                PartyLaserUse use = PartyLaserRules.Use(type, _words, _automatic);
+
+                <li @key="type.Name">
+                    <b>@type.Name</b>
+                    <span class="@(use == PartyLaserUse.None ? null : "on")">
+                        @if (use == PartyLaserUse.Automatic || (use == PartyLaserUse.Suggested && !_automatic))
+                        {
+                            <LyIcon Name="check" Size="16" />
+                        }
+                        @(use switch
+                        {
+                            PartyLaserUse.Automatic => "Added automatically",
+                            PartyLaserUse.Suggested => _automatic ? "Suggested" : "Yes",
+                            _ => "No"
+                        })
+                    </span>
+                </li>
+            }
+        </ul>
+    </div>
+}
+
+<div><LyButton Variant="LyVariant.Primary" Loading="@_busy" OnClick="@SaveAsync">Save</LyButton></div>
+
+@code {
+    [Parameter, EditorRequired] public LocationScope Scope { get; set; } = default!;
+    [Parameter, EditorRequired] public int LocationId { get; set; }
+    [Parameter, EditorRequired] public PartyLaserSettings Saved { get; set; } = default!;
+    [Parameter] public EventCallback<PartyLaserSettings> SavedChanged { get; set; }
+
+    private string? _words;
+    private int? _games;
+    private bool _automatic;
+    private IReadOnlyList<PartyLaserType>? _types;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Show(Saved);
+
+        // Only the list is missing without them; the settings still work.
+        _types = (await _partySettingsService.GetLaserPartyTypesAsync(Scope, LocationId)).Data;
+    }
+
+    private void Show(PartyLaserSettings settings) => (_words, _games, _automatic) = (settings.Words, settings.GamesPerParty, settings.AddAutomatically);
+
+    private async Task SaveAsync()
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+
+        try
+        {
+            Result<string> user = await _securityService.GetCurrentUserIdAsync();
+            Result<PartyLaserSettings> result = await _partySettingsService.SaveLaserSettingsAsync(Scope, LocationId,
+                new PartyLaserSettings(_words, _games ?? 0, _automatic), user.Data ?? string.Empty);
+
+            if (result.Data is null)
+            {
+                _toastService.ShowError(result.Error ?? "Couldn't save the laser tag settings.");
+                return;
+            }
+
+            Show(result.Data);
+            await SavedChanged.InvokeAsync(result.Data);
+            _toastService.ShowSuccess("Laser tag settings saved.");
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

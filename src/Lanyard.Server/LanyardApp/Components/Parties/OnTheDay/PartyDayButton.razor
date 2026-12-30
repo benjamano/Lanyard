@@ -1,13 +1,21 @@
 @* A button in whichever look is on, so Party day itself is drawn once for both. *@
 
-@if (Look.IsNew)
+@if (Href is not null && Look.IsNew)
 {
-    <LyButton Class="@Class" Variant="@(Primary ? LyVariant.Primary : Quiet ? LyVariant.Ghost : LyVariant.Secondary)" Size="@(Small ? LySize.Small : LySize.Medium)"
+    <LyButton Class="@Class" Variant="@(Primary ? LyVariant.Primary : LyVariant.Secondary)" Href="@Href" target="_blank">@ChildContent</LyButton>
+}
+else if (Href is not null)
+{
+    <FluentAnchorButton Class="@Class" Appearance="@(Primary ? ButtonAppearance.Primary : ButtonAppearance.Outline)" Href="@Href" Target="LinkTarget.Blank">@ChildContent</FluentAnchorButton>
+}
+else if (Look.IsNew)
+{
+    <LyButton Icon="@Icon" aria-expanded="@Expanded" Class="@Class" Variant="@(Primary ? LyVariant.Primary : Quiet ? LyVariant.Ghost : LyVariant.Secondary)" Size="@(Small ? LySize.Small : LySize.Medium)"
               Disabled="@Disabled" AriaLabel="@AriaLabel" aria-pressed="@Pressed" OnClick="@Click">@ChildContent</LyButton>
 }
 else
 {
-    <FluentButton Class="@Class" Appearance="@(Primary || Pressed == "true" ? ButtonAppearance.Primary : Quiet ? ButtonAppearance.Subtle : ButtonAppearance.Outline)"
+    <FluentButton aria-expanded="@Expanded" Class="@Class" Appearance="@(Primary || Pressed == "true" ? ButtonAppearance.Primary : Quiet ? ButtonAppearance.Subtle : ButtonAppearance.Outline)"
                   Size="@(Small ? ButtonSize.Small : ButtonSize.Medium)" Disabled="@Disabled" aria-label="@AriaLabel" aria-pressed="@Pressed" OnClick="@Click">@ChildContent</FluentButton>
 }
 
@@ -23,6 +31,15 @@ else
 
     /// <summary>"true" or "false" for one of a set of choices; null for an ordinary button.</summary>
     [Parameter] public string? Pressed { get; set; }
+
+    /// <summary>"true" or "false" for a button that shows and hides something; null for any other.</summary>
+    [Parameter] public string? Expanded { get; set; }
+
+    /// <summary>A link, opened in a new tab, instead of a button.</summary>
+    [Parameter] public string? Href { get; set; }
+
+    /// <summary>In the new look only.</summary>
+    [Parameter] public string? Icon { get; set; }
 
     [Parameter] public string? Class { get; set; }
     [Parameter] public EventCallback OnClick { get; set; }

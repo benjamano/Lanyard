@@ -62,17 +62,24 @@ public static class PartyTemplateFields
     // What each printout can show. The voucher and feedback form keep every kind they've always had;
     // the reserved card leaves out the voucher-only boxes (expiry date, authorised by) and uses the
     // capitals child's name in place of "presented to".
-    public static IReadOnlyList<PartyTemplateFieldKind> AllowedKinds(PartyArtworkDocument document) => document == PartyArtworkDocument.ReservedCard
-        ?
+    // The laser tag certificate has no box for a name: it's written on by hand, as nobody knows who had which gun.
+    public static IReadOnlyList<PartyTemplateFieldKind> AllowedKinds(PartyArtworkDocument document) => document switch
+    {
+        PartyArtworkDocument.LaserCertificate =>
+        [
+            PartyTemplateFieldKind.CertificateTitle, PartyTemplateFieldKind.GunName, PartyTemplateFieldKind.Score, PartyTemplateFieldKind.PartyDate
+        ],
+        PartyArtworkDocument.ReservedCard =>
         [
             PartyTemplateFieldKind.ChildName, PartyTemplateFieldKind.PartyName, PartyTemplateFieldKind.PartyDate,
             PartyTemplateFieldKind.ArrivalTime, PartyTemplateFieldKind.Room, PartyTemplateFieldKind.ChildAge, PartyTemplateFieldKind.PartyHost
-        ]
-        :
+        ],
+        _ =>
         [
             PartyTemplateFieldKind.PresentedTo, PartyTemplateFieldKind.PartyDate, PartyTemplateFieldKind.ExpiryDate, PartyTemplateFieldKind.AuthorisedBy,
             PartyTemplateFieldKind.PartyName, PartyTemplateFieldKind.PartyHost, PartyTemplateFieldKind.ChildAge
-        ];
+        ]
+    };
 
     public static string Label(this PartyTemplateFieldKind kind) => kind switch
     {
@@ -85,13 +92,16 @@ public static class PartyTemplateFields
         PartyTemplateFieldKind.ChildName => "Child's name (capitals)",
         PartyTemplateFieldKind.ArrivalTime => "Arrival time",
         PartyTemplateFieldKind.Room => "Room",
+        PartyTemplateFieldKind.CertificateTitle => "Title (\"Top score!\")",
+        PartyTemplateFieldKind.GunName => "Gun name",
+        PartyTemplateFieldKind.Score => "Score",
         _ => "Child's age"
     };
 
     // Where the boxes go on the artwork Play2Day sent (an A5 portrait voucher and feedback form),
     // measured from their files. A company with different artwork moves them on the Printouts
-    // page; these only decide where a fresh template starts. The reserved table card is A5
-    // landscape, with the child's name across the middle.
+    // page; these only decide where a fresh template starts. The reserved table card and the laser tag
+    // certificate are A5 landscape.
     public static PartyDocumentTemplate Default(PartyArtworkDocument document, int companyId)
     {
         List<PartyTemplateField> fields = document switch
@@ -107,6 +117,12 @@ public static class PartyTemplateFields
             [
                 new PartyTemplateField { Kind = PartyTemplateFieldKind.ChildName, XMm = 15, YMm = 54, WidthMm = 180, HeightMm = 40, FontSize = 72, Align = PartyTextAlign.Centre }
             ],
+            PartyArtworkDocument.LaserCertificate =>
+            [
+                new PartyTemplateField { Kind = PartyTemplateFieldKind.GunName, XMm = 15, YMm = 78, WidthMm = 180, HeightMm = 21, FontSize = 54, Align = PartyTextAlign.Centre },
+                new PartyTemplateField { Kind = PartyTemplateFieldKind.Score, XMm = 15, YMm = 100, WidthMm = 180, HeightMm = 12, FontSize = 24, Align = PartyTextAlign.Centre },
+                new PartyTemplateField { Kind = PartyTemplateFieldKind.PartyDate, XMm = 15, YMm = 123, WidthMm = 180, HeightMm = 8, FontSize = 14, Align = PartyTextAlign.Centre }
+            ],
             _ =>
             [
                 new PartyTemplateField { Kind = PartyTemplateFieldKind.PartyHost, XMm = 87, YMm = 84.5, WidthMm = 50, HeightMm = 7, FontSize = 16 },
@@ -114,7 +130,7 @@ public static class PartyTemplateFields
             ]
         };
 
-        bool landscape = document == PartyArtworkDocument.ReservedCard;
+        bool landscape = document is PartyArtworkDocument.ReservedCard or PartyArtworkDocument.LaserCertificate;
 
         return new PartyDocumentTemplate
         {

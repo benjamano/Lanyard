@@ -81,4 +81,5 @@ IBookingImportService.RunImportAsync | Background job. lanyard_booking_import_ru
 # Party requests
 IPartyRequestService.MarkReadAsync | Says a person has read the request, and agents can't read it. lanyard_parties_get says whether it's unread.
 # Parties
+IPartyLaserGameService.GetCertificatesAsync | What a certificate says, for making its PDF. lanyard_party_certificate gives the PDF.
 IPartyAutoRoomService.GetSetupAsync | The diary uses it to know when a party has its room. lanyard_party_room_rules_get gives the rules.

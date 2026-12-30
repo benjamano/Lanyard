@@ -2,6 +2,7 @@ using Lanyard.Application.Services.Features;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.Parties;
 using Lanyard.Infrastructure.DTO;
+using Lanyard.Infrastructure.DTO.Parties;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Microsoft.AspNetCore.Authorization;
@@ -63,7 +64,32 @@ namespace Lanyard.API.Controllers
             return Inline(result);
         }
 
-        // The company's saved voucher, feedback form or reserved card filled in with a made-up party, for checking
+        // The laser tag certificates, for any staff at the party's location: the service checks that, the
+        // Parties switch there and that the final scores are in. "for" is top-score, teams, or gun
+        // with the game and gun number the score came from.
+        [HttpGet("{bookingId:guid}/certificate")]
+        [Authorize]
+        public async Task<IActionResult> GetCertificate(Guid bookingId, [FromQuery(Name = "for")] string? whose, [FromQuery] Guid? game, [FromQuery] int? gun, CancellationToken cancellationToken)
+        {
+            PartyCertificateFor? which = whose switch
+            {
+                null or "top-score" => PartyCertificateFor.TopScore,
+                "teams" => PartyCertificateFor.TopOfEachTeam,
+                "gun" => PartyCertificateFor.OneGun,
+                _ => null
+            };
+
+            Result<LocationScope> scope = await _locationContext.GetScopeAsync(User);
+
+            if (which is null || !scope.IsSuccess || scope.Data is null)
+            {
+                return NotFound();
+            }
+
+            return Inline(await _documentService.BuildCertificateAsync(scope.Data, bookingId, new PartyCertificateChoice(which.Value, game, gun), cancellationToken));
+        }
+
+        // The company's saved voucher, feedback form, reserved card or laser tag certificate filled in with a made-up party, for checking
         // the box positions on the Printouts page.
         [HttpGet("printouts/{document}/preview")]
         [Authorize(Roles = "Admin,Manager")]
@@ -74,6 +100,7 @@ namespace Lanyard.API.Controllers
                 "voucher" => PartyArtworkDocument.Voucher,
                 "feedback-form" => PartyArtworkDocument.FeedbackForm,
                 "reserved-card" => PartyArtworkDocument.ReservedCard,
+                "laser-certificate" => PartyArtworkDocument.LaserCertificate,
                 _ => null
             };
 
