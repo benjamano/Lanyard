@@ -331,7 +331,7 @@ public class ShowRunnerTests
 
         CollectionAssert.AreEqual(new[] { SceneStart.Reached, SceneStart.Asked, SceneStart.Reached }, shown.Take(3).Select(s => s.Start).ToArray());
         CollectionAssert.AreEqual(new[] { 0, 1, 0 }, shown.Take(3).Select(s => s.SceneIndex).ToArray());
-        CollectionAssert.AreEqual(new[] { false, false, true }, shown.Take(3).Select(s => s.HasLooped).ToArray());
+        Assert.IsTrue(shown.All(s => s.Before.Count == 0), "nothing cut into it");
         Assert.IsNull(shown[0].Previous);
         Assert.AreEqual(shown[0].Scene!.Id, shown[1].Previous!.Id);
         Assert.IsTrue(shown.All(s => s.WithCues && s.RunId == runId));

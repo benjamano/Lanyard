@@ -92,6 +92,7 @@ public class ShowServiceTests
     public async Task Cues_ArePublishedWithTheirScene_AndOnlyUseTheCompanysOwn()
     {
         Guid showId = await SeedOldProgramAsync("One");
+        await _conversion.ConvertAllMissingAsync();
         (Guid kiosk, Guid otherKiosk, Guid dmxScene, Guid clip, Guid theirClip) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
 
         await using (ApplicationDbContext ctx = new(_options))

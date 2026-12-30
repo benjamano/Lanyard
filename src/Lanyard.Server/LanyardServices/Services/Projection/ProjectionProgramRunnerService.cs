@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Lanyard.Application.Services.Projection;
 using Lanyard.Application.Services.Projection.Bindings;
 using Lanyard.Application.Services.Projection.Shows;
@@ -153,6 +154,12 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
         // server restarted.
         public bool PicksUp;
 
+        // It carries on a channel a triggered show cut into.
+        public bool Resumed;
+
+        // The scenes of this show that have been on, latest first. Under _lock.
+        public ImmutableList<int> ShownScenes = [];
+
         // Set as the run takes its screen, under _lock.
         public long Order;
 
@@ -202,7 +209,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
     private sealed record ChannelInfo(Guid SettingsId, Guid DefaultShowId, IReadOnlyList<ShowChannelSlot> Slots, DateTime LoadedUtc);
 
     /// <summary>Where a display's channel was when a triggered show cut in, so it can pick up there afterwards.</summary>
-    private sealed record SuspendedChannel(Guid SettingsId, Guid ShowId, int RevisionNumber, int SceneIndex, int CompletedPasses, DateTime AtUtc);
+    private sealed record SuspendedChannel(Guid SettingsId, Guid ShowId, int RevisionNumber, int SceneIndex, int CompletedPasses, ImmutableList<int> ShownScenes, DateTime AtUtc);
 
     /// <summary>What a trigger asked for, waiting for the kiosk to open its window and start it.</summary>
     /// <summary>
@@ -397,7 +404,9 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                 {
                     run.StartIndex = suspended.SceneIndex;
                     run.CompletedPasses = suspended.CompletedPasses;
+                    run.ShownScenes = suspended.ShownScenes;
                     run.PicksUp = true;
+                    run.Resumed = true;
                 }
 
                 // Replace whatever this display was playing, so playback follows the latest start.
@@ -408,7 +417,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                     {
                         _suspended[(clientId, displayIndex)] = new SuspendedChannel(
                             existingChannel.SettingsId, existing.ProgramId, existing.Show.RevisionNumber,
-                            existing.CurrentStepIndex, existing.CompletedPasses, DateTime.UtcNow);
+                            Math.Max(existing.CurrentStepIndex, 0), existing.CompletedPasses, existing.ShownScenes, DateTime.UtcNow);
                     }
 
                     existing.Cts.Cancel();
@@ -610,6 +619,7 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
             bool switched = false;
             bool asked = false;
             bool picksUp = run.PicksUp;
+            bool resumed = run.Resumed;
             int skippedInARow = 0;
             bool showingNothing = false;
 
@@ -632,8 +642,9 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                         if (!showingNothing)
                         {
                             showingNothing = true;
+                            picksUp = false;
                             ShowNothing(clientId, displayIndex, run);
-                            RaiseSceneShown(clientId, displayIndex, run, show, -1, null, SceneStart.Reached);
+                            RaiseSceneShown(clientId, displayIndex, run, show, -1, null, SceneStart.Reached, []);
                         }
 
                         await Task.Delay(NothingToShowWait, token);
@@ -671,6 +682,12 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                         break;
                     }
 
+                    // The scene that was on can't show any more, so the next one hasn't been on yet.
+                    if (resumed)
+                    {
+                        picksUp = false;
+                    }
+
                     index = skip.Index;
 
                     lock (_lock)
@@ -689,9 +706,18 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                 IReadOnlyDictionary<string, string> boundValues = await ResolveBoundValuesAsync(run, scene, token);
 
                 ShowScene? previous;
+                IReadOnlyList<int> before;
 
                 lock (_lock)
                 {
+                    if (!ReferenceEquals(run.Show, show))
+                    {
+                        run.ShownScenes = [];
+                    }
+
+                    before = resumed ? run.ShownScenes : [];
+                    run.ShownScenes = run.ShownScenes.Remove(index).Insert(0, index);
+
                     // The revision and the index into it change together, so nobody reading the
                     // state ever sees one revision's scenes with the other's index.
                     previous = run.StepSequence > 0 && ReferenceEquals(run.Show, show) && run.CurrentStepIndex >= 0 && run.CurrentStepIndex < show.Scenes.Count
@@ -736,8 +762,9 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
                 SceneStart start = asked ? SceneStart.Asked : picksUp ? SceneStart.PickedUp : SceneStart.Reached;
                 asked = false;
                 picksUp = false;
+                resumed = false;
                 Raise(OnProgramStepAdvanced, clientId, displayIndex, index);
-                RaiseSceneShown(clientId, displayIndex, run, show, index, previous, start);
+                RaiseSceneShown(clientId, displayIndex, run, show, index, previous, start, before);
 
                 await HoldSceneAsync(clientId, displayIndex, index, run, show, scene, token);
 
@@ -850,23 +877,16 @@ public class ProjectionProgramRunnerService : IProjectionProgramRunnerService, I
         }
     }
 
-    private void RaiseSceneShown(Guid clientId, int displayIndex, RunningProgram run, LoadedShow show, int index, ShowScene? previous, SceneStart start)
+    private void RaiseSceneShown(Guid clientId, int displayIndex, RunningProgram run, LoadedShow show, int index, ShowScene? previous, SceneStart start, IReadOnlyList<int> before)
     {
         if (OnSceneShown is null)
         {
             return;
         }
 
-        bool hasLooped;
-
-        lock (_lock)
-        {
-            hasLooped = run.CompletedPasses > 0;
-        }
-
         RaiseEach(OnSceneShown, new ShowSceneShown(
             run.RunId, run.Order, clientId, displayIndex, show.ShowId, show.Name, run.BindingContext.CompanyId, run.BindingContext.LocationId,
-            show.Scenes, index, previous, start, hasLooped, run.WithCues));
+            show.Scenes, index, previous, start, before, run.WithCues));
     }
 
     /// <summary>

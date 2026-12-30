@@ -3,6 +3,7 @@ using Lanyard.Application.Services.AudioClips;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.Models;
+using Lanyard.Shared.AudioClips;
 using Lanyard.Shared.Projection.Shows;
 using Lanyard.Tests.TestUtilities;
 using Microsoft.AspNetCore.Http;
@@ -55,7 +56,11 @@ public class ShowCuesScenario : VirtualKioskScenario
 
         await ChangeAsync(async db =>
         {
-            (await db.Clients.SingleAsync(x => x.Id == clientId)).LocationId = ApplicationDbContext.SeedIpswichLocationId;
+            Client client = await db.Clients.SingleAsync(x => x.Id == clientId);
+            client.LocationId = ApplicationDbContext.SeedIpswichLocationId;
+
+            // This kiosk app wasn't installed, so it can't tell the server its version, and wouldn't be sent clips.
+            client.ReportedClientVersion = AudioClipFormats.MinimumClientVersion;
             await TestFeatures.SwitchOnEverywhereAsync(db);
         });
 

@@ -70,7 +70,7 @@ public class AgentShowToolsTests : AgentMcpTestBase
     [TestMethod]
     public async Task AScenesCues_AreSavedAndTried_AndWhatTheyUseIsntDeletedByAccident()
     {
-        await using McpClient client = await StartAsync("Manager", "CanUseAiAgents");
+        await using McpClient client = await StartAsync("Manager", "CanUseAiAgents", "CanManageDmxSystems");
         (Guid kiosk, Guid dmxScene, Guid clip) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         await KioskTestSupport.RegisterKioskAsync(_factory, kiosk, ApplicationDbContext.SeedPlay2DayCompanyId, "Arena PC");
 

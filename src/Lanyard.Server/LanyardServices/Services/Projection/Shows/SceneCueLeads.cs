@@ -16,24 +16,28 @@ public sealed class SceneCueLeads
     /// finished yet, so a restarted show doesn't lose its first cues to its old self.
     /// </summary>
     /// <param name="order">Counts up with each run, so late word of a replaced run doesn't push out the new one.</param>
-    public void Start(Guid runId, long order, Guid screenKiosk, int display)
+    /// <returns>What the replaced run led.</returns>
+    public IReadOnlyList<(Guid ShowId, Guid TargetKiosk)> Start(Guid runId, long order, Guid screenKiosk, int display)
     {
         lock (_lock)
         {
+            List<(Guid, Guid)> led = [];
+
             if (_runs.TryGetValue((screenKiosk, display), out (Guid Id, long Order) there))
             {
                 if (there.Order > order)
                 {
-                    return;
+                    return led;
                 }
 
                 if (there.Id != runId)
                 {
-                    DropLeads(there.Id);
+                    led = DropLeads(there.Id);
                 }
             }
 
             _runs[(screenKiosk, display)] = (runId, order);
+            return led;
         }
     }
 
@@ -48,33 +52,36 @@ public sealed class SceneCueLeads
     }
 
     /// <summary>The run has paused or moved to another show: the next screen to reach a cue takes over.</summary>
-    public void Yield(Guid runId)
+    /// <returns>What it led.</returns>
+    public IReadOnlyList<(Guid ShowId, Guid TargetKiosk)> Yield(Guid runId)
     {
         lock (_lock)
         {
-            DropLeads(runId);
+            return DropLeads(runId);
         }
     }
 
     /// <summary>The run has ended. A cue of its that is still being looked up can't take the lead after this.</summary>
-    public void End(Guid runId)
+    /// <returns>What it led.</returns>
+    public IReadOnlyList<(Guid ShowId, Guid TargetKiosk)> End(Guid runId)
     {
         lock (_lock)
         {
-            DropLeads(runId);
+            List<(Guid, Guid)> led = DropLeads(runId);
 
             foreach ((Guid, int) screen in _runs.Where(x => x.Value.Id == runId).Select(x => x.Key).ToList())
             {
                 _runs.Remove(screen);
             }
+
+            return led;
         }
     }
 
-    private void DropLeads(Guid runId)
+    private List<(Guid ShowId, Guid TargetKiosk)> DropLeads(Guid runId)
     {
-        foreach ((Guid, Guid) key in _leads.Where(x => x.Value == runId).Select(x => x.Key).ToList())
-        {
-            _leads.Remove(key);
-        }
+        List<(Guid, Guid)> led = [.. _leads.Where(x => x.Value == runId).Select(x => x.Key)];
+        led.ForEach(key => _leads.Remove(key));
+        return led;
     }
 }

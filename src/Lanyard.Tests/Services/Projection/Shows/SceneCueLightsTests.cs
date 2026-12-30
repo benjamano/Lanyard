@@ -107,7 +107,7 @@ public class SceneCueLightsTests
 
     private async Task FireAsync(params SceneCue[] cues)
     {
-        IReadOnlyDictionary<Guid, string> problems = await _lights.FireAsync(_kiosk, _run, Company, cues);
+        IReadOnlyDictionary<Guid, string> problems = await _lights.FireAsync(_kiosk, _run, Company, cues, []);
         Assert.AreEqual(0, problems.Count, string.Join(", ", problems.Values));
     }
 
@@ -242,7 +242,7 @@ public class SceneCueLightsTests
         await FireAsync(Cue(await SceneAsync(100, 1)));
         await LevelsBecomeAsync(100);
 
-        await _lights.FireAsync(_kiosk, second, Company, [Cue(await SceneAsync(200, 1))]);
+        await _lights.FireAsync(_kiosk, second, Company, [Cue(await SceneAsync(200, 1))], []);
         await _lights.RunEndedAsync(_kiosk, _run);
         await LevelsBecomeAsync(200);
 
@@ -271,10 +271,80 @@ public class SceneCueLightsTests
         _levels[1] = 30;
         SceneCue missing = Cue(Guid.NewGuid());
 
-        IReadOnlyDictionary<Guid, string> problems = await _lights.FireAsync(_kiosk, _run, Company, [missing]);
+        IReadOnlyDictionary<Guid, string> problems = await _lights.FireAsync(_kiosk, _run, Company, [missing], []);
 
         Assert.IsTrue(problems.ContainsKey(missing.Id));
         await _lights.RunEndedAsync(_kiosk, _run);
         await LevelsBecomeAsync(30);
+    }
+
+    [TestMethod]
+    [DataRow(SceneCueLightsRun.UntilNextCue)]
+    [DataRow(SceneCueLightsRun.UntilSceneEnds)]
+    public async Task OneSceneAfterAnother_LeavesNothingOfTheFirst(SceneCueLightsRun run)
+    {
+        _levels[1] = 30;
+        await FireAsync(Cue(await SceneAsync(200, 1), run));
+        await LevelsBecomeAsync(200, 0);
+
+        await FireAsync(Cue(await SceneAsync(120, 2), run));
+
+        await LevelsBecomeAsync(30, 120);
+        await _lights.RunEndedAsync(_kiosk, _run);
+        await LevelsBecomeAsync(30, 0);
+    }
+
+    [TestMethod]
+    [DataRow(SceneCueLightsRun.UntilNextCue)]
+    [DataRow(SceneCueLightsRun.ForSeconds)]
+    public async Task LightsThatCantStart_LeaveWhatWasOn(SceneCueLightsRun run)
+    {
+        Guid house = await SceneAsync(40, 1);
+        await _scenes.StartSceneAsync(_kiosk, house);
+        await LevelsBecomeAsync(40);
+
+        await _lights.FireAsync(_kiosk, _run, Company, [Cue(Guid.NewGuid(), run)], []);
+        CollectionAssert.AreEqual(new[] { house }, _scenes.GetRunningSceneIds(_kiosk).ToArray(), "before the show");
+
+        Guid chase = await SceneAsync(100, 1);
+        await FireAsync(Cue(chase));
+        await _lights.FireAsync(_kiosk, _run, Company, [Cue(Guid.NewGuid(), run)], []);
+        CollectionAssert.AreEqual(new[] { chase }, _scenes.GetRunningSceneIds(_kiosk).ToArray(), "the show's own");
+    }
+
+    [TestMethod]
+    public async Task LightsUnderTheOnesForThisScene_ComeOnAfterIt_NotWithIt()
+    {
+        Guid chase = await SceneAsync(100, 1);
+        Guid wash = await SceneAsync(255, 1, 2);
+
+        await _lights.FireAsync(_kiosk, _run, Company, [Cue(wash, SceneCueLightsRun.UntilSceneEnds)], [Cue(chase)]);
+        CollectionAssert.AreEqual(new[] { wash }, _scenes.GetRunningSceneIds(_kiosk).ToArray());
+
+        await _lights.SceneEndedAsync(_kiosk, _run);
+        CollectionAssert.AreEqual(new[] { chase }, _scenes.GetRunningSceneIds(_kiosk).ToArray());
+        await LevelsBecomeAsync(100, 0);
+    }
+
+    [TestMethod]
+    [DataRow(false, 200, 0)]
+    [DataRow(true, 30, 0)]
+    public async Task ATestDuringAShow_GivesTheLightsBackToTheScene_IfItsStillOn(bool sceneEnds, int first, int second)
+    {
+        _levels[1] = 30;
+        await FireAsync(Cue(await SceneAsync(200, 1), SceneCueLightsRun.UntilSceneEnds));
+        await LevelsBecomeAsync(200, 0);
+
+        await _lights.FireAsync(_kiosk, null, Company, [Cue(await SceneAsync(120, 2), SceneCueLightsRun.ForSeconds, 1)], []);
+        await LevelsBecomeAsync(30, 120);
+
+        if (sceneEnds)
+        {
+            await _lights.SceneEndedAsync(_kiosk, _run);
+        }
+
+        await LevelsBecomeAsync(first, second);
+        await _lights.RunEndedAsync(_kiosk, _run);
+        await LevelsBecomeAsync(30, 0);
     }
 }

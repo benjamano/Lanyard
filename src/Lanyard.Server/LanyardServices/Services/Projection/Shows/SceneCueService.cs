@@ -79,13 +79,19 @@ public sealed class SceneCueService(
         public CancellationTokenSource Scene = new();
         public readonly HashSet<Guid> LightsKiosks = [];
         public ImmutableList<SceneCueProblem> Problems = [];
+
+        // What's on screen, and the lights each kiosk should have until the next lights cue, whether
+        // or not this is the screen whose cues count.
+        public ShowSceneShown? Last;
+        public readonly Dictionary<Guid, List<SceneCue>> Standing = [];
+        public bool Paused;
         public required Guid ClientId { get; init; }
         public required int Display { get; init; }
         public required long Order { get; init; }
     }
 
     /// <summary>What a cue needs to know about where it happens and what it runs.</summary>
-    private sealed record Facts(string KioskName, int? LocationId, bool Connected, string? ItemName, bool ItemExists);
+    private sealed record Facts(string KioskName, int? LocationId, bool Connected, string? ItemName, bool ItemExists, bool ItemEmpty);
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -142,19 +148,45 @@ public sealed class SceneCueService(
             return;
         }
 
-        List<SceneCue> cues = CuesFor(shown);
+        List<SceneCue> cues = shown.Scene is ShowScene scene
+            ? [.. SceneCues.Parse(scene.CuesJson).Where(c => SceneCueRules.Fires(c, shown.Start))]
+            : [];
         CancellationToken sceneOver;
-        Dictionary<Guid, List<SceneCue>> lightsByKiosk = cues
-            .Where(c => c.Kind == SceneCueKind.Lights)
-            .GroupBy(c => c.KioskId ?? shown.ClientId)
-            .ToDictionary(g => g.Key, g => g.ToList());
+        Dictionary<Guid, List<SceneCue>> lightsByKiosk = LightsByKiosk(cues, shown);
+        Dictionary<Guid, List<SceneCue>> stillOn = shown.Scene is null ? [] : LightsByKiosk(SceneCueRules.LightsStillOn(shown.Scenes, shown.SceneIndex, shown.Before), shown);
+        List<Guid> lit = [.. lightsByKiosk.Keys.Union(stillOn.Keys)];
+        bool moved;
+        bool problemsGone;
 
         lock (_lock)
         {
+            IEnumerable<(Guid ShowId, Guid TargetKiosk)> led = [];
+
             if (!_runs.TryGetValue(shown.RunId, out Run? run))
             {
                 run = _runs[shown.RunId] = new Run { ClientId = shown.ClientId, Display = shown.DisplayIndex, Order = shown.RunOrder };
-                _leads.Start(shown.RunId, shown.RunOrder, shown.ClientId, shown.DisplayIndex);
+                led = _leads.Start(shown.RunId, shown.RunOrder, shown.ClientId, shown.DisplayIndex);
+            }
+
+            // The schedule or a publish put something else on the same run: what the last one set goes with it.
+            moved = run.Last is ShowSceneShown last && !IsSameShowing(last, shown);
+            problemsGone = moved && run.Problems.Count > 0;
+
+            if (moved)
+            {
+                run.Problems = [];
+                run.Standing.Clear();
+                led = run.Last!.ShowId == shown.ShowId ? [] : _leads.Yield(shown.RunId);
+            }
+
+            run.Last = shown;
+
+            foreach ((Guid kiosk, List<SceneCue> set) in stillOn.Concat(lightsByKiosk))
+            {
+                if (set.FindAll(c => c.LightsRun == SceneCueLightsRun.UntilNextCue) is { Count: > 0 } standing)
+                {
+                    run.Standing[kiosk] = standing;
+                }
             }
 
             run.Scene.Cancel();
@@ -162,17 +194,24 @@ public sealed class SceneCueService(
             sceneOver = run.Scene.Token;
 
             // A kiosk whose lights an earlier scene changed hears that the scene is over.
-            foreach (Guid kiosk in run.LightsKiosks.Where(k => !lightsByKiosk.ContainsKey(k)))
+            HandOver(led.Where(x => x.ShowId != shown.ShowId));
+
+            foreach (Guid kiosk in run.LightsKiosks.Except(lit))
             {
-                Enqueue(kiosk, SceneCueKind.Lights, () => lights.SceneEndedAsync(kiosk, shown.RunId));
+                Enqueue(kiosk, SceneCueKind.Lights, () => moved ? lights.RunEndedAsync(kiosk, shown.RunId) : lights.SceneEndedAsync(kiosk, shown.RunId));
             }
 
-            run.LightsKiosks.UnionWith(lightsByKiosk.Keys);
+            if (moved)
+            {
+                run.LightsKiosks.Clear();
+            }
+
+            run.LightsKiosks.UnionWith(lit);
         }
 
-        foreach ((Guid kiosk, List<SceneCue> together) in lightsByKiosk)
+        foreach (Guid kiosk in lit)
         {
-            Enqueue(kiosk, SceneCueKind.Lights, () => FireLightsAsync(shown, kiosk, together, sceneOver));
+            Enqueue(kiosk, SceneCueKind.Lights, () => FireLightsAsync(shown, kiosk, lightsByKiosk.GetValueOrDefault(kiosk, []), stillOn.GetValueOrDefault(kiosk, []), moved, sceneOver));
         }
 
         foreach (SceneCue cue in cues.Where(c => c.Kind != SceneCueKind.Lights))
@@ -180,21 +219,49 @@ public sealed class SceneCueService(
             Guid kiosk = cue.KioskId ?? shown.ClientId;
             Enqueue(kiosk, cue.Kind, () => FireSoundAsync(shown, kiosk, cue, sceneOver));
         }
-    }
 
-    private static List<SceneCue> CuesFor(ShowSceneShown shown)
-    {
-        if (shown.Scene is not ShowScene scene)
+        if (problemsGone)
         {
-            return [];
+            RaiseProblemsChanged(shown.ClientId, shown.DisplayIndex);
         }
-
-        List<SceneCue> cues = [.. SceneCues.Parse(scene.CuesJson).Where(c => SceneCueRules.Fires(c, shown.Start))];
-
-        return shown.Start == SceneStart.PickedUp
-            ? [.. SceneCueRules.LightsStillOn(shown.Scenes, shown.SceneIndex, shown.HasLooped), .. cues]
-            : cues;
     }
+
+    private static Dictionary<Guid, List<SceneCue>> LightsByKiosk(IEnumerable<SceneCue> cues, ShowSceneShown shown) => cues
+        .Where(c => c.Kind == SceneCueKind.Lights)
+        .GroupBy(c => c.KioskId ?? shown.ClientId)
+        .ToDictionary(g => g.Key, g => g.ToList());
+
+    /// <summary>The same revision of the same show.</summary>
+    private static bool IsSameShowing(ShowSceneShown one, ShowSceneShown other) =>
+        one.ShowId == other.ShowId && ReferenceEquals(one.Scenes, other.Scenes);
+
+    /// <summary>
+    /// The screen whose cues counted has gone, but the show is still on another: that one's lights
+    /// carry on, without waiting for it to reach a cue. Caller holds the lock.
+    /// </summary>
+    private void HandOver(IEnumerable<(Guid ShowId, Guid TargetKiosk)> led)
+    {
+        foreach ((Guid showId, Guid kiosk) in led)
+        {
+            foreach (Run next in _runs.Values.Where(r => r.Last?.ShowId == showId && IsOnScreen(r)).OrderBy(r => r.Paused).ThenBy(r => r.Order))
+            {
+                ShowSceneShown shown = next.Last!;
+                List<SceneCue> cues = LightsByKiosk(SceneCues.Parse(shown.Scene?.CuesJson), shown).GetValueOrDefault(kiosk, [])
+                    .FindAll(c => c.LightsRun != SceneCueLightsRun.ForSeconds);
+                List<SceneCue> under = cues.Any(c => c.LightsRun == SceneCueLightsRun.UntilNextCue) ? [] : next.Standing.GetValueOrDefault(kiosk, []);
+
+                if (cues.Count + under.Count > 0)
+                {
+                    CancellationToken sceneOver = next.Scene.Token;
+                    Enqueue(kiosk, SceneCueKind.Lights, () => FireLightsAsync(shown, kiosk, cues, under, false, sceneOver));
+                    break;
+                }
+            }
+        }
+    }
+
+    // A replaced run's loop can finish after the new one starts.
+    private bool IsOnScreen(Run run) => !_runs.Values.Any(r => r.ClientId == run.ClientId && r.Display == run.Display && r.Order > run.Order);
 
     private void HandleRunEnded(Guid runId)
     {
@@ -202,7 +269,7 @@ public sealed class SceneCueService(
 
         lock (_lock)
         {
-            _leads.End(runId);
+            IReadOnlyList<(Guid, Guid)> led = _leads.End(runId);
 
             if (!_runs.Remove(runId, out run))
             {
@@ -210,6 +277,7 @@ public sealed class SceneCueService(
             }
 
             run.Scene.Cancel();
+            HandOver(led);
 
             foreach (Guid kiosk in run.LightsKiosks)
             {
@@ -226,16 +294,16 @@ public sealed class SceneCueService(
     // A paused screen isn't reaching its cues, so another showing the same show takes them over.
     private void HandlePauseChanged(Guid clientId, int display, bool isPaused)
     {
-        if (!isPaused)
-        {
-            return;
-        }
-
         lock (_lock)
         {
-            foreach (Guid runId in _runs.Where(r => r.Value.ClientId == clientId && r.Value.Display == display).Select(r => r.Key))
+            foreach ((Guid runId, Run run) in _runs.Where(r => r.Value.ClientId == clientId && r.Value.Display == display))
             {
-                _leads.Yield(runId);
+                run.Paused = isPaused;
+
+                if (isPaused)
+                {
+                    _leads.Yield(runId);
+                }
             }
         }
     }
@@ -265,20 +333,20 @@ public sealed class SceneCueService(
         }
     }
 
-    private async Task FireLightsAsync(ShowSceneShown shown, Guid kiosk, List<SceneCue> cues, CancellationToken sceneOver)
+    /// <param name="stillOn">Lights an earlier scene set, which this one's may only be covering for now.</param>
+    /// <param name="moved">The run was on another show or revision before, whose lights this one's don't go back to.</param>
+    private async Task FireLightsAsync(ShowSceneShown shown, Guid kiosk, List<SceneCue> cues, List<SceneCue> stillOn, bool moved, CancellationToken sceneOver)
     {
-        List<SceneCue> ready = [];
+        List<SceneCue> ready = await ReadyAsync(cues);
 
-        foreach (SceneCue cue in cues)
+        if (ready.Count == 0)
         {
-            Facts? facts = await PrepareAsync(shown, kiosk, cue, sceneOver);
+            (ready, stillOn) = (await ReadyAsync(stillOn), []);
+        }
 
-            if (facts is null)
-            {
-                continue;
-            }
-
-            ready.Add(cue);
+        if (moved && ready.All(c => c.LightsRun != SceneCueLightsRun.UntilNextCue))
+        {
+            await lights.RunEndedAsync(kiosk, shown.RunId);
         }
 
         if (ready.Count == 0)
@@ -288,11 +356,26 @@ public sealed class SceneCueService(
             return;
         }
 
-        IReadOnlyDictionary<Guid, string> problems = await lights.FireAsync(kiosk, shown.RunId, shown.CompanyId, ready);
+        IReadOnlyDictionary<Guid, string> problems = await lights.FireAsync(kiosk, shown.RunId, shown.CompanyId, ready, stillOn);
 
         foreach (SceneCue cue in ready)
         {
             await NoteAsync(shown, kiosk, cue, problems.GetValueOrDefault(cue.Id));
+        }
+
+        async Task<List<SceneCue>> ReadyAsync(List<SceneCue> wanted)
+        {
+            List<SceneCue> able = [];
+
+            foreach (SceneCue cue in wanted)
+            {
+                if (await PrepareAsync(shown, kiosk, cue, sceneOver) is not null)
+                {
+                    able.Add(cue);
+                }
+            }
+
+            return able;
         }
     }
 
@@ -320,9 +403,13 @@ public sealed class SceneCueService(
             return null;
         }
 
-        if (!_leads.TryLead(shown.ShowId, kiosk, shown.RunId))
+        lock (_lock)
         {
-            return null;
+            // One left over from before the screen moved to another show doesn't take the lead back.
+            if (!_runs.TryGetValue(shown.RunId, out Run? run) || run.Last?.ShowId != shown.ShowId || !_leads.TryLead(shown.ShowId, kiosk, shown.RunId))
+            {
+                return null;
+            }
         }
 
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -359,6 +446,7 @@ public sealed class SceneCueService(
             _ => "the playlist was deleted",
         }
         : !facts.Connected ? $"{facts.KioskName} is offline"
+        : facts.ItemEmpty ? "the DMX scene has no steps"
         : null;
 
     private async Task<Facts?> FactsAsync(Guid kiosk, SceneCue cue, int companyId)
@@ -380,25 +468,25 @@ public sealed class SceneCueService(
 
         var item = cue switch
         {
-            { Kind: SceneCueKind.Music, PausesMusic: true } => new { Name = "", Exists = true },
+            { Kind: SceneCueKind.Music, PausesMusic: true } => new { Name = "", Exists = true, Empty = false },
             { Kind: SceneCueKind.Lights } => await ctx.DmxScenes.AsNoTracking()
                 .TagWith("Name of the DMX scene a cue runs, and whether it's still there").TagWithCallSite()
                 .Where(x => x.Id == cue.ItemId && x.CompanyId == companyId)
-                .Select(x => new { x.Name, Exists = x.IsActive })
+                .Select(x => new { x.Name, Exists = x.IsActive, Empty = !x.Steps.Any() })
                 .FirstOrDefaultAsync(),
             { Kind: SceneCueKind.Clip } => await ctx.AudioClips.AsNoTracking()
                 .TagWith("Name of the audio clip a cue plays, and whether it's still there").TagWithCallSite()
                 .Where(x => x.Id == cue.ItemId && x.CompanyId == companyId)
-                .Select(x => new { x.Name, Exists = x.DeleteDate == null })
+                .Select(x => new { x.Name, Exists = x.DeleteDate == null, Empty = false })
                 .FirstOrDefaultAsync(),
             _ => await ctx.Playlists.AsNoTracking()
                 .TagWith("Name of the playlist a cue plays, and whether it's still there").TagWithCallSite()
                 .Where(x => x.Id == cue.ItemId && x.CompanyId == companyId)
-                .Select(x => new { x.Name, Exists = x.DeleteDate == null })
+                .Select(x => new { x.Name, Exists = x.DeleteDate == null, Empty = false })
                 .FirstOrDefaultAsync(),
         };
 
-        return new Facts(client.Name, client.LocationId, IsConnected(client.MostRecentConnectionId), item?.Name, item?.Exists == true);
+        return new Facts(client.Name, client.LocationId, IsConnected(client.MostRecentConnectionId), item?.Name, item?.Exists == true, item?.Empty == true);
     }
 
     private Task<Result<bool>> PlayClipAsync(Guid kiosk, SceneCue cue, int companyId, Guid? screenKiosk) => actions.RunAsync(new ActionRequest(
@@ -503,7 +591,7 @@ public sealed class SceneCueService(
                 Seconds = cue.LightsRun == SceneCueLightsRun.ForSeconds ? Math.Min(cue.Seconds, TestLightsSeconds) : TestLightsSeconds,
             };
 
-            IReadOnlyDictionary<Guid, string> problems = await lights.FireAsync(kiosk, null, companyId, [forNow]);
+            IReadOnlyDictionary<Guid, string> problems = await lights.FireAsync(kiosk, null, companyId, [forNow], []);
 
             return problems.TryGetValue(cue.Id, out string? error) ? Result<bool>.Fail(error) : Result<bool>.Ok(true);
         }
@@ -521,7 +609,7 @@ public sealed class SceneCueService(
         lock (_lock)
         {
             // The show has gone from the screen, and its problems with it.
-            if (!_runs.TryGetValue(shown.RunId, out Run? run))
+            if (!_runs.TryGetValue(shown.RunId, out Run? run) || run.Last is not ShowSceneShown now || !IsSameShowing(now, shown))
             {
                 return;
             }

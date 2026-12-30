@@ -54,10 +54,11 @@ public class SceneCueRulesTests
         SceneCue later = Lights(Guid.NewGuid());
         List<ShowScene> scenes = [Scene(old, inLobby), Scene(latest), Scene(brief), Scene(), Scene(later)];
 
-        CollectionAssert.AreEquivalent(new[] { latest, inLobby }, SceneCueRules.LightsStillOn(scenes, 3, false));
-        CollectionAssert.AreEquivalent(new[] { latest, inLobby, later }, SceneCueRules.LightsStillOn(scenes, 3, true));
-        CollectionAssert.AreEquivalent(new[] { inLobby }, SceneCueRules.LightsStillOn(scenes, 1, false), "the scene sets the arena itself");
-        Assert.AreEqual(0, SceneCueRules.LightsStillOn(scenes, 0, false).Count);
+        CollectionAssert.AreEquivalent(new[] { latest, inLobby }, SceneCueRules.LightsStillOn(scenes, 3, [2, 1, 0]));
+        CollectionAssert.AreEquivalent(new[] { latest, inLobby, later }, SceneCueRules.LightsStillOn(scenes, 3, [2, 1, 0, 4]));
+        CollectionAssert.AreEquivalent(new[] { inLobby }, SceneCueRules.LightsStillOn(scenes, 1, [0]), "the scene sets the arena itself");
+        Assert.AreEqual(0, SceneCueRules.LightsStillOn(scenes, 0, []).Count);
+        CollectionAssert.AreEquivalent(new[] { old, inLobby }, SceneCueRules.LightsStillOn(scenes, 3, [2, 0]), "a scene that was skipped set nothing");
     }
 
     [TestMethod]
@@ -89,7 +90,7 @@ public class SceneCueRulesTests
         Assert.IsTrue(leads.TryLead(show, Guid.NewGuid(), second));
         Assert.IsTrue(leads.TryLead(Guid.NewGuid(), kiosk, second));
 
-        leads.End(first);
+        CollectionAssert.AreEqual(new[] { (show, kiosk) }, leads.End(first).ToArray());
 
         Assert.IsTrue(leads.TryLead(show, kiosk, second));
         Assert.IsFalse(leads.TryLead(show, kiosk, first));

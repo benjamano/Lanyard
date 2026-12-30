@@ -36,17 +36,15 @@ public static class SceneCueRules
     /// For a show being picked up part-way: the lights an earlier scene set that should still be on,
     /// for each kiosk the current scene doesn't set itself.
     /// </summary>
-    /// <param name="hasLooped">The show has been right round, so the scenes after this one came before it too.</param>
-    public static List<SceneCue> LightsStillOn(IReadOnlyList<ShowScene> scenes, int index, bool hasLooped)
+    /// <param name="before">The scenes that had really been on, latest first. One that was skipped set nothing.</param>
+    public static List<SceneCue> LightsStillOn(IReadOnlyList<ShowScene> scenes, int index, IReadOnlyList<int> before)
     {
         HashSet<Guid> settled = [.. Standing(scenes[index]).Select(c => c.KioskId!.Value)];
         List<SceneCue> still = [];
-        int back = hasLooped ? scenes.Count - 1 : index;
 
-        for (int i = 1; i <= back; i++)
+        foreach (int earlier in before.Where(i => i != index && i < scenes.Count))
         {
-            ShowScene earlier = scenes[(index - i + scenes.Count) % scenes.Count];
-            List<SceneCue> news = [.. Standing(earlier).Where(c => !settled.Contains(c.KioskId!.Value))];
+            List<SceneCue> news = [.. Standing(scenes[earlier]).Where(c => !settled.Contains(c.KioskId!.Value))];
 
             still.AddRange(news);
             settled.UnionWith(news.Select(c => c.KioskId!.Value));

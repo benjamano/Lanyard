@@ -18,8 +18,9 @@ public interface ISceneCueLights
     /// time, how the lights were is remembered, for when the show ends.
     /// </summary>
     /// <param name="runId">The run whose show has the lights now. Null for a test, which leaves them with whoever had them.</param>
+    /// <param name="under">Lights to go back to once cues that are only for now are over, when the show set them before it was interrupted. Not started yet.</param>
     /// <returns>What went wrong, by cue id.</returns>
-    Task<IReadOnlyDictionary<Guid, string>> FireAsync(Guid kiosk, Guid? runId, int companyId, IReadOnlyList<SceneCue> cues);
+    Task<IReadOnlyDictionary<Guid, string>> FireAsync(Guid kiosk, Guid? runId, int companyId, IReadOnlyList<SceneCue> cues, IReadOnlyList<SceneCue> under);
 
     /// <summary>The run's scene is over and the next doesn't change this kiosk's lights: lights that were only for it go.</summary>
     Task SceneEndedAsync(Guid kiosk, Guid runId);
@@ -65,6 +66,11 @@ public sealed class SceneCueLights(
         public IReadOnlyDictionary<int, byte> LevelsUnderTemporary = ImmutableDictionary<int, byte>.Empty;
         public ImmutableHashSet<int> TemporaryChannels = [];
 
+        // What was last started, and what of the show's to start again when a test is over.
+        public List<SceneCue> Started = [];
+        public List<SceneCue> UnderTest = [];
+        public bool Testing;
+
         // Counts up with each change, so a timer that's been overtaken does nothing.
         public int Version;
 
@@ -78,7 +84,7 @@ public sealed class SceneCueLights(
         public Action? StopWatching;
     }
 
-    public async Task<IReadOnlyDictionary<Guid, string>> FireAsync(Guid kiosk, Guid? runId, int companyId, IReadOnlyList<SceneCue> cues)
+    public async Task<IReadOnlyDictionary<Guid, string>> FireAsync(Guid kiosk, Guid? runId, int companyId, IReadOnlyList<SceneCue> cues, IReadOnlyList<SceneCue> under)
     {
         using IDisposable held = await EnterAsync(kiosk);
 
@@ -111,28 +117,60 @@ public sealed class SceneCueLights(
         {
             hold.Version++;
 
-            if (standing.Count > 0)
+            if (runId is not null)
             {
-                // Whatever only the last temporary lights used goes back first, or it would stay as they left it.
-                await StopAllAsync(kiosk);
+                hold.UnderTest = [];
+            }
+            else if (!hold.Testing)
+            {
+                hold.UnderTest = hold.Temporary.Any(c => c.LightsRun == SceneCueLightsRun.UntilSceneEnds)
+                    ? [.. hold.Started.Where(c => c.LightsRun != SceneCueLightsRun.ForSeconds)]
+                    : [];
+            }
+
+            hold.Testing = runId is null;
+
+            (bool setsStanding, bool setsTemporary) = (standing.Count > 0, temporary.Count > 0);
+            List<SceneCue> lastStanding = hold.Standing;
+            HashSet<int> coming = await ChannelsAsync(cues.Select(c => c.ItemId!.Value));
+
+            await StopAllAsync(kiosk);
+
+            // Whatever only the last lights used goes back first, or it would stay as they left it.
+            if (setsStanding)
+            {
                 await PutBackAsync(kiosk, hold.LevelsUnderTemporary, hold.TemporaryChannels);
+                await PutBackAsync(kiosk, hold.LevelsBefore, [.. (await ChannelsAsync(lastStanding.Select(c => c.ItemId!.Value))).Except(coming)]);
                 hold.TemporaryChannels = [];
                 hold.Standing = standing;
             }
+            else
+            {
+                await PutBackAsync(kiosk, hold.LevelsUnderTemporary, hold.TemporaryChannels.Except(coming));
+                hold.TemporaryChannels = hold.TemporaryChannels.Intersect(coming);
+                hold.Standing = under.Count > 0 ? [.. under] : hold.Standing;
+            }
 
-            if (temporary.Count > 0 && hold.TemporaryChannels.IsEmpty)
+            if (setsTemporary && hold.TemporaryChannels.IsEmpty)
             {
                 hold.LevelsUnderTemporary = await LevelsAsync(kiosk);
             }
 
             hold.Temporary = temporary;
-            await StopAllAsync(kiosk);
 
             Dictionary<Guid, string> problems = await StartAsync(hold, cues);
             hold.Standing.RemoveAll(c => problems.ContainsKey(c.Id));
             hold.Temporary.RemoveAll(c => problems.ContainsKey(c.Id));
 
-            if (temporary.Count > 0 && hold.Temporary.Count == 0)
+            // None of them could start: what was on before them comes back.
+            bool lostStanding = setsStanding && hold.Standing.Count == 0;
+
+            if (lostStanding)
+            {
+                hold.Standing = [.. lastStanding.Where(c => !problems.ContainsKey(c.Id))];
+            }
+
+            if (hold.Temporary.Count == 0 && (setsTemporary || lostStanding))
             {
                 await EndTemporaryAsync(hold);
             }
@@ -156,6 +194,7 @@ public sealed class SceneCueLights(
 
         if (_holds.TryGetValue(kiosk, out Hold? hold) && hold.Owner == runId)
         {
+            hold.UnderTest = [];
             await DropTemporaryAsync(hold, c => c.LightsRun == SceneCueLightsRun.UntilSceneEnds);
         }
     }
@@ -269,6 +308,7 @@ public sealed class SceneCueLights(
             }
         }
 
+        hold.Started = [.. cues.Where(c => !problems.ContainsKey(c.Id))];
         hold.OursLooping = [.. scenes.GetRunningScenes(hold.Kiosk).Where(r => r.Loops && r.EndsAtUtc is null).Select(r => r.SceneId)];
 
         List<SceneCue> temporary = [.. cues.Where(c => c.LightsRun != SceneCueLightsRun.UntilNextCue)];
@@ -357,6 +397,27 @@ public sealed class SceneCueLights(
             await StopAsync(hold.Kiosk, hold.Ours);
             Forget(hold);
             return;
+        }
+
+        hold.Testing = false;
+
+        if (hold.UnderTest.Count > 0)
+        {
+            List<SceneCue> again = hold.UnderTest;
+            HashSet<int> coming = await ChannelsAsync(again.Select(c => c.ItemId!.Value));
+            hold.UnderTest = [];
+
+            await StopAllAsync(hold.Kiosk);
+            await PutBackAsync(hold.Kiosk, hold.LevelsUnderTemporary, hold.TemporaryChannels.Except(coming));
+            hold.TemporaryChannels = hold.TemporaryChannels.Intersect(coming);
+
+            await StartAsync(hold, again);
+            hold.Temporary = [.. hold.Started.Where(c => c.LightsRun != SceneCueLightsRun.UntilNextCue)];
+
+            if (hold.Temporary.Count > 0)
+            {
+                return;
+            }
         }
 
         if (hold.Standing.Count == 0)

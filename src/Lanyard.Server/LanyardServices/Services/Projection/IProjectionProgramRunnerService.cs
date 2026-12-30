@@ -120,7 +120,7 @@ public interface IProjectionProgramRunnerService
 /// <param name="Scenes">Every scene of the show, in order.</param>
 /// <param name="SceneIndex">The one that came on, or -1 when none of them can show right now.</param>
 /// <param name="Previous">The scene of this show that was on before it, if any.</param>
-/// <param name="HasLooped">The show has been right round at least once.</param>
+/// <param name="Before">For the first scene of a show carrying on after another cut into it: the scenes that had been on, latest first. Empty otherwise.</param>
 /// <param name="WithCues">False for a show played without its lights and sound.</param>
 public sealed record ShowSceneShown(
     Guid RunId,
@@ -135,7 +135,7 @@ public sealed record ShowSceneShown(
     int SceneIndex,
     ShowScene? Previous,
     SceneStart Start,
-    bool HasLooped,
+    IReadOnlyList<int> Before,
     bool WithCues)
 {
     public ShowScene? Scene => SceneIndex >= 0 && SceneIndex < Scenes.Count ? Scenes[SceneIndex] : null;

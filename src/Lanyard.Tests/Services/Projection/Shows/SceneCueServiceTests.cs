@@ -61,7 +61,7 @@ public class SceneCueServiceTests
             ctx.Clients.Add(new Client { Id = _screen, CompanyId = Company, Name = "Lobby", LocationId = 1, MostRecentConnectionId = "lobby" });
             ctx.Clients.Add(new Client { Id = _arena, CompanyId = Company, Name = "Arena", LocationId = 1, MostRecentConnectionId = "arena" });
             ctx.Clients.Add(new Client { Id = _elsewhere, CompanyId = Company, Name = "Norwich", LocationId = 2, MostRecentConnectionId = "norwich" });
-            ctx.DmxScenes.Add(new DmxScene { Id = _lightsScene, CompanyId = Company, ClientId = _arena, Name = "Red wash", IsActive = true, CreateByUserId = "user" });
+            ctx.DmxScenes.Add(new DmxScene { Id = _lightsScene, CompanyId = Company, ClientId = _arena, Name = "Red wash", IsActive = true, CreateByUserId = "user", Steps = [new DmxSceneStep { Name = "Step 1", StepNumber = 1, CreateByUserId = "user" }] });
             ctx.AudioClips.Add(new AudioClip { Id = _clip, CompanyId = Company, Name = "Horn" });
             ctx.Playlists.Add(new Playlist { Id = _playlist, CompanyId = Company, Name = "Party", CreateByUserId = "user" });
             ctx.Playlists.Add(new Playlist { Id = _otherPlaylist, CompanyId = Company, Name = "Calm", CreateByUserId = "user" });
@@ -98,7 +98,7 @@ public class SceneCueServiceTests
 
         _runner = new();
         _lights = new();
-        _lights.Setup(l => l.FireAsync(It.IsAny<Guid>(), It.IsAny<Guid?>(), It.IsAny<int>(), It.IsAny<IReadOnlyList<SceneCue>>()))
+        _lights.Setup(l => l.FireAsync(It.IsAny<Guid>(), It.IsAny<Guid?>(), It.IsAny<int>(), It.IsAny<IReadOnlyList<SceneCue>>(), It.IsAny<IReadOnlyList<SceneCue>>()))
             .ReturnsAsync(ImmutableDictionary<Guid, string>.Empty);
         _events = new();
         _playback = new();
@@ -131,16 +131,16 @@ public class SceneCueServiceTests
     private sealed record Playing(Guid RunId, long Order, Guid Screen, int Display, IReadOnlyList<ShowScene> Scenes, bool WithCues)
     {
         public ShowScene? Previous;
-        public bool HasLooped;
+        public IReadOnlyList<int> Before = [];
     }
 
     private Playing Play(IReadOnlyList<ShowScene> scenes, Guid? screen = null, int display = 0, bool withCues = true) =>
         new(Guid.NewGuid(), ++_order, screen ?? _screen, display, scenes, withCues);
 
-    private Task ShowAsync(Playing run, int index, SceneStart start = SceneStart.Reached)
+    private Task ShowAsync(Playing run, int index, SceneStart start = SceneStart.Reached, Guid? show = null)
     {
-        ShowSceneShown shown = new(run.RunId, run.Order, run.Screen, run.Display, _show, "Welcome", Company, 1, run.Scenes, index, run.Previous, start, run.HasLooped, run.WithCues);
-        run.Previous = shown.Scene;
+        ShowSceneShown shown = new(run.RunId, run.Order, run.Screen, run.Display, show ?? _show, "Welcome", Company, 1, run.Scenes, index, run.Previous, start, run.Before, run.WithCues);
+        (run.Previous, run.Before) = (shown.Scene, []);
         _runner.Raise(r => r.OnSceneShown += null, shown);
         return _service.WhenIdleAsync();
     }
@@ -162,7 +162,7 @@ public class SceneCueServiceTests
 
         await ShowAsync(run, 0);
 
-        _lights.Verify(l => l.FireAsync(_arena, run.RunId, Company, It.Is<IReadOnlyList<SceneCue>>(c => c.Single() == lights)), Times.Once);
+        _lights.Verify(l => l.FireAsync(_arena, run.RunId, Company, It.Is<IReadOnlyList<SceneCue>>(c => c.Single() == lights), It.IsAny<IReadOnlyList<SceneCue>>()), Times.Once);
 
         ActionRequest clip = _ran.Single(r => r.ActionType == AutomationActionTypes.PlayAudioClip);
         Assert.AreEqual(AudioClipPlaySource.Show, clip.ClipSource);
@@ -194,7 +194,6 @@ public class SceneCueServiceTests
         {
             await ShowAsync(run, 0);
             await ShowAsync(run, 1);
-            run.HasLooped = true;
         }
 
         CollectionAssert.AreEqual(new[] { "Play" }, MusicDone());
@@ -259,10 +258,11 @@ public class SceneCueServiceTests
     {
         SceneCue earlier = Lights();
         Playing run = Play([Scene(earlier), Scene(Clip(), Music(_playlist))]);
+        run.Before = [0];
 
         await ShowAsync(run, 1, SceneStart.PickedUp);
 
-        _lights.Verify(l => l.FireAsync(_arena, run.RunId, Company, It.Is<IReadOnlyList<SceneCue>>(c => c.Single() == earlier)), Times.Once);
+        _lights.Verify(l => l.FireAsync(_arena, run.RunId, Company, It.Is<IReadOnlyList<SceneCue>>(c => c.Single() == earlier), It.IsAny<IReadOnlyList<SceneCue>>()), Times.Once);
         Assert.AreEqual(0, _ran.Count);
     }
 
@@ -359,7 +359,7 @@ public class SceneCueServiceTests
         Assert.IsTrue((await _service.TestAsync(lights, _arena, Company)).IsSuccess);
 
         _lights.Verify(l => l.FireAsync(_arena, null, Company, It.Is<IReadOnlyList<SceneCue>>(c =>
-            c.Single().LightsRun == SceneCueLightsRun.ForSeconds && c.Single().Seconds == SceneCueService.TestLightsSeconds)), Times.Once);
+            c.Single().LightsRun == SceneCueLightsRun.ForSeconds && c.Single().Seconds == SceneCueService.TestLightsSeconds), It.IsAny<IReadOnlyList<SceneCue>>()), Times.Once);
 
         _offline.Add("arena");
         Assert.AreEqual("Arena is offline.", (await _service.TestAsync(lights, _arena, Company)).Error);
@@ -385,5 +385,78 @@ public class SceneCueServiceTests
         _published.RaisePublished(_show);
 
         await sent.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    private void VerifyFired(Playing run, SceneCue cue, SceneCue? under = null) =>
+        _lights.Verify(l => l.FireAsync(_arena, run.RunId, Company, It.Is<IReadOnlyList<SceneCue>>(c => c.Single() == cue),
+            It.Is<IReadOnlyList<SceneCue>>(u => u.SingleOrDefault() == under)), Times.Once);
+
+    [TestMethod]
+    public async Task PickingUpASceneWithItsOwnLights_KeepsTheEarlierOnesForAfterIt()
+    {
+        SceneCue earlier = Lights();
+        SceneCue now = Lights(SceneCueLightsRun.UntilSceneEnds);
+        Playing run = Play([Scene(earlier), Scene(now)]);
+        run.Before = [0];
+
+        await ShowAsync(run, 1, SceneStart.PickedUp);
+
+        VerifyFired(run, now, under: earlier);
+    }
+
+    [TestMethod]
+    public async Task TheScreenMovingToAnotherShow_EndsTheLastOnesLightsAndProblems()
+    {
+        Playing run = Play([Scene(Lights(), Clip() with { ItemId = Guid.NewGuid() })]);
+        await ShowAsync(run, 0);
+        Assert.AreEqual(1, _service.GetProblems(_screen, 0).Count);
+
+        Playing next = run with { Scenes = [Scene()] };
+        await ShowAsync(next, 0, show: Guid.NewGuid());
+
+        _lights.Verify(l => l.RunEndedAsync(_arena, run.RunId), Times.Once);
+        Assert.AreEqual(0, _service.GetProblems(_screen, 0).Count);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task TheLeadingScreenGoing_LeavesTheShowsLightsWithTheOther(bool ends)
+    {
+        SceneCue lights = Lights();
+        ShowScene[] scenes = [Scene(lights)];
+        Playing first = Play(scenes);
+        Playing second = Play(scenes, display: 1);
+        await ShowAsync(first, 0);
+        await ShowAsync(second, 0);
+
+        if (ends)
+        {
+            await EndAsync(first);
+        }
+        else
+        {
+            await ShowAsync(first with { Scenes = [Scene()] }, 0, show: Guid.NewGuid());
+        }
+
+        // A show of one scene never reaches its cue again by itself.
+        VerifyFired(second, lights);
+    }
+
+    [TestMethod]
+    public async Task ADmxSceneWithNoSteps_IsAProblem_AndTheLightsArentTouched()
+    {
+        SceneCue lights = Lights() with { ItemId = Guid.NewGuid() };
+
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            ctx.DmxScenes.Add(new DmxScene { Id = lights.ItemId.Value, CompanyId = Company, ClientId = _arena, Name = "New scene", IsActive = true, CreateByUserId = "user" });
+            await ctx.SaveChangesAsync();
+        }
+
+        await ShowAsync(Play([Scene(lights)]), 0);
+
+        StringAssert.EndsWith(_service.GetProblems(_screen, 0).Single().Text, "the DMX scene has no steps");
+        _lights.Verify(l => l.FireAsync(It.IsAny<Guid>(), It.IsAny<Guid?>(), It.IsAny<int>(), It.IsAny<IReadOnlyList<SceneCue>>(), It.IsAny<IReadOnlyList<SceneCue>>()), Times.Never);
     }
 }
