@@ -806,7 +806,7 @@ public class SecurityService : ISecurityService
                 return Result<bool>.Fail("You must be an administrator or manager to perform this action!");
             }
 
-            UserProfile? user = await _userManager.FindByIdAsync(userId);
+            UserProfile? user = await FindSavedUserAsync(userId);
 
             if (user is null)
             {
@@ -821,7 +821,8 @@ public class SecurityService : ISecurityService
             // Otherwise the lockout wouldn't limit wrong current passwords (see ChangePasswordAsync).
             if (user.Id == (await GetCurrentUserIdAsync()).Data)
             {
-                return Result<bool>.Fail("You can't unlock your own account. Ask another manager, or wait 15 minutes.");
+                string who = await IsCurrentUserInRoleAsync("Admin") ? "administrator" : "manager";
+                return Result<bool>.Fail($"You can't unlock your own account. Ask another {who}, or wait 15 minutes.");
             }
 
             // Clearing LockoutEnd alone leaves AccessFailedCount non-zero, so the next single
@@ -859,11 +860,6 @@ public class SecurityService : ISecurityService
     // as a failed sign-in, and a locked account is refused before its password is looked at.
     private async Task<string?> GetCurrentPasswordErrorAsync(UserProfile user, string? currentPassword)
     {
-        if (!await ReloadTrackedUserAsync(user))
-        {
-            return "User not found!";
-        }
-
         if (!await _userManager.HasPasswordAsync(user))
         {
             return null;
@@ -901,13 +897,20 @@ public class SecurityService : ISecurityService
     }
 
     // UserManager lives as long as the open page and FindByIdAsync hands back the copy it already
-    // has, so without this a change made in another tab or session isn't seen. False when the
-    // user has been deleted.
+    // has, so a change made in another tab or session isn't seen and saving over it fails.
+    private async Task<UserProfile?> FindSavedUserAsync(string userId)
+    {
+        UserProfile? user = await _userManager.FindByIdAsync(userId);
+
+        return user is not null && await ReloadTrackedUserAsync(user) ? user : null;
+    }
+
+    // False when the user has been deleted.
     private async Task<bool> ReloadTrackedUserAsync(UserProfile user)
     {
         UserProfile? saved = await _userManager.Users
             .AsNoTracking()
-            .TagWith("The user as saved now, before checking the current password they typed")
+            .TagWith("The user as saved now, before changing their password or unlocking them")
             .TagWithCallSite()
             .FirstOrDefaultAsync(x => x.Id == user.Id);
 
@@ -939,7 +942,7 @@ public class SecurityService : ISecurityService
                 return Result<bool>.Fail("You need to be signed in to do this.");
             }
 
-            UserProfile? user = await _userManager.FindByIdAsync(userId);
+            UserProfile? user = await FindSavedUserAsync(userId);
 
             if (user is null)
             {
