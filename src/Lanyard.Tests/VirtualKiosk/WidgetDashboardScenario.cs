@@ -81,6 +81,47 @@ public class WidgetDashboardScenario : VirtualKioskScenario
         await WaitUntilAsync("the countdown to go when the game ends", TimeSpan.FromSeconds(30), () => Task.FromResult(!IsCountingDown()));
     });
 
+    // The line only a game draws is on a widget that is only there during one. The dashboard looks again by
+    // itself every 30 seconds, so one start in time could be luck, but not three.
+    [TestMethod(DisplayName = "Shows a widget as soon as a game starts, and only then")]
+    public Task OnlyDuringAGame() => RunAsync(async () =>
+    {
+        KioskProcess kiosk = StartKiosk();
+        Guid clientId = await PairAsync(kiosk);
+        string? duringGames = WidgetShowConditions.Serialize([new AutomationRuleCondition
+        {
+            ConditionType = AutomationConditionType.ClientGameStatus,
+            ParametersJson = AutomationConditionParameters.Serialize(new ClientGameStatusConditionParameters(clientId, true)),
+            IsActive = true
+        }]);
+
+        await ShowDashboardAsync(clientId,
+            new TextAreaWidget { GridX = 0, GridY = 0, GridW = 12, GridH = 4, Content = "<p>Between games</p>" },
+            new ClientZoneLaserGameStatusWidget { ClientId = clientId, ShowTimeLeft = true, GridX = 0, GridY = 4, GridW = 12, GridH = 2, ShowConditionsJson = duringGames });
+        await WaitUntilAsync("the dashboard, with nothing in front of it", TimeSpan.FromSeconds(60), () => Task.FromResult(IsShowingTheWidgets()));
+
+        // The kiosk says there's no game on while it connects.
+        await Task.Delay(TimeSpan.FromSeconds(5));
+
+        for (int game = 1; game <= 3; game++)
+        {
+            await PublishAsync(clientId, GameStatus.InGame);
+            await WaitUntilAsync($"the widget, soon after game {game} started", TimeSpan.FromSeconds(8), () => Task.FromResult(IsCountingDown()));
+
+            if (game == 1)
+            {
+                using DesktopScreenshot during = Desktop.TakeScreenshot();
+                KeepPicture(during, "The widget that is only there during a game");
+            }
+
+            await PublishAsync(clientId, GameStatus.NotStarted);
+            await WaitUntilAsync($"the widget to go, soon after game {game} ended", TimeSpan.FromSeconds(8), () => Task.FromResult(!IsCountingDown()));
+        }
+
+        using DesktopScreenshot after = Desktop.TakeScreenshot();
+        KeepPicture(after, "Gone again once the games are over");
+    });
+
     // Notes over the top half and the music under it. Pressed with the mouse only: the button that adds a
     // line to the notes, 193 across and 18 down its tile, then pause, 81 across and just above the middle.
     [TestMethod(DisplayName = "Saves notes and pauses the music from a dashboard")]

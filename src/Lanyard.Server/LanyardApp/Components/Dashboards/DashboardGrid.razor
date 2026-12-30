@@ -111,6 +111,7 @@
     private DateTime _visibilityNowUtc = DateTime.UtcNow;
     private PeriodicTimer? _visibilityTimer;
     private CancellationTokenSource? _visibilityCancellation;
+    private WidgetGameWatch? _gameWatch;
     private bool _watchingGames;
 
     private bool Fit => FitToScreen && PreviewMode;
@@ -146,6 +147,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        _gameWatch = new WidgetGameWatch(LaserGameStatusStore);
         _hiddenFeatures = await CompanyFeatures.GetHiddenFeaturesForCurrentUserAsync();
     }
 
@@ -154,6 +156,7 @@
     private async Task RefreshVisibilityAsync()
     {
         _visibilityNowUtc = DateTime.UtcNow;
+        _gameWatch?.Follow(PreviewMode ? Widgets : []);
 
         if (!PreviewMode || !AnyConditions)
         {
@@ -176,7 +179,14 @@
         _ = RecheckLoopAsync(_visibilityTimer, _visibilityCancellation.Token);
 
         LaserGameStatusStore.OnStatusUpdated += OnGameStatusUpdated;
+        LaserGameStatusStore.OnStatusRemoved += OnGameStatusRemoved;
         _watchingGames = true;
+
+        // A kiosk that dropped out since this was drawn has nothing more to say.
+        if (_gameWatch?.AnyFlipped() == true)
+        {
+            Redraw();
+        }
     }
 
     private async Task RecheckLoopAsync(PeriodicTimer timer, CancellationToken token)
@@ -203,25 +213,32 @@
         }
     }
 
-    private void OnGameStatusUpdated(Lanyard.Shared.DTO.LaserGameStatusDTO status)
-    {
-        if (!PreviewMode || !Widgets.Any(w => WidgetShowConditions.Parse(w.ShowConditionsJson).Any(c => c.ConditionType == AutomationConditionType.ClientGameStatus)))
-        {
-            return;
-        }
+    private void OnGameStatusUpdated(Lanyard.Shared.DTO.LaserGameStatusDTO status) => RedrawIfGameFlipped(status.ClientId);
 
-        _ = InvokeAsync(() =>
+    // A kiosk that disconnects isn't in a game any more.
+    private void OnGameStatusRemoved(Guid clientId) => RedrawIfGameFlipped(clientId);
+
+    // Redrawing the grid redraws every widget on it, so only when a widget could show or hide.
+    private void RedrawIfGameFlipped(Guid clientId)
+    {
+        if (_gameWatch?.HasFlipped(clientId) == true)
         {
-            _visibilityNowUtc = DateTime.UtcNow;
-            StateHasChanged();
-        });
+            Redraw();
+        }
     }
+
+    private void Redraw() => _ = InvokeAsync(() =>
+    {
+        _visibilityNowUtc = DateTime.UtcNow;
+        StateHasChanged();
+    });
 
     public void Dispose()
     {
         if (_watchingGames)
         {
             LaserGameStatusStore.OnStatusUpdated -= OnGameStatusUpdated;
+            LaserGameStatusStore.OnStatusRemoved -= OnGameStatusRemoved;
         }
 
         _visibilityCancellation?.Cancel();
