@@ -356,6 +356,95 @@ public class PartyDraftTests
     }
 
     [TestMethod]
+    [DataRow("Shoot & Slide", true)]
+    [DataRow("Laser exclusive", false)]
+    public void AnImportedHire_GoesByTheRuleForItsJustStepType(string type, bool wholeVenue)
+    {
+        PartyBooking saved = Saved();
+        DateOnly day = RotaTime.Today(DateTime.UtcNow).AddDays(30);
+        (saved.StartUtc, saved.EndUtc) = (RotaTime.ToUtc(day, new TimeOnly(12, 0)), RotaTime.ToUtc(day, new TimeOnly(14, 0)));
+        (saved.ExternalRef, saved.PartyType, saved.HireKind) = ("R1", type, PrivateHireKind.PlayOnly);
+        (saved.Room, saved.RoomSource, saved.CreateDate) = ("Party room 1", PartyRoomSource.Person, DateTime.UtcNow);
+        PartyRoomPick shoot = new(["shoot"], AnyPrivateHire: false, AllOthers: false, WholeVenue: true, []);
+        PartyRoomPick laser = new(["laser"], AnyPrivateHire: false, AllOthers: false, WholeVenue: false, ["Party room 1"]);
+        PartyRoomPick hires = new([], AnyPrivateHire: true, AllOthers: false, WholeVenue: !wholeVenue, ["Party room 1"]);
+
+        PartyDraft draft = PartyDraft.From(saved);
+        draft.UseRoomRules(RoomRules with { Rules = [shoot, laser, hires] });
+
+        Assert.AreEqual(wholeVenue, draft.IsWholeVenueByRule);
+        Assert.AreEqual(wholeVenue ? null : "Party room 1", draft.ToBooking().Room);
+        Assert.AreEqual(type, draft.ToBooking().PartyType);
+    }
+
+    [TestMethod]
+    public void MoveTo_ARoomWithTheSameNameChosenThere_IsAPersonsChoice()
+    {
+        PartyBooking saved = Saved();
+        (saved.HireKind, saved.Room, saved.RoomSource) = (PrivateHireKind.PlayOnly, "Party Room 2", PartyRoomSource.Automatic);
+        PartyDraft draft = PartyDraft.From(saved);
+        draft.MoveTo(saved.LocationId + 1);
+
+        draft.ChooseRoom("Party Room 2");
+
+        PartyBooking booking = draft.Onto(saved, PartyPart.When | PartyPart.Room).ToBooking();
+        Assert.AreEqual(("Party Room 2", PartyRoomSource.Person), (booking.Room, booking.RoomSource));
+
+        draft.MoveTo(saved.LocationId);
+        Assert.AreEqual(PartyRoomSource.Automatic, draft.ToBooking().RoomSource);
+    }
+
+    [TestMethod]
+    public void ShowsAllergies_ForAHireThatHasSome_AndStaysOnceTheyAreCleared()
+    {
+        PartyBooking saved = Saved();
+        saved.HireKind = PrivateHireKind.PlayOnly;
+        Assert.IsFalse(PartyDraft.From(saved).ShowsAllergies, "A hire with none looks as it did.");
+
+        saved.AllergyNotes = "Nuts";
+        PartyDraft draft = PartyDraft.From(saved);
+        Assert.IsTrue(draft.ShowsAllergies);
+
+        draft.Allergies = null;
+        Assert.IsTrue(draft.ShowsAllergies);
+        Assert.IsTrue(draft.IsDirty);
+
+        PartyDraft whole = draft.Onto(saved, PartyPart.Allergies | PartyPart.Notes);
+        Assert.IsTrue(whole.ShowsAllergies);
+        Assert.IsNull(whole.ToBooking().AllergyNotes);
+        Assert.AreEqual("Nuts", draft.Onto(saved, PartyPart.Contact).ToBooking().AllergyNotes, "Another card's save leaves them.");
+    }
+
+    [TestMethod]
+    public void Onto_AHireWithNoAllergyBox_KeepsAllergiesAddedSinceItWasOpened()
+    {
+        PartyBooking opened = Saved(), latest = Saved();
+        opened.HireKind = latest.HireKind = PrivateHireKind.PlayOnly;
+        latest.AllergyNotes = "Nuts";
+        PartyDraft draft = PartyDraft.From(opened);
+        draft.Notes = "Ring the bell";
+
+        PartyBooking saved = draft.Onto(latest, PartyPart.Allergies | PartyPart.Notes).ToBooking();
+
+        Assert.AreEqual(("Nuts", "Ring the bell"), (saved.AllergyNotes, saved.Notes));
+    }
+
+    [TestMethod]
+    public void ShowsAllergies_WhenAPartyWithSomeBecomesAHireOnTheForm()
+    {
+        PartyDraft draft = NewDraft();
+        draft.HireKind = PrivateHireKind.PlayOnly;
+        Assert.IsFalse(draft.ShowsAllergies);
+
+        draft.HireKind = null;
+        draft.Allergies = "Nuts";
+        draft.HireKind = PrivateHireKind.PlayOnly;
+
+        Assert.IsTrue(draft.ShowsAllergies);
+        Assert.AreEqual("Nuts", draft.ToBooking().AllergyNotes);
+    }
+
+    [TestMethod]
     public void TakesWholeVenue_CanBeAskedBeforeThereIsADate() =>
         Assert.IsFalse(PartyDraft.New(1, null, null, null).TakesWholeVenue);
 

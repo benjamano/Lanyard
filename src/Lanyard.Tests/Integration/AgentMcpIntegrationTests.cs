@@ -100,6 +100,29 @@ public class AgentMcpIntegrationTests : AgentMcpTestBase
     }
 
     [TestMethod]
+    public async Task Update_KeepsAHiresAllergies_UntilTheyAreCleared()
+    {
+        string userId = await AddUserAsync("agenthire", "Manager", AgentAccess.CanUseAiAgents);
+        await using McpClient client = await ConnectAsync((await MakeKeyAsync(userId)).Token);
+        Guid id = (await CallAsync(client, "lanyard_parties_add", NewParty())).GetProperty("id").GetGuid();
+        await CallAsync(client, "lanyard_parties_update", new { partyId = id, allergyNotes = "Egg" });
+
+        async Task<string?> UpdateAsync(object change)
+        {
+            await CallAsync(client, "lanyard_parties_update", change);
+            string? notes = null;
+            await WithDbAsync(async (ctx, _) => notes = (await ctx.PartyBookings.SingleAsync(x => x.Id == id)).AllergyNotes);
+
+            return notes;
+        }
+
+        Assert.AreEqual("Egg", await UpdateAsync(new { partyId = id, privateHireKind = "PlayOnly" }));
+        Assert.AreEqual("Egg", await UpdateAsync(new { partyId = id, notes = "Ring the bell" }));
+        Assert.AreEqual("Egg; Nuts", await UpdateAsync(new { partyId = id, addAllergy = "Nuts" }));
+        Assert.IsNull(await UpdateAsync(new { partyId = id, allergyNotes = "" }));
+    }
+
+    [TestMethod]
     public async Task Update_CanChangeTheHireKindAndClearNumbers_AndRepeatingACancelSavesNothing()
     {
         string userId = await AddUserAsync("agenteditor", "Manager", AgentAccess.CanUseAiAgents);

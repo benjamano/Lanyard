@@ -238,7 +238,7 @@
                         <FluentNumberInput TValue="int?" @bind-Value="booking.ExpectedAdults" Label="Adults" Min="0" Max="500" Width="100%" />
                     </div>
 
-                    @if (!Hire)
+                    @if (!Hire || hasHadAllergies)
                     {
                         <FluentTextArea @bind-Value="booking.AllergyNotes" Label="Allergies or dietary needs" Rows="2" Maxlength="1000" Class="party-full" />
                     }
@@ -372,7 +372,14 @@
 
     private bool Hire => booking.HireKind is not null;
 
-    private void SetHire(bool hire) => booking.HireKind = hire ? booking.HireKind ?? PrivateHireKind.LaserTagAndPlay : null;
+    // A hire is only asked about allergies when it has some. Clearing them doesn't take the box away.
+    private bool hasHadAllergies;
+
+    private void SetHire(bool hire)
+    {
+        booking.HireKind = hire ? booking.HireKind ?? PrivateHireKind.LaserTagAndPlay : null;
+        hasHadAllergies |= !string.IsNullOrWhiteSpace(booking.AllergyNotes);
+    }
 
     private string Title => IsNew ? (Hire ? "Book a private hire" : "Book a party") : existing?.DisplayName ?? "Party";
 
@@ -458,6 +465,7 @@
             existing = null;
             staffingAlert = null;
             booking = NewBooking();
+            hasHadAllergies = false;
             locationId = LocationQuery is int requested && locationOptions.Any(l => l.Id == requested)
                 ? requested
                 : scope.LocationId is int own && locationOptions.Any(l => l.Id == own)
@@ -514,6 +522,7 @@
             PaymentNotes = saved.PaymentNotes,
             UpdateDate = saved.UpdateDate
         };
+        hasHadAllergies = !string.IsNullOrWhiteSpace(saved.AllergyNotes);
 
         locationId = saved.LocationId;
 
@@ -595,6 +604,8 @@
         if (int.TryParse(value, out int id) && id != locationId)
         {
             locationId = id;
+            // The other location's rooms are different rooms, so it only has one back where it was saved.
+            booking.Room = existing?.LocationId == id ? existing.Room : null;
             await LoadLocationListsAsync();
         }
     }
@@ -631,7 +642,9 @@
 
         DateOnly day = DateOnly.FromDateTime(picked);
 
-        booking.RoomSource = PartyRooms.Normalise(booking.Room) == PartyRooms.Normalise(existing?.Room)
+        bool moved = existing is not null && existing.LocationId != location;
+
+        booking.RoomSource = !moved && PartyRooms.Normalise(booking.Room) == PartyRooms.Normalise(existing?.Room)
             ? existing?.RoomSource ?? PartyRoomSource.NotChosen
             : PartyRoomSource.Person;
 
@@ -646,6 +659,20 @@
 
         try
         {
+            // With no box to see them in, nobody here has cleared any allergies added since the form was opened.
+            if (existing is not null && Hire && !hasHadAllergies)
+            {
+                Result<PartyBooking> latest = await _partyBookingService.GetBookingAsync(scope, existing.Id);
+
+                if (!latest.IsSuccess || latest.Data is null)
+                {
+                    _toastService.ShowError(latest.Error ?? "Couldn't load the party.");
+                    return;
+                }
+
+                booking.AllergyNotes = latest.Data.AllergyNotes;
+            }
+
             Result<PartyBooking> result = await _partyBookingService.SaveBookingAsync(scope, booking, actingUser.Data);
 
             if (!result.IsSuccess || result.Data is null)

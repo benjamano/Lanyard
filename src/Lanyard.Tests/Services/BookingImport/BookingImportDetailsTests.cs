@@ -301,6 +301,12 @@ public class BookingImportDetailsTests
         Assert.IsNull(party.EatTimeUtc);
         Assert.IsNull(party.LaserTagTimeUtc);
         Assert.AreEqual("Nuts", party.AllergyNotes);
+
+        party.ContactPhone = "07700900002";
+        Result<PartyBooking> saved = await new PartyBookingService(SchedulingTestHelpers.GetFactory(_options)).SaveBookingAsync(SchedulingTestHelpers.AdminScope, party, User);
+
+        Assert.IsTrue(saved.IsSuccess, saved.Error);
+        Assert.AreEqual("Nuts", (await PartyAsync()).AllergyNotes, "Editing something else kept them.");
     }
 
     [TestMethod]
