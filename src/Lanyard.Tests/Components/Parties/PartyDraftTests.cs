@@ -430,6 +430,25 @@ public class PartyDraftTests
     }
 
     [TestMethod]
+    [DataRow(null)]
+    [DataRow(PrivateHireKind.PlayOnly)]
+    public void Onto_AllergiesNobodyTouchedOnTheForm_KeepWhatSomeoneElseAdded(PrivateHireKind? hire)
+    {
+        PartyBooking opened = Saved(), latest = Saved();
+        (opened.HireKind, latest.HireKind) = (hire, hire);
+        (opened.AllergyNotes, latest.AllergyNotes) = ("Nuts", "Nuts; Egg");
+        PartyDraft draft = PartyDraft.From(opened);
+        draft.Notes = "Ring the bell";
+
+        Assert.AreEqual("Nuts; Egg", draft.Onto(latest, PartyPart.Allergies | PartyPart.Notes).ToBooking().AllergyNotes);
+
+        draft.Allergies = null;
+        PartyDraft cleared = draft.Onto(latest, PartyPart.Allergies | PartyPart.Notes);
+        Assert.IsNull(cleared.ToBooking().AllergyNotes);
+        Assert.IsNull(cleared.Onto(latest, PartyPart.Allergies | PartyPart.Contact).ToBooking().AllergyNotes, "Still cleared after a missing phone number is filled in.");
+    }
+
+    [TestMethod]
     public void ShowsAllergies_WhenAPartyWithSomeBecomesAHireOnTheForm()
     {
         PartyDraft draft = NewDraft();

@@ -341,8 +341,8 @@ public sealed class PartyDraft
         Take(PartyPart.Times, () => (draft.Laser, draft.Eat) = (Laser, Eat));
         Take(PartyPart.Food, () => draft.Menu = Menu);
 
-        // With no box to see them in, nobody here has cleared any that were added since.
-        if (ShowsAllergies)
+        // Unless they were changed on this form, any that someone else has added since are kept.
+        if (!PartyBooking.SameAllergies(Allergies, _saved?.AllergyNotes))
         {
             Take(PartyPart.Allergies, () => (draft.Allergies, draft._hasHadAllergies) = (Allergies, draft._hasHadAllergies || _hasHadAllergies));
         }

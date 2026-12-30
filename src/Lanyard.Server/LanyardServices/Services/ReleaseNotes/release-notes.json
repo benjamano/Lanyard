@@ -1819,5 +1819,15 @@
       "Need a room and the diary say when a party is too big for a room. When you choose a room yourself, a room that's too small shows how many it holds, and you can still choose it.",
       "AI agents can look up and set how many children a room holds, and see which parties would move first."
     ]
+  },
+  {
+    "version": "1.5.9",
+    "releaseDate": "2026-12-30",
+    "summary": "Private hires keep their allergy notes.",
+    "details": [
+      "Fixed: saving a private hire removed its allergy notes. They now stay until somebody clears them, and you can see and change them on the hire.",
+      "Fixed: the form for a hire from Just Step could offer a room it couldn't have, or not let you choose one. It now offers the right rooms.",
+      "Fixed: a room picked after changing a booking's location could be lost when you saved. It's now kept."
+    ]
   }
 ]
