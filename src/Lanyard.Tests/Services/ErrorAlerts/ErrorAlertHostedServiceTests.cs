@@ -179,17 +179,23 @@ public class ErrorAlertHostedServiceTests
         Assert.HasCount(1, harness.Sent);
     }
 
-    // WebPushSender forgets a phone after five failures in a row, so an alert mustn't hammer it.
+    // The sender answers (0, 0, 0) when the database fails while it looks up the devices.
     [TestMethod]
-    public async Task IfThePhoneCouldNotBeReached_ItStillWaitsOutTheQuietPeriod()
+    [DataRow(0, DisplayName = "No devices were found")]
+    [DataRow(1, DisplayName = "The phone couldn't be reached")]
+    public async Task IfTheAlertReachedNobody_ItTriesAgain_WithoutWaitingOutTheQuietPeriod(int devices)
     {
         Harness harness = await BuildAsync();
-        harness.Summary = new PushSendSummary(1, 0, 0);
+        harness.Summary = new PushSendSummary(devices, 0, 0);
         harness.LogErrors(3);
+        Assert.IsFalse(await harness.Alerts.CheckAsync());
 
-        await harness.Alerts.CheckAsync();
-        await harness.Alerts.CheckAsync();
+        harness.Summary = new PushSendSummary(1, 1, 0);
+        Assert.IsTrue(await harness.Alerts.CheckAsync());
+        Assert.IsFalse(await harness.Alerts.CheckAsync());
+        Assert.HasCount(2, harness.Sent);
 
-        Assert.HasCount(1, harness.Sent);
+        // Or trying again could make WebPushSender forget the phone.
+        Assert.IsFalse(harness.Sent[0].Content.FailuresCountAgainstDevice);
     }
 }

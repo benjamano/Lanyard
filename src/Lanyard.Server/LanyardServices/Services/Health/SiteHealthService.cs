@@ -79,7 +79,7 @@ public class SiteHealthService(
             }
             else if (error is not null)
             {
-                _logger.LogWarning(error, "The site isn't healthy: the database didn't answer");
+                _logger.LogWarning(error, "The site isn't healthy: the database check failed");
             }
             else
             {

@@ -72,7 +72,7 @@ public class ErrorAlertHostedService(
         }
     }
 
-    /// <summary>Sends an alert if one is due. Returns whether it did.</summary>
+    /// <summary>Sends an alert if one is due. Returns whether it reached anyone.</summary>
     public async Task<bool> CheckAsync(CancellationToken cancellationToken = default)
     {
         DateTimeOffset now = _timeProvider.GetUtcNow();
@@ -96,10 +96,6 @@ public class ErrorAlertHostedService(
         {
             List<string> adminIds = await GetPlatformAdminIdsAsync(cancellationToken);
 
-            // Before sending, and whether or not it arrives: a phone is forgotten after five failed
-            // pushes in a row (WebPushSender), so trying every half minute could lose it for good.
-            _lastAlert = now;
-
             using IServiceScope scope = _scopeFactory.CreateScope();
             IPushSender sender = scope.ServiceProvider.GetRequiredService<IPushSender>();
             PushContent content = BuildAlert(errors);
@@ -110,15 +106,18 @@ public class ErrorAlertHostedService(
                 delivered += (await sender.SendToUserAsync(adminId, content, cancellationToken: cancellationToken)).Delivered;
             }
 
+            // The quiet period only starts once somebody has been told. Until then every check tries
+            // again: the sender reports a database that failed half way the same as having no devices.
             if (delivered == 0)
             {
                 _logger.LogWarning("{Count} errors logged in {Window}, but the alert reached nobody: {Admins} platform admins, push configured: {IsConfigured}",
                     errors.Count, _options.Window, adminIds.Count, sender.IsConfigured);
+
+                return false;
             }
-            else
-            {
-                _logger.LogInformation("{Count} errors logged in {Window}; alert sent to {Delivered} devices", errors.Count, _options.Window, delivered);
-            }
+
+            _lastAlert = now;
+            _logger.LogInformation("{Count} errors logged in {Window}; alert sent to {Delivered} devices", errors.Count, _options.Window, delivered);
 
             return true;
         }
@@ -140,8 +139,10 @@ public class ErrorAlertHostedService(
     {
         await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync(cancellationToken);
 
+        // Locked accounts are left in: five wrong passwords lock one for a quarter of an hour, so
+        // leaving them out would let anybody who knows a username silence the alerts.
         return await (
-                from userRole in ctx.UserRoles
+                from userRole in ctx.UserRoles.AsNoTracking()
                 join role in ctx.Roles on userRole.RoleId equals role.Id
                 where role.Name == LanyardRoles.PlatformAdmin
                     && role.IsActive
@@ -169,6 +170,9 @@ public class ErrorAlertHostedService(
             body += $" Most common: {errors.MostCommon}.";
         }
 
-        return new PushContent(title, body, "/", "server-errors", PushMessageUrgency.High, TimeSpan.FromHours(12));
+        return new PushContent(title, body, "/", "server-errors", PushMessageUrgency.High, TimeSpan.FromHours(12))
+        {
+            FailuresCountAgainstDevice = false
+        };
     }
 }
