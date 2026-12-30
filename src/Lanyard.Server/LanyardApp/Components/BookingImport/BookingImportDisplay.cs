@@ -83,6 +83,14 @@ public static class BookingImportDisplay
     public static string? Problems(BookingImportRunView run) =>
         string.Join(" ", new[] { run.Error, run.SessionsError }.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct()) is { Length: > 0 } text ? text : null;
 
+    // What Run now says when it's done.
+    public static (BookingImportTone Tone, string Text) Finished(BookingImportRunView run) => run.Status switch
+    {
+        BookingImportRunStatus.PartialSuccess => (BookingImportTone.Caution, $"Import partly finished: {Counts(run)}. {Problems(run)}".TrimEnd()),
+        BookingImportRunStatus.Success or BookingImportRunStatus.NoChanges => (BookingImportTone.Positive, $"Import finished: {Counts(run)}."),
+        _ => (BookingImportTone.Negative, $"Import {StatusLabel(run.Status).ToLowerInvariant()}: {Problems(run)}")
+    };
+
     // "2 minutes ago" style relative time for the most recent run.
     public static string Ago(TimeSpan elapsed)
     {
