@@ -1829,14 +1829,5 @@
       "Fixed: the form for a hire from Just Step could offer a room it couldn't have, or not let you choose one. It now offers the right rooms.",
       "Fixed: a room picked after changing a booking's location could be lost when you saved. It's now kept."
     ]
-  },
-  {
-    "version": "1.5.10",
-    "releaseDate": "2026-12-30",
-    "summary": "The Hall of Fame updates as soon as a game ends.",
-    "details": [
-      "The Hall of Fame widget shows a finished game straight away, instead of up to a minute later. Its scores and the Arena screen's also change as soon as you rename a gun.",
-      "Fixed: in summer, the Hall of Fame's day, week and month started at 1am. They now start at midnight."
-    ]
   }
 ]
