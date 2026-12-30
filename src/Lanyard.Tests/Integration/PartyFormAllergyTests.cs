@@ -15,7 +15,11 @@ public class PartyFormAllergyTests
     private static CustomWebApplicationFactory _factory = null!;
 
     [ClassInitialize]
-    public static void Start(TestContext _) => _factory = new CustomWebApplicationFactory();
+    public static void Start(TestContext _)
+    {
+        _factory = new CustomWebApplicationFactory();
+        _factory.CreateClient();
+    }
 
     [ClassCleanup]
     public static void Stop() => _factory.Dispose();
