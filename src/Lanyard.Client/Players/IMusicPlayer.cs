@@ -5,9 +5,6 @@ public interface IMusicPlayer
 {
     event Action<PlaybackState>? PlaybackStateChanged;
     event Action<Guid>? PlayingSongChanged;
-    event Action<int>? PlayerVolumeChanged;
-    event Action<Guid>? PlaylistChanged;
-    event Action<List<Guid>?>? QueueChanged;
 
     /// <summary>
     /// Raised when a track finishes on its own. The server owns the queue, repeat and shuffle
@@ -42,9 +39,9 @@ public interface IMusicPlayer
     Task<Result<bool>> SetVolumeAsync(int volume);
     Task<Result<int>> GetVolumeAsync();
 
-    Task UpdateServerPlaybackStatus();
-    Task UpdateServerCurrentPlayingSong();
-    Task SendServerCurrentVolume();
-    Task SendServerCurrentPlaylist();
-    Task SendServerCurrentQueue();
+    /// <summary>What the music is doing now, for a server that may know nothing about this kiosk yet.</summary>
+    MusicStatus GetStatus();
 }
+
+/// <summary>The song and playlist are Guid.Empty when there isn't one.</summary>
+public sealed record MusicStatus(PlaybackState State, List<Guid> Queue, int Volume, Guid SongId, Guid PlaylistId);

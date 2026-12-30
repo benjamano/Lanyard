@@ -12,9 +12,6 @@ public class MusicPlayer : IMusicPlayer, IDisposable
 
     public event Action<PlaybackState>? PlaybackStateChanged;
     public event Action<Guid>? PlayingSongChanged;
-    public event Action<int>? PlayerVolumeChanged;
-    public event Action<Guid>? PlaylistChanged;
-    public event Action<List<Guid>?>? QueueChanged;
     public event Action? SongEnded;
 
     private WaveOutEvent? _player;
@@ -479,7 +476,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
         }
     }
 
-    public Task UpdateServerPlaybackStatus()
+    private Task UpdateServerPlaybackStatus()
     {
         PlaybackState state = GetPlaybackStatus().IsSuccess ? GetPlaybackStatus().Data! : PlaybackState.Stopped;
 
@@ -488,7 +485,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
         return Task.CompletedTask;
     }
 
-    public Task UpdateServerCurrentPlayingSong()
+    private Task UpdateServerCurrentPlayingSong()
     {
         Guid? songId = GetCurrentSongId().IsSuccess ? GetCurrentSongId().Data : null;
 
@@ -497,37 +494,20 @@ public class MusicPlayer : IMusicPlayer, IDisposable
         return Task.CompletedTask;
     }
 
-    public Task SendServerCurrentVolume()
+    public MusicStatus GetStatus()
     {
-        int volume = GetVolumeAsync().Result.Data;
+        // Loads replace both while this runs, so take one copy of each.
+        Dictionary<Guid, Guid> queue = SongAndPlaylistQueue;
+        Guid songId = QueueIndex;
 
-        PlayerVolumeChanged?.Invoke(volume);
+        bool queued = queue.TryGetValue(songId, out Guid playlistId);
 
-        return Task.CompletedTask;
-    }
-
-    public Task SendServerCurrentPlaylist()
-    {
-        Guid? currentPlaylistId = QueueIndex != Guid.Empty && SongAndPlaylistQueue.ContainsKey(QueueIndex) ? SongAndPlaylistQueue[QueueIndex] : null;
-
-        PlaylistChanged?.Invoke(currentPlaylistId ?? Guid.Empty);
-
-        return Task.CompletedTask;
-    }
-
-    public async Task SendServerCurrentQueue()
-    {
-        if (SongAndPlaylistQueue.Count == 0)
-        {
-            _logger.LogInformation("No songs in queue to send to server.");
-            return;
-        }
-
-        List<Guid> songIds = SongAndPlaylistQueue.Keys.ToList();
-
-        QueueChanged?.Invoke(songIds);
-
-        _logger.LogInformation("Sending current song queue to server: {SongIds}", string.Join(", ", songIds));
+        return new MusicStatus(
+            _player?.PlaybackState ?? PlaybackState.Stopped,
+            [.. queue.Keys],
+            _gain.BaseVolume,
+            queued ? songId : Guid.Empty,
+            queued ? playlistId : Guid.Empty);
     }
 
     public void Dispose()

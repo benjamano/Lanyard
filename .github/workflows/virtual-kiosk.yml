@@ -88,6 +88,7 @@ jobs:
     env:
       LANYARD_VIRTUAL_KIOSK_CLIENT: ${{ github.workspace }}\publish
       LANYARD_VIRTUAL_KIOSK_OUTPUT: ${{ github.workspace }}\virtual-kiosk
+      LANYARD_VIRTUAL_KIOSK_STUCK_DRIVER: ${{ github.workspace }}\stuck-driver
       LANYARD_TEST_POSTGRES: Host=127.0.0.1;Port=5432;Username=postgres;Password=root;Database=postgres
     steps:
       - uses: actions/checkout@v4
@@ -103,6 +104,12 @@ jobs:
 
       - name: Build the server and the scenarios
         run: dotnet build src/Lanyard.Tests/Lanyard.Tests.csproj -c Release
+
+      - name: Build a lighting driver that never answers
+        shell: bash
+        run: |
+          mkdir -p stuck-driver
+          gcc -shared -O2 -o stuck-driver/FTD2XX.DLL .github/scripts/virtual-kiosk/stuck-lighting-driver.c
 
       # After the builds, by which time Windows has finished starting and shown any notices it has.
       - name: Make this machine a venue PC
