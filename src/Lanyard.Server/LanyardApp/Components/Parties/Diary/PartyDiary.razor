@@ -165,13 +165,13 @@
         <PartyBook Scope="@_scope" Draft="@_draft" Locations="@_locations" OnChanged="@DraftChangedAsync" OnBooked="@Booked"
                    OnClose="@(() => _navigationManager.NavigateTo(Href(_date, PartyDiaryView.Day, _draft.LocationId)))" />
     }
-    else if (_scope is not null && _picked is not null && _range?.Day(_date) is WhatsOnDay pickedDay)
+    else if (_scope is not null && _picked is not null && ShownDay is WhatsOnDay pickedDay)
     {
         <PartyPeek Scope="@_scope" Item="@_picked" Items="@pickedDay.Items" Rooms="@PartyDiaryLayout.AllRooms(_rooms, pickedDay.Items)" Holds="@_holds" OnClose="@ClosePanel" OnChanged="@LoadAsync" />
     }
-    else if (_showStaff && _range?.Day(_date) is WhatsOnDay staffDay)
+    else if (_showStaff && ShownDay is WhatsOnDay staffDay)
     {
-        <PartyPanel Title="Staff on" Subtitle="@_date.ToString("dddd d MMMM", RotaFormat.Uk)" OnClose="@ClosePanel">
+        <PartyPanel Title="Staff on" Subtitle="@staffDay.Date.ToString("dddd d MMMM", RotaFormat.Uk)" OnClose="@ClosePanel">
             <PartyDayStaff Staff="@staffDay.Staff" />
         </PartyPanel>
     }
@@ -269,9 +269,14 @@
 
     private bool Filtered => _includeCancelled || (_view == PartyDiaryView.List && (_past || _payment != AnyPayment));
 
-    private int StaffCount => _view == PartyDiaryView.Day ? _range?.Day(_date)?.Staff.Select(x => x.UserId).Distinct().Count() ?? 0 : 0;
+    private int StaffCount => ShownDay?.Staff.Select(x => x.UserId).Distinct().Count() ?? 0;
 
-    private int? NowMinute => _date == RotaTime.Today(DateTime.UtcNow) ? TimelineLayout.MinutesOn(DateTime.UtcNow, _date) : null;
+    // The day on screen, which is the one before _date while that loads.
+    private WhatsOnDay? ShownDay => _day is null ? null : _range?.Day(_day.Date);
+
+    private int? NowMinute => _day is null ? null : MinuteNow(_day.Date);
+
+    private static int? MinuteNow(DateOnly date) => date == RotaTime.Today(DateTime.UtcNow) ? TimelineLayout.MinutesOn(DateTime.UtcNow, date) : null;
 
     private string SettingsHref => _locationId is int id ? $"/manage/parties/settings?location={id}" : "/manage/parties/settings";
 
@@ -464,9 +469,18 @@
         BuildDay();
     }
 
-    private void BuildDay() => _day = _view == PartyDiaryView.Day && _range?.Day(_date) is WhatsOnDay day
-        ? PartyDiaryLayout.Build(_date, _draft?.Date == _date && _draft.ToItem() is WhatsOnItem draft ? [.. day.Items, draft] : day.Items, _rooms, NowMinute, _date < RotaTime.Today(DateTime.UtcNow))
-        : null;
+    private void BuildDay()
+    {
+        if (_view != PartyDiaryView.Day)
+        {
+            _day = null;
+        }
+        // Until this day has loaded, the one before stays.
+        else if (_range?.Day(_date) is WhatsOnDay day)
+        {
+            _day = PartyDiaryLayout.Build(_date, _draft?.Date == _date && _draft.ToItem() is WhatsOnItem draft ? [.. day.Items, draft] : day.Items, _rooms, MinuteNow(_date), _date < RotaTime.Today(DateTime.UtcNow));
+        }
+    }
 
     private async Task TickAsync()
     {

@@ -27,37 +27,41 @@ namespace Lanyard.Tests.Integration;
 public class PartyDiaryPageTests
 {
     private const int LocationId = 1;
-    private static readonly DateOnly Saturday = new(2027, 2, 6);
-    private static readonly DateOnly Sunday = new(2027, 2, 7);
+
+    // At least a week ahead: a day that's over has no free spaces, and today is drawn differently.
+    private static readonly DateOnly Saturday = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(13 - (int)DateTime.UtcNow.DayOfWeek);
+    private static readonly DateOnly Sunday = Saturday.AddDays(1);
+    private static readonly string SaturdayText = Saturday.ToString("yyyy-MM-dd");
+    private static readonly string SundayText = Sunday.ToString("yyyy-MM-dd");
 
     [TestMethod]
     public async Task FreeSpaces_AreForTheDayShown_WhileTheNextOneLoads()
     {
         TaskCompletionSource loads = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using WebApplicationFactory<Program> app = App("manage/parties?date=2027-02-06", loads);
+        await using WebApplicationFactory<Program> app = App($"manage/parties?date={SaturdayText}", loads);
         await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
         await using HtmlRenderer renderer = new(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
         (HtmlRootComponent root, _) = await ShowAsync(renderer, booking: false);
-        CollectionAssert.AreEqual(new[] { "2027-02-06" }, await GapDatesAsync(renderer, root));
+        CollectionAssert.AreEqual(new[] { SaturdayText }, await GapDatesAsync(renderer, root));
 
-        await renderer.Dispatcher.InvokeAsync(() => scope.ServiceProvider.GetRequiredService<NavigationManager>().NavigateTo("/manage/parties?date=2027-02-07"));
-        CollectionAssert.AreEqual(new[] { "2027-02-06" }, await GapDatesAsync(renderer, root));
+        await renderer.Dispatcher.InvokeAsync(() => scope.ServiceProvider.GetRequiredService<NavigationManager>().NavigateTo($"/manage/parties?date={SundayText}"));
+        CollectionAssert.AreEqual(new[] { SaturdayText }, await GapDatesAsync(renderer, root));
 
         loads.SetResult();
 
-        for (int i = 0; i < 100 && !(await GapDatesAsync(renderer, root)).Contains("2027-02-07"); i++)
+        for (int i = 0; i < 100 && !(await GapDatesAsync(renderer, root)).Contains(SundayText); i++)
         {
             await Task.Delay(20);
         }
 
-        CollectionAssert.AreEqual(new[] { "2027-02-07" }, await GapDatesAsync(renderer, root));
+        CollectionAssert.AreEqual(new[] { SundayText }, await GapDatesAsync(renderer, root));
     }
 
     [TestMethod]
     public async Task ASpaceChosenForABooking_IsOnTheDayShown_WhileTheNextOneLoads()
     {
         TaskCompletionSource loads = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using WebApplicationFactory<Program> app = App("manage/parties/new?date=2027-02-06", loads);
+        await using WebApplicationFactory<Program> app = App($"manage/parties/new?date={SaturdayText}", loads);
         await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
         await using HtmlRenderer renderer = new(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
         (_, PartyDiary page) = await ShowAsync(renderer, booking: true);
@@ -82,7 +86,58 @@ public class PartyDiaryPageTests
         Assert.AreEqual(Saturday, day.Date);
     }
 
-    private static MethodInfo Private(string name) => typeof(PartyDiary).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Instance)!;
+    [TestMethod]
+    public async Task APartyOpened_ShowsOnTheDayShown_WhileTheNextOneLoads()
+    {
+        TaskCompletionSource loads = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        WhatsOnItem party = SaturdayParty();
+        await using WebApplicationFactory<Program> app = App($"manage/parties?date={SaturdayText}", loads, party);
+        await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
+        await using HtmlRenderer renderer = new(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+        (HtmlRootComponent root, PartyDiary page) = await ShowAsync(renderer, booking: false);
+        await renderer.Dispatcher.InvokeAsync(() => scope.ServiceProvider.GetRequiredService<NavigationManager>().NavigateTo($"/manage/parties?date={SundayText}"));
+
+        string html = await renderer.Dispatcher.InvokeAsync(() =>
+        {
+            Private("Open").Invoke(page, [party]);
+            Private("StateHasChanged", typeof(ComponentBase)).Invoke(page, []);
+            return root.ToHtmlString();
+        });
+
+        StringAssert.Contains(html, "<aside");
+        loads.SetResult();
+    }
+
+    [TestMethod]
+    public async Task ChangingTheForm_LeavesTheDayShown_WhileTheNextOneLoads()
+    {
+        TaskCompletionSource loads = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using WebApplicationFactory<Program> app = App($"manage/parties/new?date={SaturdayText}", loads);
+        await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
+        await using HtmlRenderer renderer = new(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+        (_, PartyDiary page) = await ShowAsync(renderer, booking: true);
+        FieldInfo shown = typeof(PartyDiary).GetField("_day", BindingFlags.NonPublic | BindingFlags.Instance)!;
+
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            Task stepping = (Task)Private("ShowAsync").Invoke(page, [Sunday])!;
+            await (Task)Private("DraftChangedAsync").Invoke(page, [])!;
+            Assert.AreEqual(Saturday, ((PartyDiaryLayout.Day?)shown.GetValue(page))?.Date);
+
+            loads.SetResult();
+            await stepping;
+            Assert.AreEqual(Sunday, ((PartyDiaryLayout.Day?)shown.GetValue(page))?.Date);
+        });
+    }
+
+    private static MethodInfo Private(string name, Type? on = null) => (on ?? typeof(PartyDiary)).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Instance)!;
+
+    private static WhatsOnItem SaturdayParty()
+    {
+        DateTime start = DateTime.SpecifyKind(Saturday.ToDateTime(new TimeOnly(13, 0)), DateTimeKind.Utc);
+
+        return new WhatsOnItem { Kind = WhatsOnKind.Party, Id = Guid.NewGuid(), Title = "A party", Href = "/manage/parties", StartUtc = start, EndUtc = start.AddHours(2) };
+    }
 
     private static async Task<(HtmlRootComponent Root, PartyDiary Page)> ShowAsync(HtmlRenderer renderer, bool booking)
     {
@@ -112,7 +167,7 @@ public class PartyDiaryPageTests
     }
 
     // Saturday loads at once and Sunday when the test says.
-    private static WebApplicationFactory<Program> App(string address, TaskCompletionSource sundayLoads)
+    private static WebApplicationFactory<Program> App(string address, TaskCompletionSource sundayLoads, params WhatsOnItem[] saturday)
     {
         LocationScope scope = SchedulingTestHelpers.AdminScope;
         Mock<ICurrentLocationContext> context = new();
@@ -131,7 +186,7 @@ public class PartyDiaryPageTests
                     await sundayLoads.Task;
                 }
 
-                return Result<WhatsOnRange>.Ok(new WhatsOnRange(LocationId, from, to, [new WhatsOnDay(from, [], [], WhatsOnTotals.Empty)], []));
+                return Result<WhatsOnRange>.Ok(new WhatsOnRange(LocationId, from, to, [new WhatsOnDay(from, from == Saturday ? [.. saturday] : [], [], WhatsOnTotals.Empty)], []));
             });
 
         return new CustomWebApplicationFactory().WithWebHostBuilder(host => host.ConfigureTestServices(services =>
