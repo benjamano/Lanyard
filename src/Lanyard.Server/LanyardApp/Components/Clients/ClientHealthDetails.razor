@@ -60,7 +60,7 @@ else
                 <dd>@KioskHealthDisplay.Bytes(_snapshot.SystemDriveFreeBytes) of @KioskHealthDisplay.Bytes(_snapshot.SystemDriveTotalBytes)</dd>
 
                 <dt>DMX</dt>
-                <dd>@(!_snapshot.DmxConfigured ? "Not used" : _snapshot.DmxOpen ? "Device open" : "Device not open")</dd>
+                <dd>@(!_snapshot.DmxConfigured ? "Not used" : _snapshot.DmxOpen ? "Device open" : "Device not sending")</dd>
 
                 <dt>Preferred audio device</dt>
                 <dd>@(_snapshot.PreferredAudioDevicePresent switch { null => "None set", true => "Connected", false => "Missing" })</dd>
