@@ -46,11 +46,7 @@ public sealed class ArenaScreenDirector
     private DateTime? _idleSinceUtc;
     private DateTime? _lastPlayedUtc;
 
-    // The clock: the last time left the kiosk reported, and when that figure first arrived. Score
-    // updates between two time reports repeat the old figure, so those mustn't restart it.
-    private int _reportedSeconds;
-    private DateTime _reportedUtc;
-    private int _shownSeconds;
+    private readonly LaserGameClock _clock = new();
 
     /// <summary>
     /// Pass the director this one takes over from (the widget was pointed at another kiosk), so its
@@ -68,7 +64,7 @@ public sealed class ArenaScreenDirector
 
         // The end of one game and the start of the next can both be missed while the kiosk is away.
         bool missedAnEnd = (_disconnected || receivedUtc - _lastUpdateUtc >= StaleAfter)
-            && _timed && status.TimeRemainingSeconds > SecondsLeft(receivedUtc) + 2;
+            && _timed && _clock.IsLaterThanShown(status.TimeRemainingSeconds, receivedUtc);
 
         _status = status;
         _disconnected = false;
@@ -82,11 +78,11 @@ public sealed class ArenaScreenDirector
                     _game++;
                     _total = 0;
                     _timed = false;
-                    StartClock(status.TimeRemainingSeconds, receivedUtc);
+                    _clock.Restart(status.TimeRemainingSeconds, receivedUtc);
                 }
-                else if (status.TimeRemainingSeconds != _reportedSeconds)
+                else
                 {
-                    SetClock(status.TimeRemainingSeconds, receivedUtc);
+                    _clock.Report(status.TimeRemainingSeconds, receivedUtc);
                 }
 
                 // Only from a game in progress: once it's over the kiosk clears the time left, and the length may be the next game's.
@@ -118,34 +114,6 @@ public sealed class ArenaScreenDirector
 
     /// <summary>The kiosk has gone: what it last sent stays up as out of date, then is dropped.</summary>
     public void Disconnect() => _disconnected = true;
-
-    private void StartClock(int seconds, DateTime nowUtc)
-    {
-        _reportedSeconds = seconds;
-        _reportedUtc = nowUtc;
-        _shownSeconds = int.MaxValue;
-    }
-
-    private void SetClock(int seconds, DateTime nowUtc)
-    {
-        // A report a second or two above what's showing is only the two clocks being out of step; a
-        // bigger jump means the time really changed.
-        if (seconds > SecondsLeft(nowUtc) + 2)
-        {
-            _shownSeconds = int.MaxValue;
-        }
-
-        _reportedSeconds = seconds;
-        _reportedUtc = nowUtc;
-    }
-
-    private int SecondsLeft(DateTime nowUtc)
-    {
-        int left = Math.Max(0, _reportedSeconds - (int)Math.Max(0, (nowUtc - _reportedUtc).TotalSeconds));
-
-        // Never backwards: a clock that goes 12, 11, 12 looks broken.
-        return Math.Min(left, _shownSeconds);
-    }
 
     private bool GivenUp(DateTime nowUtc) => nowUtc - _lastUpdateUtc >= GiveUpAfter;
 
@@ -214,7 +182,7 @@ public sealed class ArenaScreenDirector
 
         if (playing)
         {
-            _shownSeconds = SecondsLeft(nowUtc);
+            _clock.Show(nowUtc);
         }
 
         // A live game is only solo if its mode says so, as one team can simply have scored first. Once
@@ -227,7 +195,7 @@ public sealed class ArenaScreenDirector
         int red = status.PlayerScores.Where(x => x.Team == Team.Red).Sum(x => x.Score);
         int green = status.PlayerScores.Where(x => x.Team == Team.Green).Sum(x => x.Score);
         (string? winner, string result) = Winner(solo, players, red, green);
-        int time = _shownSeconds == int.MaxValue ? 0 : _shownSeconds;
+        int time = _clock.Shown;
 
         return view with
         {

@@ -185,14 +185,11 @@
 
     private LaserGameStatusDTO? _gameStatus = null;
 
-    // The status object comes from the shared LaserGameStatusStore and is the same instance
-    // every widget in every circuit sees. This widget used to count it down in place
-    // (TimeRemainingSeconds--), so with N dashboards showing it the shared countdown dropped
-    // N seconds per second. The remaining time is now derived per widget from the kiosk's
-    // last report and never written back.
+    // The status store works this out, so this widget shows the same time on every dashboard.
     private int _displayedTimeRemainingSeconds;
 
-    private readonly System.Timers.Timer _progressBarTimer = new(1000);
+    // Often, so each second is drawn as it changes. Only a new figure is drawn.
+    private readonly System.Timers.Timer _progressBarTimer = new(100);
 
     // The kiosk sends a status message for every hit and score change; painting each one is
     // what made busy games sluggish. Updates are applied immediately, renders at most ~10/s.
@@ -202,7 +199,7 @@
     {
         _renderCoalescer = new RenderCoalescer(() => InvokeAsync(StateHasChanged));
 
-        LaserGameStatusStore.OnStatusUpdated += OnLaserGameStatusChanged;
+        LaserGameStatusStore.OnStatusUpdated += HandleStatusUpdated;
         LaserGameStatusStore.OnGameRecorded += OnGameRecorded;
 
         if (Widget.ClientId != null && Widget.ClientId != Guid.Empty)
@@ -210,33 +207,37 @@
             await GetCurrentGameStatusAsync();
         }
 
-        _progressBarTimer.Elapsed += async (sender, e) =>
-        {
-            if (_gameStatus != null && _gameStatus.Status == GameStatus.InGame)
-            {
-                RefreshDisplayedTimeRemaining();
-
-                if (_displayedTimeRemainingSeconds <= 0)
-                {
-                    _progressBarTimer.Stop();
-                }
-
-                await InvokeAsync(StateHasChanged);
-            }
-        };
+        _progressBarTimer.Elapsed += (_, _) => _ = InvokeAsync(Tick);
     }
 
-    private void RefreshDisplayedTimeRemaining()
+    private void Tick()
     {
-        if (_gameStatus is null)
+        if (_disposed || _gameStatus?.Status != GameStatus.InGame)
         {
-            _displayedTimeRemainingSeconds = 0;
             return;
         }
 
-        double elapsedSinceReport = Math.Max(0, (DateTime.UtcNow - _gameStatus.LastUpdateUtc).TotalSeconds);
+        bool changed = RefreshDisplayedTimeRemaining();
 
-        _displayedTimeRemainingSeconds = Math.Max(0, _gameStatus.TimeRemainingSeconds - (int)Math.Floor(elapsedSinceReport));
+        if (_displayedTimeRemainingSeconds == 0)
+        {
+            // The next status starts it again.
+            _progressBarTimer.Stop();
+        }
+
+        if (changed)
+        {
+            StateHasChanged();
+        }
+    }
+
+    // True if the figure changed.
+    private bool RefreshDisplayedTimeRemaining()
+    {
+        int before = _displayedTimeRemainingSeconds;
+        _displayedTimeRemainingSeconds = _gameStatus is null ? 0 : LaserGameStatusStore.GetSecondsLeft(_gameStatus.ClientId);
+
+        return _displayedTimeRemainingSeconds != before;
     }
 
     protected override async Task OnParametersSetAsync()
@@ -382,8 +383,24 @@
         }
     }
 
+    private bool _disposed;
+
+    // Raised on the hub's thread.
+    private void HandleStatusUpdated(LaserGameStatusDTO status)
+    {
+        if (status.ClientId == Widget.ClientId)
+        {
+            _ = InvokeAsync(() => OnLaserGameStatusChanged(status));
+        }
+    }
+
     private void OnLaserGameStatusChanged(LaserGameStatusDTO status)
     {
+        if (_disposed)
+        {
+            return;
+        }
+
         if (status.ClientId == Widget.ClientId)
         {
             _gameStatus = status;
@@ -414,7 +431,8 @@
 
     public void Dispose()
     {
-        LaserGameStatusStore.OnStatusUpdated -= OnLaserGameStatusChanged;
+        _disposed = true;
+        LaserGameStatusStore.OnStatusUpdated -= HandleStatusUpdated;
         LaserGameStatusStore.OnGameRecorded -= OnGameRecorded;
         _progressBarTimer.Dispose();
         _renderCoalescer?.Dispose();
