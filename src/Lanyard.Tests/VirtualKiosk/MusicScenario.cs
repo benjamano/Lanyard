@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Lanyard.Application.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using NAudio.Wave;
 
 namespace Lanyard.Tests.VirtualKiosk;
 
