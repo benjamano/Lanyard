@@ -1,9 +1,11 @@
+@using Lanyard.App.Components.Dashboards
 @using Lanyard.Application.Services.MusicScheduling
 @using System.Globalization
 
 @implements IDisposable
 
 @inject IMusicScheduleEngine _musicScheduleEngine
+@inject WidgetPressCheck PressCheck
 
 @* Where a kiosk is in its location's music schedule. Renders nothing for a kiosk that doesn't
    follow a schedule that's switched on. *@
@@ -40,6 +42,9 @@
 
     [CascadingParameter]
     public KioskWidgetAccess? Access { get; set; }
+
+    [CascadingParameter]
+    public KioskScreen? Kiosk { get; set; }
 
     private MusicScheduleKioskStatus? status;
     private Guid? loadedClientId;
@@ -116,7 +121,7 @@
 
     private async Task ResumeAsync()
     {
-        if (ClientId is not Guid clientId || !await Access.AllowsAsync())
+        if (ClientId is not Guid clientId || !await PressCheck.AllowsPressAsync(Kiosk) || !await Access.AllowsAsync())
         {
             return;
         }

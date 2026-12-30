@@ -19,7 +19,13 @@ namespace Lanyard.Tests.VirtualKiosk;
 public class WidgetDashboardScenario : VirtualKioskScenario
 {
     [TestMethod(DisplayName = "Starts a show from a button on a dashboard")]
-    public Task Button() => RunAsync(async () =>
+    public Task Button() => PressAsync(afterNewServer: false);
+
+    // The page keeps the token its window was opened with, and the new server has to take it.
+    [TestMethod(DisplayName = "New server released: a button on a dashboard still starts its show")]
+    public Task ButtonAfterANewServer() => PressAsync(afterNewServer: true);
+
+    private Task PressAsync(bool afterNewServer) => RunAsync(async () =>
     {
         KioskProcess kiosk = StartKiosk();
         Guid clientId = await PairAsync(kiosk);
@@ -41,6 +47,15 @@ public class WidgetDashboardScenario : VirtualKioskScenario
             new DigitalClockWidget { GridX = 0, GridY = 4, GridW = 12, GridH = 2, Is24HourFormat = true });
 
         await WaitUntilAsync("the dashboard, with nothing in front of it", TimeSpan.FromSeconds(60), () => Task.FromResult(IsShowingTheWidgets()));
+
+        if (afterNewServer)
+        {
+            await ReleaseNewServerAsync(away: TimeSpan.FromSeconds(15));
+            await WaitUntilConnectedAsync(clientId);
+            await WaitUntilAsync("the dashboard to be on the new server", TimeSpan.FromSeconds(60),
+                () => Task.FromResult(Server.Services.GetRequiredService<IProjectionProgramRunnerService>().GetRunningState(clientId, 0) is not null));
+            await WaitUntilAsync("the dashboard to be drawn again", TimeSpan.FromSeconds(60), () => Task.FromResult(IsShowingTheWidgets()));
+        }
 
         // The page is drawn before it can be pressed.
         await Task.Delay(TimeSpan.FromSeconds(5));

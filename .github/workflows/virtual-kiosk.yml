@@ -61,6 +61,7 @@ on:
       - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderClientZoneLaserGameStatusWidget*'
       - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderMusicTimelineWidget*'
       - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/RenderButtonWidget*'
+      - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/WidgetPressCheck.cs'
       - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/DashboardGrid*'
       - 'src/Lanyard.Server/LanyardApp/Components/Home/DigitalClock.razor'
       - 'src/Lanyard.Server/LanyardApp/Components/UI/LyWidget.razor'

@@ -3,6 +3,7 @@
 @inject IProjectionProgramService ProjectionProgramService
 @inject IProjectionProgramRunnerService ProgramRunner
 @inject IClientService ClientService
+@inject WidgetPressCheck PressCheck
 
 @{
     DashboardButtonIcons.ButtonIcon? icon = DashboardButtonIcons.For(Widget);
@@ -14,7 +15,7 @@
 <button type="button"
         class="ly-widget ly-widget-button @StyleClass"
         disabled="@(_isExecuting || !CanRunConfiguredAction)"
-        title="@(CanRunConfiguredAction ? iconOnlyName : "Only Admins and Managers can control shows")"
+        title="@(CanRunConfiguredAction ? iconOnlyName : Kiosk is null ? "Only Admins and Managers can control shows" : WidgetPressCheck.WhyNot(Kiosk))"
         aria-label="@iconOnlyName"
         @onclick="HandleClick">
     <span class="ly-widget-button-content">
@@ -41,6 +42,10 @@
     [CascadingParameter]
     public KioskWidgetAccess? Access { get; set; }
 
+    // Set when the dashboard is shown on a kiosk (see KioskScreen).
+    [CascadingParameter]
+    public KioskScreen? Kiosk { get; set; }
+
     private bool _isExecuting;
 
     // The Style chosen in the widget's settings.
@@ -56,8 +61,6 @@
     // Controlling a projection program is Admin/Manager-only at /manage/projectioncontrol. A
     // button widget can sit on any dashboard - including a non-Admin's home screen - so the role
     // is checked here rather than relying on the page the widget happens to be rendered on.
-    // Only enforced for signed-in users: /kiosk is deliberately AllowAnonymous and renders this
-    // same grid, and those displays are trusted physically rather than by role.
     private bool _canTriggerProjection;
 
     private bool CanRunConfiguredAction =>
@@ -67,9 +70,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _canTriggerProjection = !await _securityService.IsUserLoggedIn()
-            || await _securityService.IsCurrentUserInRoleAsync("Admin")
-            || await _securityService.IsCurrentUserInRoleAsync("Manager");
+        _canTriggerProjection = await PressCheck.AllowsAsync(Kiosk, "Admin", "Manager");
     }
 
     private string Name => string.IsNullOrWhiteSpace(Widget.Label) ? DashboardButtonIcons.For(Widget)?.Label ?? "a button" : Widget.Label;
@@ -88,6 +89,16 @@
             if (!await Access.AllowsAsync())
             {
                 return;
+            }
+
+            if (Widget.ActionType is ButtonActionType action && action.IsProjectionControlAction())
+            {
+                _canTriggerProjection = await PressCheck.AllowsPressAsync(Kiosk, "You do not have permission to control shows.", "Admin", "Manager");
+
+                if (!_canTriggerProjection)
+                {
+                    return;
+                }
             }
 
             bool done = false;
@@ -127,13 +138,6 @@
 
     private async Task<bool> TriggerProjectionProgramAsync()
     {
-        if (!_canTriggerProjection)
-        {
-            _toastService.ShowError("You do not have permission to start shows.");
-
-            return false;
-        }
-
         if (Widget.ClientId is not Guid clientId || Widget.ProjectionProgramId is not Guid projectionProgramId)
         {
             _toastService.ShowWarning("This button has no kiosk or show chosen.");
@@ -157,13 +161,6 @@
 
     private bool PauseOrResumeProjectionProgram(bool pause)
     {
-        if (!_canTriggerProjection)
-        {
-            _toastService.ShowError("You do not have permission to control shows.");
-
-            return false;
-        }
-
         if (Widget.ClientId is not Guid clientId)
         {
             _toastService.ShowWarning("This button has no kiosk chosen.");
@@ -190,13 +187,6 @@
 
     private bool SkipProjectionProgramStep()
     {
-        if (!_canTriggerProjection)
-        {
-            _toastService.ShowError("You do not have permission to control shows.");
-
-            return false;
-        }
-
         if (Widget.ClientId is not Guid clientId)
         {
             _toastService.ShowWarning("This button has no kiosk chosen.");
@@ -223,13 +213,6 @@
 
     private async Task<bool> StopProjectionProgramAsync()
     {
-        if (!_canTriggerProjection)
-        {
-            _toastService.ShowError("You do not have permission to control shows.");
-
-            return false;
-        }
-
         if (Widget.ClientId is not Guid clientId)
         {
             _toastService.ShowWarning("This button has no kiosk chosen.");

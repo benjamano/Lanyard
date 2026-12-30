@@ -1,7 +1,9 @@
+@using Lanyard.App.Components.Dashboards
 @using NAudio.Wave
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 @inject IMusicPlayerService _player
+@inject WidgetPressCheck PressCheck
 
 @* The browser moves this on between server updates (musicPlayer.js), so Blazor only touches it
    when something actually changes. The range input deliberately has no value binding: Blazor
@@ -31,6 +33,9 @@
 
     [CascadingParameter]
     public KioskWidgetAccess? Access { get; set; }
+
+    [CascadingParameter]
+    public KioskScreen? Kiosk { get; set; }
 
     private ElementReference _root;
     private IJSObjectReference? _module;
@@ -75,6 +80,14 @@
         }
     }
 
+    // The slider has already moved. The song hasn't, so it goes back to where that is now.
+    private async Task PutBackAsync()
+    {
+        _sent = null;
+        Snapshot = _player.GetSnapshot(Snapshot.ClientId);
+        await PushAsync();
+    }
+
     private async Task PushAsync()
     {
         var current = (Snapshot.Song?.Id, Snapshot.PositionSeconds, Snapshot.LengthSeconds,
@@ -100,8 +113,9 @@
     [JSInvokable]
     public async Task SeekTo(double seconds)
     {
-        if (ReadOnly || !await Access.AllowsAsync())
+        if (ReadOnly || !await PressCheck.AllowsPressAsync(Kiosk) || !await Access.AllowsAsync())
         {
+            await PutBackAsync();
             return;
         }
 
@@ -109,6 +123,7 @@
         if (!result.IsSuccess)
         {
             _toastService.ShowWarning(result.Error ?? "Couldn't move to that point in the song.");
+            await PutBackAsync();
             return;
         }
 

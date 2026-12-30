@@ -4,7 +4,7 @@
 
 @inject IMusicPlayerService _player
 @inject IMusicService _musicService
-@inject Lanyard.Application.Services.VideoStreaming.IVideoStreamTokenService _viewerTokens
+@inject WidgetPressCheck PressCheck
 
 @* Find a song and play it now, next, or after the other added songs. The result shows in the
    widget itself rather than a toast: a kiosk screen has no toast host. *@
@@ -142,7 +142,7 @@
     // A kiosk screen is signed out, so it has to be the real kiosk (its viewer token), not just
     // anyone who opened the kiosk page's address in a browser.
     private bool CanPlay => AllowTrigger && IsConnected
-        && (Kiosk is null || _viewerTokens.ValidateViewerToken(Kiosk.ClientId, Kiosk.ViewerToken));
+        && (Kiosk is null || PressCheck.IsKiosk(Kiosk));
 
     protected override void OnInitialized()
     {
@@ -258,7 +258,7 @@
 
     private async Task RunAsync(Func<Guid, Task> action)
     {
-        if (_busy || !CanPlay || Widget.ClientId is not Guid clientId)
+        if (_busy || !AllowTrigger || !IsConnected || Widget.ClientId is not Guid clientId)
         {
             return;
         }
@@ -266,7 +266,11 @@
         _busy = true;
         try
         {
-            if (await Access.AllowsAsync())
+            if (!CanPlay || !await PressCheck.AllowsAsync(Kiosk))
+            {
+                ShowMessage(WidgetPressCheck.WhyNot(Kiosk), isError: true);
+            }
+            else if (await Access.AllowsAsync())
             {
                 await action(clientId);
             }

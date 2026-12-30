@@ -1025,3 +1025,21 @@ body[data-theme="dark"] .ly-widget-laser {
         display: none;
     }
 }
+
+/* Why a press did nothing, on a kiosk screen (RenderDashboardTemplate). */
+.ly-widget-said {
+    position: fixed;
+    left: 50%;
+    bottom: 32px;
+    z-index: 20;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: min(560px, calc(100% - 32px));
+    padding: 12px 20px;
+    border-radius: 12px;
+    background: #16161a;
+    color: #ffffff;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+    font: 500 16px/1.4 'Inter Variable', sans-serif;
+    text-align: center;
+}

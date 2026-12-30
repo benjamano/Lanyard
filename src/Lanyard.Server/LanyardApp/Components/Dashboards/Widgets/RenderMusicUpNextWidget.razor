@@ -4,7 +4,7 @@
 
 @inject IMusicPlayerService _player
 @inject IJSRuntime JS
-@inject Lanyard.Application.Services.VideoStreaming.IVideoStreamTokenService _viewerTokens
+@inject WidgetPressCheck PressCheck
 
 @* What a kiosk plays next. Songs added by hand come first and can be dragged (or moved with the
    arrow buttons, on a phone or keyboard) into a new order, or removed; the playlist follows. *@
@@ -135,7 +135,7 @@
     // Editing the added songs is a command like skip: anyone viewing the live dashboard may. A
     // kiosk screen is signed out, so it has to be the real kiosk (its viewer token), not just
     // anyone who opened the kiosk page's address in a browser.
-    private bool CanEdit => AllowTrigger && _snapshot?.IsConnected == true && (Kiosk is null || _viewerTokens.ValidateViewerToken(Kiosk.ClientId, Kiosk.ViewerToken));
+    private bool CanEdit => AllowTrigger && _snapshot?.IsConnected == true && (Kiosk is null || PressCheck.IsKiosk(Kiosk));
 
     protected override void OnInitialized()
     {
@@ -200,9 +200,11 @@
         });
     }
 
+    private async Task<bool> MayEditAsync() => AllowTrigger && await PressCheck.AllowsPressAsync(Kiosk) && await Access.AllowsAsync();
+
     private async Task Move(MusicUpNextItem item, int from, int to)
     {
-        if (Widget.ClientId is Guid clientId && await Access.AllowsAsync())
+        if (Widget.ClientId is Guid clientId && await MayEditAsync())
         {
             await ReportAsync(_player.MoveInQueue(clientId, from, to, item.Song.Id), "Changed the order of the queue");
         }
@@ -210,7 +212,7 @@
 
     private async Task Remove(MusicUpNextItem item, int index)
     {
-        if (Widget.ClientId is Guid clientId && await Access.AllowsAsync())
+        if (Widget.ClientId is Guid clientId && await MayEditAsync())
         {
             await ReportAsync(_player.RemoveFromQueue(clientId, index, item.Song.Id), $"Took {item.Song.Name} off the queue");
         }
@@ -221,8 +223,8 @@
     public async Task MoveSongTo(string rowKey, int index)
     {
         string[] parts = rowKey.Split('|');
-        if (CanEdit && parts.Length == 2 && int.TryParse(parts[0], out int from) && Guid.TryParse(parts[1], out Guid songId)
-            && Widget.ClientId is Guid clientId && await Access.AllowsAsync())
+        if (parts.Length == 2 && int.TryParse(parts[0], out int from) && Guid.TryParse(parts[1], out Guid songId)
+            && Widget.ClientId is Guid clientId && await MayEditAsync())
         {
             await ReportAsync(_player.MoveInQueue(clientId, from, index, songId), "Changed the order of the queue");
         }

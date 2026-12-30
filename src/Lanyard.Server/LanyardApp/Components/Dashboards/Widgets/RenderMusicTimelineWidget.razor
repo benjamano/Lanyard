@@ -6,13 +6,14 @@
 
 @inject IMusicPlayerService _player
 @inject IClientService _clientService
+@inject WidgetPressCheck PressCheck
 
 @* The same now-playing snapshot and browser-driven timeline as the Music page, so a dashboard
    left open on a wall screen doesn't re-render once a second either. *@
 <LyWidget AriaLabel="Now playing" Class="ly-widget-music" Message="@(Widget.ClientId is null || Widget.ClientId == Guid.Empty ? "No kiosk chosen" : null)">
     @if (Widget.ClientId is Guid clientId && _snapshot is { } snapshot)
     {
-        <MusicScheduleStatusChip ClientId="clientId" AllowResume="AllowTrigger" />
+        <MusicScheduleStatusChip ClientId="clientId" AllowResume="@(AllowTrigger && _mayPress)" />
 
         <div class="ly-widget-music-row">
             <div class="ly-widget-music-buttons">
@@ -79,7 +80,8 @@
     private Guid? _kioskNameFor;
 
     private bool IsPlaying => _snapshot is { IsConnected: true, State: PlaybackState.Playing };
-    private bool CanControl => AllowTrigger && _snapshot?.IsConnected == true;
+    private bool _mayPress;
+    private bool CanControl => AllowTrigger && _mayPress && _snapshot?.IsConnected == true;
 
     protected override void OnInitialized()
     {
@@ -89,6 +91,7 @@
     protected override async Task OnParametersSetAsync()
     {
         _snapshot = Widget.ClientId is Guid id ? _player.GetSnapshot(id) : null;
+        _mayPress = await PressCheck.AllowsAsync(Kiosk);
 
         // Only the EQ dialog's heading needs the name, so skip the lookup when the controls are off.
         if (Widget.ShowVolumeAndEq && Kiosk is null && Widget.ClientId is Guid clientId && clientId != Guid.Empty && _kioskNameFor != clientId)
@@ -120,7 +123,9 @@
 
     private async Task Run(Func<Task<Result<bool>>> command, string what)
     {
-        if (!await Access.AllowsAsync())
+        _mayPress = await PressCheck.AllowsPressAsync(Kiosk);
+
+        if (!_mayPress || !await Access.AllowsAsync())
         {
             return;
         }

@@ -3,6 +3,7 @@
 @inject IAutomationRuleService _ruleService
 @inject IAutomationLogService _logService
 @inject IAutomationEngineService _engineService
+@inject WidgetPressCheck PressCheck
 
 <FluentCard Height="100%">
     @if (Widget.AutomationRuleId == null || Widget.AutomationRuleId == Guid.Empty)
@@ -23,7 +24,7 @@
 
                 <FluentButton Appearance="@(_isEnabled ? ButtonAppearance.Outline : ButtonAppearance.Primary)"
                               Disabled="@(!AllowTrigger || !_canManageRules || _isExecuting)"
-                              Title="@(_canManageRules ? null : "Only Admins can enable or disable automation rules")"
+                              Title="@(_canManageRules ? null : Kiosk is null ? OnlyAdmins : WidgetPressCheck.WhyNot(Kiosk))"
                               OnClick="ToggleEnabledAsync">
                     @(_isEnabled ? "Disable" : "Enable")
                 </FluentButton>
@@ -54,6 +55,13 @@
     [Parameter]
     public bool AllowTrigger { get; set; } = true;
 
+    [CascadingParameter]
+    public KioskWidgetAccess? Access { get; set; }
+
+    // Set when the dashboard is shown on a kiosk (see KioskScreen).
+    [CascadingParameter]
+    public KioskScreen? Kiosk { get; set; }
+
     private string? _ruleName;
     private bool _isEnabled;
     private DateTime? _lastRunAt;
@@ -62,15 +70,14 @@
 
     // Enabling/disabling a rule is Admin-only at /automation. This widget can be rendered on any
     // dashboard - including a non-Admin's home screen - so the role has to be checked here too.
-    // Only enforced for signed-in users: /kiosk is deliberately AllowAnonymous and renders this
-    // same grid, and those displays are trusted physically rather than by role.
     private bool _canManageRules;
+
+    private const string OnlyAdmins = "Only Admins can enable or disable automation rules";
 
     protected override async Task OnInitializedAsync()
     {
         // Set before the early return below, so an unconfigured widget still resolves the role.
-        _canManageRules = !await _securityService.IsUserLoggedIn()
-            || await _securityService.IsCurrentUserInRoleAsync("Admin");
+        _canManageRules = await PressCheck.AllowsAsync(Kiosk, "Admin");
 
         _engineService.OnRuleEnabledChanged += HandleRuleEnabledChanged;
         _engineService.OnRuleExecuted += HandleRuleExecuted;
@@ -149,16 +156,22 @@
             return;
         }
 
-        if (!_canManageRules)
-        {
-            _toastService.ShowError("You do not have permission to enable or disable automation rules.");
-            return;
-        }
-
         _isExecuting = true;
 
         try
         {
+            if (!await Access.AllowsAsync())
+            {
+                return;
+            }
+
+            _canManageRules = await PressCheck.AllowsPressAsync(Kiosk, "You do not have permission to enable or disable automation rules.", "Admin");
+
+            if (!_canManageRules)
+            {
+                return;
+            }
+
             bool newEnabled = !_isEnabled;
             Result<AutomationRule> result = await _ruleService.SetRuleEnabledAsync(ruleId, newEnabled);
 
@@ -166,6 +179,7 @@
             {
                 _isEnabled = newEnabled;
                 _toastService.ShowSuccess(newEnabled ? "Rule enabled." : "Rule disabled.");
+                await Access.DidAsync($"{(newEnabled ? "Enabled" : "Disabled")} {_ruleName ?? "an automation rule"}");
             }
             else
             {
