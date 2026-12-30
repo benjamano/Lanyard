@@ -197,7 +197,8 @@ public sealed class ReadAheadMusic : IDisposable
                 _copying = true;
             }
 
-            Array.Copy(piece.Samples, from, buffer, offset + read, take);
+            // Not Array.Copy: NAudio passes a byte array off as this buffer, and that checks the type.
+            piece.Samples.AsSpan(from, take).CopyTo(buffer.AsSpan(offset + read, take));
             read += take;
 
             lock (_lock)

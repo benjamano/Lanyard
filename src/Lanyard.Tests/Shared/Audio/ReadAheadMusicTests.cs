@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Lanyard.Shared.Audio;
 
 namespace Lanyard.Tests.Shared.Audio;
@@ -83,6 +85,20 @@ public class ReadAheadMusicTests
         Assert.AreEqual(Samples(7), heard.Count);
         AssertFrom(0, [.. heard]);
         Assert.IsTrue(music.PlayedToTheEnd);
+    }
+
+    // NAudio's buffer is a byte array that it passes off as a float array, which Array.Copy refuses.
+    [TestMethod]
+    public void SoundCardBufferFromNAudio_CanBeFilled()
+    {
+        using ReadAheadMusic music = new(new CountingSong(seconds: 2));
+        byte[] bytes = new byte[Samples(1) * sizeof(float)];
+        float[] buffer = Unsafe.As<byte[], float[]>(ref bytes);
+
+        int read = music.Read(buffer, 0, Samples(1), out _);
+
+        Assert.AreEqual(Samples(1), read);
+        CollectionAssert.AreEqual(Enumerable.Range(0, read).Select(x => (float)x).ToArray(), MemoryMarshal.Cast<byte, float>(bytes).ToArray());
     }
 
     // What was heard on 30 December: the decoder took 337ms, with 240ms given to the sound card.
