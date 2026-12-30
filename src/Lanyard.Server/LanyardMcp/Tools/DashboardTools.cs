@@ -197,7 +197,7 @@ public class DashboardDesignerTools(
         [Description("Its place in the phone layout, from 0.")] int? phoneOrder = null,
         [Description("When it shows on a kiosk screen set to show chosen widgets before staff sign in: SignedIn (what new widgets start as), Always or SignedOut. Other screens ignore it.")] string? onSignInKiosks = null,
         [Description("Let anyone use it there before sign-in. Otherwise it is only to look at, and pressing it asks for sign-in.")] bool? usableBeforeSignIn = null,
-        [Description("The widget's own settings, by name. Only the ones you pass change.")] Dictionary<string, JsonElement>? settings = null,
+        [Description("The widget's own settings, by name. Only the ones you pass change, except that a new locationId turns showNames and showAllergies off unless you pass them too.")] Dictionary<string, JsonElement>? settings = null,
         [Description("Only show the widget while all of these are true. An empty list removes them.")] AutomationConditionInfo[]? onlyShowWhen = null)
     {
         Dashboard dashboard = await LoadAsync(dashboardId);

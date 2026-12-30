@@ -100,7 +100,6 @@ public class AgentDashboardToolsTests : AgentWorkTestBase
         await RefusalAsync(staff, "lanyard_dashboards_set_everyones_home_screen", new { dashboardId = ours.Id });
     }
 
-    // A new widget that stores an id needs a line in DashboardTools saying which ids it may have.
     [TestMethod]
     [DataRow(nameof(WidgetType.WhatsOnToday), false)]
     [DataRow(nameof(WidgetType.PartyDay), true)]
@@ -145,6 +144,7 @@ public class AgentDashboardToolsTests : AgentWorkTestBase
         Assert.IsTrue(IsOn(settings, "showNames"));
     }
 
+    // A new widget that stores an id needs a line in DashboardTools saying which ids it may have.
     [TestMethod]
     public void EveryIdAWidgetStores_IsOneTheToolCanCheck()
     {
