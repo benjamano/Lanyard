@@ -549,7 +549,7 @@ public class PartyBookingService(
         booking.PartyHostUserId = NullIfBlank(booking.PartyHostUserId);
 
         // A private hire has no birthday child, food or party type; whatever the form had in those
-        // boxes before it was switched to a hire isn't kept.
+        // boxes before it was switched to a hire isn't kept. Allergies are: only a person clears them.
         if (booking.HireKind is not null)
         {
             booking.ChildName = string.Empty;
@@ -557,7 +557,6 @@ public class PartyBookingService(
             booking.PartyType = string.Empty;
             booking.EatTimeUtc = null;
             booking.LaserTagTimeUtc = null;
-            booking.AllergyNotes = null;
         }
     }
 
