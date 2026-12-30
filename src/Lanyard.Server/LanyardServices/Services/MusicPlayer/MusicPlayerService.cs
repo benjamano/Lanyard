@@ -35,7 +35,7 @@ public class MusicPlayerService : IMusicPlayerService
 
     // A second "song ended" this soon after one that advanced the queue is the same end reported
     // twice (a reconnect replaying it), not a song that lasted under two seconds.
-    private static readonly TimeSpan DuplicateSongEndedWindow = TimeSpan.FromSeconds(2);
+    public static readonly TimeSpan DuplicateSongEndedWindow = TimeSpan.FromSeconds(2);
 
     // A kiosk's position report this far from where the server thought it was counts as a jump
     // (a seek from elsewhere, or a stall) that screens need to hear about.

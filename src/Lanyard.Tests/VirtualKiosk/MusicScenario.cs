@@ -66,6 +66,33 @@ public class MusicScenario : VirtualKioskScenario
             $"The song after the jingle should have played, but this was heard: {recording.Describe(tones)}");
     });
 
+    // The kiosk waits a moment before asking for the song after a very short one.
+    [TestMethod(DisplayName = "Paused just after a jingle ends: the next song doesn't start by itself")]
+    public Task PauseAfterShortSong() => RunAsync(async () =>
+    {
+        IMusicPlayerService music = Server.Services.GetRequiredService<IMusicPlayerService>();
+
+        KioskProcess kiosk = StartKiosk();
+        Guid clientId = await PairAsync(kiosk);
+
+        using SoundRecorder recorder = SoundRecorder.Start();
+        await PlayAsync(clientId, TimeSpan.FromSeconds(10), TestSongs.LowTone, TestSongs.Jingle, TestSongs.HighTone);
+
+        bool IsJingle(PlaybackState state) =>
+            music.GetCurrentSong(clientId)?.Name == $"{TestSongs.Jingle} Hz" && music.GetCurrentPlaybackState(clientId) == state;
+
+        await WaitUntilAsync("the jingle to play", TimeSpan.FromSeconds(20), () => Task.FromResult(IsJingle(PlaybackState.Playing)));
+        await WaitUntilAsync("the jingle to end", TimeSpan.FromSeconds(5), () => Task.FromResult(IsJingle(PlaybackState.Stopped)));
+        Require(await music.Pause(clientId), "Pausing");
+        await Task.Delay(TimeSpan.FromSeconds(6));
+
+        SoundRecording recording = StopListening(recorder);
+        int[] tones = [TestSongs.LowTone, TestSongs.Jingle, TestSongs.HighTone];
+        int?[] heard = [.. recording.Stretches(tones).Where(x => x.Tone is not null).Select(x => x.Tone)];
+        CollectionAssert.AreEqual(new int?[] { TestSongs.LowTone, TestSongs.Jingle }, heard,
+            $"Nothing should have played after the jingle, but this was heard: {recording.Describe(tones)}");
+    });
+
     [TestMethod(DisplayName = "The kiosk's saved copy of a song is damaged: it fetches a good one and plays it")]
     public Task DamagedSavedCopy() => RunAsync(async () =>
     {

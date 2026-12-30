@@ -40,6 +40,12 @@ public enum NextSongAction
 /// </remarks>
 public sealed class NextSongChooser
 {
+    /// <summary>
+    /// The server ignores a "song ended" soon after the last one, as the same one sent twice. After
+    /// a very short song that would leave the music off, so the kiosk sends them this far apart.
+    /// </summary>
+    public static readonly TimeSpan BetweenSongEnds = TimeSpan.FromSeconds(3);
+
     private readonly object _lock = new();
 
     private bool _kioskChooses;
@@ -91,6 +97,9 @@ public sealed class NextSongChooser
 
     /// <summary>The server stopped the music on purpose. A song that finished before that mustn't bring it back.</summary>
     public void StoppedOnPurpose() => NothingIsWaiting();
+
+    /// <summary>Somebody chose what plays next. It may take a while to download, and mustn't be skipped meanwhile.</summary>
+    public void SomethingChosen() => NothingIsWaiting();
 
     private void NothingIsWaiting()
     {
@@ -171,25 +180,6 @@ public sealed class NextSongChooser
         }
     }
 
-    /// <summary>
-    /// After waiting to tell the server: whether it still needs telling. False when something has
-    /// followed the song meanwhile, or the kiosk has gone offline and picks the next one itself.
-    /// </summary>
-    public bool StillToTellServer()
-    {
-        lock (_lock)
-        {
-            if (_telling is long telling && _followed < telling && !_kioskChooses)
-            {
-                return true;
-            }
-
-            _telling = null;
-
-            return false;
-        }
-    }
-
     /// <summary>The server has been told, so what plays next is up to it.</summary>
     public void ServerTold()
     {
@@ -204,7 +194,7 @@ public sealed class NextSongChooser
         }
     }
 
-    /// <summary>Telling the server failed. The song keeps waiting.</summary>
+    /// <summary>The server wasn't told after all. The song keeps waiting, unless something has followed it.</summary>
     public void ServerNotTold()
     {
         lock (_lock)

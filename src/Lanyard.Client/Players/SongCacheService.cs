@@ -24,13 +24,12 @@ public class SongCacheService : ISongCacheService, IDisposable
     // because the player may have the old file open until then.
     private static readonly TimeSpan ReplacementWait = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan ReplaceAgainAfter = TimeSpan.FromHours(1);
-    private static readonly TimeSpan ReplacementTimeout = TimeSpan.FromMinutes(5);
     private readonly ConcurrentDictionary<Guid, Task> _replacements = new();
     private readonly ConcurrentDictionary<Guid, DateTime> _replacedAt = new();
 
-    // Songs that won't play, with no room for another copy beside the saved one. That one is deleted
-    // when the song is next wanted, which makes room to download or stream it.
-    private readonly ConcurrentDictionary<Guid, bool> _noRoomToReplace = new();
+    // A connection that dies part of the way through a download would otherwise be waited for for ever.
+    private static readonly TimeSpan NothingArrivingFor = TimeSpan.FromSeconds(30);
+
     private readonly object _evictLock = new();
 
     // One download per song, shared by everyone who wants it (see SharedDownloads). Pre-caching
@@ -124,18 +123,15 @@ public class SongCacheService : ISongCacheService, IDisposable
 
         try
         {
-            if (!EnsureSpaceAvailable())
+            // Takes the old copy's place, so no other song has to make way for it.
+            if (!DiskHasRoom())
             {
                 _replacedAt.TryRemove(songId, out _);
-                _noRoomToReplace[songId] = true;
                 _logger.LogWarning("SongCache: Not enough space to download another copy of {SongId}, which wouldn't play", songId);
                 return;
             }
 
-            // A connection that dies part of the way through would otherwise be waited for for ever.
-            using CancellationTokenSource timeout = new(ReplacementTimeout);
-
-            await DownloadAsync(songId, tempPath, timeout.Token);
+            await DownloadAsync(songId, tempPath);
             File.Move(tempPath, path, overwrite: true);
             _logger.LogInformation("SongCache: Downloaded another copy of {SongId}, which wouldn't play", songId);
         }
@@ -176,11 +172,12 @@ public class SongCacheService : ISongCacheService, IDisposable
 
     private async Task UseReplacementAsync(Guid songId, CancellationToken cancellationToken)
     {
-        if (_replacements.TryRemove(songId, out Task? downloading))
+        if (_replacements.TryGetValue(songId, out Task? downloading))
         {
             // Not for long, and only once: with the network down it would be silence for nothing.
             await Task.WhenAny(downloading, Task.Delay(ReplacementWait, cancellationToken));
             cancellationToken.ThrowIfCancellationRequested();
+            _replacements.TryRemove(songId, out _);
 
             if (!downloading.IsCompleted)
             {
@@ -189,9 +186,8 @@ public class SongCacheService : ISongCacheService, IDisposable
         }
 
         string replacement = GetReplacementPath(songId);
-        bool delete = _noRoomToReplace.TryRemove(songId, out _);
 
-        if (!File.Exists(replacement) && !delete)
+        if (!File.Exists(replacement))
         {
             return;
         }
@@ -200,13 +196,6 @@ public class SongCacheService : ISongCacheService, IDisposable
         {
             FileInfo old = new(GetCachePath(songId));
             long oldSize = old.Exists ? old.Length : 0;
-
-            if (!File.Exists(replacement))
-            {
-                old.Delete();
-                AddToCacheSize(-oldSize);
-                return;
-            }
 
             File.Move(replacement, old.FullName, overwrite: true);
             AddToCacheSize(new FileInfo(old.FullName).Length - oldSize);
@@ -272,7 +261,7 @@ public class SongCacheService : ISongCacheService, IDisposable
                 return null;
             }
 
-            await DownloadAsync(songId, tempPath, CancellationToken.None);
+            await DownloadAsync(songId, tempPath);
 
             File.Move(tempPath, cachedPath);
             AddToCacheSize(new FileInfo(cachedPath).Length);
@@ -291,27 +280,39 @@ public class SongCacheService : ISongCacheService, IDisposable
         }
     }
 
-    private async Task DownloadAsync(Guid songId, string path, CancellationToken cancellationToken)
+    private async Task DownloadAsync(Guid songId, string path)
     {
         using HttpRequestMessage request = new(HttpMethod.Get, BuildApiUrl(songId));
         KioskCredentials.ApplyTo(request);
 
-        using HttpResponseMessage response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        using CancellationTokenSource stalled = new(NothingArrivingFor);
+        using HttpResponseMessage response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, stalled.Token);
         response.EnsureSuccessStatusCode();
 
+        await using Stream song = await response.Content.ReadAsStreamAsync(stalled.Token);
         await using FileStream file = File.Create(path);
-        await response.Content.CopyToAsync(file, cancellationToken);
+        byte[] buffer = new byte[81920];
+        int read;
+
+        while ((read = await song.ReadAsync(buffer, stalled.Token)) > 0)
+        {
+            await file.WriteAsync(buffer.AsMemory(0, read));
+            stalled.CancelAfter(NothingArrivingFor);
+        }
     }
 
-    private bool EnsureSpaceAvailable()
+    private bool DiskHasRoom()
     {
         const long MinFreeDiskBytes = 50L * 1024 * 1024;
 
         string? root = Path.GetPathRoot(_cacheDir);
-        if (root == null) return false;
 
-        DriveInfo drive = new(root);
-        if (drive.AvailableFreeSpace < MinFreeDiskBytes)
+        return root != null && new DriveInfo(root).AvailableFreeSpace >= MinFreeDiskBytes;
+    }
+
+    private bool EnsureSpaceAvailable()
+    {
+        if (!DiskHasRoom())
         {
             return false;
         }

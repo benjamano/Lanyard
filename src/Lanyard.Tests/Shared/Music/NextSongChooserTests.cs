@@ -1,3 +1,4 @@
+using Lanyard.Application.Services;
 using Lanyard.Shared.Music;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -231,41 +232,61 @@ public class NextSongChooserTests
         Assert.AreEqual(NextSongAction.Nothing, chooser.Next(canTellServer: true));
     }
 
-    // The report to the server waits a moment after a very short song.
     [TestMethod]
-    public void WaitingToTellServer_StillTells_WhenNothingHasChanged()
-    {
-        NextSongChooser chooser = new();
-        chooser.SongEnded();
-        Assert.AreEqual(NextSongAction.TellServer, chooser.Next(canTellServer: true));
+    public void BetweenSongEnds_IsLongerThanTheServerIgnoresRepeatsFor() =>
+        Assert.IsGreaterThan(MusicPlayerService.DuplicateSongEndedWindow, NextSongChooser.BetweenSongEnds);
 
-        Assert.IsTrue(chooser.StillToTellServer());
-    }
-
+    // The kiosk waits a moment before telling the server about a very short song, then asks again.
     [TestMethod]
-    public void WaitingToTellServer_LeavesIt_WhenStoppedOrAnotherSongStarted()
+    public void AskingAgainAfterWaiting_TellsTheServer_WhenNothingHasChanged()
     {
-        NextSongChooser chooser = new();
-        chooser.SongEnded();
-        chooser.Next(canTellServer: true);
-        chooser.StoppedOnPurpose();
+        NextSongChooser chooser = WaitingToTellServer();
 
-        Assert.IsFalse(chooser.StillToTellServer());
+        chooser.ServerNotTold();
 
-        // The next song's end is reported as usual.
-        chooser.SongEnded();
         Assert.AreEqual(NextSongAction.TellServer, chooser.Next(canTellServer: true));
     }
 
     [TestMethod]
-    public void WaitingToTellServer_WhenTheKioskGoesOffline_ASavedSongFollowsInstead()
+    public void AskingAgainAfterWaiting_DoesNothing_WhenSomebodyChoseASong()
     {
-        NextSongChooser chooser = new();
-        chooser.SongEnded();
-        chooser.Next(canTellServer: true);
+        NextSongChooser chooser = WaitingToTellServer();
+        chooser.SomethingChosen();
 
+        chooser.ServerNotTold();
+
+        Assert.AreEqual(NextSongAction.Nothing, chooser.Next(canTellServer: true), "The song they chose would be skipped.");
+    }
+
+    [TestMethod]
+    public void AskingAgainAfterWaiting_WhenTheConnectionWasLostMeanwhile_TellsTheServerOnceItsBack()
+    {
+        NextSongChooser chooser = WaitingToTellServer();
+
+        chooser.ServerNotTold();
+
+        Assert.AreEqual(NextSongAction.Nothing, chooser.Next(canTellServer: false));
+        Assert.AreEqual(NextSongAction.TellServer, chooser.Next(canTellServer: true));
+    }
+
+    [TestMethod]
+    public void AskingAgainAfterWaiting_WhenTheKioskWentOffline_OnlyOneSavedSongFollows()
+    {
+        NextSongChooser chooser = WaitingToTellServer();
         Assert.IsTrue(chooser.GoOffline(playingNow: false), "A song has ended that the server hasn't heard about.");
         Assert.AreEqual(NextSongAction.PlaySavedSong, chooser.Next(canTellServer: false));
-        Assert.IsFalse(chooser.StillToTellServer(), "Both would start a song.");
+
+        chooser.ServerNotTold();
+
+        Assert.AreEqual(NextSongAction.Nothing, chooser.Next(canTellServer: false));
+    }
+
+    private static NextSongChooser WaitingToTellServer()
+    {
+        NextSongChooser chooser = new();
+        chooser.SongEnded();
+        Assert.AreEqual(NextSongAction.TellServer, chooser.Next(canTellServer: true));
+
+        return chooser;
     }
 }

@@ -29,9 +29,7 @@ public class MusicControlHandler : IDisposable
     // any earlier would be dropped and the music would stay off.
     private volatile bool _serverHasStatus;
 
-    // The server ignores a "song ended" within two seconds of the last one, as the same one sent
-    // twice. After a very short song that would leave the music off, so they're sent further apart.
-    private static readonly TimeSpan _betweenSongEnds = TimeSpan.FromSeconds(3);
+    // See NextSongChooser.BetweenSongEnds.
     private long? _toldServerAt;
 
     // Load, play, pause and the rest run here, in order, off the connection's thread, so a song
@@ -133,6 +131,7 @@ public class MusicControlHandler : IDisposable
         connection.On("Load", (Guid songId, Guid playlistId) =>
         {
             _logger.LogInformation("Received LOAD command for song {SongId} in playlist {PlaylistId}", songId, playlistId);
+            _nextSong.SomethingChosen();
             _commands.EnqueueLoad("Load", ct => LoadAsync(songId, playlistId, ct));
         });
 
@@ -215,6 +214,7 @@ public class MusicControlHandler : IDisposable
         connection.On("LoadPlaylist", (Dictionary<Guid, Guid> songList) =>
         {
             _logger.LogInformation("Received LOADPLAYLIST command");
+            _nextSong.SomethingChosen();
             _commands.EnqueueLoad("LoadPlaylist", ct => LoadPlaylistAsync(songList, ct));
         });
 
@@ -242,6 +242,7 @@ public class MusicControlHandler : IDisposable
         connection.On("PlayNext", () =>
         {
             _logger.LogInformation("Received PLAYNEXT command");
+            _nextSong.SomethingChosen();
             _commands.EnqueueLoad("PlayNext", _ => PlayNextAsync());
         });
 
@@ -262,6 +263,7 @@ public class MusicControlHandler : IDisposable
         connection.On("PlayPrevious", () =>
         {
             _logger.LogInformation("Received PLAYPREVIOUS command");
+            _nextSong.SomethingChosen();
             _commands.EnqueueLoad("PlayPrevious", _ => PlayPreviousAsync());
         });
 
@@ -427,15 +429,15 @@ public class MusicControlHandler : IDisposable
     {
         try
         {
-            if (_toldServerAt is long toldAt && _betweenSongEnds - Stopwatch.GetElapsedTime(toldAt) is { Ticks: > 0 } wait)
+            if (_toldServerAt is long toldAt && NextSongChooser.BetweenSongEnds - Stopwatch.GetElapsedTime(toldAt) is { Ticks: > 0 } wait)
             {
                 await Task.Delay(wait);
 
-                if (!_nextSong.StillToTellServer())
-                {
-                    FollowUpSongEnd();
-                    return;
-                }
+                // Asked again from the start: something may have followed the song meanwhile, or the
+                // connection may have gone or been replaced.
+                _nextSong.ServerNotTold();
+                FollowUpSongEnd();
+                return;
             }
 
             _logger.LogInformation("Sending song ended");
