@@ -305,6 +305,137 @@ public class DashboardWidgetStyleTests
         Assert.IsLessThanOrEqualTo(left, (await ReadAsync(second)).Left, "Opened mid-game, after a score.");
     }
 
+    // Opens the widget and leaves it open. Calling Redraw is what the designer does when a setting changes.
+    private sealed class OpenLaserWidget(AsyncServiceScope scope, HtmlRenderer renderer) : IAsyncDisposable
+    {
+        private HtmlRootComponent _root;
+        private Action _redraw = () => { };
+
+        public static async Task<OpenLaserWidget> OpenAsync(ClientZoneLaserGameStatusWidget widget)
+        {
+            AsyncServiceScope scope = _factory.Services.CreateAsyncScope();
+            OpenLaserWidget open = new(scope, new HtmlRenderer(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>()));
+            Dictionary<string, object?> parameters = new() { ["Widget"] = widget, ["Ready"] = (Action<Action>)(redraw => open._redraw = redraw) };
+            open._root = await open.Renderer.Dispatcher.InvokeAsync(() => open.Renderer.RenderComponentAsync<Page>(ParameterView.FromDictionary(parameters)));
+
+            return open;
+        }
+
+        private HtmlRenderer Renderer => renderer;
+
+        public Task RedrawAsync() => renderer.Dispatcher.InvokeAsync(_redraw);
+
+        public Task<string> HtmlAsync() => renderer.Dispatcher.InvokeAsync(_root.ToHtmlString);
+
+        public async ValueTask DisposeAsync()
+        {
+            await renderer.DisposeAsync();
+            await scope.DisposeAsync();
+        }
+
+        private sealed class Page : ComponentBase
+        {
+            [Parameter] public ClientZoneLaserGameStatusWidget Widget { get; set; } = null!;
+            [Parameter] public Action<Action> Ready { get; set; } = null!;
+
+            protected override void OnInitialized() => Ready(StateHasChanged);
+
+            protected override void BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder)
+            {
+                builder.OpenComponent<RenderClientZoneLaserGameStatusWidget>(0);
+                builder.AddAttribute(1, "Widget", Widget);
+                builder.CloseComponent();
+            }
+        }
+    }
+
+    private static ILaserGameStatusStore LaserStatuses => _factory.Services.GetRequiredService<ILaserGameStatusStore>();
+
+    private static LaserGameStatusDTO LaserStatus(GameStatus status, int left = 300) => new() { Status = status, TimeRemainingSeconds = left, TotalTimeSeconds = 600 };
+
+    [TestMethod]
+    public async Task LaserGame_SaysSo_WhenTheKioskGoesMidGame_AndCarriesOnWhenItIsBack()
+    {
+        Guid clientId = Guid.NewGuid();
+        LaserStatuses.UpdateStatus(clientId, LaserStatus(GameStatus.InGame));
+        await using OpenLaserWidget screen = await OpenLaserWidget.OpenAsync(new() { ClientId = clientId, ShowTimeLeft = true });
+
+        LaserStatuses.RemoveStatus(clientId);
+        await Task.Delay(300);
+        Assert.Contains("Live scores unavailable", await screen.HtmlAsync(), "By itself.");
+        await screen.RedrawAsync();
+        string html = await screen.HtmlAsync();
+
+        Assert.Contains("Live scores unavailable", html);
+        Assert.Contains(">-:--<", html);
+        Assert.Contains("Last update ", html);
+        Assert.DoesNotContain("In game", html);
+
+        LaserStatuses.UpdateStatus(clientId, LaserStatus(GameStatus.InGame, 290));
+        await Task.Delay(300);
+        html = await screen.HtmlAsync();
+
+        Assert.Contains("In game", html);
+        Assert.DoesNotContain("unavailable", html);
+        Assert.MatchesRegex(@">4:(50|49)<", html);
+    }
+
+    [TestMethod]
+    [DataRow(GameStatus.InGame, 5, 300, "In game")]
+    [DataRow(GameStatus.InGame, 20, 300, "Live scores unavailable")]
+    [DataRow(GameStatus.InGame, 80, 300, "No game status")]
+    [DataRow(GameStatus.InGame, 20, 0, "In game", DisplayName = "Still waiting for the box's first time")]
+    [DataRow(GameStatus.GetReady, 200, 0, "Get ready", DisplayName = "A long briefing")]
+    public async Task LaserGame_GoesOutOfDate_WhenAConnectedKioskSaysNothing(GameStatus state, int seconds, int left, string expected)
+    {
+        Guid clientId = Guid.NewGuid();
+        LaserGameStatusDTO status = LaserStatus(state, left);
+        LaserStatuses.UpdateStatus(clientId, status);
+        await using OpenLaserWidget screen = await OpenLaserWidget.OpenAsync(new() { ClientId = clientId, ShowTimeLeft = true });
+
+        // The widget holds this same status, and notices by itself.
+        status.LastUpdateUtc = DateTime.UtcNow.AddSeconds(-seconds);
+        await Task.Delay(400);
+        string html = await screen.HtmlAsync();
+
+        Assert.Contains(expected, html);
+        Assert.AreEqual(state == GameStatus.InGame && seconds < 75, html.Contains("ly-widget-time-left"));
+    }
+
+    [TestMethod]
+    [DataRow(GameStatus.NotStarted)]
+    [DataRow(GameStatus.GetReady)]
+    public async Task LaserGame_HasNoStatus_WhenTheKioskGoesBetweenGames(GameStatus status)
+    {
+        Guid clientId = Guid.NewGuid();
+        LaserStatuses.UpdateStatus(clientId, LaserStatus(status, 0));
+        await using OpenLaserWidget screen = await OpenLaserWidget.OpenAsync(new() { ClientId = clientId, ShowTimeLeft = true });
+
+        LaserStatuses.RemoveStatus(clientId);
+        await Task.Delay(300);
+        string html = await screen.HtmlAsync();
+
+        Assert.Contains("No game status", html);
+        Assert.DoesNotContain("Next game", html);
+    }
+
+    [TestMethod]
+    public async Task LaserGame_DropsTheFirstKiosksGame_WhenPointedAtOneWithNoStatus()
+    {
+        Guid clientId = Guid.NewGuid();
+        LaserStatuses.UpdateStatus(clientId, LaserStatus(GameStatus.InGame));
+        ClientZoneLaserGameStatusWidget widget = new() { ClientId = clientId, ShowTimeLeft = true };
+        await using OpenLaserWidget screen = await OpenLaserWidget.OpenAsync(widget);
+        Assert.Contains("In game", await screen.HtmlAsync());
+
+        widget.ClientId = Guid.NewGuid();
+        await screen.RedrawAsync();
+        string html = await screen.HtmlAsync();
+
+        Assert.Contains("No game status", html);
+        Assert.DoesNotContain("ly-widget-time-left", html);
+    }
+
     [TestMethod]
     [DataRow(GameStatus.NotStarted, GameMode.FastSolo, 600, "Next game</span> Fast solo, 10 minutes<")]
     [DataRow(GameStatus.NotStarted, null, 60, "Next game</span> 1 minute<")]

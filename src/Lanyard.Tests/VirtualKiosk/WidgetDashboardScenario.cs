@@ -92,6 +92,23 @@ public class WidgetDashboardScenario : VirtualKioskScenario
         double after = TimeLeftLine();
         Assert.IsLessThan(before * 0.92, after, "15 seconds of scores should have left the line about a sixth shorter.");
 
+        // The kiosk reading the game is lost: no countdown that nobody is reporting on.
+        await Server.AsAdminAsync(services =>
+        {
+            services.GetRequiredService<ILaserGameStatusStore>().RemoveStatus(clientId);
+
+            return Task.FromResult(true);
+        });
+        await WaitUntilAsync("the countdown to go when the kiosk is lost", TimeSpan.FromSeconds(10), () => Task.FromResult(!IsCountingDown()));
+
+        using (DesktopScreenshot lost = Desktop.TakeScreenshot())
+        {
+            KeepPicture(lost, "The kiosk lost during the game");
+        }
+
+        await PublishAsync(clientId, GameStatus.InGame, left: 70, total: 100);
+        await WaitUntilAsync("the countdown when the kiosk is back", TimeSpan.FromSeconds(10), () => Task.FromResult(IsCountingDown()));
+
         await PublishAsync(clientId, GameStatus.NotStarted);
         await WaitUntilAsync("the countdown to go when the game ends", TimeSpan.FromSeconds(30), () => Task.FromResult(!IsCountingDown()));
 

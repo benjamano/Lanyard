@@ -594,6 +594,14 @@ body[data-theme="dark"] .ly-widget-laser {
     background: var(--ly-border-strong);
 }
 
+/* "Live scores unavailable" doesn't fit beside the title on a narrow tile. */
+@container (max-width: 280px) {
+    .ly-widget-laser > .ly-widget-header {
+        flex-wrap: wrap;
+        gap: 0 12px;
+    }
+}
+
 .ly-widget-time-left.is-waiting,
 .ly-widget-bar.is-waiting {
     visibility: hidden;
