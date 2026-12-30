@@ -23,7 +23,7 @@ public class MusicControlHandler : IDisposable
     private readonly Timer _positionReportTimer;
     private HubConnection? _connection;
 
-    // True once the kiosk's status has gone to the server on the current connection. A server
+    // True once the server has what the music is doing, on the current connection. A server
     // that has just restarted doesn't know this kiosk's queue until then, so a "song ended" sent
     // any earlier would be dropped and the music would stay off.
     private volatile bool _serverHasStatus;
@@ -61,14 +61,11 @@ public class MusicControlHandler : IDisposable
 
         _musicPlayer.PlaybackStateChanged += OnPlaybackStateChanged;
         _musicPlayer.PlayingSongChanged += OnPlayingSongChanged;
-        _musicPlayer.PlayerVolumeChanged += OnPlayerVolumeChanged;
-        _musicPlayer.PlaylistChanged += OnPlaylistChanged;
-        _musicPlayer.QueueChanged += OnQueueChanged;
         _musicPlayer.SongEnded += OnSongEnded;
 
         // A song that ended with nothing after it is looked at again whenever somebody might be
         // able to follow it: the kiosk starts or stops picking its own songs, or the server has
-        // just been sent this kiosk's status on a new connection.
+        // just been told what the music is doing on a new connection.
         _offlineMusic.ChooserChanged += () => FollowUpSongEnd();
 
         signalRClient.ConnectionStateChanged += connected =>
@@ -79,7 +76,7 @@ public class MusicControlHandler : IDisposable
             }
         };
 
-        signalRClient.StatusSent += () =>
+        signalRClient.MusicStatusSent += () =>
         {
             _serverHasStatus = true;
             FollowUpSongEnd();
@@ -438,44 +435,6 @@ public class MusicControlHandler : IDisposable
         }
     }
 
-    private async void OnPlayerVolumeChanged(int volume)
-    {
-        if (_connection == null || _connection.State != HubConnectionState.Connected)
-        {
-            _logger.LogWarning("Cannot send player volume change - connection not established");
-            return;
-        }
-
-        try
-        {
-            _logger.LogInformation("Sending player volume change: {Volume}", volume);
-            await _connection.InvokeAsync("PlayerVolumeChanged", volume);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to send player volume change to server");
-        }
-    }
-
-    private async void OnPlaylistChanged(Guid playlistId)
-    {
-        if (_connection == null || _connection.State != HubConnectionState.Connected)
-        {
-            _logger.LogWarning("Cannot send playlist change - connection not established");
-            return;
-        }
-
-        try
-        {
-            _logger.LogInformation("Sending playlist change: {PlaylistId}", playlistId);
-            await _connection.InvokeAsync("PlaylistChanged", playlistId);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to send playlist change to server");
-        }
-    }
-
     /// <summary>
     /// Reports the reader's ground-truth position so the server can anchor its
     /// wall-clock estimate. Runs every second while playing (via the timer) and
@@ -515,25 +474,6 @@ public class MusicControlHandler : IDisposable
         {
             // Position reports are periodic; the next one covers a transient failure.
             _logger.LogDebug(ex, "Failed to send playback position to server");
-        }
-    }
-
-    private async void OnQueueChanged(List<Guid>? songIds)
-    {
-        if (_connection == null || _connection.State != HubConnectionState.Connected)
-        {
-            _logger.LogWarning("Cannot send queue change - connection not established");
-            return;
-        }
-
-        try
-        {
-            _logger.LogInformation("Sending queue change: {SongIds}", songIds != null ? string.Join(", ", songIds) : "null");
-            await _connection.InvokeAsync("QueueChanged", songIds);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to send queue change to server");
         }
     }
 }

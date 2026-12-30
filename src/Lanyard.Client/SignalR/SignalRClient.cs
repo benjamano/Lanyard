@@ -3,6 +3,7 @@ using Lanyard.Client.Enrolment;
 using Lanyard.Shared.Enum;
 using Lanyard.Client.Security;
 using Lanyard.Shared.Contracts;
+using Lanyard.Shared.Kiosk;
 using Lanyard.Shared.SignalR;
 using Lanyard.Shared.DTO;
 using AutoUpdater = Lanyard.Client.AutoUpdate.AutoUpdate;
@@ -23,13 +24,14 @@ using Lanyard.Client.Identify;
 using Microsoft.Win32;
 using Lanyard.Shared.LaserGame.Pipeline;
 
-public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxController, IMusicPlayer musicPlayer, IGameStateService gameStateService) : ISignalRClient
+public class SignalRClient : ISignalRClient
 {
     private HubConnection? _connection;
-    private readonly ILogger<ISignalRClient> _logger = logger;
-    private readonly DmxController _dmxController = dmxController;
-    private readonly IMusicPlayer _musicPlayer = musicPlayer;
-    private readonly IGameStateService _gameStateService = gameStateService;
+    private readonly ILogger<ISignalRClient> _logger;
+    private readonly DmxController _dmxController;
+    private readonly IMusicPlayer _musicPlayer;
+    private readonly IGameStateService _gameStateService;
+    private readonly KioskStatusReport _status;
 
     private bool _isConnected = false;
 
@@ -38,6 +40,27 @@ public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxCont
     private static readonly TimeSpan DisplayChangeDebounce = TimeSpan.FromSeconds(2);
     private int _watchingDisplayChanges;
     private CancellationTokenSource? _displayChangeDebounce;
+
+    public SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxController, IMusicPlayer musicPlayer, IGameStateService gameStateService)
+    {
+        _logger = logger;
+        _dmxController = dmxController;
+        _musicPlayer = musicPlayer;
+        _gameStateService = gameStateService;
+
+        _status = new KioskStatusReport(
+            SendMusicPlayerStatusToServer,
+            [
+                new("the list of screens", SendAvailableScreensToServer),
+                new("the list of audio devices", SendAvailableAudioDevicesToServer),
+                new("the list of DMX devices", SendAvailableDmxDevicesToServer),
+                new("the list of network cards", SendAvailableNetworkInterfacesToServer),
+                new("the laser game's status", SendZoneScoreboardStatusToServer),
+                new("the list of video devices", SendAvailableVideoDevicesToServer),
+            ],
+            () => MusicStatusSent?.Invoke(),
+            logger);
+    }
 
     public async Task Connect(List<Action<HubConnection>> registrations)
     {
@@ -138,7 +161,7 @@ public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxCont
 
     public event Action<bool>? ConnectionStateChanged;
 
-    public event Action? StatusSent;
+    public event Action? MusicStatusSent;
 
     // The server turned the connection away. If it says this kiosk's credential is dead (revoked
     // by an Admin, or replaced), forget it and restart: startup then shows a pairing code. Anything
@@ -201,6 +224,11 @@ public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxCont
         }
 
         _isConnected = connected;
+
+        if (!connected)
+        {
+            _status.Disconnected();
+        }
 
         try
         {
@@ -332,28 +360,7 @@ public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxCont
     {
         _logger.LogInformation("Sending status to server...");
 
-        await SendAvailableScreensToServer();
-        await SendAvailableAudioDevicesToServer();
-        await SendAvailableDmxDevicesToServer();
-        await SendMusicPlayerStatusToServer();
-        await SendAvailableNetworkInterfacesToServer();
-        await SendZoneScoreboardStatusToServer();
-        await SendAvailableVideoDevicesToServer();
-
-        // Not if the connection dropped part-way: the next one sends everything again.
-        if (!_isConnected)
-        {
-            return;
-        }
-
-        try
-        {
-            StatusSent?.Invoke();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "A StatusSent handler threw");
-        }
+        await _status.SendAsync();
     }
 
     private async Task SendZoneScoreboardStatusToServer()
@@ -410,7 +417,7 @@ public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxCont
         {
             _logger.LogInformation("Sending available DMX devices to server...");
 
-            List<string> devices = _dmxController.GetAvailableDevices();
+            List<string> devices = await _dmxController.GetAvailableDevicesAsync();
 
             await _connection!.InvokeAsync("UpdateAvailableDmxDevices", devices);
         }
@@ -420,15 +427,24 @@ public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxCont
         }
     }
 
+    // Throws if any of it wasn't acknowledged, because the server can't pick the next song without it.
     private async Task SendMusicPlayerStatusToServer()
     {
         _logger.LogInformation("Sending music player status to server...");
 
-        await _musicPlayer.UpdateServerPlaybackStatus();
-        await _musicPlayer.SendServerCurrentQueue();
-        await _musicPlayer.SendServerCurrentVolume();
-        await _musicPlayer.UpdateServerCurrentPlayingSong();
-        await _musicPlayer.SendServerCurrentPlaylist();
+        HubConnection connection = _connection!;
+
+        // Read again before each one, so a song that changes meanwhile isn't put back.
+        await connection.InvokeAsync("PlaybackStateChanged", _musicPlayer.GetStatus().State);
+
+        if (_musicPlayer.GetStatus().Queue is { Count: > 0 } queue)
+        {
+            await connection.InvokeAsync("QueueChanged", queue);
+        }
+
+        await connection.InvokeAsync("PlayerVolumeChanged", _musicPlayer.GetStatus().Volume);
+        await connection.InvokeAsync("CurrentPlayingSongChanged", _musicPlayer.GetStatus().SongId);
+        await connection.InvokeAsync("PlaylistChanged", _musicPlayer.GetStatus().PlaylistId);
     }
 
     private async Task SendAvailableScreensToServer()

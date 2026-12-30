@@ -14,9 +14,15 @@ public class DmxFrameOutputTests
         public string? OpenError { get; set; }
         public string? WriteError { get; set; }
 
+        /// <summary>When set, the driver doesn't answer Open until this is.</summary>
+        public ManualResetEventSlim? OpenHangsUntil { get; set; }
+        public ManualResetEventSlim Opening { get; } = new(false);
+
         public string? Open(uint deviceIndex)
         {
             Opens.Add(deviceIndex);
+            Opening.Set();
+            OpenHangsUntil?.Wait();
             return OpenError;
         }
 
@@ -192,6 +198,64 @@ public class DmxFrameOutputTests
 
         Assert.IsTrue(output.IsOpen);
         Assert.AreEqual(1, output.FramesWritten);
+    }
+
+    // The health report reads IsOpen, and every reconnect asks for the same device again, on the
+    // thread that hands the kiosk all its commands.
+    [TestMethod]
+    public async Task DriverThatHangsWhileReopening_HoldsUpNobodyElse()
+    {
+        (DmxFrameOutput output, FakePort port, ManualTime time) = Build();
+        port.OpenError = "status FT_DEVICE_NOT_FOUND";
+        output.Open(0);
+
+        using ManualResetEventSlim driver = new(false);
+        port.OpenHangsUntil = driver;
+        port.Opening.Reset();
+        time.Now += DmxFrameOutput.ReopenInterval;
+        Task reopening = Task.Run(output.SendFrameNow);
+        Assert.IsTrue(port.Opening.Wait(TimeSpan.FromSeconds(20)));
+
+        try
+        {
+            (bool isOpen, uint? index, bool opened) = await Task.Run(() =>
+            {
+                output.SetChannels([(1, 200)]);
+                return (output.IsOpen, output.DeviceIndex, output.Open(0));
+            }).WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.IsFalse(isOpen);
+            Assert.AreEqual(0u, index);
+            Assert.IsFalse(opened);
+        }
+        finally
+        {
+            driver.Set();
+            await reopening;
+        }
+    }
+
+    // A driver that never comes back from a frame leaves the port open with the lights not moving.
+    [TestMethod]
+    public void IsSending_IsFalseOnceFramesStopGoingOut()
+    {
+        (DmxFrameOutput output, FakePort port, ManualTime time) = Build();
+        Assert.IsFalse(output.IsSending);
+
+        output.Open(0);
+        Assert.IsTrue(output.IsSending, "Just opened, so the first frame isn't late yet.");
+
+        time.Now += DmxFrameOutput.NotSendingAfter;
+        Assert.IsTrue(output.IsOpen);
+        Assert.IsFalse(output.IsSending);
+
+        output.SendFrameNow();
+        Assert.IsTrue(output.IsSending);
+
+        time.Now += DmxFrameOutput.NotSendingAfter;
+        port.WriteError = "status FT_IO_ERROR";
+        output.SendFrameNow();
+        Assert.IsFalse(output.IsSending, "A frame that failed didn't reach the lights.");
     }
 
     [TestMethod]

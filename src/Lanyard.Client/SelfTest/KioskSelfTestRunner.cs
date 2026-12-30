@@ -177,8 +177,10 @@ public sealed class KioskSelfTestRunner(
             return SelfTestRules.EvaluateDmx(new SelfTestRules.DmxFacts(false, false, null, [], false, 0, 0, null, SelfTestFlashResult.NotRequested, null));
         }
 
-        bool driverAvailable = _dmxController.TryListDevices(out List<(int Index, string? Description, string? SerialNumber)> found);
-        List<SelfTestRules.FtdiDevice> devices = found.Select(d => new SelfTestRules.FtdiDevice(d.Index, d.Description, d.SerialNumber)).ToList();
+        // Awaited rather than blocked on, so a driver that never answers doesn't cost a thread per test.
+        List<(int Index, string? Description, string? SerialNumber)>? found = await _dmxController.ListDevicesAsync();
+        bool driverAvailable = found is not null;
+        List<SelfTestRules.FtdiDevice> devices = (found ?? []).Select(d => new SelfTestRules.FtdiDevice(d.Index, d.Description, d.SerialNumber)).ToList();
 
         bool open = _dmxController.IsDeviceOpen;
         long framesBefore = _dmxController.FramesWritten;

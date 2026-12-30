@@ -313,7 +313,7 @@ public class KioskAlertMonitorTests
 
         NotificationJob first = harness.JobsFor(manager.Id).Single();
         Assert.AreEqual(NotificationTopic.KioskNeedsAttention, first.Topic);
-        CollectionAssert.AreEqual(new[] { "DMX device not open" }, ((KioskNeedsAttentionPayload)first.Payload).Reasons);
+        CollectionAssert.AreEqual(new[] { "DMX device not sending" }, ((KioskNeedsAttentionPayload)first.Payload).Reasons);
 
         // The same problem again: nothing new to say.
         harness.Clock.Advance(TimeSpan.FromMinutes(5));
@@ -329,7 +329,7 @@ public class KioskAlertMonitorTests
 
         List<NotificationJob> jobs = harness.JobsFor(manager.Id);
         Assert.HasCount(2, jobs);
-        CollectionAssert.AreEqual(new[] { "DMX device not open", "High CPU (95%)" }, ((KioskNeedsAttentionPayload)jobs[1].Payload).Reasons);
+        CollectionAssert.AreEqual(new[] { "DMX device not sending", "High CPU (95%)" }, ((KioskNeedsAttentionPayload)jobs[1].Payload).Reasons);
     }
 
     [TestMethod]
@@ -408,7 +408,7 @@ public class KioskAlertMonitorTests
         OperationsAlertRaise raised = harness.Alerts.Raised.Single();
         Assert.AreEqual(OperationsAlertType.KioskNeedsAttention, raised.Type);
         Assert.AreEqual(OperationsAlertSeverity.Warning, raised.Severity);
-        Assert.AreEqual("DMX device not open", raised.Detail);
+        Assert.AreEqual("DMX device not sending", raised.Detail);
         Assert.IsEmpty(harness.Alerts.Resolved);
 
         await HeartbeatAsync(harness, kiosk.Id, x => x.DmxConfigured = false);
@@ -503,6 +503,6 @@ public class KioskAlertMonitorTests
     {
         Assert.AreEqual("High CPU", KioskAlertMonitorHostedService.ReasonKey("High CPU (95%)"));
         Assert.AreEqual("Low disk space", KioskAlertMonitorHostedService.ReasonKey("Low disk space (3.2 GB free)"));
-        Assert.AreEqual("DMX device not open", KioskAlertMonitorHostedService.ReasonKey("DMX device not open"));
+        Assert.AreEqual("DMX device not sending", KioskAlertMonitorHostedService.ReasonKey("DMX device not sending"));
     }
 }
