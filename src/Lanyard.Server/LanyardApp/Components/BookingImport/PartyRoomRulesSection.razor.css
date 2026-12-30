@@ -67,6 +67,7 @@
 .prr-need li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .prr-need b { display: block; font-weight: 560; }
 .prr-need span span { color: var(--ly-text-2); }
+.prr-need .prr-big { display: block; color: var(--ly-warning); }
 
 .prr ::deep .ly-savebar { margin-top: 0; }
 

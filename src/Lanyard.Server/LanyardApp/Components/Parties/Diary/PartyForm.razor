@@ -95,7 +95,7 @@
         {
             <div class="pf-group">
                 <span class="ly-label" aria-hidden="true">Room or table</span>
-                <PartyRoomPicker Rooms="@AllRooms" Items="@_items" StartUtc="@InRoom.StartUtc" EndUtc="@InRoom.EndUtc" Except="@Except" ShowAvailability="@(_dayReady && Draft.End > Draft.Start)"
+                <PartyRoomPicker Rooms="@AllRooms" Holds="@_holds" Children="@(Draft.Children ?? 0)" Items="@_items" StartUtc="@InRoom.StartUtc" EndUtc="@InRoom.EndUtc" Except="@Except" ShowAvailability="@(_dayReady && Draft.End > Draft.Start)"
                                  Value="@Draft.Room" ValueChanged="@(room => SetAsync(() => Draft.Room = room))" AllowOther="true"
                                  NoneLabel="@(Draft.TakesWholeVenue ? "Whole venue" : Draft.RoomIsAutomatic ? "Automatic" : "No room yet")" />
             </div>
@@ -209,6 +209,7 @@
         [(PartyMenuType.Hot, "Hot food", null), (PartyMenuType.Cold, "Cold food", null)];
 
     private List<string> _rooms = [];
+    private Dictionary<string, int> _holds = [];
     private List<string> _types = [];
     private List<HostOption> _hosts = [new(NoHost, "No host yet")];
     private List<WhatsOnItem> _items = [];
@@ -318,6 +319,7 @@
         }
 
         _rooms = [.. (rooms.Data ?? []).Select(x => x.Name)];
+        _holds = PartyRoomRules.Holds(rooms.Data ?? []);
         _types = [.. (types.Data ?? []).Take(TypesShown)];
         _hosts = [new(NoHost, "No host yet"), .. (staff.Data ?? []).OrderBy(x => x.GetName()).Select(x => new HostOption(x.Id, x.GetName()))];
 

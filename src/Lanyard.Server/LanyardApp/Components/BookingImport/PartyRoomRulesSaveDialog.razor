@@ -1,3 +1,4 @@
+@using Lanyard.App.Components.Parties
 @using Lanyard.Application.Services.Parties
 @using Lanyard.Infrastructure.DTO.Parties
 
@@ -36,26 +37,7 @@
                     </table>
                     @if (_preview.Changes.Count > 0)
                     {
-                        <ul aria-label="Parties that change">
-                            @foreach (AutoRoomChange party in _preview.Changes)
-                            {
-                                <li @key="party.Id">
-                                    <span class="prs-party"><b>@party.Name</b> <span>@PartyRoomRulesSection.When(party.StartUtc)</span></span>
-                                    <span class="prs-change">
-                                        @if (party.From is null && party.To is null)
-                                        {
-                                            @("Still no room")
-                                        }
-                                        else
-                                        {
-                                            <span>@(party.From ?? PartyAutoRoomService.NoRoom)</span>
-                                            <LyIcon Name="arrow-right" Size="14" />
-                                            <b>@(party.To ?? PartyAutoRoomService.NoRoom)</b>
-                                        }
-                                    </span>
-                                </li>
-                            }
-                        </ul>
+                        <div class="prs-moves"><PartyRoomMoves Changes="@_preview.Changes" /></div>
                     }
                 }
             </div>

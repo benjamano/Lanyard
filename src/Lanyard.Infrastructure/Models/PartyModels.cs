@@ -376,6 +376,11 @@ namespace Lanyard.Infrastructure.Models
 
         public string Name { get; set; } = string.Empty;
 
+        public const int MaxChildrenLimit = 500;
+
+        // The most children automatic rooms put in it. Null is no limit.
+        public int? MaxChildren { get; set; }
+
         public int SortOrder { get; set; }
 
         public bool IsActive { get; set; } = true;

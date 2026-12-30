@@ -132,6 +132,32 @@ public class PartyWhatsOnSourceTests
     }
 
     [TestMethod]
+    [DataRow(24, false, "", DisplayName = "One of its rooms is big enough, so it's only taken")]
+    [DataRow(50, false, "Room 1,Room 2", DisplayName = "Only a room its rule doesn't have is big enough")]
+    [DataRow(70, true, "Room 1,Room 2", DisplayName = "No room is big enough")]
+    public async Task GetItemsAsync_SaysWhenAPartyHasNoRoomBecauseOfItsSize(int children, bool none, string tooSmall)
+    {
+        DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(options);
+        await SeedAsync(options, location, x => (x.RoomSource, x.ExpectedChildren) = (PartyRoomSource.Automatic, children));
+
+        Mock<ICompanyFeatureService> features = new();
+        features.Setup(x => x.IsEnabledForLocationAsync(It.IsAny<int>(), CompanyFeature.Parties)).ReturnsAsync(true);
+        Mock<IPartyAutoRoomService> rules = new();
+        rules.Setup(x => x.GetSetupAsync(location.Id)).ReturnsAsync(Result<PartyRoomSetup?>.Ok(new PartyRoomSetup(
+            [new([], false, true, false, ["Room 1", "Room 2"])], ["Room 1", "Room 2", "Hall"], 30, null,
+            new Dictionary<string, int> { ["Room 1"] = 20, ["Room 2"] = 45, ["Hall"] = 60 })));
+
+        Result<List<WhatsOnItem>> result = await new PartyWhatsOnSource(new PartyBookingService(SchedulingTestHelpers.GetFactory(options)), features.Object, rules.Object)
+            .GetItemsAsync(SchedulingTestHelpers.ManagerScopeFor(location), location.CompanyId, location.Id, Day, Day, includeCancelled: false);
+
+        WhatsOnItem item = result.Data!.Single();
+        Assert.IsTrue(item.NeedsRoom);
+        Assert.AreEqual(none, item.NoRoomIsBigEnough);
+        Assert.AreEqual(tooSmall, string.Join(',', item.RoomsTooSmall));
+    }
+
+    [TestMethod]
     public async Task GetItemsAsync_APrivateHireHasNoFoodAndCountsGuests()
     {
         DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();

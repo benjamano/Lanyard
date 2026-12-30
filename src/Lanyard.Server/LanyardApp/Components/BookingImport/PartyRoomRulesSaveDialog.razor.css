@@ -11,14 +11,4 @@
 .prs-preview td { color: var(--ly-text-2); font-weight: 560; }
 .prs-preview .is-changed { color: var(--ly-accent-text); font-weight: 680; }
 
-.prs-preview ul { max-height: 34vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
-.prs-preview li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--ly-border-subtle); }
-.prs-party { min-width: 0; overflow-wrap: anywhere; }
-.prs-party b { display: block; font-weight: 560; }
-.prs-party span { color: var(--ly-text-2); }
-.prs-change { display: flex; flex: none; align-items: center; gap: 6px; max-width: 55%; color: var(--ly-text-2); }
-.prs-change b { color: var(--ly-text); font-weight: 600; }
-
-@media (max-width: 767.98px) {
-    .prs-change { font-size: var(--ly-text-sm); }
-}
+.prs-moves { max-height: 34vh; overflow-y: auto; }

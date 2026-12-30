@@ -17,9 +17,12 @@ public record PartyRoomRuleEntry(
     [property: Description("How many minutes they have it. Leave out for until they leave.")] int? ForMinutes = null,
     [property: Description("The rule's id if it's already saved. Leave out for a new one.")] Guid? RuleId = null);
 
-public record PartyNeedingRoomInfo(Guid PartyId, string Name, string Date, string StartTime);
+public record PartyNeedingRoomInfo(
+    Guid PartyId, string Name, string Date, string StartTime, int Children,
+    [property: Description("Rooms its rule would give it that don't hold that many children. Any others were taken.")] List<string> TooBigFor);
 
-public record PartyRoomOptionInfo(Guid Id, string Name, [property: Description("No longer a room, but a rule still names it.")] bool Removed);
+public record PartyRoomOptionInfo(Guid Id, string Name, [property: Description("No longer a room, but a rule still names it.")] bool Removed,
+    [property: Description("The most children it's given automatically. Null is no limit.")] int? HoldsUpTo);
 
 public record PartyTypeCount(string? PartyType, string? PrivateHireKind, int Parties);
 
@@ -34,7 +37,11 @@ public record PartyRoomRules(
 
 public record PartyRoomCountInfo(string Room, int Now, int After);
 
-public record PartyRoomChangeInfo(Guid PartyId, string Name, string Date, string StartTime, string From, string To);
+public record PartyRoomChangeInfo(Guid PartyId, string Name, string Date, string StartTime, int Children, string From, string To)
+{
+    public static PartyRoomChangeInfo Describe(AutoRoomChange x) => new(x.Id, x.Name, RotaTime.LocalDate(x.StartUtc).ToString("yyyy-MM-dd"), RotaTime.LocalTime(x.StartUtc).ToString("HH:mm"),
+        x.Children, x.From ?? PartyAutoRoomService.NoRoom, x.To ?? PartyAutoRoomService.NoRoom);
+}
 
 public record PartyRoomRulesPreview(
     [property: Description("How many upcoming parties have each room now, and would after.")] List<PartyRoomCountInfo> Rooms,
@@ -68,7 +75,7 @@ public class PartyRoomRuleTools(IPartyAutoRoomService autoRooms, AgentCaller cal
 
         return new PartyRoomRulesPreview(
             [.. preview.Rooms.Select(x => new PartyRoomCountInfo(x.Room, x.Now, x.After))],
-            [.. preview.Changes.Select(x => new PartyRoomChangeInfo(x.Id, x.Name, Date(x.StartUtc), Time(x.StartUtc), x.From ?? PartyAutoRoomService.NoRoom, x.To ?? PartyAutoRoomService.NoRoom))]);
+            [.. preview.Changes.Select(PartyRoomChangeInfo.Describe)]);
     }
 
     [McpServerTool(Name = "lanyard_party_room_rules_set", Title = "Set party room rules", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
@@ -113,9 +120,9 @@ public class PartyRoomRuleTools(IPartyAutoRoomService autoRooms, AgentCaller cal
         location, x.IsOn,
         [.. x.Rules.Select(r => new PartyRoomRuleEntry(r.WholeVenue, r.RoomIds, r.Words, r.AnyPrivateHire, r.FromMinutes, r.ForMinutes, r.Id == Guid.Empty ? null : r.Id))],
         x.ClearMinutes, x.CoversBooked,
-        [.. x.Rooms.Select(r => new PartyRoomOptionInfo(r.Id, r.Name, r.Removed))],
+        [.. x.Rooms.Select(r => new PartyRoomOptionInfo(r.Id, r.Name, r.Removed, r.MaxChildren))],
         [.. x.Types.Select(t => new PartyTypeCount(string.IsNullOrWhiteSpace(t.PartyType) ? null : t.PartyType, t.HireKind?.ToString(), t.Parties))],
-        [.. x.NeedRoom.Select(p => new PartyNeedingRoomInfo(p.Id, p.Name, Date(p.StartUtc), Time(p.StartUtc)))]);
+        [.. x.NeedRoom.Select(p => new PartyNeedingRoomInfo(p.Id, p.Name, Date(p.StartUtc), Time(p.StartUtc), p.Children, p.TooBigFor))]);
 
     private static string Date(DateTime utc) => RotaTime.LocalDate(utc).ToString("yyyy-MM-dd");
 

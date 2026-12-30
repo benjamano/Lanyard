@@ -61,7 +61,7 @@ public class PartyAutoRoomServiceTests
 
     private async Task<AutoRooms> GetAsync() => (await Service().GetAsync(Admin, _location.Id)).Data!;
 
-    private async Task<Guid> BookedAsync(string type, int hour, string? room = null, PartyRoomSource source = PartyRoomSource.NotChosen, PrivateHireKind? hire = null)
+    private async Task<Guid> BookedAsync(string type, int hour, string? room = null, PartyRoomSource source = PartyRoomSource.NotChosen, PrivateHireKind? hire = null, int children = 0, DateTime? created = null)
     {
         PartyBooking party = new()
         {
@@ -71,11 +71,12 @@ public class PartyAutoRoomServiceTests
             PartyType = type,
             HireKind = hire,
             ChildName = "Lily",
+            ExpectedChildren = children,
             Room = room,
             RoomSource = source,
             StartUtc = RotaTime.ToUtc(Day, new TimeOnly(hour, 0)),
             EndUtc = RotaTime.ToUtc(Day, new TimeOnly(hour + 2, 0)),
-            CreateDate = DateTime.UtcNow.AddDays(-1)
+            CreateDate = created ?? DateTime.UtcNow.AddDays(-1)
         };
         await using ApplicationDbContext ctx = new(_options);
         ctx.PartyBookings.Add(party);
@@ -304,5 +305,74 @@ public class PartyAutoRoomServiceTests
             Assert.IsFalse((await Service().PreviewAsync(scope, _location.Id, Input())).IsSuccess);
             Assert.IsFalse((await Service().SaveAsync(scope, _location.Id, Input(), ActingUser)).IsSuccess);
         }
+    }
+
+    private PartyRoomService Rooms() => new(SchedulingTestHelpers.GetFactory(_options), roomAssigner: Assigner(), timeProvider: TimeProvider.System);
+
+    private async Task<List<AutoRoomChange>> PreviewSizeAsync(Guid room, int? size)
+    {
+        Result<List<AutoRoomChange>> result = await Rooms().PreviewSizeAsync(SchedulingTestHelpers.ManagerScopeFor(_location), room, size);
+        Assert.IsTrue(result.IsSuccess, result.Error);
+
+        return result.Data!;
+    }
+
+    private async Task ResizeAsync(Guid room, string name, int? size)
+    {
+        Result<PartyRoom> result = await Rooms().UpdateRoomAsync(SchedulingTestHelpers.ManagerScopeFor(_location), room, name, size, ActingUser);
+        Assert.IsTrue(result.IsSuccess, result.Error);
+    }
+
+    [TestMethod]
+    public async Task ChangingARoomsSize_MovesBookedParties_AsThePreviewSaid()
+    {
+        AutoRoomRule others = Others() with { RoomIds = [_one, _two] };
+        Guid play = await BookedAsync("Play", 10, children: 30);
+        Guid laser = await BookedAsync("Laser", 10, children: 10);
+        Guid picked = await BookedAsync("Play", 15, One, PartyRoomSource.Person, children: 30);
+        await SaveAsync(Input(includeBooked: true, WholeVenue("shoot"), Laser(), others));
+        Assert.AreEqual(One, await RoomAsync(play));
+
+        List<AutoRoomChange> changes = await PreviewSizeAsync(_one, 20);
+
+        CollectionAssert.AreEquivalent(new[] { (play, One, Two, 30), (laser, Two, One, 10) }, changes.Select(x => (x.Id, x.From, x.To, x.Children)).ToArray());
+        Assert.AreEqual(One, await RoomAsync(play), "a preview changes nothing");
+        Assert.IsNull((await Rooms().GetRoomAsync(Admin, _one)).Data!.MaxChildren);
+
+        await ResizeAsync(_one, "Small room", 20);
+
+        Assert.AreEqual(Two, await RoomAsync(play));
+        Assert.AreEqual("Small room", await RoomAsync(laser), "a new name and size are saved together");
+        Assert.AreEqual("Small room", await RoomAsync(picked), "a person's choice stays");
+        Assert.AreEqual(0, (await PreviewSizeAsync(_one, 20)).Count);
+        Assert.AreEqual(2, (await PreviewSizeAsync(_one, null)).Count);
+    }
+
+    [TestMethod]
+    public async Task ChangingARoomsSize_MovesNobody_WithTheRulesOffOrForNewBookingsOnly()
+    {
+        AutoRoomRule others = Others() with { RoomIds = [_one, _two] };
+        Guid play = await BookedAsync("Play", 10, children: 30);
+        await SaveAsync(Input(includeBooked: true, others));
+        await SaveAsync(Input(includeBooked: false, others));
+
+        Assert.AreEqual(0, (await PreviewSizeAsync(_one, 20)).Count);
+        await ResizeAsync(_one, One, 20);
+        Assert.AreEqual(One, await RoomAsync(play));
+
+        await SaveAsync(new AutoRoomsInput(false, 30, []));
+        Assert.AreEqual(0, (await PreviewSizeAsync(_one, 25)).Count);
+        await ResizeAsync(_one, One, 25);
+        Assert.AreEqual(One, await RoomAsync(play));
+    }
+
+    [TestMethod]
+    public async Task PreviewSize_IsRefusedForAnotherLocation_AndASizeThatMakesNoSense()
+    {
+        LocationScope elsewhere = SchedulingTestHelpers.ManagerScopeFor(_location) with { LocationId = _location.Id + 1 };
+
+        Assert.IsFalse((await Rooms().PreviewSizeAsync(elsewhere, _one, 20)).IsSuccess);
+        Assert.IsFalse((await Rooms().PreviewSizeAsync(Admin, Guid.NewGuid(), 20)).IsSuccess);
+        Assert.IsFalse((await Rooms().PreviewSizeAsync(Admin, _one, 0)).IsSuccess);
     }
 }

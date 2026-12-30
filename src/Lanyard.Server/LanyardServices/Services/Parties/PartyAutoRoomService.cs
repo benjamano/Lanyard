@@ -82,17 +82,11 @@ public class PartyAutoRoomService(
                 return Result<AutoRoomsPreview>.Fail(problem);
             }
 
-            List<PartyBooking> bookings = await ComingAsync(ctx, locationId);
+            List<PartyBooking> bookings = await ComingAsync(ctx, locationId, Now);
             PartyRoomSetup setup = PartyRoomRules.Setup(
                 new PartyLocationSettings { LocationId = locationId, AutoRoomClearMinutes = input.ClearMinutes },
                 input.Rules.Select((rule, i) => Onto(new PartyRoomRule { CompanyId = location.CompanyId, LocationId = locationId }, rule, i, rooms)), rooms);
-            HashSet<DateOnly> days = [.. bookings.Select(x => RotaTime.LocalDate(x.StartUtc)).Where(x => x >= RotaTime.Today(Now))];
-            Dictionary<Guid, PartyPlace> plan = PartyRoomRules.Plan(setup, bookings, days, new HashSet<Guid>(), new HashSet<Guid>(), Now);
-
-            List<AutoRoomChange> places = [.. bookings
-                .Where(x => x.StartUtc > Now)
-                .Select(x => new AutoRoomChange(x.Id, Name(x), x.StartUtc, Place(x),
-                    plan.TryGetValue(x.Id, out PartyPlace? place) ? place.WholeVenue ? WholeVenue : place.Room : Place(x)))];
+            (Dictionary<Guid, PartyPlace> plan, List<AutoRoomChange> places) = Places(setup, bookings, Now);
             List<string> names = [.. rooms.Select(x => x.Name)];
             names.AddRange(places.SelectMany(x => new[] { x.From, x.To }).OfType<string>()
                 .Where(x => x != WholeVenue && !names.Any(name => PartyRooms.Matches(name, x)))
@@ -300,7 +294,8 @@ public class PartyAutoRoomService(
             rules.Add(new AutoRoomRule(Guid.Empty, null, false, AllOthers: true, false, [.. rooms.Where(x => x.IsActive).Select(x => x.Id)]));
         }
 
-        List<PartyBooking> coming = [.. (await ComingAsync(ctx, locationId)).Where(x => x.StartUtc > Now)];
+        PartyRoomSetup setup = PartyRoomRules.Setup(settings, rows, [.. rooms.Where(x => x.IsActive)]);
+        List<PartyBooking> coming = [.. (await ComingAsync(ctx, locationId, Now)).Where(x => x.StartUtc > Now)];
 
         return new AutoRooms(
             settings.AutoRoomEnabled,
@@ -308,7 +303,7 @@ public class PartyAutoRoomService(
             rules,
             settings.AutoRoomSinceUtc is null,
             rows.Count == 0 ? null : rows.Max(x => x.UpdateDate),
-            [.. rooms.Where(x => x.IsActive || rules.Any(rule => rule.RoomIds.Contains(x.Id))).Select(x => new AutoRoomOption(x.Id, x.Name, !x.IsActive))],
+            [.. rooms.Where(x => x.IsActive || rules.Any(rule => rule.RoomIds.Contains(x.Id))).Select(x => new AutoRoomOption(x.Id, x.Name, !x.IsActive, x.MaxChildren))],
             [.. coming
                 .Where(x => x.HireKind != PrivateHireKind.LaserTagAndPlay)
                 .GroupBy(x => (Type: x.PartyType.Trim(), x.HireKind))
@@ -319,7 +314,7 @@ public class PartyAutoRoomService(
             [
                 .. coming
                     .Where(x => PartyRooms.Normalise(x.Room) is null && !x.TakesWholeVenue && x.RoomSource != PartyRoomSource.Person)
-                    .Select(x => new PartyNeedingRoom(x.Id, Name(x), x.StartUtc))
+                    .Select(x => new PartyNeedingRoom(x.Id, Name(x), x.StartUtc, x.ExpectedChildren, PartyRoomRules.TooBigFor(x, setup), PartyRoomRules.NoRoomIsBigEnough(x, setup), x.IsPrivateHire))
             ]);
     }
 
@@ -341,9 +336,9 @@ public class PartyAutoRoomService(
         .ToListAsync();
 
     // From yesterday, for a party that runs past midnight.
-    private Task<List<PartyBooking>> ComingAsync(ApplicationDbContext ctx, int locationId)
+    private static Task<List<PartyBooking>> ComingAsync(ApplicationDbContext ctx, int locationId, DateTime nowUtc)
     {
-        DateTime fromUtc = RotaTime.StartOfDayUtc(RotaTime.Today(Now).AddDays(-1));
+        DateTime fromUtc = RotaTime.StartOfDayUtc(RotaTime.Today(nowUtc).AddDays(-1));
 
         return ctx.PartyBookings
             .AsNoTracking()
@@ -353,6 +348,22 @@ public class PartyAutoRoomService(
             .OrderBy(x => x.StartUtc)
             .ToListAsync();
     }
+
+    // Where each coming party is, and where this setup would put it.
+    private static (Dictionary<Guid, PartyPlace> Plan, List<AutoRoomChange> Places) Places(PartyRoomSetup setup, List<PartyBooking> bookings, DateTime nowUtc)
+    {
+        HashSet<DateOnly> days = [.. bookings.Select(x => RotaTime.LocalDate(x.StartUtc)).Where(x => x >= RotaTime.Today(nowUtc))];
+        Dictionary<Guid, PartyPlace> plan = PartyRoomRules.Plan(setup, bookings, days, new HashSet<Guid>(), new HashSet<Guid>(), nowUtc);
+
+        return (plan, [.. bookings
+            .Where(x => x.StartUtc > nowUtc)
+            .Select(x => new AutoRoomChange(x.Id, Name(x), x.StartUtc, Place(x),
+                plan.TryGetValue(x.Id, out PartyPlace? place) ? place.WholeVenue ? WholeVenue : place.Room : Place(x), x.ExpectedChildren, x.IsPrivateHire))]);
+    }
+
+    /// <summary>The coming parties that this setup would put somewhere else.</summary>
+    internal static async Task<List<AutoRoomChange>> MovesAsync(ApplicationDbContext ctx, int locationId, PartyRoomSetup setup, DateTime nowUtc) =>
+        [.. Places(setup, await ComingAsync(ctx, locationId, nowUtc), nowUtc).Places.Where(x => !IsSame(x.From, x.To))];
 
     private static string? Place(PartyBooking party) => PartyRooms.Normalise(party.Room) ?? (party.TakesWholeVenue ? WholeVenue : null);
 

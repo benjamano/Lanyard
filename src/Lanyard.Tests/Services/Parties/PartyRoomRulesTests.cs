@@ -548,4 +548,251 @@ public class PartyRoomRulesTests
 
         Assert.AreEqual(0, Plan([other]).Count);
     }
+
+    // Room 1 takes 20 children and Room 2 takes 45; every rule may use both.
+    private static readonly PartyRoomSetup Sized = Shared with { Holds = new Dictionary<string, int> { [One] = 20, [Two] = 45 } };
+
+    private static PartyBooking Of(int children, PartyBooking party)
+    {
+        party.ExpectedChildren = children;
+
+        return party;
+    }
+
+    [TestMethod]
+    [DataRow(20, One)]
+    [DataRow(21, Two)]
+    [DataRow(45, Two)]
+    [DataRow(46, null)]
+    [DataRow(0, One)]
+    public void Plan_NeverPutsAPartyInARoomTooSmallForIt(int children, string? expected)
+    {
+        PartyBooking party = Of(children, Party(Play, "10:30", "12:30"));
+
+        Assert.AreEqual(expected, Plan([party], rule: Sized)[party.Id]);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void Plan_APartyThatOnlyFitsOneRoomGetsItBeforeASmallerLaserParty(bool laserIsInIt)
+    {
+        PartyBooking laser = Of(10, laserIsInIt ? Auto(Laser, "10:30", "12:30", Two) : Party(Laser, "10:30", "12:30"));
+        PartyBooking play = Of(30, Party(Play, "11:00", "13:00"));
+
+        Dictionary<Guid, string?> plan = Plan([laser, play], rule: Sized);
+
+        Assert.AreEqual(Two, plan[play.Id]);
+        Assert.AreEqual(One, plan[laser.Id]);
+    }
+
+    [TestMethod]
+    public void Plan_WhenBothOnlyFitTheSameRoom_TheHigherRuleGetsIt()
+    {
+        PartyBooking play = Of(40, Auto(Play, "10:30", "12:30", Two));
+        PartyBooking laser = Of(30, Party(Laser, "11:00", "13:00"));
+
+        Dictionary<Guid, string?> plan = Plan([play, laser], rule: Sized);
+
+        Assert.AreEqual(Two, plan[laser.Id]);
+        Assert.IsNull(plan[play.Id]);
+    }
+
+    [TestMethod]
+    public void Plan_AHigherRulesOnlyRoomIsntGivenToABiggerPartyUnderALowerOne()
+    {
+        PartyBooking laser = Auto(Laser, "11:00", "13:00", Two);
+        laser.ExpectedChildren = 10;
+        PartyBooking big = Party(Play, "11:00", "13:00", bookedDay: 2);
+        big.ExpectedChildren = 30;
+
+        Dictionary<Guid, string?> plan = Plan([laser, big], rule: Sized with { Rules = [LaserRule with { Rooms = [Two] }, OthersRule with { Rooms = [One, Two] }] });
+
+        Assert.AreEqual(Two, RoomOf(laser, plan));
+        Assert.IsNull(RoomOf(big, plan));
+    }
+
+    [TestMethod]
+    public void Plan_ASizeOnARoomNoRuleUsesChangesNothing()
+    {
+        PartyBooking small = Auto(Laser, "11:00", "13:00", Two);
+        small.ExpectedChildren = 10;
+        PartyBooking big = Auto(Laser, "11:00", "13:00", One);
+        big.ExpectedChildren = 18;
+
+        Dictionary<Guid, string?> plan = Plan([small, big], rule: Shared with { Rooms = [One, Two, Three], Holds = new Dictionary<string, int> { [Three] = 8 } });
+
+        Assert.AreEqual(Two, RoomOf(small, plan));
+        Assert.AreEqual(One, RoomOf(big, plan));
+    }
+
+    [TestMethod]
+    public void Setup_TwoRoomsWithOneName_DontStopItWorking()
+    {
+        PartyRoom Room(int holds) => new() { Id = Guid.NewGuid(), LocationId = 1, Name = One, MaxChildren = holds };
+
+        Assert.AreEqual(20, PartyRoomRules.Holds([Room(20), Room(30)])[One]);
+    }
+
+    [TestMethod]
+    public void Plan_WhenBothFitEitherRoom_LaserStillGetsItsFirstChoice()
+    {
+        PartyBooking play = Of(18, Auto(Play, "10:30", "12:30", Two));
+        PartyBooking laser = Of(10, Party(Laser, "11:00", "13:00"));
+
+        Dictionary<Guid, string?> plan = Plan([play, laser], rule: Sized);
+
+        Assert.AreEqual(Two, plan[laser.Id]);
+        Assert.AreEqual(One, plan[play.Id]);
+    }
+
+    [TestMethod]
+    [DataRow(12, 18, false)]
+    [DataRow(18, 12, true)]
+    [DataRow(15, 15, true)]
+    [DataRow(0, 5, false)]
+    public void Plan_UnderTheSameRuleTheMostChildrenGetTheRoom(int already, int later, bool keeps)
+    {
+        PartyBooking first = Of(already, Auto(Laser, "10:30", "12:30", Two));
+        PartyBooking second = Of(later, Party(Laser, "11:00", "13:00", bookedDay: 2));
+
+        Dictionary<Guid, string?> plan = Plan([first, second], moved: [second], rule: Sized);
+
+        Assert.AreEqual(keeps ? Two : One, plan[first.Id]);
+        Assert.AreEqual(keeps ? One : Two, plan[second.Id]);
+    }
+
+    [TestMethod]
+    public void Plan_WithNoRoomSizes_TheMostChildrenDontComeFirst()
+    {
+        PartyBooking first = Of(5, Auto(Laser, "10:30", "12:30", Two));
+        PartyBooking second = Of(40, Party(Laser, "11:00", "13:00"));
+
+        Assert.AreEqual(Two, Plan([first, second], rule: Shared)[first.Id]);
+    }
+
+    [TestMethod]
+    public void Plan_NeverGoesOutsideTheRulesRoomsForABiggerOne()
+    {
+        PartyBooking play = Of(30, Party(Play, "10:30", "12:30"));
+
+        Assert.IsNull(Plan([play], rule: Sized with { Rules = Rule.Rules })[play.Id]);
+    }
+
+    [TestMethod]
+    public void Plan_APartyThatOutgrowsItsRoomMoves_ButNotOnTheDay()
+    {
+        PartyBooking play = Of(30, Auto(Play, "10:30", "12:30", One));
+
+        Assert.AreEqual(Two, Plan([play], rule: Sized)[play.Id]);
+        Assert.AreEqual(One, RoomOf(play, Plan([play], rule: Sized, now: At("08:00"))));
+        Assert.AreEqual(One, RoomOf(play, Plan([play], moved: [play], rule: Sized, now: At("08:00"))));
+    }
+
+    [TestMethod]
+    public void Plan_OnTheDay_ABiggerPartyTakesNobodysRoom()
+    {
+        PartyBooking small = Of(10, Auto(Laser, "10:30", "12:30", Two));
+        PartyBooking big = Of(30, Party(Laser, "11:00", "13:00"));
+
+        Dictionary<Guid, string?> plan = Plan([small, big], moved: [big], rule: Sized, now: At("08:00"));
+
+        Assert.AreEqual(Two, RoomOf(small, plan));
+        Assert.IsNull(plan[big.Id]);
+    }
+
+    [TestMethod]
+    public void Plan_ABiggerPartyNeverTakesARoomAPersonPicked_HoweverSmallItIs()
+    {
+        PartyBooking picked = Of(30, Party(Play, "10:30", "12:30", One, PartyRoomSource.Person));
+        PartyBooking small = Of(3, Party(Play, "10:30", "12:30", Two, PartyRoomSource.Person));
+        PartyBooking big = Of(40, Party(Laser, "11:00", "13:00"));
+
+        Dictionary<Guid, string?> plan = Plan([picked, small, big], rule: Sized);
+
+        Assert.AreEqual(One, RoomOf(picked, plan));
+        Assert.AreEqual(Two, RoomOf(small, plan));
+        Assert.IsNull(plan[big.Id]);
+    }
+
+    [TestMethod]
+    public void Plan_ForNewBookingsOnly_SizeDoesntMoveAnOlderParty()
+    {
+        PartyRoomSetup newOnly = Sized with { SinceUtc = new DateTime(2027, 1, 10, 0, 0, 0, DateTimeKind.Utc) };
+        PartyBooking tooBig = Of(30, Auto(Play, "10:30", "12:30", One));
+        PartyBooking small = Of(5, Auto(Play, "14:00", "16:00", One));
+        PartyBooking later = Of(18, Party(Play, "14:30", "16:30", bookedDay: 20));
+
+        Dictionary<Guid, string?> plan = Plan([tooBig, small, later], rule: newOnly);
+
+        Assert.AreEqual(One, RoomOf(tooBig, plan));
+        Assert.AreEqual(One, RoomOf(small, plan));
+        Assert.AreEqual(Two, plan[later.Id]);
+    }
+
+    // As a higher rule's party already does for its first choice.
+    [TestMethod]
+    public void Plan_ForNewBookingsOnly_APartyThatOnlyFitsOneRoomMovesAnOlderOneOutOfIt()
+    {
+        PartyRoomSetup newOnly = Sized with { SinceUtc = new DateTime(2027, 1, 10, 0, 0, 0, DateTimeKind.Utc) };
+        PartyBooking small = Of(5, Auto(Play, "10:30", "12:30", Two));
+        PartyBooking big = Of(30, Party(Play, "11:00", "13:00", bookedDay: 20));
+
+        Dictionary<Guid, string?> plan = Plan([small, big], rule: newOnly);
+
+        Assert.AreEqual(One, plan[small.Id]);
+        Assert.AreEqual(Two, plan[big.Id]);
+    }
+
+    [TestMethod]
+    public void Plan_AgainWithNothingChanged_MovesNobody()
+    {
+        Random random = new(158);
+        string[] types = [Laser, Play, "1 Hour Shoot & Slide"];
+        PartyRoomSetup three = Sized with
+        {
+            Rooms = [One, Two, Three],
+            Rules = [WholeVenueRule, LaserRule with { FromMinutes = 25 }, OthersRule with { Rooms = [One, Three, Two] }],
+            Holds = new Dictionary<string, int> { [One] = 20, [Two] = 45 }
+        };
+
+        PartyRoomSetup single = three with { Rules = [WholeVenueRule, LaserRule with { Rooms = [Two] }, OthersRule with { Rooms = [One, Two] }] };
+        PartyRoomSetup[] setups = [Sized, three, single, single with { Rules = [WholeVenueRule, LaserRule, OthersRule] }];
+
+        for (int run = 0; run < 4000; run++)
+        {
+            PartyRoomSetup setup = setups[run % 4] with { SinceUtc = run % 3 == 0 ? new DateTime(2027, 1, 10, 0, 0, 0, DateTimeKind.Utc) : null };
+            PartyBooking[] parties = [.. Enumerable.Range(0, random.Next(2, 8)).Select(_ =>
+            {
+                int start = random.Next(20, 34);
+                string? room = random.Next(3) == 0 ? null : setup.Rooms[random.Next(setup.Rooms.Count)];
+                PartyRoomSource source = room is null ? PartyRoomSource.NotChosen : random.Next(4) == 0 ? PartyRoomSource.Person : PartyRoomSource.Automatic;
+
+                string type = types[Math.Min(2, random.Next(9) / 4)];
+
+                // An older one of these that loses its room to a new time gets the whole venue at the next save.
+                int bookedDay = random.Next(type.Contains("Shoot") ? 10 : 1, 20);
+
+                return Of(random.Next(0, 55), Party(type, $"{start / 2}:{start % 2 * 3}0", $"{(start + 4) / 2}:{start % 2 * 3}0",
+                    room, source, bookedDay: bookedDay));
+            })];
+
+            string?[] start = [.. parties.Select(x => $"{x.Room} {x.RoomSource}")];
+            Apply(parties, Places(parties, [parties[0]], setup, null, null));
+            string?[] before = [.. parties.Select(x => x.Room)];
+            Apply(parties, Places(parties, null, setup, null, null));
+
+            CollectionAssert.AreEqual(before, parties.Select(x => x.Room).ToArray(),
+                $"Run {run}: " + string.Join("; ", parties.Select((x, i) => $"{x.PartyType} {x.StartUtc:HH:mm} {x.ExpectedChildren} day {x.CreateDate.Day}: {start[i]} > {before[i]} > {x.Room}")));
+        }
+    }
+
+    private static void Apply(PartyBooking[] parties, Dictionary<Guid, PartyPlace> plan)
+    {
+        foreach (PartyBooking party in parties.Where(x => plan.ContainsKey(x.Id)))
+        {
+            party.Room = plan[party.Id].Room;
+            party.RoomSource = plan[party.Id].WholeVenue ? PartyRoomSource.WholeVenue : PartyRoomSource.Automatic;
+        }
+    }
 }

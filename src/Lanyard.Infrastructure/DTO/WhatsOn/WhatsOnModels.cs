@@ -63,6 +63,10 @@ public record WhatsOnItem
     // The location's room rules found it nowhere to go.
     public bool NeedsRoom { get; init; }
 
+    // Why, when it's down to its size: every room its rule would give it is too small, or every room there is.
+    public IReadOnlyList<string> RoomsTooSmall { get; init; } = [];
+    public bool NoRoomIsBigEnough { get; init; }
+
     public string? HostName { get; init; }
     public string? AllergyNotes { get; init; }
 

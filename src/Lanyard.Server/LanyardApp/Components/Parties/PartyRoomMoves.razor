@@ -1,0 +1,37 @@
+@using Lanyard.App.Components.BookingImport
+@using Lanyard.App.Components.WhatsOn
+@using Lanyard.Application.Services.Parties
+@using Lanyard.Infrastructure.DTO.Parties
+
+@* The parties a save would move, each with the room it has and the one it would get. *@
+<ul class="prm" aria-label="Parties that change">
+    @foreach (AutoRoomChange party in Changes)
+    {
+        <li @key="party.Id">
+            <span class="prm-party"><b>@party.Name</b> <span>@When(party)</span></span>
+            <span class="prm-change">
+                @if (party.From is null && party.To is null)
+                {
+                    @("Still no room")
+                }
+                else
+                {
+                    <span>@(party.From ?? PartyAutoRoomService.NoRoom)</span>
+                    <LyIcon Name="arrow-right" Size="14" />
+                    <b>@(party.To ?? PartyAutoRoomService.NoRoom)</b>
+                }
+            </span>
+        </li>
+    }
+</ul>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<AutoRoomChange> Changes { get; set; } = [];
+
+    /// <summary>Say how many are coming to each, when that's why they move.</summary>
+    [Parameter] public bool ShowChildren { get; set; }
+
+    private string When(AutoRoomChange party) => ShowChildren
+        ? $"{PartyRoomRulesSection.When(party.StartUtc)}, {WhatsOnFormat.Children(party.Children, party.CountsGuests)}"
+        : PartyRoomRulesSection.When(party.StartUtc);
+}

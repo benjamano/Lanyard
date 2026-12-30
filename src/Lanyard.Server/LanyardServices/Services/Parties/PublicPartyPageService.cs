@@ -17,6 +17,7 @@ public class PublicPartyPageService(
     ISystemDbContextFactory factory,
     IPartyScheduleProvider partySchedule,
     IPartyDayEventBus events,
+    IPartyRoomAssigner roomAssigner,
     TimeProvider timeProvider,
     ILogger<PublicPartyPageService> logger) : IPublicPartyPageService
 {
@@ -109,7 +110,8 @@ public class PublicPartyPageService(
             (link.ConfirmedChildren, link.ConfirmedAdults) = (answers.Children, answers.Adults);
             link.ConfirmedUtc = now;
 
-            await ctx.SaveChangesAsync();
+            // More children may need a bigger room.
+            await roomAssigner.SaveAsync(ctx, [new PartyRoomDays(party.LocationId, [RotaTime.LocalDate(party.StartUtc)])]);
 
             partySchedule.Invalidate(party.LocationId);
             events.Publish(party.LocationId);

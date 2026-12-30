@@ -461,4 +461,66 @@ public class PartyRoomAssignerTests
             CollectionAssert.AreEqual(before, await PartiesAsync(), "a report that can't be read changes no booking and no room");
         }
     }
+
+    private static async Task SetSizesAsync(DbContextOptions<ApplicationDbContext> options)
+    {
+        await using ApplicationDbContext ctx = new(options);
+        (await ctx.PartyRooms.SingleAsync(x => x.Name == One)).MaxChildren = 20;
+        (await ctx.PartyRooms.SingleAsync(x => x.Name == Two)).MaxChildren = 45;
+        await ctx.SaveChangesAsync();
+    }
+
+    [TestMethod]
+    public async Task ChangingTheNumberOfChildren_PlacesTheDayAgain_AndSavingItAgainMovesNobody()
+    {
+        (DbContextOptions<ApplicationDbContext> options, Location location) = await SeedAsync();
+        await SetSizesAsync(options);
+        PartyBooking first = await SaveAsync(options, NewParty(location, "Laser", 10, x => x.ExpectedChildren = 15));
+        PartyBooking second = await SaveAsync(options, NewParty(location, "Laser", 11, x => x.ExpectedChildren = 12));
+        await ExpectAsync(options, first.Id, Two, PartyRoomSource.Automatic);
+        await ExpectAsync(options, second.Id, One, PartyRoomSource.Automatic);
+
+        for (int i = 0; i < 2; i++)
+        {
+            PartyBooking bigger = await ReadAsync(options, second.Id);
+            bigger.ExpectedChildren = 25;
+            await SaveAsync(options, bigger);
+
+            await ExpectAsync(options, first.Id, One, PartyRoomSource.Automatic);
+            await ExpectAsync(options, second.Id, Two, PartyRoomSource.Automatic);
+        }
+    }
+
+    [TestMethod]
+    public async Task Import_WhenOnlyTheNumberOfChildrenChanges_PlacesTheDayAgain()
+    {
+        DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
+        (Company company, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(options);
+        await SwitchOnAsync(options, location);
+        await SetSizesAsync(options);
+        ISystemDbContextFactory factory = SchedulingTestHelpers.GetFactory(options);
+        Mock<IJustStepClient> client = new();
+        client.Setup(c => c.FetchBookedDatesAsync(It.IsAny<JustStepVisit>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<IReadOnlyDictionary<string, DateTime>>.Ok(new Dictionary<string, DateTime>()));
+        BookingImportService import = new(factory, factory, client.Object, new Mock<IOperationsAlertWriter>().Object, new PassThroughProtector(),
+            TimeProvider.System, NullLogger<BookingImportService>.Instance, roomAssigner: Assigner());
+        Result<BookingImportSettingsView> saved = await import.SaveSettingsAsync(SchedulingTestHelpers.AdminScope,
+            new BookingImportSettingsInput(location.Id, true, "venue@example.com", "secret-password", 1, 7, 23), ActingUser);
+        Assert.IsTrue(saved.IsSuccess, saved.Error);
+
+        async Task<string> RunAsync(int children)
+        {
+            ExternalBookingDto Row(string reference, int hour, int quantity) => new(reference, Day, new TimeOnly(hour, 0), new TimeOnly(hour + 2, 0),
+                "Laser party", "Contact", "07000000000", "Child", Day.AddYears(-7), quantity, 180m, 50m, 130m, false);
+            client.Setup(c => c.FetchBookingsAsync(It.IsAny<JustStepVisit>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Result<IReadOnlyList<ExternalBookingDto>>.Ok([Row("a", 10, 15), Row("b", 11, children)]));
+            await import.RunImportAsync(company.Id, location.Id, BookingImportTrigger.Scheduled);
+            await using ApplicationDbContext ctx = new(options);
+
+            return string.Join(", ", (await ctx.PartyBookings.AsNoTracking().OrderBy(x => x.ExternalRef).ToListAsync()).Select(x => $"{x.ExternalRef} {x.Room}"));
+        }
+
+        Assert.AreEqual("a Party Room 2, b Party Room 1", await RunAsync(12));
+        Assert.AreEqual("a Party Room 1, b Party Room 2", await RunAsync(18));
+    }
 }
