@@ -118,6 +118,12 @@
 
     private async Task CreateAsync()
     {
+        // Both clicks of a double-click can arrive before the button is drawn as disabled.
+        if (isBusy || token is not null)
+        {
+            return;
+        }
+
         errorMessage = null;
         nameError = string.IsNullOrWhiteSpace(name) ? "Enter a name." : null;
 
