@@ -16,10 +16,11 @@ public class TestServerMemoryTests
         await StartAndDisposeAsync();
         WeakReference server = await StartAndDisposeAsync();
 
-        // An HTTP client's handler keeps its server for a few seconds more.
-        for (int i = 0; i < 60 && server.IsAlive; i++)
+        // An HTTP client's handler keeps its server until .NET's next tidy-up of them, every 10 seconds. Collecting
+        // pauses the tests running alongside this one, so not too often.
+        for (int i = 0; i < 30 && server.IsAlive; i++)
         {
-            await Task.Delay(500);
+            await Task.Delay(TimeSpan.FromSeconds(3));
             GC.Collect();
             GC.WaitForPendingFinalizers();
         }

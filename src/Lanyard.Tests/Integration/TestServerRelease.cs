@@ -16,6 +16,7 @@ namespace Lanyard.Tests.Integration;
 internal sealed class TestServerRelease(IServer server) : IHostedLifecycleService, IDisposable
 {
     // .NET leaves old objects alone while the machine has memory to spare, so without a nudge they pile up anyway.
+    // This frees servers disposed earlier: the one being disposed is still in use, and the latest have handlers left.
     private const int CollectEvery = 10;
 
     private static int _disposed;
@@ -28,6 +29,11 @@ internal sealed class TestServerRelease(IServer server) : IHostedLifecycleServic
         if (server is TestServer)
         {
             _limiters.AddRange(FindLimiters());
+
+            if (_limiters.Count == 0)
+            {
+                throw new InvalidOperationException("Couldn't find the rate limiter in the request pipeline, so every test's server would stay in memory. ASP.NET Core's private names have probably changed.");
+            }
         }
 
         return Task.CompletedTask;
