@@ -49,4 +49,21 @@ public class PlaybackGapDetectorTests
 
         Assert.AreEqual(TimeSpan.Zero, detector.AudioReady(Ms(60_000), Ms(60)));
     }
+
+    [TestMethod]
+    public void Queued_IsWhatIsYetToBeHeard()
+    {
+        PlaybackGapDetector detector = new();
+        Assert.AreEqual(TimeSpan.Zero, detector.Queued(Ms(5000)));
+
+        detector.AudioReady(Ms(1000), Ms(300));
+        Assert.AreEqual(Ms(300), detector.Queued(Ms(1000)));
+        Assert.AreEqual(Ms(200), detector.Queued(Ms(1100)));
+
+        detector.Pause(Ms(1100));
+        Assert.AreEqual(Ms(200), detector.Queued(Ms(60_000)));
+        detector.Resume(Ms(60_000));
+        Assert.AreEqual(Ms(150), detector.Queued(Ms(60_050)));
+        Assert.AreEqual(TimeSpan.Zero, detector.Queued(Ms(61_000)));
+    }
 }

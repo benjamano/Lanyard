@@ -50,6 +50,16 @@ public sealed class PlaybackGapDetector
         }
     }
 
+    /// <summary>How much of what was handed over has yet to be heard.</summary>
+    public TimeSpan Queued(TimeSpan now)
+    {
+        lock (_lock)
+        {
+            TimeSpan left = (_runsOutAt ?? TimeSpan.Zero) - (_pausedAt ?? now);
+            return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+        }
+    }
+
     /// <summary>Records a piece of audio being handed over. Returns how long the music was silent before it, or zero.</summary>
     public TimeSpan AudioReady(TimeSpan now, TimeSpan length)
     {

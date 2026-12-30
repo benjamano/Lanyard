@@ -15,7 +15,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
     public event Action? SongEnded;
 
     private WaveOutEvent? _player;
-    private MediaFoundationReader? _reader;
+    private ReadAheadSampleProvider? _song;
     private PlaybackMonitorSampleProvider? _monitor;
 
     // The queue the server sent, song -> playlist, in play order. Replaced whole, never edited in
@@ -23,8 +23,8 @@ public class MusicPlayer : IMusicPlayer, IDisposable
     private Dictionary<Guid, Guid> SongAndPlaylistQueue = [];
     private Guid QueueIndex = Guid.Empty;
 
-    // Guards swapping the audio reader, which the position timer reads every second.
-    private readonly object _readerLock = new();
+    // Guards swapping the song, which the position timer reads every second.
+    private readonly object _songLock = new();
 
     public MusicPlayer(ILogger<MusicPlayer> logger, ISongCacheService cacheService, MusicGain gain, MusicEqualiser equaliser)
     {
@@ -34,7 +34,8 @@ public class MusicPlayer : IMusicPlayer, IDisposable
         _equaliser = equaliser;
 
         // Five 60ms buffers instead of NAudio's two of 150ms, so a late refill has 240ms before the
-        // music audibly skips, not 150ms. A volume change or duck is still heard within 300ms.
+        // music audibly skips, not 150ms. A volume change or duck is still heard within 300ms,
+        // which a bigger buffer would make worse; a slow decoder is covered by ReadAheadMusic.
         _player = new WaveOutEvent { DesiredLatency = 300, NumberOfBuffers = 5 };
         _player.PlaybackStopped += OnPlaybackStopped;
 
@@ -52,6 +53,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
     {
         // NAudio calls this on the thread that fed the sound card, which ran at high priority.
         Thread.CurrentThread.Priority = ThreadPriority.Normal;
+        AudioThreadPriority.Restore();
 
         if (e.Exception is not null)
         {
@@ -60,21 +62,22 @@ public class MusicPlayer : IMusicPlayer, IDisposable
 
         try
         {
-            MediaFoundationReader? reader = _reader;
+            ReadAheadSampleProvider? song = _song;
 
-            // Stop (and the Stop inside Load) disposes the reader before the playback thread
-            // gets here, so a null reader means this was an explicit stop, not a natural end.
-            if (reader is null)
+            // Stop (and the Stop inside Load) lets go of the song before the playback thread
+            // gets here, so no song means this was an explicit stop, not a natural end.
+            if (song is null)
             {
                 _logger.LogInformation("MusicPlayer: Stop was explicit, not treating as track end");
                 return;
             }
 
-            // MediaFoundationReader.Length is an estimate and can run slightly longer than what
-            // actually gets played for some files (e.g. VBR MP3), so Position rarely reaches it
-            // exactly on a natural end. A short tolerance avoids missing genuine track-end events.
-            TimeSpan remaining = reader.TotalTime - reader.CurrentTime;
-            if (remaining > TimeSpan.FromMilliseconds(750))
+            // The decoder reaching the end settles it. Otherwise MediaFoundationReader.Length is an
+            // estimate and can run slightly longer than what actually gets played for some files
+            // (e.g. VBR MP3), so Position rarely reaches it exactly on a natural end. A short
+            // tolerance avoids missing genuine track-end events.
+            TimeSpan remaining = song.TotalTime - song.Position;
+            if (!song.PlayedToTheEnd && remaining > TimeSpan.FromMilliseconds(750))
             {
                 _logger.LogInformation(
                     "MusicPlayer: Playback stopped with {Remaining}ms remaining - not treating as track end",
@@ -86,7 +89,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
 
             // Rewind rather than dispose, so a later Play (or a Seek issued while stopped)
             // starts from a sane position instead of replaying the last moment of the track.
-            reader.CurrentTime = TimeSpan.Zero;
+            song.Seek(TimeSpan.Zero);
 
             UpdateServerPlaybackStatus();
 
@@ -144,25 +147,25 @@ public class MusicPlayer : IMusicPlayer, IDisposable
 
             QueueIndex = songId;
 
-            MediaFoundationReader reader = new(audioSource);
+            ReadAheadSampleProvider song = new(new MediaFoundationReader(audioSource), _logger);
 
             try
             {
                 // Equaliser before the volume, so the headroom it leaves isn't undone by the duck.
                 PlaybackMonitorSampleProvider monitor = new(
-                    new GainSampleProvider(new EqualiserSampleProvider(reader.ToSampleProvider(), _equaliser), _gain), _logger);
+                    new GainSampleProvider(new EqualiserSampleProvider(song, _equaliser), _gain), () => song.LastWait, _logger);
 
-                lock (_readerLock)
+                lock (_songLock)
                 {
                     // Kept only once the sound card has opened, so a later Play knows to load again.
                     _player!.Init(monitor);
-                    _reader = reader;
+                    _song = song;
                     _monitor = monitor;
                 }
             }
             catch
             {
-                reader.Dispose();
+                song.Dispose();
                 throw;
             }
 
@@ -193,7 +196,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
         }
 
         // Resume from a pause without reloading, otherwise the track restarts from the beginning.
-        if (_player.PlaybackState == PlaybackState.Paused && _reader != null)
+        if (_player.PlaybackState == PlaybackState.Paused && _song != null)
         {
             _logger.LogInformation("MusicPlayer: Resume");
             _monitor?.Resume();
@@ -204,10 +207,10 @@ public class MusicPlayer : IMusicPlayer, IDisposable
             return Result<bool>.Ok(true);
         }
 
-        // Stopped: reuse an already-loaded reader so playback picks up from wherever it sits
+        // Stopped: reuse an already-loaded song so playback picks up from wherever it sits
         // (start of a finished track, or a position the server seeked to while stopped).
         // Reloading here would throw that position away and always restart from zero.
-        if (_reader == null)
+        if (_song == null)
         {
             if (QueueIndex == Guid.Empty || !SongAndPlaylistQueue.TryGetValue(QueueIndex, out Guid playlistId))
             {
@@ -264,11 +267,16 @@ public class MusicPlayer : IMusicPlayer, IDisposable
         _player?.Stop();
         _monitor?.LogPending();
 
-        lock (_readerLock)
+        ReadAheadSampleProvider? song;
+
+        lock (_songLock)
         {
-            _reader?.Dispose();
-            _reader = null;
+            song = _song;
+            _song = null;
         }
+
+        // Outside the lock: it may wait a moment for the decoder.
+        song?.Dispose();
 
         // Report after stopping — reading the state first sends the server the outgoing
         // state (Playing), leaving it convinced the track is still running.
@@ -386,14 +394,14 @@ public class MusicPlayer : IMusicPlayer, IDisposable
     {
         try
         {
-            lock (_readerLock)
+            lock (_songLock)
             {
-                if (_reader is null)
+                if (_song is null)
                 {
                     return Result<double>.Fail("No song loaded.");
                 }
 
-                return Result<double>.Ok(_reader.CurrentTime.TotalSeconds);
+                return Result<double>.Ok(_song.HeardPosition(_monitor?.Queued ?? TimeSpan.Zero).TotalSeconds);
             }
         }
         catch (Exception ex)
@@ -405,9 +413,9 @@ public class MusicPlayer : IMusicPlayer, IDisposable
 
     public Result<bool> Seek(double seconds)
     {
-        lock (_readerLock)
+        lock (_songLock)
         {
-            if (_reader is null)
+            if (_song is null)
             {
                 return Result<bool>.Fail("No song loaded.");
             }
@@ -415,12 +423,12 @@ public class MusicPlayer : IMusicPlayer, IDisposable
             double safeSeconds = Math.Max(0, seconds);
             TimeSpan targetTime = TimeSpan.FromSeconds(safeSeconds);
 
-            if (_reader.TotalTime > TimeSpan.Zero && targetTime > _reader.TotalTime)
+            if (_song.TotalTime > TimeSpan.Zero && targetTime > _song.TotalTime)
             {
-                targetTime = _reader.TotalTime;
+                targetTime = _song.TotalTime;
             }
 
-            _reader.CurrentTime = targetTime;
+            _song.Seek(targetTime);
             return Result<bool>.Ok(true);
         }
     }
