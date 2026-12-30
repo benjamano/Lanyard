@@ -26,6 +26,9 @@ public class PartyLaserGameAutoAddHostedService(
     /// <summary>Longer than scores can still change for, so a correction in progress has been saved too.</summary>
     private static readonly TimeSpan WaitAfterGame = PartyLaserRules.ScoresFinalAfter + TimeSpan.FromSeconds(15);
 
+    /// <summary>After longer than this switched off, older games are left for staff instead of read all at once.</summary>
+    private static readonly TimeSpan GoesBack = TimeSpan.FromDays(1);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try
@@ -102,6 +105,11 @@ public class PartyLaserGameAutoAddHostedService(
             await ctx.SaveChangesAsync(cancellationToken);
 
             return 0;
+        }
+
+        if (afterUtc < now - GoesBack)
+        {
+            afterUtc = now - GoesBack;
         }
 
         List<Guid> kiosks = await PartyLaserGameStore.KiosksAsync(ctx, settings.Location!.CompanyId, locationId, cancellationToken);
@@ -203,7 +211,7 @@ public class PartyLaserGameAutoAddHostedService(
 
         // Without the ones staff took away from it.
         List<LaserGameTime> GamesFor(PartyBooking party) => [.. games
-            .Where(x => !links.Any(y => !y.IsActive && y.PartyBookingId == party.Id && y.GameResultId == x.Id && !links.Any(z => z.IsActive && z.PartyBookingId == party.Id && z.GameResultId == x.Id)))
+            .Where(x => !links.Any(y => !y.IsActive && !y.IsUndone && y.PartyBookingId == party.Id && y.GameResultId == x.Id && !links.Any(z => z.IsActive && z.PartyBookingId == party.Id && z.GameResultId == x.Id)))
             .Select(x => new LaserGameTime(x.Id, PartyLaserGameStore.StartUtc(x)))];
 
         // As a suggestion, or as something it would add by itself. They differ when a game started just before the party did.

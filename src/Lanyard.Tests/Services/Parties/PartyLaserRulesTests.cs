@@ -91,6 +91,39 @@ public class PartyLaserRulesTests
     public void Match_GoesByWhenStaffMarkedLaserTag_WhichIsOftenALittleLate() =>
         Matches(Party(x => (x.DelayMinutes, x.DelayStartUtc) = (30, x.StartUtc)), Settings(), Games(2, 14, 60, 72), [60, 72], Noon.AddMinutes(75));
 
+    // Marking it says roughly when they started, not that the game before was theirs as well.
+    [TestMethod]
+    public void Match_NeverReachesFurtherBackBecauseStaffMarkedLaserTag()
+    {
+        PartyBooking party = Party(x => x.LaserTagTimeUtc = Noon.AddMinutes(30));
+        List<LaserGameTime> games = Games(18, 31, 45);
+
+        Matches(party, Settings("shoot"), games, [31, 45], Noon.AddMinutes(32));
+        CollectionAssert.AreEqual(new[] { false, true, true },
+            new[] { 18, 31, 45 }.Select(x => PartyLaserRules.MayAddAutomatically(party, Settings("shoot"), Noon.AddMinutes(32), games, 0, Id(x))).ToArray());
+    }
+
+    [TestMethod]
+    public void Match_StartsFromTheGameUnderWay_WhenAPartyIsMarkedEarly()
+    {
+        PartyBooking party = Party(x => x.LaserTagTimeUtc = Noon.AddMinutes(60));
+
+        Matches(party, Settings(), Games(5, 18, 31, 45), [18, 31], Noon.AddMinutes(20));
+        Matches(party, Settings(), Games(-30, 22, 35), [22, 35], Noon.AddMinutes(20));
+    }
+
+    // Any of the games before a late mark could be the public's, so only a person may add an earlier one.
+    [TestMethod]
+    public void MayAddAutomatically_TakesOnlyTheGameUnderWay_WhenAPartyIsMarkedVeryLate()
+    {
+        PartyBooking party = Party();
+        List<LaserGameTime> games = Games(2, 14, 60, 72, 84);
+
+        Assert.IsFalse(PartyLaserRules.MayAddAutomatically(party, Settings("shoot"), Noon.AddMinutes(75), games, 0, Id(60)));
+        Assert.IsTrue(PartyLaserRules.MayAddAutomatically(party, Settings("shoot"), Noon.AddMinutes(75), games, 0, Id(72)));
+        Assert.IsTrue(PartyLaserRules.MayAddAutomatically(party, Settings("shoot"), Noon.AddMinutes(75), games, 1, Id(84)));
+    }
+
     [TestMethod]
     [DataRow(PrivateHireKind.LaserTagOnly, null)]
     [DataRow(PrivateHireKind.LaserTagAndPlay, null)]

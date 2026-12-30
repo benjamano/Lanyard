@@ -177,6 +177,32 @@ public class PartyLaserGameAutoAddTests : PartyLaserGameTestBase
     }
 
     [TestMethod]
+    public async Task AfterALongTimeSwitchedOff_GoesBackADayAtMost()
+    {
+        await SwitchOnAsync();
+        await SetAsync(x => x.LaserGamesAddedUntilUtc = Noon.AddDays(-60));
+        PartyBooking old = await AddPartyAsync(x => (x.StartUtc, x.EndUtc) = (Noon.AddDays(-2), Noon.AddDays(-2).AddHours(2))), today = await AddPartyAsync();
+        await AddGameAsync((-2 * 24 * 60) + 2);
+        Guid game = await AddGameAsync(2);
+
+        Assert.AreEqual(1, await RunAsync());
+        Assert.AreEqual(0, (await AddedAsync(old)).Length);
+        CollectionAssert.AreEqual(new[] { game }, await AddedAsync(today));
+    }
+
+    [TestMethod]
+    public async Task LeavesAGameWhoseAddingWasUndone()
+    {
+        await SwitchOnAsync();
+        PartyBooking party = await AddPartyAsync();
+        Guid game = await AddGameAsync(2);
+        Ok(await Service().AddAsync(SchedulingTestHelpers.StaffScopeFor(Here), party.Id, [game], Staff));
+        Ok(await Service().RemoveAsync(SchedulingTestHelpers.StaffScopeFor(Here), party.Id, [game], Staff, undo: true));
+
+        Assert.AreEqual(0, await RunAsync());
+    }
+
+    [TestMethod]
     public async Task IgnoresCancelledParties()
     {
         await SwitchOnAsync();

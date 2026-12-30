@@ -82,7 +82,7 @@ public class PartyLaserGameService(
         await ctx.SaveChangesAsync();
     }
 
-    public Task<Result<PartyLaserGames>> RemoveAsync(LocationScope scope, Guid bookingId, IReadOnlyCollection<Guid> gameIds, string actingUserId) =>
+    public Task<Result<PartyLaserGames>> RemoveAsync(LocationScope scope, Guid bookingId, IReadOnlyCollection<Guid> gameIds, string actingUserId, bool undo = false) =>
         WithPartyAsync(scope, bookingId, "remove a laser game from the party", async (ctx, party) =>
         {
             List<PartyLaserGame> links = await ctx.PartyLaserGames
@@ -96,6 +96,7 @@ public class PartyLaserGameService(
                 link.IsActive = false;
                 link.RemovedUtc = NowUtc;
                 link.RemovedByUserId = actingUserId;
+                link.IsUndone = undo;
             }
 
             await ctx.SaveChangesAsync();
@@ -185,7 +186,7 @@ public class PartyLaserGameService(
             .ToListAsync();
 
         Dictionary<Guid, PartyLaserGame> active = links.Where(x => x.IsActive).ToDictionary(x => x.GameResultId);
-        HashSet<Guid> removed = [.. links.Select(x => x.GameResultId).Where(x => !active.ContainsKey(x))];
+        HashSet<Guid> removed = [.. links.Where(x => !x.IsActive && !x.IsUndone).Select(x => x.GameResultId).Where(x => !active.ContainsKey(x))];
 
         (DateTime fromUtc, DateTime untilUtc) = PartyLaserRules.Around(party);
         List<GameResult> around = await PartyLaserGameStore.GamesAsync(ctx,

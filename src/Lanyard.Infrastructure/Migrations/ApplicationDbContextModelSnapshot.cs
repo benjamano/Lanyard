@@ -4571,6 +4571,9 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Property<bool>("IsAutomatic")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsUndone")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("PartyBookingId")
                         .HasColumnType("uuid");
 

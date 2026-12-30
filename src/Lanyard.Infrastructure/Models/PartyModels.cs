@@ -222,6 +222,9 @@ namespace Lanyard.Infrastructure.Models
         public bool IsActive { get; set; } = true;
         public DateTime? RemovedUtc { get; set; }
         public string? RemovedByUserId { get; set; }
+
+        // Adding it was undone, which doesn't say it was the wrong game, so it can be suggested again.
+        public bool IsUndone { get; set; }
     }
 
     // How many extra staff a kind of party needs on the rota: "a Lazer + Play party needs 2 more

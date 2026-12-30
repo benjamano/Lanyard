@@ -51,7 +51,8 @@ namespace Lanyard.Infrastructure.Migrations
                     AddedByUserId = table.Column<string>(type: "text", nullable: true),
                     IsActive = table.Column<bool>(type: "boolean", nullable: false),
                     RemovedUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
-                    RemovedByUserId = table.Column<string>(type: "text", nullable: true)
+                    RemovedByUserId = table.Column<string>(type: "text", nullable: true),
+                    IsUndone = table.Column<bool>(type: "boolean", nullable: false)
                 },
                 constraints: table =>
                 {

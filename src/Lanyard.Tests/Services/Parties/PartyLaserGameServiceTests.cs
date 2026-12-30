@@ -97,6 +97,24 @@ public class PartyLaserGameServiceTests : PartyLaserGameTestBase
     }
 
     [TestMethod]
+    public async Task UndoingAnAdd_SuggestsTheGameAgain_ButNotOneStaffHadRemoved()
+    {
+        PartyBooking party = await AddPartyAsync();
+        Guid first = await AddGameAsync(2), second = await AddGameAsync(15);
+
+        await AddAsync(party, first, second);
+        PartyLaserGames after = Ok(await Service().RemoveAsync(Me, party.Id, [first, second], Staff, undo: true));
+        Assert.AreEqual(0, after.Added.Count);
+        CollectionAssert.AreEqual(new[] { first, second }, Ids(after.Suggested));
+
+        await AddAsync(party, first);
+        Ok(await Service().RemoveAsync(Me, party.Id, [first], Staff));
+        await AddAsync(party, first);
+        after = Ok(await Service().RemoveAsync(Me, party.Id, [first], Staff, undo: true));
+        CollectionAssert.DoesNotContain(Ids(after.Suggested), first);
+    }
+
+    [TestMethod]
     public async Task AddAsync_RefusesAGameThatWasntPlayedThereAroundTheParty()
     {
         PartyBooking party = await AddPartyAsync();

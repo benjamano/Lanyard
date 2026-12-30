@@ -11,7 +11,7 @@
         {
             <div class="td-back"><PartyDayButton Quiet="true" Small="true" Icon="arrow-left" OnClick="@BackAsync">Back</PartyDayButton></div>
             <h3 class="td-print">Print certificate</h3>
-            <PartyCertificatePicker Games="@_print" @bind-Href="_certificate" />
+            <PartyCertificatePicker @key="_print" Games="@_print" @bind-Href="_certificate" />
         }
         else
         {
@@ -56,7 +56,7 @@
                 }
             </ol>
 
-            <PartyLaserGamesSection Scope="@Scope" UserId="@UserId" PartyId="@Party.Id" LocationId="@Party.LocationId" Whose="@Whose" OnPrint="@(games => _print = games)" OnDone="@OnLaserDone" />
+            <PartyLaserGamesSection Scope="@Scope" UserId="@UserId" PartyId="@Party.Id" LocationId="@Party.LocationId" Whose="@Whose" OnPrint="@PrintAsync" OnDone="@OnLaserDone" />
 
             @if (!Party.HasLeft)
             {
@@ -166,6 +166,13 @@
             _move = null;
             await ThenFocusAsync(OnDelay.InvokeAsync((Party, Party.DelayMinutes + move)));
         }
+    }
+
+    private Task PrintAsync(PartyLaserGames games)
+    {
+        _print = games;
+
+        return ThenFocusAsync(Task.CompletedTask);
     }
 
     private Task BackAsync()

@@ -63,7 +63,7 @@ public static class PartyLaserRules
     /// is when staff marked laser tag as started. Leave games that staff removed from the party out of <paramref name="games"/>.
     /// </summary>
     public static List<Guid> Match(PartyBooking party, PartyLocationSettings? settings, DateTime? laserMarkedUtc, IEnumerable<LaserGameTime> games) =>
-        Match(party, settings, laserMarkedUtc, games, InsightsRules.PartyLaserLeadIn);
+        Match(party, settings, laserMarkedUtc, games, automatic: false);
 
     /// <summary>
     /// Whether Lanyard may add a game to a party without a person. <paramref name="added"/> is how many the party
@@ -82,7 +82,7 @@ public static class PartyLaserRules
             return false;
         }
 
-        return Match(party, settings, laserMarkedUtc, games, AutomaticLeadIn).Contains(gameId);
+        return Match(party, settings, laserMarkedUtc, games, automatic: true).Contains(gameId);
     }
 
     /// <summary>What a location's settings do with the games of a type of party.</summary>
@@ -98,9 +98,9 @@ public static class PartyLaserRules
             : PartyLaserUse.Suggested;
     }
 
-    private static List<Guid> Match(PartyBooking party, PartyLocationSettings? settings, DateTime? laserMarkedUtc, IEnumerable<LaserGameTime> games, TimeSpan leadIn)
+    private static List<Guid> Match(PartyBooking party, PartyLocationSettings? settings, DateTime? laserMarkedUtc, IEnumerable<LaserGameTime> games, bool automatic)
     {
-        IEnumerable<LaserGameTime> inOrder = games.OrderBy(x => x.StartUtc);
+        List<LaserGameTime> inOrder = [.. games.OrderBy(x => x.StartUtc)];
         TimeSpan delay = Delay(party);
 
         if (HasArena(party))
@@ -114,7 +114,8 @@ public static class PartyLaserRules
         }
 
         DateTime laser = party.LaserTagTimeUtc ?? party.StartUtc.AddMinutes(settings?.LaserTagOffsetMinutes ?? 0);
-        DateTime fromUtc = laserMarkedUtc is DateTime marked ? marked - MarkedLate : laser + delay - leadIn;
+        DateTime earliestUtc = laser + delay - (automatic ? AutomaticLeadIn : InsightsRules.PartyLaserLeadIn);
+        DateTime fromUtc = laserMarkedUtc is DateTime marked ? FromMark(marked, earliestUtc, inOrder, automatic) : earliestUtc;
         DateTime firstByUtc = (laserMarkedUtc ?? laser + delay) + InsightsRules.PartyFirstGameWithin;
         int limit = settings?.LaserGamesPerParty ?? InsightsRules.PartyGamesPerParty;
         List<Guid> matched = [];
@@ -132,5 +133,20 @@ public static class PartyLaserRules
         }
 
         return matched;
+    }
+
+    // Where to look from once staff have marked laser tag as started. A mark near the expected time never reaches
+    // further back than that time does. One well before it, or too long after it to add games unchecked, only
+    // vouches for the game under way when it was made.
+    private static DateTime FromMark(DateTime marked, DateTime earliestUtc, List<LaserGameTime> inOrder, bool automatic)
+    {
+        DateTime backTo = marked - MarkedLate;
+
+        if (marked >= earliestUtc && !(automatic && backTo > earliestUtc))
+        {
+            return backTo > earliestUtc ? backTo : earliestUtc;
+        }
+
+        return inOrder.LastOrDefault(x => x.StartUtc >= backTo && x.StartUtc <= marked)?.StartUtc ?? marked;
     }
 }

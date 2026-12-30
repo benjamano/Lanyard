@@ -101,6 +101,7 @@
     private PartyLaserGames? _games;
     private string? _error;
     private bool _busy;
+    private bool _missed;
     private bool _more;
     private int _load;
     private ITimer? _tick;
@@ -175,12 +176,20 @@
 
     private void Refresh() => _ = InvokeAsync(async () =>
     {
-        // What's being saved here answers with the latest list itself.
-        if (!_disposed && !_busy)
+        if (_disposed)
         {
-            await LoadAsync();
-            StateHasChanged();
+            return;
         }
+
+        // Loading now could show the list from before what's being saved, so load once that's done.
+        if (_busy)
+        {
+            _missed = true;
+            return;
+        }
+
+        await LoadAsync();
+        StateHasChanged();
     });
 
     private async Task LoadAsync()
@@ -216,7 +225,7 @@
             Guid[] ids = [.. games.Select(x => x.GameId)];
             Result<PartyLaserGames> result = adding
                 ? await _laserGameService.AddAsync(Scope, PartyId, ids, UserId)
-                : await _laserGameService.RemoveAsync(Scope, PartyId, ids, UserId);
+                : await _laserGameService.RemoveAsync(Scope, PartyId, ids, UserId, undoing);
 
             if (result.Data is null)
             {
@@ -236,6 +245,12 @@
         finally
         {
             _busy = false;
+
+            if (_missed)
+            {
+                _missed = false;
+                Refresh();
+            }
         }
     }
 

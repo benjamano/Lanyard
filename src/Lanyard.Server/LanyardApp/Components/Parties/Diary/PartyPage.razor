@@ -157,7 +157,7 @@
 
                 @if (!Cancelled && _userId is not null)
                 {
-                    <PartyLaserGamesSection @key="_party.Id" Card="true" Scope="@_scope" UserId="@_userId" PartyId="@_party.Id" LocationId="@_party.LocationId"
+                    <PartyLaserGamesSection @key="LaserKey" Card="true" Scope="@_scope" UserId="@_userId" PartyId="@_party.Id" LocationId="@_party.LocationId"
                                             Whose="@(_party.IsPrivateHire ? "the hire" : "the party")" OnPrint="@PrintCertificateAsync" OnDone="@(done => _toastService.ShowSuccess($"{done.Text}."))" />
                 }
 
@@ -229,7 +229,7 @@
         @if (_print is not null)
         {
             <PartyPanel Title="Print certificate" Subtitle="@_party.DisplayName" OnClose="@(() => _print = null)">
-                <ChildContent><PartyCertificatePicker Games="@_print" @bind-Href="_certificate" /></ChildContent>
+                <ChildContent><PartyCertificatePicker @key="_print" Games="@_print" @bind-Href="_certificate" /></ChildContent>
                 <Footer><LyButton Class="pp-wide" Variant="LyVariant.Primary" Href="@_certificate" target="_blank">Print</LyButton></Footer>
             </PartyPanel>
         }
@@ -280,6 +280,9 @@
     private PartyPart _parts;
     private Dictionary<string, string> _errors = [];
     private bool _busy;
+
+    // Everything that decides which games are its own, so the list loads again after an edit.
+    private object LaserKey => (_party!.Id, _party.LocationId, _party.StartUtc, _party.EndUtc, _party.LaserTagTimeUtc, (_party.PartyType, _party.HireKind, _party.Room, _party.RoomSource));
 
     private bool Cancelled => _party?.Status == PartyBookingStatus.Cancelled;
 
