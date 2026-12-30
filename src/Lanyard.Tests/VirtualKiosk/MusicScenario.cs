@@ -31,6 +31,38 @@ public class MusicScenario : VirtualKioskScenario
         StopListening(recorder).AssertPlayedThrough(songLength, TestSongs.LowTone, TestSongs.HighTone, TestSongs.LowTone);
     });
 
+    [TestMethod(DisplayName = "A song's file is damaged: the music goes on to the next one")]
+    public Task DamagedSong() => RunAsync(async () =>
+    {
+        KioskProcess kiosk = StartKiosk();
+        Guid clientId = await PairAsync(kiosk);
+
+        using SoundRecorder recorder = SoundRecorder.Start();
+        await PlayAsync(clientId, TimeSpan.FromSeconds(10), TestSongs.LowTone, TestSongs.Damaged, TestSongs.AlsoDamaged, TestSongs.HighTone);
+        await Task.Delay(TimeSpan.FromSeconds(28));
+
+        SoundRecording recording = StopListening(recorder);
+        int?[] heard = [.. recording.Stretches(TestSongs.LowTone, TestSongs.HighTone).Where(x => x.Tone is not null).Select(x => x.Tone).Take(2)];
+        CollectionAssert.AreEqual(new int?[] { TestSongs.LowTone, TestSongs.HighTone }, heard,
+            $"The song after the damaged ones should have played, but this was heard: {recording.Describe(TestSongs.LowTone, TestSongs.HighTone)}");
+    });
+
+    [TestMethod(DisplayName = "Every song's file is damaged: the server is told the music has stopped")]
+    public Task EverySongDamaged() => RunAsync(async () =>
+    {
+        IMusicPlayerService music = Server.Services.GetRequiredService<IMusicPlayerService>();
+
+        KioskProcess kiosk = StartKiosk();
+        Guid clientId = await PairAsync(kiosk);
+
+        await PlayAsync(clientId, TimeSpan.FromSeconds(10), TestSongs.Damaged, TestSongs.AlsoDamaged, TestSongs.DamagedToo);
+        await kiosk.Output.WaitForAsync("in a row couldn't be played", TimeSpan.FromSeconds(30));
+
+        // Long enough for another try, if there was going to be one.
+        await Task.Delay(TimeSpan.FromSeconds(6));
+        Assert.AreEqual(PlaybackState.Stopped, music.GetCurrentPlaybackState(clientId), "Lanyard should show that nothing is playing.");
+    });
+
     // The PC at a venue holds everything up now and then. The song is decoded ahead of time so that
     // isn't heard.
     [TestMethod(DisplayName = "PC too busy for a second at a time: the music doesn't skip")]

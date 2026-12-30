@@ -158,10 +158,21 @@ internal static class TestSongs
     public const int LowTone = 440;
     public const int HighTone = 660;
 
+    // Not tones: files that aren't songs at all, as a bad upload or a failing disk leaves behind.
+    public const int Damaged = -1;
+    public const int AlsoDamaged = -2;
+    public const int DamagedToo = -3;
+
     public static string Create(string folder, int tone, TimeSpan length)
     {
         Directory.CreateDirectory(folder);
         string path = Path.Combine(folder, $"tone-{tone}.mp3");
+
+        if (tone < 0)
+        {
+            File.WriteAllText(path, string.Concat(Enumerable.Repeat("This isn't a song. ", 5000)));
+            return path;
+        }
 
         SignalGenerator generator = new(48000, 2) { Type = SignalGeneratorType.Sin, Frequency = tone, Gain = 0.25 };
 
