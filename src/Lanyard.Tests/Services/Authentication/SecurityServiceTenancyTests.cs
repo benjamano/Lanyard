@@ -225,7 +225,9 @@ public class SecurityServiceTenancyTests
         }
 
         StringAssert.Contains((await service.ChangePasswordAsync(f.CallerB.Id, "New-Own-Pw1", "Not-My-Pw1")).Error, "locked");
-        Assert.IsFalse((await service.UnlockUserAsync(f.CallerB.Id)).IsSuccess, "Unlocking yourself would allow five more tries");
+        Result<bool> unlock = await service.UnlockUserAsync(f.CallerB.Id);
+        Assert.IsFalse(unlock.IsSuccess, "Unlocking yourself would allow five more tries");
+        StringAssert.Contains(unlock.Error, "another administrator", "Only an Admin can unlock an Admin");
 
         Result<bool> right = await service.ChangePasswordAsync(f.CallerB.Id, "New-Own-Pw1", "Original-Pw1");
 
@@ -257,6 +259,39 @@ public class SecurityServiceTenancyTests
         Result<bool> current = await service.ChangePasswordAsync(f.CallerB.Id, "New-Own-Pw1", "Other-Tab-Pw1");
         Assert.IsTrue(current.IsSuccess, current.Error);
         await AssertSignInStateAsync(f, f.CallerB.Id, "New-Own-Pw1", failedAttempts: 0);
+    }
+
+    // The manager's page has already loaded them, then they do something from their own phone.
+    [TestMethod]
+    public async Task SomeoneChangedSinceThePageLoaded_CanStillBeUnlockedAndGivenAPassword()
+    {
+        Fixture f = await SeedAsync();
+        SecurityService service = ServiceFor(f);
+        Assert.IsNotNull(await f.UserManager.FindByIdAsync(f.StaffB.Id));
+
+        await FailSignInsAsync(f, f.StaffB.Id, 5);
+        Result<bool> unlocked = await service.UnlockUserAsync(f.StaffB.Id);
+
+        Assert.IsTrue(unlocked.IsSuccess, unlocked.Error);
+        await AssertSignInStateAsync(f, f.StaffB.Id, "Original-Pw1", failedAttempts: 0);
+
+        await FailSignInsAsync(f, f.StaffB.Id, 1);
+        Result<bool> changed = await service.ChangePasswordAsync(f.StaffB.Id, "New-Staff-Pw1");
+
+        Assert.IsTrue(changed.IsSuccess, changed.Error);
+        await AssertSignInStateAsync(f, f.StaffB.Id, "New-Staff-Pw1", failedAttempts: 1);
+    }
+
+    private static async Task FailSignInsAsync(Fixture f, string userId, int times)
+    {
+        using IServiceScope scope = f.Provider.CreateScope();
+        UserManager<UserProfile> users = scope.ServiceProvider.GetRequiredService<UserManager<UserProfile>>();
+        UserProfile user = (await users.FindByIdAsync(userId))!;
+
+        for (int i = 0; i < times; i++)
+        {
+            Assert.IsTrue((await users.AccessFailedAsync(user)).Succeeded);
+        }
     }
 
     [TestMethod]
