@@ -241,6 +241,28 @@ public class DashboardWidgetStyleTests
         Assert.DoesNotContain("Next game", html);
     }
 
+    // The kiosk never says 0 to end a game: it says the game is over. So 0 during a game is always one
+    // the box hasn't given a time, even straight after another whose end was missed.
+    [TestMethod]
+    public async Task LaserGame_ThatRunsOut_EndsOnZero_AndTheNextOneHasNoTimeYet()
+    {
+        Guid clientId = Guid.NewGuid();
+
+        async Task<string> SendAsync(int left, int waitMs)
+        {
+            _factory.Services.GetRequiredService<ILaserGameStatusStore>().UpdateStatus(clientId, new LaserGameStatusDTO
+            {
+                Status = GameStatus.InGame, TimeRemainingSeconds = left, TotalTimeSeconds = 600
+            });
+            await Task.Delay(waitMs);
+
+            return await RenderAsync<RenderClientZoneLaserGameStatusWidget>(new ClientZoneLaserGameStatusWidget { ClientId = clientId, ShowTimeLeft = true });
+        }
+
+        Assert.Contains(">0:00<", await SendAsync(1, 1500), "Counted down from the last time given.");
+        Assert.DoesNotContain(">0:00<", await SendAsync(0, 0), "The next game.");
+    }
+
     // In real time, because the widget has its own timer. Nothing redraws the widget but the widget.
     [TestMethod]
     public async Task LaserGame_AScore_DoesNotPushTheClockBackUp()
