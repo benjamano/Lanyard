@@ -267,11 +267,24 @@ public class SceneCueServiceTests
     }
 
     [TestMethod]
-    public async Task AKioskAtAnotherLocation_IsLeftAlone_AndIsNoProblem()
+    public async Task AKioskAtAnotherLocation_IsLeftAlone_AndSaysWhy()
     {
-        await ShowAsync(Play([Scene(Clip(_elsewhere))]), 0);
+        await ShowAsync(Play([Scene(Clip(_elsewhere), Lights())]), 0);
 
         Assert.AreEqual(0, _ran.Count);
+        SceneCueProblem problem = _service.GetProblems(_screen, 0).Single();
+        StringAssert.StartsWith(problem.Text, "Audio clip cue “Horn” didn't run at ");
+        StringAssert.EndsWith(problem.Text, ": Norwich is at another location");
+    }
+
+    [TestMethod]
+    public async Task AKioskAtAnotherLocation_IsNoProblem_WhenTheSceneHasACueForThisOneToo()
+    {
+        SceneCue lightsElsewhere = Lights() with { Id = Guid.NewGuid(), KioskId = _elsewhere };
+
+        await ShowAsync(Play([Scene(Clip(_elsewhere), Clip(_arena), lightsElsewhere, Lights())]), 0);
+
+        Assert.AreEqual(1, _ran.Count);
         Assert.AreEqual(0, _service.GetProblems(_screen, 0).Count);
     }
 

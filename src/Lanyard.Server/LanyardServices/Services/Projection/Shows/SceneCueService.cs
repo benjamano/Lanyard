@@ -400,6 +400,11 @@ public sealed class SceneCueService(
 
         if (facts is not null && !SceneCueRules.CanReach(shown.ClientId, shown.LocationId, kiosk, facts.LocationId))
         {
+            if (await IsMissedHereAsync(shown, cue))
+            {
+                Note(shown, facts, cue, $"{facts.KioskName} is at another location");
+            }
+
             return null;
         }
 
@@ -435,6 +440,32 @@ public sealed class SceneCueService(
 
         Note(shown, facts, cue, problem);
         return null;
+    }
+
+    // One show can be on at several locations, with a cue for each. A cue for another location is only
+    // a problem when the scene has none of its kind for this one.
+    private async Task<bool> IsMissedHereAsync(ShowSceneShown shown, SceneCue cue)
+    {
+        List<SceneCue> sameKind = [.. SceneCues.Parse(shown.Scene?.CuesJson).Where(c => c.Kind == cue.Kind)];
+
+        if (sameKind.All(c => c.Id != cue.Id))
+        {
+            return false;
+        }
+
+        List<Guid> kiosks = [.. sameKind.Select(c => c.KioskId ?? shown.ClientId).Distinct()];
+
+        await using ApplicationDbContext ctx = await contextFactory.CreateDbContextAsync();
+
+        var locations = await ctx.Clients
+            .AsNoTracking()
+            .TagWith("Locations of the kiosks a scene's cues happen on, to tell whether any is at the screen's own")
+            .TagWithCallSite()
+            .Where(c => kiosks.Contains(c.Id) && c.CompanyId == shown.CompanyId)
+            .Select(c => new { c.Id, c.LocationId })
+            .ToListAsync();
+
+        return !locations.Any(c => SceneCueRules.CanReach(shown.ClientId, shown.LocationId, c.Id, c.LocationId));
     }
 
     private static string? Unready(Facts? facts, SceneCue cue) =>
