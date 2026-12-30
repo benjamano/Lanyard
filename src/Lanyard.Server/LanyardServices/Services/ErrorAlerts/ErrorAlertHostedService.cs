@@ -48,6 +48,11 @@ public class ErrorAlertHostedService(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        foreach (string setting in _options.Mistyped)
+        {
+            _logger.LogWarning("The setting {Setting} can't be read, so its default is used", setting);
+        }
+
         if (!_options.Enabled)
         {
             _logger.LogInformation("Error alerts are turned off (ErrorAlerts:Enabled)");

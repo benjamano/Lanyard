@@ -293,10 +293,10 @@ builder.Services.AddHostedService<JustStepImportHostedService>();
 builder.Services.AddHostedService<BookingImportRetentionHostedService>();
 
 builder.Services.TryAddSingleton(TimeProvider.System);
-builder.Services.Configure<SiteHealthOptions>(builder.Configuration.GetSection(SiteHealthOptions.SectionName));
+builder.Services.Configure<SiteHealthOptions>(options => options.Read(builder.Configuration.GetSection(SiteHealthOptions.SectionName)));
 builder.Services.AddSingleton<ISiteHealthService, SiteHealthService>();
 // Counts the errors everything else logs, and tells Platform Admins when they jump.
-builder.Services.Configure<ErrorAlertOptions>(builder.Configuration.GetSection(ErrorAlertOptions.SectionName));
+builder.Services.Configure<ErrorAlertOptions>(options => options.Read(builder.Configuration.GetSection(ErrorAlertOptions.SectionName)));
 builder.Services.AddSingleton<ErrorTally>();
 builder.Services.AddSingleton<ILoggerProvider, ErrorTallyLoggerProvider>();
 builder.Services.AddHostedService<ErrorAlertHostedService>();

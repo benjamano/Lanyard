@@ -55,6 +55,15 @@ public class SiteHealthService(
 
     private async Task<bool> CheckAsync()
     {
+        // Only at the first check.
+        if (_lastAnswer is null)
+        {
+            foreach (string setting in _options.Mistyped)
+            {
+                _logger.LogWarning("The setting {Setting} can't be read, so its default is used", setting);
+            }
+        }
+
         bool healthy = false;
         Exception? error = null;
 
