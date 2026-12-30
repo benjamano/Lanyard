@@ -7,6 +7,7 @@ using Lanyard.Application.SignalR;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.Models;
+using Lanyard.Tests.Services.GameResults;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -90,6 +91,7 @@ public class MusicControlActionExecutorTests
         services.AddMemoryCache();
         services.AddSingleton<IKioskFleetEventBus, KioskFleetEventBus>();
         services.AddSingleton<IClientEqualiserEventBus, ClientEqualiserEventBus>();
+        services.AddSingleton<IHallOfFameCache>(HallOfFameTestCache.Create());
         services.AddScoped<IClientService, ClientService>();
 
         return services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
