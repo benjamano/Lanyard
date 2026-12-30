@@ -12,7 +12,7 @@ public class ReadAheadMusicTests
     // Every sample is its own place in the song, so what was read says where it came from.
     private sealed class CountingSong(int seconds) : IDecodedSong
     {
-        private readonly int _length = seconds * SampleRate * Channels;
+        private readonly int _length = Samples(seconds);
         private int _next;
 
         public int SampleRate => ReadAheadMusicTests.SampleRate;
