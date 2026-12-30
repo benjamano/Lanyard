@@ -818,6 +818,12 @@ public class SecurityService : ISecurityService
                 return Result<bool>.Fail(manageError);
             }
 
+            // Otherwise the lockout wouldn't limit wrong current passwords (see ChangePasswordAsync).
+            if (user.Id == (await GetCurrentUserIdAsync()).Data)
+            {
+                return Result<bool>.Fail("You can't unlock your own account. Ask another manager, or wait 15 minutes.");
+            }
+
             // Clearing LockoutEnd alone leaves AccessFailedCount non-zero, so the next single
             // failed attempt would re-trigger MaxFailedAccessAttempts immediately - reset both.
             IdentityResult result = await _userManager.SetLockoutEndDateAsync(user, null);
@@ -846,7 +852,79 @@ public class SecurityService : ISecurityService
         }
     }
 
-    public async Task<Result<bool>> ChangePasswordAsync(string userId, string newPassword)
+    public const string IncorrectCurrentPassword = "Your current password is incorrect";
+    private const string AccountLocked = "Account temporarily locked due to repeated failed attempts. Try again later.";
+
+    // Null when it's right, or when the account has no password yet. A wrong or missing one counts
+    // as a failed sign-in, and a locked account is refused before its password is looked at.
+    private async Task<string?> GetCurrentPasswordErrorAsync(UserProfile user, string? currentPassword)
+    {
+        if (!await ReloadTrackedUserAsync(user))
+        {
+            return "User not found!";
+        }
+
+        if (!await _userManager.HasPasswordAsync(user))
+        {
+            return null;
+        }
+
+        if (await _userManager.IsLockedOutAsync(user))
+        {
+            return AccountLocked;
+        }
+
+        if (!string.IsNullOrEmpty(currentPassword) && await _userManager.CheckPasswordAsync(user, currentPassword))
+        {
+            await _userManager.ResetAccessFailedCountAsync(user);
+            return null;
+        }
+
+        _logger.LogWarning("User {UserId} gave a wrong current password when changing their own password", user.Id);
+
+        // Saving fails if something else changed the user since the reload. It still has to count.
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            if ((await _userManager.AccessFailedAsync(user)).Succeeded)
+            {
+                return await _userManager.IsLockedOutAsync(user) ? AccountLocked : IncorrectCurrentPassword;
+            }
+
+            if (!await ReloadTrackedUserAsync(user))
+            {
+                return "User not found!";
+            }
+        }
+
+        _logger.LogWarning("Couldn't count a wrong current password for user {UserId}", user.Id);
+        return IncorrectCurrentPassword;
+    }
+
+    // UserManager lives as long as the open page and FindByIdAsync hands back the copy it already
+    // has, so without this a change made in another tab or session isn't seen. False when the
+    // user has been deleted.
+    private async Task<bool> ReloadTrackedUserAsync(UserProfile user)
+    {
+        UserProfile? saved = await _userManager.Users
+            .AsNoTracking()
+            .TagWith("The user as saved now, before checking the current password they typed")
+            .TagWithCallSite()
+            .FirstOrDefaultAsync(x => x.Id == user.Id);
+
+        if (saved is null)
+        {
+            return false;
+        }
+
+        EntityEntry<UserProfile> entry = ((DbSet<UserProfile>)_userManager.Users).Entry(user);
+        entry.OriginalValues.SetValues(saved);
+        entry.CurrentValues.SetValues(saved);
+        entry.State = EntityState.Unchanged;
+
+        return true;
+    }
+
+    public async Task<Result<bool>> ChangePasswordAsync(string userId, string newPassword, string? currentPassword = null)
     {
         // Everyone shares the demo accounts, so nothing that could lock the next visitor out.
         if (await IsDemoSessionAsync())
@@ -868,10 +946,14 @@ public class SecurityService : ISecurityService
                 return Result<bool>.Fail("User not found!");
             }
 
-            // Anyone may change their own password; someone else's only as their manager.
-            if (user.Id != (await GetCurrentUserIdAsync()).Data && await GetManageUserErrorAsync(user) is string manageError)
+            // Anyone may change their own password, with the current one; someone else's only as their manager.
+            string? error = user.Id == (await GetCurrentUserIdAsync()).Data
+                ? await GetCurrentPasswordErrorAsync(user, currentPassword)
+                : await GetManageUserErrorAsync(user);
+
+            if (error is not null)
             {
-                return Result<bool>.Fail(manageError);
+                return Result<bool>.Fail(error);
             }
 
             string resetToken = await _userManager.GeneratePasswordResetTokenAsync(user);

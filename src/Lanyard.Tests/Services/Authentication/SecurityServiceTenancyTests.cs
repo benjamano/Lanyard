@@ -45,7 +45,7 @@ public class SecurityServiceTenancyTests
         public TestNavigationManager() => Initialize("https://test.lanyard.local/", "https://test.lanyard.local/");
     }
 
-    private sealed record Fixture(DbContextOptions<ApplicationDbContext> Options, UserManager<UserProfile> UserManager, UserProfile CallerB, UserProfile StaffB, UserProfile AdminA);
+    private sealed record Fixture(DbContextOptions<ApplicationDbContext> Options, UserManager<UserProfile> UserManager, UserProfile CallerB, UserProfile StaffB, UserProfile AdminA, IServiceProvider Provider);
 
     private static async Task<Fixture> SeedAsync()
     {
@@ -62,7 +62,8 @@ public class SecurityServiceTenancyTests
             .AddRoles<ApplicationRole>()
             .AddEntityFrameworkStores<ApplicationDbContext>()
             .AddDefaultTokenProviders();
-        UserManager<UserProfile> userManager = services.BuildServiceProvider().GetRequiredService<UserManager<UserProfile>>();
+        ServiceProvider provider = services.BuildServiceProvider();
+        UserManager<UserProfile> userManager = provider.GetRequiredService<UserManager<UserProfile>>();
 
         UserProfile callerB = new() { Id = "caller-b", UserName = "callerb", FirstName = "Demo", LastName = "Admin" };
         UserProfile staffB = new() { Id = "staff-b", UserName = "staffb", FirstName = "Demo", LastName = "Staff" };
@@ -84,7 +85,7 @@ public class SecurityServiceTenancyTests
             new UserLocationMembership { UserId = adminA.Id, LocationId = LocationA });
         await ctx.SaveChangesAsync();
 
-        return new Fixture(options, userManager, callerB, staffB, adminA);
+        return new Fixture(options, userManager, callerB, staffB, adminA, provider);
     }
 
     // Signed in as callerB, an Admin of company B.
@@ -193,8 +194,104 @@ public class SecurityServiceTenancyTests
         Fixture f = await SeedAsync();
         SecurityService service = ServiceFor(f);
 
-        Assert.IsTrue((await service.ChangePasswordAsync(f.CallerB.Id, "New-Own-Pw1")).IsSuccess);
+        Assert.IsTrue((await service.ChangePasswordAsync(f.CallerB.Id, "New-Own-Pw1", "Original-Pw1")).IsSuccess);
         Assert.IsTrue((await service.ChangePasswordAsync(f.StaffB.Id, "New-Staff-Pw1")).IsSuccess);
+    }
+
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow("")]
+    [DataRow("Not-My-Pw1")]
+    public async Task OwnPassword_WithoutTheCurrentOne_IsRefusedAndCounted(string? currentPassword)
+    {
+        Fixture f = await SeedAsync();
+
+        Result<bool> result = await ServiceFor(f).ChangePasswordAsync(f.CallerB.Id, "New-Own-Pw1", currentPassword);
+
+        Assert.IsFalse(result.IsSuccess);
+        Assert.AreEqual("Your current password is incorrect", result.Error);
+        await AssertSignInStateAsync(f, f.CallerB.Id, "Original-Pw1", failedAttempts: 1);
+    }
+
+    [TestMethod]
+    public async Task OwnPassword_AfterFiveWrongOnes_IsLockedEvenForTheRightOne()
+    {
+        Fixture f = await SeedAsync();
+        SecurityService service = ServiceFor(f);
+
+        for (int i = 0; i < 4; i++)
+        {
+            Assert.AreEqual("Your current password is incorrect", (await service.ChangePasswordAsync(f.CallerB.Id, "New-Own-Pw1", "Not-My-Pw1")).Error);
+        }
+
+        StringAssert.Contains((await service.ChangePasswordAsync(f.CallerB.Id, "New-Own-Pw1", "Not-My-Pw1")).Error, "locked");
+        Assert.IsFalse((await service.UnlockUserAsync(f.CallerB.Id)).IsSuccess, "Unlocking yourself would allow five more tries");
+
+        Result<bool> right = await service.ChangePasswordAsync(f.CallerB.Id, "New-Own-Pw1", "Original-Pw1");
+
+        Assert.IsFalse(right.IsSuccess);
+        StringAssert.Contains(right.Error, "locked");
+        await AssertSignInStateAsync(f, f.CallerB.Id, "Original-Pw1", failedAttempts: 0, lockedOut: true);
+    }
+
+    // A page left open keeps its own copy of the user, so another tab's change must not stop a
+    // wrong password from counting, or the old password from being refused.
+    [TestMethod]
+    public async Task OwnPassword_ChangedInAnotherTab_IsCheckedAgainstTheSavedOne()
+    {
+        Fixture f = await SeedAsync();
+        SecurityService service = ServiceFor(f);
+        Assert.IsNotNull(await f.UserManager.FindByIdAsync(f.CallerB.Id));
+
+        using (IServiceScope scope = f.Provider.CreateScope())
+        {
+            UserManager<UserProfile> otherTab = scope.ServiceProvider.GetRequiredService<UserManager<UserProfile>>();
+            UserProfile caller = (await otherTab.FindByIdAsync(f.CallerB.Id))!;
+            Assert.IsTrue((await otherTab.ChangePasswordAsync(caller, "Original-Pw1", "Other-Tab-Pw1")).Succeeded);
+        }
+
+        Result<bool> old = await service.ChangePasswordAsync(f.CallerB.Id, "New-Own-Pw1", "Original-Pw1");
+
+        Assert.AreEqual("Your current password is incorrect", old.Error);
+        await AssertSignInStateAsync(f, f.CallerB.Id, "Other-Tab-Pw1", failedAttempts: 1);
+        Result<bool> current = await service.ChangePasswordAsync(f.CallerB.Id, "New-Own-Pw1", "Other-Tab-Pw1");
+        Assert.IsTrue(current.IsSuccess, current.Error);
+        await AssertSignInStateAsync(f, f.CallerB.Id, "New-Own-Pw1", failedAttempts: 0);
+    }
+
+    [TestMethod]
+    public async Task OwnPassword_WhenTheNewOneIsRefused_StaysTheSame()
+    {
+        Fixture f = await SeedAsync();
+
+        Result<bool> result = await ServiceFor(f).ChangePasswordAsync(f.CallerB.Id, "short", "Original-Pw1");
+
+        Assert.IsFalse(result.IsSuccess);
+        await AssertSignInStateAsync(f, f.CallerB.Id, "Original-Pw1", failedAttempts: 0);
+    }
+
+    [TestMethod]
+    public async Task OwnAccountWithNoPasswordYet_CanBeGivenOne()
+    {
+        Fixture f = await SeedAsync();
+        UserProfile caller = (await f.UserManager.FindByIdAsync(f.CallerB.Id))!;
+        Assert.IsTrue((await f.UserManager.RemovePasswordAsync(caller)).Succeeded);
+
+        Assert.IsTrue((await ServiceFor(f).ChangePasswordAsync(f.CallerB.Id, "First-Pw1")).IsSuccess);
+
+        await AssertSignInStateAsync(f, f.CallerB.Id, "First-Pw1", failedAttempts: 0);
+    }
+
+    // Read through a separate scope, so it's what the next sign-in would find.
+    private static async Task AssertSignInStateAsync(Fixture f, string userId, string password, int failedAttempts, bool lockedOut = false)
+    {
+        using IServiceScope scope = f.Provider.CreateScope();
+        UserManager<UserProfile> users = scope.ServiceProvider.GetRequiredService<UserManager<UserProfile>>();
+        UserProfile user = (await users.FindByIdAsync(userId))!;
+
+        Assert.IsTrue(await users.CheckPasswordAsync(user, password), "The saved password isn't the expected one");
+        Assert.AreEqual(failedAttempts, user.AccessFailedCount);
+        Assert.AreEqual(lockedOut, await users.IsLockedOutAsync(user));
     }
 
     // The Manage page loads (and caches) the profile, the user changes their password or turns on
@@ -208,7 +305,7 @@ public class SecurityServiceTenancyTests
 
         UserProfile stale = (await service.GetCurrentUserProfileAsync()).Data!;
 
-        Assert.IsTrue((await service.ChangePasswordAsync(f.CallerB.Id, "Brand-New-Pw1")).IsSuccess);
+        Assert.IsTrue((await service.ChangePasswordAsync(f.CallerB.Id, "Brand-New-Pw1", "Original-Pw1")).IsSuccess);
         UserProfile tracked = (await f.UserManager.FindByIdAsync(f.CallerB.Id))!;
         await f.UserManager.SetTwoFactorEnabledAsync(tracked, true);
 
