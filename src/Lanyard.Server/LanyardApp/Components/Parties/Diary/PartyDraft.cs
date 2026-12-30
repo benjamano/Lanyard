@@ -78,6 +78,9 @@ public sealed class PartyDraft
     private bool _roomChosen;
     private bool RoomChosen => _roomChosen || PartyRooms.Normalise(Room) != PartyRooms.Normalise(_saved?.Room);
 
+    /// <summary>A room picked on the form. At another location it's a different room, even with the same name.</summary>
+    public void ChooseRoom(string? room) => (Room, _roomChosen) = (room, _saved is not null && LocationId != _saved.LocationId);
+
     private PartyRoomSetup? _roomRules;
 
     /// <summary>The location's room rules, once they're known.</summary>
@@ -114,7 +117,18 @@ public sealed class PartyDraft
     public string ContactPhone { get; set; } = string.Empty;
     public string? ContactEmail { get; set; }
 
-    public string? Allergies { get; set; }
+    private string? _allergies;
+    private bool _hasHadAllergies;
+
+    public string? Allergies
+    {
+        get => _allergies;
+        set => (_allergies, _hasHadAllergies) = (value, _hasHadAllergies || !string.IsNullOrWhiteSpace(value));
+    }
+
+    /// <summary>A hire is only asked about allergies when it has some. Clearing them doesn't take the box away.</summary>
+    public bool ShowsAllergies => !Hire || _hasHadAllergies;
+
     public string? Notes { get; set; }
 
     public decimal? Price { get; set; }
@@ -326,7 +340,13 @@ public sealed class PartyDraft
         Take(PartyPart.Contact, () => (draft.ContactName, draft.ContactPhone, draft.ContactEmail) = (ContactName, ContactPhone, ContactEmail));
         Take(PartyPart.Times, () => (draft.Laser, draft.Eat) = (Laser, Eat));
         Take(PartyPart.Food, () => draft.Menu = Menu);
-        Take(PartyPart.Allergies, () => draft.Allergies = Allergies);
+
+        // Unless they were changed on this form, any that someone else has added since are kept.
+        if (!PartyBooking.SameAllergies(Allergies, _saved?.AllergyNotes))
+        {
+            Take(PartyPart.Allergies, () => (draft.Allergies, draft._hasHadAllergies) = (Allergies, draft._hasHadAllergies || _hasHadAllergies));
+        }
+
         Take(PartyPart.Host, () => draft.HostUserId = HostUserId);
         Take(PartyPart.Price, () => (draft.Price, draft.Deposit, draft.PaymentNotes) = (Price, Deposit, PaymentNotes));
         Take(PartyPart.Notes, () => draft.Notes = Notes);
@@ -345,7 +365,7 @@ public sealed class PartyDraft
     {
         DateOnly day = Date ?? throw new InvalidOperationException("The party has no date yet.");
         bool wholeVenue = IsWholeVenueByRule;
-        string type = Hire ? string.Empty : PartyType;
+        string type = PartyRoomRules.SavedType(PartyType, HireKind, _saved);
 
         return new PartyBooking
         {
