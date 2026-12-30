@@ -212,6 +212,19 @@ public class ReadAheadMusicTests
     }
 
     // Stop and skip let go of the song while the sound card may be waiting for the next piece.
+    // The network dropping for a moment used to leave Play silent until somebody skipped the song.
+    [TestMethod]
+    public void SongThatCouldNotBeDecoded_IsTriedAgain_WhenReadAgain()
+    {
+        CountingSong song = new(seconds: 7) { Failure = new IOException("connection lost") };
+        using ReadAheadMusic music = new(song);
+
+        Assert.ThrowsExactly<InvalidOperationException>(() => Read(music, 1));
+
+        song.Failure = null;
+        AssertFrom(0, Read(music, 1));
+    }
+
     [TestMethod]
     public void Dispose_WakesTheSoundCard_EvenIfTheDecoderIsStuck()
     {

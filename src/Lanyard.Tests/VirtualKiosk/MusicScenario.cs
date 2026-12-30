@@ -88,8 +88,9 @@ public class MusicScenario : VirtualKioskScenario
         IReadOnlyList<SoundStretch> heard = recording.Stretches(TestSongs.LowTone, TestSongs.HighTone);
         string butHeard = $"but this was heard: {recording.Describe(TestSongs.LowTone, TestSongs.HighTone)}";
 
-        SoundStretch first = heard.First(x => x.Tone == TestSongs.LowTone);
-        Assert.IsLessThan(firstSongAtMost.TotalSeconds, first.Length.TotalSeconds, $"The first song had {leftAfterSeek.TotalSeconds:0} seconds left after moving along it, {butHeard}");
+        // To the last of it, in case there's a moment's silence where it moved along.
+        TimeSpan firstSong = heard.Last(x => x.Tone == TestSongs.LowTone).End - heard.First(x => x.Tone == TestSongs.LowTone).Start;
+        Assert.IsLessThan(firstSongAtMost.TotalSeconds, firstSong.TotalSeconds, $"The first song had {leftAfterSeek.TotalSeconds:0} seconds left after moving along it, {butHeard}");
 
         SoundStretch quiet = heard.SkipWhile(x => x.Tone != TestSongs.HighTone).First(x => x.Tone is null);
         Assert.AreEqual(pausedFor.TotalSeconds, quiet.Length.TotalSeconds, 1, $"It was paused for {pausedFor.TotalSeconds:0} seconds, {butHeard}");

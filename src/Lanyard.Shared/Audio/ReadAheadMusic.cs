@@ -22,8 +22,9 @@ public interface IDecodedSong : IDisposable
 /// Only the decoded song is kept, before the equaliser and the volume, which are applied as the
 /// sound card takes it. So however much is ready, those are still heard straight away.
 ///
-/// The sound card's thread holds the lock only to take or hand back a piece, never while anything
-/// is decoded or copied, so it can't end up waiting for a thread the PC isn't running.
+/// The lock is only ever held for a moment, never while anything is decoded or copied. The decoder
+/// runs at the same priority as the sound card's thread had when it did the decoding itself, so a
+/// song still starts promptly on a busy PC, and the lock isn't left held by a thread that isn't run.
 /// </remarks>
 public sealed class ReadAheadMusic : IDisposable
 {
@@ -56,6 +57,9 @@ public sealed class ReadAheadMusic : IDisposable
     private TimeSpan? _seekTo;
     private bool _ended;
     private Exception? _failure;
+
+    // True once the sound card's thread has been told of _failure.
+    private bool _failureThrown;
     private bool _disposed;
 
     private TimeSpan _startedAt;
@@ -79,7 +83,7 @@ public sealed class ReadAheadMusic : IDisposable
             _empty.Push(new Piece(pieceSize));
         }
 
-        _thread = new Thread(Decode) { IsBackground = true, Name = "Music decoder" };
+        _thread = new Thread(Decode) { IsBackground = true, Name = "Music decoder", Priority = ThreadPriority.Highest };
         _thread.Start();
     }
 
@@ -135,12 +139,23 @@ public sealed class ReadAheadMusic : IDisposable
     /// <summary>
     /// The next samples for the sound card. Fills the whole request unless the song ends, waiting
     /// for the decoder if it has to; <paramref name="waited"/> is how long that took. Returns 0
-    /// once the song has ended or been let go of, and throws if it couldn't be decoded.
+    /// once the song has ended or been let go of. Throws if it couldn't be decoded, and the read
+    /// after that tries again, because the network may be back by then.
     /// </summary>
     public int Read(float[] buffer, int offset, int count, out TimeSpan waited)
     {
         int read = 0;
         waited = TimeSpan.Zero;
+
+        lock (_lock)
+        {
+            if (_failureThrown)
+            {
+                _failureThrown = false;
+                _failure = null;
+                Monitor.PulseAll(_lock);
+            }
+        }
 
         while (read < count)
         {
@@ -159,6 +174,7 @@ public sealed class ReadAheadMusic : IDisposable
 
                     if (_seekTo is null && _failure is not null)
                     {
+                        _failureThrown = true;
                         throw new InvalidOperationException($"The song couldn't be decoded: {_failure.Message}", _failure);
                     }
 
@@ -225,6 +241,7 @@ public sealed class ReadAheadMusic : IDisposable
             _seekTo = position;
             _ended = false;
             _failure = null;
+            _failureThrown = false;
             _startedAt = position;
             _samplesTaken = 0;
             Monitor.PulseAll(_lock);
@@ -316,14 +333,18 @@ public sealed class ReadAheadMusic : IDisposable
         }
 
         TimeSpan took = Stopwatch.GetElapsedTime(started);
-        TimeSpan ready;
+        TimeSpan ready = TimeSpan.Zero;
         bool wanted;
 
         lock (_lock)
         {
             // Somebody moved to another place while this was being decoded, so it isn't wanted.
             wanted = _seekTo is null && !_disposed;
-            ready = ReadyLocked();
+
+            if (took >= SlowDecode)
+            {
+                ready = ReadyLocked();
+            }
 
             if (wanted && count > 0)
             {

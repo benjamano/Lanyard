@@ -19,10 +19,18 @@ public sealed class ReadAheadSampleProvider : ISampleProvider, IDisposable
     {
         _logger = logger;
 
-        ISampleProvider samples = reader.ToSampleProvider();
-        WaveFormat = samples.WaveFormat;
-        TotalTime = reader.TotalTime;
-        _music = new ReadAheadMusic(new DecodedFile(reader, samples), slowDecode: OnSlowDecode);
+        try
+        {
+            ISampleProvider samples = reader.ToSampleProvider();
+            WaveFormat = samples.WaveFormat;
+            TotalTime = reader.TotalTime;
+            _music = new ReadAheadMusic(new DecodedFile(reader, samples), slowDecode: OnSlowDecode);
+        }
+        catch
+        {
+            reader.Dispose();
+            throw;
+        }
     }
 
     public WaveFormat WaveFormat { get; }

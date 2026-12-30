@@ -52,8 +52,9 @@ public class MusicPlayer : IMusicPlayer, IDisposable
     private void OnPlaybackStopped(object? sender, StoppedEventArgs e)
     {
         // NAudio calls this on the thread that fed the sound card, which ran at high priority.
-        Thread.CurrentThread.Priority = ThreadPriority.Normal;
+        // Windows' audio priority goes first, as giving it back may put the high one back.
         AudioThreadPriority.Restore();
+        Thread.CurrentThread.Priority = ThreadPriority.Normal;
 
         if (e.Exception is not null)
         {
