@@ -887,6 +887,7 @@ public sealed class BookingImportService : IBookingImportService
         (int companyId, int locationId) = (run.CompanyId, run.LocationId);
         run.BookingsSeen = bookings.Count;
         HashSet<DateOnly> touchedDays = [];
+        HashSet<DateOnly> resizedDays = [];
 
         // Reading the report can take most of a minute, so go by what's switched on now and not when the run began.
         settings = await ctx.BookingImportSettings
@@ -1025,6 +1026,12 @@ public sealed class BookingImportService : IBookingImportService
                         touchedDays.Add(RotaTime.LocalDate(booking.StartUtc));
                     }
 
+                    // More children may need a bigger room, though not more staff.
+                    if (ctx.Entry(booking).Property(x => x.ExpectedChildren).IsModified)
+                    {
+                        resizedDays.Add(RotaTime.LocalDate(booking.StartUtc));
+                    }
+
                     booking.UpdateDate = now;
                     booking.UpdateByUserId = ImportUserId;
                     booking.ExternalLastImportedUtc = now;
@@ -1048,7 +1055,7 @@ public sealed class BookingImportService : IBookingImportService
         touchedDays.UnionWith(cancelled.Select(x => RotaTime.LocalDate(x.StartUtc)));
 
         // Once everything the run changed is in place, so it sees new, moved and cancelled parties together.
-        await (_roomAssigner?.SaveAsync(ctx, [new PartyRoomDays(locationId, touchedDays)], ct) ?? ctx.SaveChangesAsync(ct));
+        await (_roomAssigner?.SaveAsync(ctx, [new PartyRoomDays(locationId, [.. touchedDays.Union(resizedDays)])], ct) ?? ctx.SaveChangesAsync(ct));
 
         return touchedDays;
     }

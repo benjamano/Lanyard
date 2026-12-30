@@ -1,5 +1,5 @@
 @* The location's rooms as buttons, each saying whether it's free at the party's time. A room that's
-   taken can still be chosen: two parties do sometimes share one. *@
+   taken, or too small for the party, can still be chosen. *@
 
 <div class="pr" role="group" aria-label="Room">
     @foreach (string room in Shown)
@@ -12,7 +12,11 @@
             <b>@room</b>
             @if (ShowAvailability)
             {
-                <span>@state.Text</span>
+                <span class="pr-state">@state.Text</span>
+            }
+            @if (TooSmall(room) is int holds)
+            {
+                <span class="pr-small"><LyIcon Name="triangle-exclamation-point" Size="14" />Holds @holds, party of @Children</span>
             }
         </button>
     }
@@ -36,6 +40,13 @@
     [Parameter, EditorRequired] public IReadOnlyList<WhatsOnItem> Items { get; set; } = [];
     [Parameter, EditorRequired] public DateTime StartUtc { get; set; }
     [Parameter, EditorRequired] public DateTime EndUtc { get; set; }
+
+    /// <summary>How many children each room takes, for the ones with a limit.</summary>
+    [Parameter] public IReadOnlyDictionary<string, int>? Holds { get; set; }
+
+    /// <summary>How many are coming, or 0 when that isn't known.</summary>
+    [Parameter] public int Children { get; set; }
+
     /// <summary>Off until there is a date and time to say it about.</summary>
     [Parameter] public bool ShowAvailability { get; set; } = true;
 
@@ -54,6 +65,12 @@
     private IEnumerable<string> Shown => PartyRooms.Normalise(Value) is string own && !_typing && !Rooms.Any(x => PartyRooms.Matches(x, own))
         ? Rooms.Append(own)
         : Rooms;
+
+    // How many a room takes when that's fewer than are coming.
+    private int? TooSmall(string room) => Holds?
+        .Where(x => PartyRooms.Matches(x.Key, room) && Children > x.Value)
+        .Select(x => (int?)x.Value)
+        .FirstOrDefault();
 
     private async Task ChooseAsync(string? room)
     {

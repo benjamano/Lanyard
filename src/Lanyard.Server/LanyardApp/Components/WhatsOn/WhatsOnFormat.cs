@@ -11,11 +11,7 @@ public static class WhatsOnFormat
     // "18 children · 6 adults" / "40 guests".
     public static string Headcount(this WhatsOnItem item)
     {
-        string noun = item.CountsGuests
-            ? item.Children == 1 ? "guest" : "guests"
-            : item.Children == 1 ? "child" : "children";
-
-        string people = $"{item.Children} {noun}";
+        string people = Children(item.Children, item.CountsGuests);
 
         return item.Adults is int adults ? $"{people} · {adults} {(adults == 1 ? "adult" : "adults")}" : people;
     }
@@ -28,6 +24,11 @@ public static class WhatsOnFormat
 
         return string.Join(", ", new[] { first, item.Room }.Where(x => !string.IsNullOrWhiteSpace(x)));
     }
+
+    // "24 children", or "24 guests" for a private hire.
+    public static string Children(int count, bool countsGuests) => $"{count} {(countsGuests
+        ? count == 1 ? "guest" : "guests"
+        : count == 1 ? "child" : "children")}";
 
     public static string Plural(int count, string one, string many) => $"{count:N0} {(count == 1 ? one : many)}";
 }

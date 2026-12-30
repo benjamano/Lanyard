@@ -4,8 +4,10 @@ using Lanyard.Infrastructure.Models;
 namespace Lanyard.Application.Services.Parties;
 
 /// <summary>A location's automatic rooms, ready to plan with. Rules are in order, highest priority first.
-/// Rooms are its active ones. Parties booked before SinceUtc stay as they are; null covers them all.</summary>
-public record PartyRoomSetup(IReadOnlyList<PartyRoomPick> Rules, IReadOnlyList<string> Rooms, int ClearMinutes, DateTime? SinceUtc);
+/// Rooms are its active ones. Parties booked before SinceUtc stay as they are; null covers them all. Holds is how
+/// many children each room takes; a room that isn't in it takes any number.</summary>
+public record PartyRoomSetup(IReadOnlyList<PartyRoomPick> Rules, IReadOnlyList<string> Rooms, int ClearMinutes, DateTime? SinceUtc,
+    IReadOnlyDictionary<string, int>? Holds = null);
 
 /// <summary>One rule: the parties it matches, and either the whole venue or the rooms to try, first choice first.</summary>
 public record PartyRoomPick(IReadOnlyList<string> Words, bool AnyPrivateHire, bool AllOthers, bool WholeVenue, IReadOnlyList<string> Rooms,
@@ -16,7 +18,9 @@ public record PartyPlace(string? Room, bool WholeVenue = false);
 
 /// <summary>
 /// Which room each party goes in when a location's rooms are set automatically. The first of the location's
-/// rules to match a party is the one for it, and a higher rule gets its first choice before a lower one. A
+/// rules to match a party is the one for it, and a higher rule gets its first choice before a lower one. No party
+/// is put in a room that's too small for it: one that only fits in one room gets it before any other, and under
+/// the same rule the party with the most children goes first. A
 /// room a person chose is only changed when the party's rule gives it the whole venue, and on the day itself
 /// nothing that has a room moves unless someone changes its time or brings it back.
 /// </summary>
@@ -38,7 +42,26 @@ public static class PartyRoomRules
                 [.. x.RoomIds.Select(id => rooms.FirstOrDefault(room => room.Id == id)?.Name).OfType<string>()], x.FromMinutes, x.ForMinutes))],
         [.. rooms.Select(x => x.Name)],
         settings.AutoRoomClearMinutes,
-        settings.AutoRoomSinceUtc);
+        settings.AutoRoomSinceUtc,
+        Holds(rooms));
+
+    /// <summary>How many children each room takes, without the rooms that have no limit.</summary>
+    public static Dictionary<string, int> Holds(IEnumerable<PartyRoom> rooms) =>
+        rooms.Where(x => x.MaxChildren is not null)
+            .GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(x => x.Key, x => x.First().MaxChildren!.Value);
+
+    /// <summary>Whether a room takes all of a party's children. No number on either is no limit.</summary>
+    public static bool IsBigEnough(string room, PartyBooking party, PartyRoomSetup setup) =>
+        setup.Holds?.Any(x => PartyRooms.Matches(x.Key, room) && party.ExpectedChildren > x.Value) != true;
+
+    /// <summary>The rooms a party's rule would give it that are too small for its children.</summary>
+    public static List<string> TooBigFor(PartyBooking party, PartyRoomSetup setup) =>
+        [.. (RuleFor(party, setup.Rules)?.Rooms ?? []).Where(x => !IsBigEnough(x, party, setup))];
+
+    /// <summary>Whether a party has more children than any room at the location takes.</summary>
+    public static bool NoRoomIsBigEnough(PartyBooking party, PartyRoomSetup setup) =>
+        setup.Rooms.Count > 0 && setup.Rooms.All(x => !IsBigEnough(x, party, setup));
 
     /// <summary>The rule for a party: the first that matches its type, or null when none does.</summary>
     public static PartyRoomPick? RuleFor(PartyBooking party, IReadOnlyList<PartyRoomPick> rules) => rules.FirstOrDefault(x => Matches(x, party));
@@ -170,14 +193,46 @@ public static class PartyRoomRules
                 && wanted.StartUtc < x.EndUtc + gap && x.StartUtc < wanted.EndUtc + gap);
         }
 
-        // It's in a room its rule still gives it, or was settled in one before the rules changed.
-        bool Fits(PartyBooking party) => Room(party) is string room && setup.Rooms.Any(x => PartyRooms.Matches(x, room))
-            && (Settled(party) || rules[party.Id]!.Rooms.Any(x => PartyRooms.Matches(x, room)));
+        // Until a room the rules use has a limit, size has no part in any of this.
+        bool sized = setup.Holds?.Keys.Any(x => setup.Rules.Any(rule => rule.Rooms.Any(room => PartyRooms.Matches(room, x)))) == true;
+        List<int> sizes = sized ? [.. waiting.Select(x => x.ExpectedChildren).Distinct().OrderDescending()] : [];
 
-        bool Keeps(PartyBooking party) => Settled(party) && Fits(party);
+        List<string> Options(PartyBooking party) => [.. rules[party.Id]!.Rooms.Where(x => IsBigEnough(x, party, setup))];
+
+        // It's in a room its rule still gives it, or was settled in one before the rules changed. On the day it stays
+        // in one it has outgrown.
+        bool Fits(PartyBooking party) => Room(party) is string room && setup.Rooms.Any(x => PartyRooms.Matches(x, room))
+            && (Settled(party) || (rules[party.Id]!.Rooms.Any(x => PartyRooms.Matches(x, room))
+                && (IsBigEnough(room, party, setup) || RotaTime.LocalDate(party.StartUtc) == today)));
+
+        bool Keeps(PartyBooking party) => Settled(party) && Fits(party) && (!sized || IsRoomFree(Room(party)!, party, Taken()));
         bool Stays(PartyBooking party) => !moved.Contains(party.Id) && Fits(party);
-        bool InFirstChoice(PartyBooking party) => rules[party.Id]!.Rooms.FirstOrDefault() is string first && PartyRooms.Matches(first, Room(party));
+        bool InFirstChoice(PartyBooking party) => Options(party).FirstOrDefault() is string first && PartyRooms.Matches(first, Room(party));
         List<Occupied> Taken() => [.. occupied, .. everyRoom];
+
+        // The rooms already given out, and the ones other rules' parties are staying in. Not one this rule's own would take first.
+        List<Occupied> TakenOrStaying(Func<PartyBooking, bool> isUnder)
+        {
+            List<Occupied> first = [.. Taken(), .. waiting.Where(x => sized && isUnder(x) && Stays(x)).Select(x => Taking(x, Room(x)))];
+
+            return [.. Taken(), .. waiting.Where(x => !isUnder(x) && Stays(x) && IsRoomFree(Room(x)!, x, first)).Select(x => Taking(x, Room(x)))];
+        }
+
+        // Whether that's its size or its rule, it has nowhere else to go.
+        bool OnlyFitsOne(PartyBooking party) => sized && Options(party).Count == 1;
+
+        void BySize(Action<Func<PartyBooking, bool>> place)
+        {
+            if (!sized)
+            {
+                place(_ => true);
+            }
+
+            foreach (int size in sizes)
+            {
+                place(x => x.ExpectedChildren == size);
+            }
+        }
 
         void Place(Func<PartyBooking, bool> which, Func<PartyBooking, IEnumerable<string>> rooms, Func<List<Occupied>>? taken = null)
         {
@@ -195,20 +250,49 @@ public static class PartyRoomRules
         // On the day, a party whose time has changed keeps its room if it can.
         Place(x => Fits(x) && RotaTime.LocalDate(x.StartUtc) == today, x => [Room(x)!]);
 
+        // Settled in a room its rule wouldn't give it now: one it has outgrown, or any at all when the rule is the whole venue.
+        Place(x => sized && Keeps(x) && Stays(x) && !Options(x).Any(room => PartyRooms.Matches(room, Room(x))), x => [Room(x)!]);
+
+        // A party with only one room to go in comes before every rule.
         foreach (PartyRoomPick rule in setup.Rules)
         {
-            bool Mine(PartyBooking party) => ReferenceEquals(rules[party.Id], rule);
+            bool IsUnder(PartyBooking party) => ReferenceEquals(rules[party.Id], rule) && OnlyFitsOne(party);
 
-            Place(x => Mine(x) && Stays(x) && InFirstChoice(x), x => [Room(x)!]);
-            Place(x => Mine(x) && !Keeps(x), _ => rule.Rooms.Take(1));
-            Place(x => Mine(x) && Stays(x), x => [Room(x)!]);
+            Place(x => IsUnder(x) && Keeps(x) && Stays(x), Options);
 
-            // It only takes its first choice from a lower rule's party, never one of the others.
-            Place(Mine, x => Keeps(x) ? [Room(x)!, .. rule.Rooms] : rule.Rooms, () =>
-            [
-                .. Taken(),
-                .. waiting.Where(x => !Mine(x) && Stays(x) && IsRoomFree(Room(x)!, x, Taken())).Select(x => Taking(x, Room(x)))
-            ]);
+            BySize(isSize =>
+            {
+                Place(x => IsUnder(x) && isSize(x) && Stays(x), Options);
+                Place(x => IsUnder(x) && isSize(x), Options);
+            });
+        }
+
+        foreach (PartyRoomPick rule in setup.Rules)
+        {
+            bool IsUnder(PartyBooking party) => ReferenceEquals(rules[party.Id], rule);
+
+            Place(x => sized && IsUnder(x) && Keeps(x) && Stays(x), x => [Room(x)!]);
+
+            BySize(isSize =>
+            {
+                bool Mine(PartyBooking party) => IsUnder(party) && isSize(party);
+
+                Place(x => Mine(x) && Stays(x) && InFirstChoice(x), x => [Room(x)!]);
+                Place(x => Mine(x) && !Keeps(x), x => Options(x).Take(1));
+                Place(x => Mine(x) && Stays(x), x => [Room(x)!]);
+
+                // It only takes its first choice from a lower rule's party, never one of the others.
+                Place(Mine, x => Keeps(x) ? [Room(x)!, .. Options(x)] : Options(x), () => TakenOrStaying(IsUnder));
+
+                // One that was settled and couldn't be kept in its room is like any other now.
+                Place(x => sized && Mine(x), x => Options(x).Take(1));
+            });
+        }
+
+        // A room somebody was staying in may have come free since, when they moved to another.
+        foreach (PartyRoomPick rule in setup.Rules)
+        {
+            BySize(isSize => Place(x => sized && ReferenceEquals(rules[x.Id], rule) && isSize(x), Options));
         }
 
         // A party already in a room when the whole venue goes to another stays there. The diary shows the clash.

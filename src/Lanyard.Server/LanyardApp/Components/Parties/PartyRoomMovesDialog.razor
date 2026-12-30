@@ -1,0 +1,18 @@
+@using Lanyard.Infrastructure.DTO.Parties
+
+@* Asked when saving how many children a room holds would move parties already booked. *@
+<FluentDialogBody>
+    <ChildContent>
+        <div class="prmd"><PartyRoomMoves Changes="@Changes" ShowChildren="true" /></div>
+    </ChildContent>
+    <ActionTemplate>
+        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="@(() => Dialog.CloseAsync(true))">Save and move</FluentButton>
+        <FluentButton OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
+    </ActionTemplate>
+</FluentDialogBody>
+
+@code {
+    [CascadingParameter] public required IDialogInstance Dialog { get; set; }
+
+    [Parameter, EditorRequired] public IReadOnlyList<AutoRoomChange> Changes { get; set; } = [];
+}

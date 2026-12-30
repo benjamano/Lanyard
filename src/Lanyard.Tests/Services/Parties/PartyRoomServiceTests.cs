@@ -81,6 +81,30 @@ public class PartyRoomServiceTests
     }
 
     [TestMethod]
+    public async Task UpdateRoomAsync_ChangesOnlyTheSize_AndRefusesOneThatMakesNoSense()
+    {
+        DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(options);
+        PartyRoom room = await AddAsync(options, location, "Room 2");
+        Assert.IsNull(room.MaxChildren);
+
+        foreach (int? size in new int?[] { 20, 1, PartyRoom.MaxChildrenLimit, null })
+        {
+            Result<PartyRoom> saved = await GetService(options).UpdateRoomAsync(SchedulingTestHelpers.AdminScope, room.Id, "Room 2", size, ActingUser);
+            Assert.IsTrue(saved.IsSuccess, saved.Error);
+            PartyRoom stored = (await GetService(options).GetRoomsAsync(SchedulingTestHelpers.AdminScope, location.Id)).Data!.Single();
+            Assert.AreEqual(size, stored.MaxChildren);
+            Assert.AreEqual("Room 2", stored.Name);
+        }
+
+        foreach (int size in new[] { 0, -1, PartyRoom.MaxChildrenLimit + 1 })
+        {
+            Assert.IsFalse((await GetService(options).UpdateRoomAsync(SchedulingTestHelpers.AdminScope, room.Id, "Room 2", size, ActingUser)).IsSuccess);
+            Assert.IsFalse((await GetService(options).AddRoomAsync(SchedulingTestHelpers.AdminScope, location.Id, "Room 3", ActingUser, size)).IsSuccess);
+        }
+    }
+
+    [TestMethod]
     public async Task EveryChange_IsRefusedToAManagerElsewhere()
     {
         DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
@@ -94,7 +118,7 @@ public class PartyRoomServiceTests
         Assert.IsFalse((await service.GetRoomsAsync(elsewhere, location.Id)).IsSuccess);
         Assert.IsFalse((await service.GetUnlistedRoomsAsync(elsewhere, location.Id)).IsSuccess);
         Assert.IsFalse((await service.AddRoomAsync(elsewhere, location.Id, "Room 3", ActingUser)).IsSuccess);
-        Assert.IsFalse((await service.RenameRoomAsync(elsewhere, room.Id, "Mine", ActingUser)).IsSuccess);
+        Assert.IsFalse((await service.UpdateRoomAsync(elsewhere, room.Id, "Mine", 5, ActingUser)).IsSuccess);
         Assert.IsFalse((await service.MoveRoomAsync(elsewhere, room.Id, 1, ActingUser)).IsSuccess);
         Assert.IsFalse((await service.RemoveRoomAsync(elsewhere, room.Id, ActingUser)).IsSuccess);
 
@@ -145,7 +169,7 @@ public class PartyRoomServiceTests
     }
 
     [TestMethod]
-    public async Task RenameRoomAsync_ChangesItEverywhereTheRoomIsNamed()
+    public async Task UpdateRoomAsync_ANewNameChangesItEverywhereTheRoomIsNamed()
     {
         DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
         (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(options);
@@ -182,7 +206,7 @@ public class PartyRoomServiceTests
         }
 
         Mock<IPartyScheduleProvider> schedule = new();
-        Result<PartyRoom> result = await GetService(options, schedule.Object).RenameRoomAsync(SchedulingTestHelpers.AdminScope, room.Id, "Jungle room", ActingUser);
+        Result<PartyRoom> result = await GetService(options, schedule.Object).UpdateRoomAsync(SchedulingTestHelpers.AdminScope, room.Id, "Jungle room", null, ActingUser);
 
         Assert.IsTrue(result.IsSuccess, result.Error);
         schedule.Verify(x => x.Invalidate(location.Id), Times.Once);

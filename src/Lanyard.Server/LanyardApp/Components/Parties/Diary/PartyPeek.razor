@@ -40,7 +40,7 @@
                         <LyBadge>Automatic</LyBadge>
                     }
                 </h3>
-                <PartyRoomPicker Rooms="@Rooms" Items="@Items" StartUtc="@Item.InRoomFromUtc" EndUtc="@Item.InRoomUntilUtc" Except="@_party.Id" NoneLabel="@(_party.TakesWholeVenue ? "Whole venue" : "No room yet")"
+                <PartyRoomPicker Rooms="@Rooms" Holds="@Holds" Children="@_party.ExpectedChildren" Items="@Items" StartUtc="@Item.InRoomFromUtc" EndUtc="@Item.InRoomUntilUtc" Except="@_party.Id" NoneLabel="@(_party.TakesWholeVenue ? "Whole venue" : "No room yet")"
                                  Value="@_party.Room" Disabled="@_busy" ValueChanged="@SetRoomAsync" />
             }
 
@@ -116,6 +116,10 @@
     [Parameter, EditorRequired] public IReadOnlyList<WhatsOnItem> Items { get; set; } = [];
 
     [Parameter, EditorRequired] public IReadOnlyList<string> Rooms { get; set; } = [];
+
+    /// <summary>How many children each room takes, for the ones with a limit.</summary>
+    [Parameter] public IReadOnlyDictionary<string, int>? Holds { get; set; }
+
     [Parameter] public EventCallback OnClose { get; set; }
 
     /// <summary>The party was changed here, so the diary needs loading again.</summary>

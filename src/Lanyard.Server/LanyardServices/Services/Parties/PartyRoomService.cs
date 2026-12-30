@@ -2,18 +2,21 @@ using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.Scheduling;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
+using Lanyard.Infrastructure.DTO.Parties;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace Lanyard.Application.Services.Parties;
 
-// partySchedule and automationEngine are optional only so tests that don't care about them can
-// leave them out; both hold copies of what a rename changes.
+// The last four are optional only so tests that don't care about them can leave them out. partySchedule
+// and automationEngine hold copies of what a rename changes.
 public class PartyRoomService(
     IDbContextFactory<ApplicationDbContext> factory,
     IPartyScheduleProvider? partySchedule = null,
-    IAutomationEngineService? automationEngine = null) : IPartyRoomService
+    IAutomationEngineService? automationEngine = null,
+    IPartyRoomAssigner? roomAssigner = null,
+    TimeProvider? timeProvider = null) : IPartyRoomService
 {
     private const string NoAccess = "You can only change party rooms for your own location.";
     private const string NotFound = "Room not found.";
@@ -21,6 +24,8 @@ public class PartyRoomService(
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
     private readonly IPartyScheduleProvider? _partySchedule = partySchedule;
     private readonly IAutomationEngineService? _automationEngine = automationEngine;
+    private readonly IPartyRoomAssigner? _roomAssigner = roomAssigner;
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
     public async Task<Result<List<PartyRoom>>> GetRoomsAsync(LocationScope scope, int locationId)
     {
@@ -47,6 +52,28 @@ public class PartyRoomService(
         catch (Exception ex)
         {
             return Result<List<PartyRoom>>.Fail($"Failed to load the party rooms: {ex.Message}");
+        }
+    }
+
+    public async Task<Result<PartyRoom>> GetRoomAsync(LocationScope scope, Guid roomId)
+    {
+        try
+        {
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            PartyRoom? room = await ctx.PartyRooms
+                .AsNoTracking()
+                .TagWith("One active party room by id")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == roomId && x.IsActive);
+
+            return room is null ? Result<PartyRoom>.Fail(NotFound)
+                : !SchedulingAccess.CanManageLocation(scope, room.LocationId) ? Result<PartyRoom>.Fail(NoAccess)
+                : Result<PartyRoom>.Ok(room);
+        }
+        catch (Exception ex)
+        {
+            return Result<PartyRoom>.Fail($"Failed to load the room: {ex.Message}");
         }
     }
 
@@ -96,7 +123,7 @@ public class PartyRoomService(
         }
     }
 
-    public async Task<Result<PartyRoom>> AddRoomAsync(LocationScope scope, int locationId, string name, string actingUserId)
+    public async Task<Result<PartyRoom>> AddRoomAsync(LocationScope scope, int locationId, string name, string actingUserId, int? maxChildren = null)
     {
         try
         {
@@ -114,7 +141,7 @@ public class PartyRoomService(
                 .Where(x => x.LocationId == locationId && x.IsActive)
                 .ToListAsync();
 
-            if (NameError(name, rooms) is string error)
+            if ((NameError(name, rooms) ?? SizeError(maxChildren)) is string error)
             {
                 return Result<PartyRoom>.Fail(error);
             }
@@ -124,6 +151,7 @@ public class PartyRoomService(
                 Id = Guid.NewGuid(),
                 LocationId = locationId,
                 Name = PartyRooms.Normalise(name)!,
+                MaxChildren = maxChildren,
                 SortOrder = rooms.Count == 0 ? 0 : rooms.Max(x => x.SortOrder) + 1,
                 CreateDate = DateTime.UtcNow,
                 UpdateByUserId = actingUserId
@@ -140,7 +168,7 @@ public class PartyRoomService(
         }
     }
 
-    public async Task<Result<PartyRoom>> RenameRoomAsync(LocationScope scope, Guid roomId, string name, string actingUserId)
+    public async Task<Result<PartyRoom>> UpdateRoomAsync(LocationScope scope, Guid roomId, string name, int? maxChildren, string actingUserId)
     {
         try
         {
@@ -165,7 +193,7 @@ public class PartyRoomService(
                 .Where(x => x.LocationId == room.LocationId && x.IsActive && x.Id != roomId)
                 .ToListAsync();
 
-            if (NameError(name, others) is string error)
+            if ((NameError(name, others) ?? SizeError(maxChildren)) is string error)
             {
                 return Result<PartyRoom>.Fail(error);
             }
@@ -173,21 +201,28 @@ public class PartyRoomService(
             string oldName = room.Name;
             string newName = PartyRooms.Normalise(name)!;
 
-            if (oldName == newName)
+            if (oldName == newName && room.MaxChildren == maxChildren)
             {
                 return Result<PartyRoom>.Ok(room);
             }
 
+            bool isResized = room.MaxChildren != maxChildren;
             room.Name = newName;
+            room.MaxChildren = maxChildren;
             room.UpdateDate = DateTime.UtcNow;
             room.UpdateByUserId = actingUserId;
 
-            await RenameOnBookingsAsync(ctx, room.LocationId, oldName, newName);
-            await RenameOnKiosksAsync(ctx, room.LocationId, oldName, newName);
-            await RenameInShowConditionsAsync(ctx, room.LocationId, oldName, newName);
-            bool rulesChanged = await RenameInAutomationsAsync(ctx, room.LocationId, oldName, newName);
+            bool rulesChanged = false;
 
-            await ctx.SaveChangesAsync();
+            if (oldName != newName)
+            {
+                await RenameOnBookingsAsync(ctx, room.LocationId, oldName, newName);
+                await RenameOnKiosksAsync(ctx, room.LocationId, oldName, newName);
+                await RenameInShowConditionsAsync(ctx, room.LocationId, oldName, newName);
+                rulesChanged = await RenameInAutomationsAsync(ctx, room.LocationId, oldName, newName);
+            }
+
+            await (isResized && _roomAssigner is not null ? _roomAssigner.SaveAndPlaceAllAsync(ctx, room.LocationId) : ctx.SaveChangesAsync());
 
             _partySchedule?.Invalidate(room.LocationId);
 
@@ -200,7 +235,41 @@ public class PartyRoomService(
         }
         catch (Exception ex)
         {
-            return Result<PartyRoom>.Fail($"Failed to rename the room: {ex.Message}");
+            return Result<PartyRoom>.Fail($"Failed to save the room: {ex.Message}");
+        }
+    }
+
+    public async Task<Result<List<AutoRoomChange>>> PreviewSizeAsync(LocationScope scope, Guid roomId, int? maxChildren)
+    {
+        try
+        {
+            Result<PartyRoom> found = await GetRoomAsync(scope, roomId);
+
+            if (found.Data is not PartyRoom room || SizeError(maxChildren) is not null)
+            {
+                return Result<List<AutoRoomChange>>.Fail(found.Error ?? SizeError(maxChildren)!);
+            }
+
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            if (room.MaxChildren == maxChildren || await PartyRoomAssigner.LoadSetupAsync(ctx, room.LocationId, CancellationToken.None) is not PartyRoomSetup setup)
+            {
+                return Result<List<AutoRoomChange>>.Ok([]);
+            }
+
+            Dictionary<string, int> holds = new(setup.Holds ?? new Dictionary<string, int>());
+            holds.Remove(room.Name);
+
+            if (maxChildren is int size)
+            {
+                holds[room.Name] = size;
+            }
+
+            return Result<List<AutoRoomChange>>.Ok(await PartyAutoRoomService.MovesAsync(ctx, room.LocationId, setup with { Holds = holds }, _timeProvider.GetUtcNow().UtcDateTime));
+        }
+        catch (Exception ex)
+        {
+            return Result<List<AutoRoomChange>>.Fail($"Failed to work out the rooms: {ex.Message}");
         }
     }
 
@@ -311,6 +380,10 @@ public class PartyRoomService(
 
         return others.Any(x => PartyRooms.Matches(name, x.Name)) ? "There's already a room with that name." : null;
     }
+
+    private static string? SizeError(int? maxChildren) => maxChildren is < 1 or > PartyRoom.MaxChildrenLimit
+        ? $"A room can hold between 1 and {PartyRoom.MaxChildrenLimit} children. Leave it blank for no limit."
+        : null;
 
     private static async Task RenameOnBookingsAsync(ApplicationDbContext ctx, int locationId, string oldName, string newName)
     {

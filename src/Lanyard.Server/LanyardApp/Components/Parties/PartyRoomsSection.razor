@@ -1,5 +1,6 @@
 @using Lanyard.App.Components.WhatsOn
 @using Lanyard.Application.Services.Parties
+@using Lanyard.Infrastructure.DTO.Parties
 
 @inject IPartyRoomService _partyRoomService
 
@@ -34,13 +35,19 @@
                         }
                         else
                         {
-                            <b>@room.Name</b>
+                            <b>
+                                @room.Name
+                                @if (room.MaxChildren is int most)
+                                {
+                                    <span class="prs-size">Up to @WhatsOnFormat.Plural(most, "child", "children")</span>
+                                }
+                            </b>
                             <LyButton Variant="LyVariant.Ghost" Icon="arrow-up" AriaLabel="@($"Move {room.Name} up")" Title="Move up"
                                       Disabled="@(_busy || index == 0)" OnClick="@(() => MoveAsync(room, -1))" />
                             <LyButton Variant="LyVariant.Ghost" Icon="arrow-down" AriaLabel="@($"Move {room.Name} down")" Title="Move down"
                                       Disabled="@(_busy || index == shown.Count - 1)" OnClick="@(() => MoveAsync(room, 1))" />
-                            <LyButton Variant="LyVariant.Ghost" Icon="pencil" AriaLabel="@($"Rename {room.Name}")" Title="Rename"
-                                      Disabled="@_busy" OnClick="@(() => Edit(room.Id, room.Name))" />
+                            <LyButton Variant="LyVariant.Ghost" Icon="pencil" AriaLabel="@($"Edit {room.Name}")" Title="Edit"
+                                      Disabled="@_busy" OnClick="@(() => Edit(room))" />
                             <LyButton Variant="LyVariant.Ghost" Icon="trash" AriaLabel="@($"Remove {room.Name}")" Title="Remove"
                                       Disabled="@_busy" OnClick="@(() => RemoveAsync(room))" />
                         }
@@ -55,7 +62,7 @@
 
         @if (_editing is null)
         {
-            <LyButton Icon="plus" Disabled="@_busy" OnClick="@(() => Edit(Guid.Empty, string.Empty))">Add a room</LyButton>
+            <LyButton Icon="plus" Disabled="@_busy" OnClick="@(() => Edit(null))">Add a room</LyButton>
         }
 
         @if (_unlisted.Count > 0)
@@ -85,10 +92,12 @@
     private int _loadedFor;
     private bool _busy;
 
-    // The room whose name is being changed, or an empty id for a new one.
+    // The room being changed, or an empty id for a new one.
     private Guid? _editing;
     private string _name = string.Empty;
     private string? _nameError;
+    private string? _size;
+    private string? _sizeError;
 
     private List<PartyRoom> Shown() => [.. (_rooms ?? []).Where(x => !_undoService.IsHeld(UndoKey.For<PartyRoom>(x.Id)))];
 
@@ -96,8 +105,11 @@
     {
         <form class="prs-form" @onsubmit="@SaveAsync" @onsubmit:preventDefault="true">
             <LyTextField Label="Room or table" @bind-Value="_name" Error="@_nameError" maxlength="@PartyRooms.MaxLength" autofocus="true" />
-            <LyButton Type="submit" Variant="LyVariant.Primary" Loading="@_busy">Save</LyButton>
-            <LyButton Disabled="@_busy" OnClick="@(() => _editing = null)">Cancel</LyButton>
+            <LyTextField Label="Holds up to (children)" @bind-Value="_size" Error="@_sizeError" inputmode="numeric" Class="prs-holds" />
+            <div class="prs-actions">
+                <LyButton Type="submit" Variant="LyVariant.Primary" Loading="@_busy">Save</LyButton>
+                <LyButton Disabled="@_busy" OnClick="@(() => _editing = null)">Cancel</LyButton>
+            </div>
         </form>
     };
 
@@ -124,36 +136,83 @@
         _unlisted = unlisted.Data ?? [];
     }
 
-    private void Edit(Guid id, string name)
+    // Null for a new room.
+    private void Edit(PartyRoom? room)
     {
-        _editing = id;
-        _name = name;
-        _nameError = null;
+        _editing = room?.Id ?? Guid.Empty;
+        _name = room?.Name ?? string.Empty;
+        _size = room?.MaxChildren?.ToString();
+        _nameError = _sizeError = null;
     }
 
     private async Task SaveAsync()
     {
-        if (_editing is not Guid id)
+        if (_busy || _editing is not Guid id)
         {
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(_name))
+        int? size = int.TryParse(_size, out int most) ? most : null;
+        _nameError = string.IsNullOrWhiteSpace(_name) ? "Enter a name." : null;
+        _sizeError = string.IsNullOrWhiteSpace(_size) || size is >= 1 and <= PartyRoom.MaxChildrenLimit ? null : $"Enter a number from 1 to {PartyRoom.MaxChildrenLimit}, or leave it blank.";
+
+        if (_nameError is not null || _sizeError is not null)
         {
-            _nameError = "Enter a name.";
             return;
         }
 
-        _nameError = null;
         string name = _name;
 
+        if (id != Guid.Empty && !await MayMoveAsync(id, size))
+        {
+            return;
+        }
+
         bool saved = await RunAsync(userId => id == Guid.Empty
-            ? _partyRoomService.AddRoomAsync(Scope, LocationId, name, userId)
-            : _partyRoomService.RenameRoomAsync(Scope, id, name, userId));
+            ? _partyRoomService.AddRoomAsync(Scope, LocationId, name, userId, size)
+            : _partyRoomService.UpdateRoomAsync(Scope, id, name, size, userId));
 
         if (saved)
         {
             _editing = null;
+        }
+    }
+
+    // Asks first when the save would move parties already booked. False when they said no, or it couldn't be worked out.
+    private async Task<bool> MayMoveAsync(Guid roomId, int? size)
+    {
+        _busy = true;
+
+        try
+        {
+            // A room on its way out isn't one they could move to.
+            await _undoService.FlushAsync();
+            Result<List<AutoRoomChange>> moves = await _partyRoomService.PreviewSizeAsync(Scope, roomId, size);
+
+            if (!moves.IsSuccess || moves.Data is null)
+            {
+                _toastService.ShowError(moves.Error ?? "Couldn't work out the rooms.");
+                return false;
+            }
+
+            if (moves.Data.Count == 0)
+            {
+                return true;
+            }
+
+            DialogResult answer = await _dialogService.ShowDialogAsync<PartyRoomMovesDialog>(options =>
+            {
+                options.Header.Title = $"Move {WhatsOnFormat.Plural(moves.Data.Count, "party", "parties")}?";
+                options.Width = "500px";
+                options.Modal = true;
+                options.Parameters.Add(nameof(PartyRoomMovesDialog.Changes), moves.Data);
+            });
+
+            return !answer.Cancelled;
+        }
+        finally
+        {
+            _busy = false;
         }
     }
 
