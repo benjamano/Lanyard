@@ -150,7 +150,7 @@
                 </div>
             }
 
-            <PartyDayGrid Day="@_day" NowMinute="@NowMinute" Selected="@_picked?.Id" OnPick="@Pick" GapHref="@((room, gap) => NewHref(gap.Start, room))"
+            <PartyDayGrid Day="@_day" NowMinute="@NowMinute" Selected="@_picked?.Id" OnPick="@Pick" GapHref="@((room, gap) => NewHref(gap.Start, room, _day.Date))"
                           Booking="@Booking" OnGap="@UseGap" />
 
             @if (_rooms.Count == 0 && !Booking)
@@ -502,11 +502,12 @@
         ["location"] = _locationId
     });
 
-    private string NewHref(int? minute = null, string? room = null) => _navigationManager.GetUriWithQueryParameters("/manage/parties/new", new Dictionary<string, object?>
+    // day: the one a space is on. While the next day loads, the one before is still shown.
+    private string NewHref(int? minute = null, string? room = null, DateOnly? day = null) => _navigationManager.GetUriWithQueryParameters("/manage/parties/new", new Dictionary<string, object?>
     {
         ["location"] = _locationId,
         // From a day someone chose, or a space on it; otherwise the form asks.
-        ["date"] = _view == PartyDiaryView.Day && (minute is not null || _date > _today) ? _date.ToString("yyyy-MM-dd") : null,
+        ["date"] = _view == PartyDiaryView.Day && (minute is not null || _date > _today) ? (day ?? _date).ToString("yyyy-MM-dd") : null,
         ["time"] = minute is int at ? $"{at / 60:00}:{at % 60:00}" : null,
         ["room"] = room
     });
@@ -552,14 +553,14 @@
         await LoadAsync();
     }
 
-    private void UseGap((string? Room, int Minute) gap)
+    private async Task UseGap((string? Room, int Minute) gap)
     {
         if (_draft is not null)
         {
-            _draft.Date = _date;
+            _draft.Date = _day?.Date ?? _date;
             _draft.SetStart(new TimeOnly(gap.Minute / 60, gap.Minute % 60));
             _draft.Room = gap.Room ?? _draft.Room;
-            BuildDay();
+            await DraftChangedAsync();
         }
     }
 
