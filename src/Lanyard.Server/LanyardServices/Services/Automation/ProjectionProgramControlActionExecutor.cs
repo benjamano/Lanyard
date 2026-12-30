@@ -74,6 +74,7 @@ public class ProjectionProgramControlActionExecutor(
             await using ApplicationDbContext ctx = await _contextFactory.CreateDbContextAsync();
             Client? client = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("The target kiosk client for a projection program control action")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(c => c.Id == parameters.TargetClientId);
 

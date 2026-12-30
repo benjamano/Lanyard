@@ -1,0 +1,23 @@
+@* A native checkbox. Switch="true" draws it as a toggle; it's the same input either way. *@
+
+<label class="ly-check @(Switch ? "ly-switch" : null) @Class">
+    <input type="checkbox" name="@Name" value="true" checked="@Value" @onchange="OnChangeAsync" @attributes="AdditionalAttributes" />
+    <span>@(ChildContent ?? (RenderFragment)(b => b.AddContent(0, Label)))</span>
+</label>
+
+@code {
+    [Parameter] public bool Value { get; set; }
+    [Parameter] public EventCallback<bool> ValueChanged { get; set; }
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public string? Name { get; set; }
+    [Parameter] public bool Switch { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private async Task OnChangeAsync(ChangeEventArgs e)
+    {
+        Value = e.Value is bool b ? b : string.Equals(e.Value?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+        await ValueChanged.InvokeAsync(Value);
+    }
+}

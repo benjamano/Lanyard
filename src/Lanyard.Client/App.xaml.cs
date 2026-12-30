@@ -1,10 +1,16 @@
+using Lanyard.Client.Controllers;
+using Lanyard.Client.Diagnostics;
 using Lanyard.Client.Enrolment;
 using Lanyard.Client.Health;
 using Lanyard.Client.PacketSniffing;
+using Lanyard.Client.GameRecordings;
+using Lanyard.Shared.LaserGame.History;
+using Lanyard.Shared.DTO;
 using Lanyard.Client.ProjectionPrograms.Offline;
 using Lanyard.Client.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using System.Windows;
 using Velopack;
 using Application = System.Windows.Application;
@@ -46,6 +52,8 @@ public partial class App : Application
                 Console.WriteLine($"Lanyard Client {AutoUpdater.GetCurrentVersion() ?? "Unknown Version"}");
             }
 
+            KioskLog.Start(AutoUpdater.GetCurrentVersion() ?? ClientDiagnosticsController.GetClientVersion());
+
             Console.WriteLine("Starting...");
 
             VerifyEnvironmentVariables.Check();
@@ -81,6 +89,15 @@ public partial class App : Application
 
             // Skips each beat while disconnected, so it's safe to start before the first connect.
             provider.GetRequiredService<KioskHealthReporter>().Start();
+            provider.GetRequiredService<ClientStallMonitor>().Start();
+
+            IPacketCaptureCoordinator packetCapture = provider.GetRequiredService<IPacketCaptureCoordinator>();
+            packetCapture.Start();
+
+            ILaserGameRecorder laserGames = provider.GetRequiredService<ILaserGameRecorder>();
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => laserGames.Complete(TimeSpan.FromSeconds(1));
+
+            StartReplayFromEnvironment(packetCapture);
 
             // Not awaited: Connect retries until the server answers, which can be hours if the
             // server or the internet is down. Nothing after this point may wait on it, so the
@@ -91,9 +108,36 @@ public partial class App : Application
         {
             // Startup failures must terminate the process (not just fault a background task) so
             // the Watchdog's crash-loop guard sees a real exit, matching the original console app.
-            Console.WriteLine($"Fatal startup error: {ex}");
+            KioskLog.Print("Fatal startup error.", LogLevel.Critical, ex);
             Environment.Exit(1);
         }
+    }
+
+    // Developer flag: LANYARD_CLIENT_REPLAY_FILE=<path to a .lanyardcap> replays that recording at
+    // start-up, at LANYARD_CLIENT_REPLAY_SPEED (1, 2, 5 or 10; default 1). Needs no Npcap and no
+    // server, though with one the scoreboards show the replay.
+    private static void StartReplayFromEnvironment(IPacketCaptureCoordinator packetCapture)
+    {
+        string? path = Environment.GetEnvironmentVariable("LANYARD_CLIENT_REPLAY_FILE");
+
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        double speed = double.TryParse(Environment.GetEnvironmentVariable("LANYARD_CLIENT_REPLAY_SPEED"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double parsed)
+            && Lanyard.Shared.LaserGame.Capture.PacketCaptureRules.IsAllowedSpeed(parsed)
+                ? parsed
+                : 1;
+
+        _ = Task.Run(async () =>
+        {
+            PacketCaptureCommandResultDTO result = await packetCapture.StartReplayFromFileAsync(path, speed, CancellationToken.None);
+
+            Console.WriteLine(result.Accepted
+                ? $"Replaying {path} at {speed}x (LANYARD_CLIENT_REPLAY_FILE)."
+                : $"Couldn't replay {path}: {result.Error}");
+        });
     }
 
     private static async Task ConnectAndPublishAsync(ISignalRClient signalRClient, List<Action<HubConnection>> registrations, ILaserGameStatePublisher laserGameStatePublisher)
@@ -107,7 +151,7 @@ public partial class App : Application
         {
             // Connect is written not to throw; this only guards against a regression turning an
             // unreachable server back into a dead kiosk. Losing the connection is not fatal.
-            Console.WriteLine($"SignalR connect task failed: {ex}");
+            KioskLog.Print("SignalR connect task failed.", LogLevel.Error, ex);
         }
     }
 }

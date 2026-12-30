@@ -1,0 +1,26 @@
+@inject IJSRuntime JS
+
+@* Which look this browser uses. Per device rather than per account, so choosing the classic one on a
+   phone doesn't change the computer at the front desk. *@
+
+<FluentSwitch Value="@(!Look.IsNew)" ValueChanged="SwitchAsync" Label="Use the classic look" />
+<FluentText Size="TextSize.Size200" Class="account-intro">
+    How Lanyard looked before version 1.5. It applies to this device only.
+</FluentText>
+
+@code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = default!;
+
+    private async Task SwitchAsync(bool useClassic)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("lanyardSetLook", useClassic ? UiPreference.ClassicValue : UiPreference.NewValue);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException)
+        {
+            // The page is already reloading.
+        }
+    }
+}

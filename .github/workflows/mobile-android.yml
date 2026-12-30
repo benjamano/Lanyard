@@ -1,0 +1,134 @@
+name: Mobile app (Android)
+
+# Builds the Lanyard Android app (src/Lanyard.Mobile).
+# - Pull requests that touch the app: an unsigned debug build, to prove it still builds.
+# - Run by hand (Actions > Mobile app (Android) > Run workflow): a signed release bundle, uploaded to
+#   the chosen Google Play track. Play needs every upload's versionCode to be higher than any before
+#   it, and by default it's this workflow's run number. That count restarts if the workflow is renamed
+#   or replaced, so then give a version code above the last one in Play Console when running it.
+#
+# Repository secrets the release needs:
+#   ANDROID_KEYSTORE_BASE64     the upload keystore (.jks), base64-encoded
+#   ANDROID_KEYSTORE_PASSWORD   its password
+#   ANDROID_KEY_ALIAS           the key's alias inside it
+#   ANDROID_KEY_PASSWORD        the key's password
+#   PLAY_SERVICE_ACCOUNT_JSON   a Google Cloud service account with release access in Play Console
+#   GOOGLE_SERVICES_JSON        the Firebase project's google-services.json for this app id (Firebase
+#                               console > Project settings > Your apps > Android), for notifications.
+#                               Without it the app works but can't turn notifications on.
+
+on:
+  pull_request:
+    paths:
+      - 'src/Lanyard.Mobile/**'
+      - 'src/Lanyard.Server/LanyardApp/wwwroot/js/lanyardMobile.js'
+      - '.github/workflows/mobile-android.yml'
+  workflow_dispatch:
+    inputs:
+      track:
+        description: 'Google Play track'
+        type: choice
+        options: [internal, alpha, beta, production]
+        default: internal
+      version_code:
+        description: 'Version code (leave blank to use the run number)'
+        type: string
+        required: false
+      status:
+        description: 'Release status (a brand-new app only accepts draft until its first release is rolled out in Play Console)'
+        type: choice
+        options: [draft, completed]
+        default: completed
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-android-${{ github.ref }}
+  # A newer push replaces a PR build; a release that's already running is never cancelled.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: src/Lanyard.Mobile
+    env:
+      IS_RELEASE: ${{ github.event_name == 'workflow_dispatch' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: src/Lanyard.Mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Install
+        run: npm ci
+
+      - name: Prepare the app (offline page, config)
+        run: npm run copy-web && npx cap sync android
+
+      - name: Debug build
+        if: env.IS_RELEASE != 'true'
+        working-directory: src/Lanyard.Mobile/android
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Firebase config (notifications)
+        if: env.IS_RELEASE == 'true'
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::warning::GOOGLE_SERVICES_JSON isn't set: this build can't turn notifications on."
+          else
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+          fi
+
+      - name: Release bundle
+        if: env.IS_RELEASE == 'true'
+        working-directory: src/Lanyard.Mobile/android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          LANYARD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          LANYARD_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          LANYARD_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          LANYARD_VERSION_CODE: ${{ inputs.version_code || github.run_number }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 isn't set, so the bundle can't be signed. See the top of this workflow."
+            exit 1
+          fi
+          export LANYARD_KEYSTORE_PATH="$RUNNER_TEMP/upload.jks"
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$LANYARD_KEYSTORE_PATH"
+          export LANYARD_VERSION_NAME="$(node -p "require('../package.json').version")"
+          ./gradlew --no-daemon bundleRelease
+          rm -f "$LANYARD_KEYSTORE_PATH"
+
+      - name: Keep the build
+        uses: actions/upload-artifact@v4
+        with:
+          name: lanyard-android-${{ env.IS_RELEASE == 'true' && 'release' || 'debug' }}-${{ github.run_number }}
+          path: |
+            src/Lanyard.Mobile/android/app/build/outputs/bundle/release/*.aab
+            src/Lanyard.Mobile/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Upload to Google Play
+        if: env.IS_RELEASE == 'true'
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: uk.co.benjaminmercer.lanyard
+          releaseFiles: src/Lanyard.Mobile/android/app/build/outputs/bundle/release/app-release.aab
+          track: ${{ inputs.track }}
+          status: ${{ inputs.status }}

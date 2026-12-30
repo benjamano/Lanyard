@@ -1,15 +1,20 @@
-﻿using System.Security.Cryptography;
+using Lanyard.Tests.Services.OperationsAlerts;
+using System.Security.Cryptography;
 using System.Text;
+using Lanyard.Application.Services;
 using Lanyard.Application.Services.Authentication;
 using Lanyard.Application.Services.Gdpr;
 using Lanyard.Infrastructure.DataAccess;
+using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Infrastructure.Models.Dmx;
 using Lanyard.Infrastructure.Enum;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
@@ -61,11 +66,27 @@ public class GdprServiceTests
         UserManager<UserProfile> userManager,
         Mock<ISecurityService> securityServiceMock)
     {
+        // The admin's contexts are company 1's, as in the app (the cross-company write guard is
+        // on); the whole-account steps get unfiltered system contexts.
+        Mock<ITenantProvider> adminsCompany = new();
+        adminsCompany.SetupGet(x => x.IsSystem).Returns(false);
+        adminsCompany.SetupGet(x => x.CompanyId).Returns(1);
+
         Mock<IDbContextFactory<ApplicationDbContext>> factoryMock = new();
         factoryMock.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => new ApplicationDbContext(options, adminsCompany.Object));
+
+        Mock<ISystemDbContextFactory> systemFactory = new();
+        systemFactory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => new ApplicationDbContext(options));
 
-        return new GdprService(factoryMock.Object, userManager, securityServiceMock.Object, NullLogger<GdprService>.Instance);
+        // A real FileService on the Development (local disk) path, so erasure can be checked
+        // down to the stored bytes.
+        Mock<IWebHostEnvironment> environment = new();
+        environment.SetupGet(x => x.EnvironmentName).Returns(Environments.Development);
+        FileService fileService = new(factoryMock.Object, Mock.Of<ICurrentUserAccessor>(), Mock.Of<ISongAnalysisQueue>(), environment.Object);
+
+        return new GdprService(factoryMock.Object, systemFactory.Object, userManager, securityServiceMock.Object, fileService, NullLogger<GdprService>.Instance);
     }
 
     private static async Task<UserProfile> SeedUserAsync(
@@ -101,7 +122,7 @@ public class GdprServiceTests
         Result<bool> result = await service.EraseUserDataAsync(target.Id);
 
         Assert.IsFalse(result.IsSuccess);
-        Assert.Contains("administrator", result.Error);
+        Assert.Contains("administrator", result.Error!);
         Assert.IsNotNull(await userManager.FindByIdAsync(target.Id));
     }
 
@@ -168,14 +189,14 @@ public class GdprServiceTests
         Mock<ISecurityService> securityServiceMock = BuildSecurityServiceMock(isAdmin: true, admin);
 
         // First CreateDbContextAsync call is the audit write, which must succeed and commit; the
-        // second is the anonymization pass, forced to fail here to prove the audit row (and the
+        // second is the first destructive step (staff documents), forced to fail here to prove the audit row (and the
         // still-intact account) survive a partial failure - the whole point of writing it first.
         Mock<IDbContextFactory<ApplicationDbContext>> factoryMock = new();
         factoryMock.SetupSequence(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => new ApplicationDbContext(options))
             .ThrowsAsync(new InvalidOperationException("simulated downstream failure"));
 
-        GdprService service = new(factoryMock.Object, userManager, securityServiceMock.Object, NullLogger<GdprService>.Instance);
+        GdprService service = new(factoryMock.Object, Mock.Of<ISystemDbContextFactory>(), userManager, securityServiceMock.Object, Mock.Of<IFileService>(), NullLogger<GdprService>.Instance);
 
         Result<bool> result = await service.EraseUserDataAsync(target.Id);
 
@@ -201,9 +222,19 @@ public class GdprServiceTests
         Guid courseId = Guid.NewGuid();
         Guid assignmentId = Guid.NewGuid();
         Guid announcementId = Guid.NewGuid();
+        Guid voicePresetId = Guid.NewGuid();
 
         await using (ApplicationDbContext ctx = new(options))
         {
+            ctx.VoicePresets.Add(new VoicePreset
+            {
+                Id = voicePresetId,
+                Name = "Arena announcer",
+                VoiceId = "piper-vctk-p254",
+                CreatedByUserId = target.Id,
+                CreateDate = DateTime.UtcNow
+            });
+
             ctx.Playlists.Add(new Playlist
             {
                 Id = playlistId,
@@ -264,6 +295,10 @@ public class GdprServiceTests
         Assert.IsNotNull(announcement);
         Assert.IsNull(announcement.CreatedByUserId);
         Assert.AreEqual("Fire drill", announcement.Title);
+
+        VoicePreset? voicePreset = await verifyCtx.VoicePresets.FindAsync(voicePresetId);
+        Assert.IsNotNull(voicePreset);
+        Assert.IsNull(voicePreset.CreatedByUserId);
     }
 
     [TestMethod]
@@ -299,6 +334,68 @@ public class GdprServiceTests
         ClientSelfTestRun? run = await verifyCtx.ClientSelfTestRuns.FindAsync(runId);
         Assert.IsNotNull(run);
         Assert.IsNull(run.RequestedByUserId);
+    }
+
+    [TestMethod]
+    public async Task EraseUserDataAsync_DeletesTheirKioskSignIns_KeepsOtherPeoples()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        UserManager<UserProfile> userManager = BuildUserManager(options);
+
+        UserProfile admin = await SeedUserAsync(userManager, "Ada", "Min", "admin@example.com");
+        UserProfile target = await SeedUserAsync(userManager);
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.KioskSignIns.AddRange(new[] { admin, target }.Select(x => new KioskSignIn
+            {
+                Id = Guid.NewGuid(), ClientId = Guid.NewGuid(), UserId = x.Id, StartedAtUtc = DateTime.UtcNow
+            }));
+
+            await ctx.SaveChangesAsync();
+        }
+
+        Result<bool> result = await BuildService(options, userManager, BuildSecurityServiceMock(isAdmin: true, admin)).EraseUserDataAsync(target.Id);
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+
+        await using ApplicationDbContext verifyCtx = new(options);
+        Assert.AreEqual(admin.Id, (await verifyCtx.KioskSignIns.SingleAsync()).UserId);
+    }
+
+    [TestMethod]
+    public async Task EraseUserDataAsync_DeletesAlertsAboutThePerson_KeepsAlertsTheyHandledWithoutTheirName()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        UserManager<UserProfile> userManager = BuildUserManager(options);
+
+        UserProfile admin = await SeedUserAsync(userManager, "Ada", "Min", "admin@example.com");
+        UserProfile target = await SeedUserAsync(userManager);
+
+        OperationsAlert aboutThem = await OperationsAlertTestSupport.SeedAlertAsync(options, 1, null, "missed-clock-in:1", subjectUserId: target.Id);
+        OperationsAlert handled = await OperationsAlertTestSupport.SeedAlertAsync(options, 1, null, "kiosk-offline:1", OperationsAlertStatus.Resolved, resolvedAt: DateTime.UtcNow);
+        OperationsAlert someoneElse = await OperationsAlertTestSupport.SeedAlertAsync(options, 1, null, "missed-clock-in:2", subjectUserId: admin.Id);
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            OperationsAlert tracked = await ctx.OperationsAlerts.SingleAsync(x => x.Id == handled.Id);
+            tracked.AcknowledgedByUserId = target.Id;
+            tracked.ResolvedByUserId = target.Id;
+            await ctx.SaveChangesAsync();
+        }
+
+        Result<bool> result = await BuildService(options, userManager, BuildSecurityServiceMock(isAdmin: true, admin)).EraseUserDataAsync(target.Id);
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+
+        await using ApplicationDbContext verifyCtx = new(options);
+        Assert.IsNull(await verifyCtx.OperationsAlerts.FindAsync(aboutThem.Id));
+        Assert.IsNotNull(await verifyCtx.OperationsAlerts.FindAsync(someoneElse.Id));
+
+        OperationsAlert? kept = await verifyCtx.OperationsAlerts.FindAsync(handled.Id);
+        Assert.IsNotNull(kept);
+        Assert.IsNull(kept.AcknowledgedByUserId);
+        Assert.IsNull(kept.ResolvedByUserId);
     }
 
     [TestMethod]
@@ -360,6 +457,46 @@ public class GdprServiceTests
         ApplicationRole? role = await verifyCtx.Roles.FindAsync(roleId);
         Assert.IsNotNull(role);
         Assert.AreEqual(ApplicationDbContext.SystemDeletedUserPlaceholderId, role.CreatedByUserId);
+    }
+
+    // A venue's lighting rig outlives whoever set it up: the keys would otherwise delete the
+    // fixtures they created (cascade), or refuse the delete for ones they last edited. Every
+    // company's, since the whole account goes.
+    [TestMethod]
+    public async Task EraseUserDataAsync_KeepsDmxFixtures_WithoutTheirName_InEveryCompany()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        UserManager<UserProfile> userManager = BuildUserManager(options);
+
+        UserProfile admin = await SeedUserAsync(userManager, "Ada", "Min", "admin@example.com");
+        UserProfile target = await SeedUserAsync(userManager);
+
+        Guid created = Guid.NewGuid();
+        Guid edited = Guid.NewGuid();
+        Guid untouched = Guid.NewGuid();
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.Users.Add(new UserProfile { Id = ApplicationDbContext.SystemDeletedUserPlaceholderId, UserName = "deleted-user" });
+            ctx.DmxFixtures.AddRange(
+                new DmxFixture { Id = created, CompanyId = 1, ClientId = Guid.NewGuid(), Name = "Moving head", CreateByUserId = target.Id, CreateDate = DateTime.UtcNow },
+                new DmxFixture { Id = edited, CompanyId = 2, ClientId = Guid.NewGuid(), Name = "Wash", CreateByUserId = admin.Id, UpdateByUserId = target.Id, CreateDate = DateTime.UtcNow },
+                new DmxFixture { Id = untouched, CompanyId = 1, ClientId = Guid.NewGuid(), Name = "Strobe", CreateByUserId = admin.Id, UpdateByUserId = admin.Id, CreateDate = DateTime.UtcNow });
+            await ctx.SaveChangesAsync();
+        }
+
+        Result<bool> result = await BuildService(options, userManager, BuildSecurityServiceMock(isAdmin: true, admin)).EraseUserDataAsync(target.Id);
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+
+        await using ApplicationDbContext verifyCtx = new(options);
+        Dictionary<Guid, DmxFixture> fixtures = await verifyCtx.DmxFixtures.IgnoreQueryFilters().ToDictionaryAsync(x => x.Id);
+
+        Assert.AreEqual(3, fixtures.Count);
+        Assert.AreEqual(ApplicationDbContext.SystemDeletedUserPlaceholderId, fixtures[created].CreateByUserId);
+        Assert.AreEqual(admin.Id, fixtures[edited].CreateByUserId);
+        Assert.IsNull(fixtures[edited].UpdateByUserId);
+        Assert.AreEqual(admin.Id, fixtures[untouched].UpdateByUserId);
     }
 
     [TestMethod]
@@ -610,4 +747,127 @@ public class GdprServiceTests
         Assert.IsFalse(await verifyCtx.StaffAvailabilities.IgnoreQueryFilters().AnyAsync(x => x.UserId == target.Id));
         Assert.IsNull((await verifyCtx.StaffAvailabilities.SingleAsync(x => x.Id == setForAdmin)).UpdatedByUserId);
     }
+
+    [TestMethod]
+    public async Task EraseUserDataAsync_RemovesTheirDateOfBirthAndClearsTheirNameFromOthers()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        UserManager<UserProfile> userManager = BuildUserManager(options);
+
+        UserProfile admin = await SeedUserAsync(userManager, "Ada", "Min", "admin@example.com");
+        UserProfile target = await SeedUserAsync(userManager);
+
+        Guid setByTarget = Guid.NewGuid();
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.Users.Add(new UserProfile { Id = ApplicationDbContext.SystemDeletedUserPlaceholderId, UserName = "deleted-user" });
+            ctx.YoungWorkerStatuses.Add(new YoungWorkerStatus { Id = Guid.NewGuid(), CompanyId = 1, UserId = target.Id, DateOfBirth = new DateOnly(2010, 3, 1), UpdatedByUserId = admin.Id });
+            ctx.YoungWorkerStatuses.Add(new YoungWorkerStatus { Id = Guid.NewGuid(), CompanyId = 2, UserId = target.Id, DateOfBirth = new DateOnly(2010, 3, 1) });
+            ctx.YoungWorkerStatuses.Add(new YoungWorkerStatus { Id = setByTarget, CompanyId = 1, UserId = admin.Id, DateOfBirth = new DateOnly(2010, 3, 1), UpdatedByUserId = target.Id });
+            ctx.BookingImportPartyTypes.Add(new BookingImportPartyType { Id = Guid.NewGuid(), CompanyId = 2, LocationId = 1, PartyType = "Exclusive Hire", UpdatedByUserId = target.Id });
+            PartyBookingRequest request = new() { PartyBookingId = Guid.NewGuid(), CompanyId = 2 };
+            request.MarkRead(new DateTime(2026, 12, 1, 9, 0, 0, DateTimeKind.Utc), target.Id);
+            ctx.PartyBookingRequests.Add(request);
+
+            await ctx.SaveChangesAsync();
+        }
+
+        Mock<ISecurityService> securityServiceMock = BuildSecurityServiceMock(isAdmin: true, admin);
+        GdprService service = BuildService(options, userManager, securityServiceMock);
+
+        Result<bool> result = await service.EraseUserDataAsync(target.Id);
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+
+        await using ApplicationDbContext verifyCtx = new(options);
+
+        Assert.IsFalse(await verifyCtx.YoungWorkerStatuses.IgnoreQueryFilters().AnyAsync(x => x.UserId == target.Id));
+        YoungWorkerStatus kept = await verifyCtx.YoungWorkerStatuses.IgnoreQueryFilters().SingleAsync(x => x.Id == setByTarget);
+        Assert.IsNull(kept.UpdatedByUserId);
+        Assert.AreEqual(new DateOnly(2010, 3, 1), kept.DateOfBirth);
+        Assert.IsNull((await verifyCtx.BookingImportPartyTypes.IgnoreQueryFilters().SingleAsync()).UpdatedByUserId);
+        PartyBookingRequest read = await verifyCtx.PartyBookingRequests.IgnoreQueryFilters().SingleAsync();
+        Assert.IsNull(read.ReadByUserId);
+        Assert.IsNotNull(read.ReadUtc);
+    }
+
+    [TestMethod]
+    public async Task EraseUserDataAsync_RemovesTheirStaffDocuments_RowsFilesAndBytes()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        UserManager<UserProfile> userManager = BuildUserManager(options);
+
+        UserProfile admin = await SeedUserAsync(userManager, "Ada", "Min", "admin@example.com");
+        UserProfile target = await SeedUserAsync(userManager);
+        UserProfile colleague = await SeedUserAsync(userManager, "Col", "League", "colleague@example.com");
+
+        StaffDocumentType type = new() { Id = Guid.NewGuid(), CompanyId = 1, Name = "Passport", IsActive = true };
+        FileMetadata activeFile = NewStoredFile(restricted: true);
+        FileMetadata replacedFile = NewStoredFile(restricted: true);
+        FileMetadata legacyFile = NewStoredFile(restricted: false);
+        FileMetadata colleaguesFile = NewStoredFile(restricted: true);
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.StaffDocumentTypes.Add(type);
+            ctx.FileMetadata.AddRange(activeFile, replacedFile, legacyFile, colleaguesFile);
+            ctx.StaffDocuments.AddRange(
+                NewDocument(target.Id, type.Id, activeFile.Id, isActive: true, uploadedBy: admin.Id),
+                NewDocument(target.Id, type.Id, replacedFile.Id, isActive: false, uploadedBy: admin.Id),
+                NewDocument(target.Id, type.Id, legacyFile.Id, isActive: true, uploadedBy: admin.Id),
+                // Uploaded by the person being erased, for someone else: stays, with the name taken off.
+                NewDocument(colleague.Id, type.Id, colleaguesFile.Id, isActive: true, uploadedBy: target.Id));
+            await ctx.SaveChangesAsync();
+        }
+
+        GdprService service = BuildService(options, userManager, BuildSecurityServiceMock(isAdmin: true, admin));
+
+        Result<bool> result = await service.EraseUserDataAsync(target.Id);
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+
+        await using ApplicationDbContext check = new(options);
+        Assert.IsFalse(await check.StaffDocuments.AnyAsync(x => x.UserId == target.Id));
+
+        foreach (FileMetadata erased in new[] { activeFile, replacedFile, legacyFile })
+        {
+            Assert.IsFalse(await check.FileMetadata.AnyAsync(x => x.Id == erased.Id), $"{erased.FileName} row left behind");
+            Assert.IsFalse(File.Exists(erased.FilePath), $"{erased.FileName} bytes left behind");
+        }
+
+        StaffDocument kept = await check.StaffDocuments.SingleAsync(x => x.UserId == colleague.Id);
+        Assert.AreEqual(ApplicationDbContext.SystemDeletedUserPlaceholderId, kept.UploadedByUserId);
+        Assert.IsTrue(File.Exists(colleaguesFile.FilePath));
+        File.Delete(colleaguesFile.FilePath);
+    }
+
+    private static FileMetadata NewStoredFile(bool restricted)
+    {
+        string path = Path.GetTempFileName();
+        File.WriteAllBytes(path, [1, 2, 3]);
+
+        return new FileMetadata
+        {
+            Id = Guid.NewGuid(),
+            FileName = Path.GetFileName(path),
+            FilePath = path,
+            FileSize = 3,
+            ContentType = "application/pdf",
+            UploadedAt = DateTime.UtcNow,
+            IsActive = true,
+            IsRestricted = restricted
+        };
+    }
+
+    private static StaffDocument NewDocument(string userId, Guid typeId, Guid fileId, bool isActive, string uploadedBy) => new()
+    {
+        Id = Guid.NewGuid(),
+        UserId = userId,
+        StaffDocumentTypeId = typeId,
+        FileMetadataId = fileId,
+        UploadedDate = DateTime.UtcNow,
+        UploadedByUserId = uploadedBy,
+        IsActive = isActive
+    };
 }

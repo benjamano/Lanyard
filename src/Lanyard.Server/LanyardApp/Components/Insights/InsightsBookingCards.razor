@@ -1,0 +1,97 @@
+@using Lanyard.Infrastructure.DTO.Insights
+@using Lanyard.Infrastructure.DTO.Scheduling
+
+@* When parties were booked, what sessions took online and how full they were. Totals only. *@
+
+<div class="booking-cards">
+    @if (Bookings.PartiesMade is InsightsWeekly made)
+    {
+        <LyCard Title="Party bookings made each week">
+            <p class="booking-big">@Count(made.Total) @(made.Total == 1 ? "booking" : "bookings") made</p>
+            <p class="booking-sub">@Sub(made, Count)</p>
+            <InsightsWeekChart Label="Party bookings made each week" Weeks="@made.Weeks" Format="@Count" />
+            @if (made.Unknown > 0)
+            {
+                <p class="booking-note">@(made.Unknown == 1 ? "1 party has" : $"{Count(made.Unknown)} parties have") no booking date, so may be missing here</p>
+            }
+        </LyCard>
+    }
+    @if (Bookings.LeadTimes is InsightsLeadTimes lead)
+    {
+        int most = lead.Bands.Max(x => x.Parties);
+
+        <LyCard Title="How far ahead parties are booked">
+            <p class="booking-big">@InsightsDisplay.LeadTime(lead.MedianDays)</p>
+            <p class="booking-sub">Half are booked further ahead, half closer</p>
+            <ul class="booking-rows">
+                @foreach (InsightsLeadBand band in lead.Bands)
+                {
+                    @Row(band.Label, band.Parties * 100m / most, Count(band.Parties))
+                }
+            </ul>
+        </LyCard>
+    }
+    @if (Bookings.Takings is InsightsWeekly takings)
+    {
+        <LyCard Title="Online ticket takings each week">
+            <p class="booking-big">@InsightsDisplay.Pounds(takings.Total)</p>
+            <p class="booking-sub">@Sub(takings, InsightsDisplay.Pounds)</p>
+            <InsightsWeekChart Label="Online ticket takings each week" Weeks="@takings.Weeks" Format="@InsightsDisplay.Pounds" />
+            <p class="booking-note">Online bookings only, without walk-ins or refunds</p>
+            @if (takings.Unknown > 0)
+            {
+                <p class="booking-note">Not known for @(takings.Unknown == 1 ? "1 session" : $"{Count(takings.Unknown)} sessions")</p>
+            }
+        </LyCard>
+    }
+    @if (Bookings.Fullness is InsightsFullness fullness)
+    {
+        <LyCard Title="How full sessions were">
+            <p class="booking-big">@(fullness.Times[0].Percent == 0 ? "None booked online" : Name(fullness.Times[0])) @(fullness.Times[0].Percent == 0 ? null : fullness.Times.Count == 1 ? $"was {Share(fullness.Times[0].Percent)} full" : "is the fullest")</p>
+            <p class="booking-sub">Average of places booked online@(fullness.Since is DateOnly since ? $", from {LongDate(since)}" : null)</p>
+            <ul class="booking-rows">
+                @foreach (InsightsFullTime time in fullness.Times.Take(MaxTimes))
+                {
+                    @Row(Name(time), Math.Min(100, time.Percent), Share(time.Percent))
+                }
+            </ul>
+        </LyCard>
+    }
+</div>
+
+@code {
+    private const int MaxTimes = 8;
+
+    [Parameter, EditorRequired]
+    public InsightsBookings Bookings { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public DateOnly From { get; set; }
+
+    [Parameter, EditorRequired]
+    public DateOnly To { get; set; }
+
+    [Parameter, EditorRequired]
+    public DateOnly PreviousFrom { get; set; }
+
+    private RenderFragment Row(string label, decimal width, string value) => @<li>
+        <span>@label</span>
+        <svg aria-hidden="true" focusable="false">
+            @if (width > 0)
+            {
+                <rect width="@InsightsDisplay.Percent(width)" height="12" rx="3"></rect>
+            }
+        </svg>
+        <b>@value</b>
+    </li>;
+
+    private string? Sub(InsightsWeekly weekly, Func<decimal, string> format) =>
+        weekly.Before is decimal before ? $"{format(before)} in {InsightsDisplay.BeforeText(From, To, (From.DayNumber - PreviousFrom.DayNumber) / 7)}"
+        : weekly.Since is DateOnly since ? $"From {LongDate(since)}"
+        : null;
+
+    private static string Count(decimal value) => value.ToString("#,0", RotaFormat.Uk);
+    private static string Share(decimal percent) => $"{InsightsDisplay.People(percent)}%";
+    private static string LongDate(DateOnly date) => date.ToString("d MMMM", RotaFormat.Uk);
+    private static string Name(InsightsFullTime time) => $"{RotaFormat.Uk.DateTimeFormat.GetDayName(time.Day)} {time.Start:HH:mm}";
+}

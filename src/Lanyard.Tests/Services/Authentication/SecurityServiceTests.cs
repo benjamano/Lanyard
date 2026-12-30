@@ -1,3 +1,4 @@
+using Lanyard.Tests.TestUtilities;
 using Lanyard.Infrastructure.Enum;
 using System;
 using System.Security.Claims;
@@ -230,7 +231,7 @@ namespace Lanyard.Tests.Services.Authentication
             }, locationIds: [1]);
 
             Assert.IsFalse(result.IsSuccess);
-            Assert.Contains("email", result.Error);
+            Assert.Contains("email", result.Error!);
             emailServiceMock.Verify(e => e.SendSetPasswordEmailAsync(It.IsAny<UserProfile>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<string?>()), Times.Never);
         }
 
@@ -362,7 +363,7 @@ namespace Lanyard.Tests.Services.Authentication
             Result<bool> secondComplete = await service.SetPasswordFromTokenAsync(user.Id, token, "AnotherPassw0rd!");
 
             Assert.IsFalse(secondComplete.IsSuccess);
-            Assert.Contains("invalid or has expired", secondComplete.Error);
+            Assert.Contains("invalid or has expired", secondComplete.Error!);
         }
 
         [TestMethod]
@@ -427,7 +428,7 @@ namespace Lanyard.Tests.Services.Authentication
             Result<bool> completeResult = await service.SetPasswordFromTokenAsync(user.Id, "not-a-real-token", "NewPassw0rd!");
 
             Assert.IsFalse(completeResult.IsSuccess);
-            Assert.Contains("invalid or has expired", completeResult.Error);
+            Assert.Contains("invalid or has expired", completeResult.Error!);
         }
 
         [TestMethod]
@@ -514,7 +515,7 @@ namespace Lanyard.Tests.Services.Authentication
             Result<bool> resendResult = await nonAdminService.SendSetPasswordLinkAsync(user.Id);
 
             Assert.IsFalse(resendResult.IsSuccess);
-            Assert.Contains("administrator", resendResult.Error);
+            Assert.Contains("administrator", resendResult.Error!);
         }
 
         [TestMethod]
@@ -666,6 +667,13 @@ namespace Lanyard.Tests.Services.Authentication
             DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
             UserManager<UserProfile> userManager = BuildUserManager(options);
 
+            // The new user's location has Training switched on.
+            await using (ApplicationDbContext ctx = new(options))
+            {
+                ctx.LocationFeatureSettings.Add(new LocationFeatureSetting { LocationId = 1, Feature = CompanyFeature.Training, IsEnabled = true });
+                await ctx.SaveChangesAsync();
+            }
+
             Mock<IEmailService> emailServiceMock = new();
             emailServiceMock.Setup(e => e.SendSetPasswordEmailAsync(It.IsAny<UserProfile>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<string?>()))
                 .ReturnsAsync(Result<bool>.Ok(true));
@@ -698,7 +706,7 @@ namespace Lanyard.Tests.Services.Authentication
 
             await using (ApplicationDbContext ctx = new(options))
             {
-                ctx.CompanyFeatureSettings.Add(new CompanyFeatureSetting { CompanyId = 10, Feature = CompanyFeature.Training, IsEnabled = false });
+                await TestFeatures.SwitchOffForCompanyAsync(ctx, 10, CompanyFeature.Training);
                 await ctx.SaveChangesAsync();
             }
 
@@ -756,6 +764,13 @@ namespace Lanyard.Tests.Services.Authentication
         {
             DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
             UserManager<UserProfile> userManager = BuildUserManager(options);
+
+            // The new user's location has Training switched on.
+            await using (ApplicationDbContext ctx = new(options))
+            {
+                ctx.LocationFeatureSettings.Add(new LocationFeatureSetting { LocationId = 1, Feature = CompanyFeature.Training, IsEnabled = true });
+                await ctx.SaveChangesAsync();
+            }
 
             Mock<IEmailService> emailServiceMock = new();
             emailServiceMock.Setup(e => e.SendSetPasswordEmailAsync(It.IsAny<UserProfile>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<string?>()))
@@ -971,7 +986,7 @@ namespace Lanyard.Tests.Services.Authentication
             Result<bool> deleteResult = await staffService.DeleteUserAsync(user.Id);
 
             Assert.IsFalse(deleteResult.IsSuccess);
-            Assert.Contains("administrator", deleteResult.Error);
+            Assert.Contains("administrator", deleteResult.Error!);
         }
 
         [TestMethod]
@@ -1059,7 +1074,7 @@ namespace Lanyard.Tests.Services.Authentication
             Result<bool> unlockResult = await staffService.UnlockUserAsync(user.Id);
 
             Assert.IsFalse(unlockResult.IsSuccess);
-            Assert.Contains("administrator", unlockResult.Error);
+            Assert.Contains("administrator", unlockResult.Error!);
         }
 
         [TestMethod]

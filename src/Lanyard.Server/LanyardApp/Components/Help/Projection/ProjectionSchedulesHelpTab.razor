@@ -1,0 +1,47 @@
+<HelpTab>
+    <HelpSection Title="Which show a screen plays, and when">
+        <FluentText>
+            Each kiosk screen has a usual show, set on the kiosk's page under <a href="/manage/clients">Kiosks</a>, in its
+            <strong>Screens</strong> section. Select <strong>Set times</strong> beside a screen to give it a schedule: on the days and
+            between the times you choose, it plays another show, such as a party show at weekends or an evening loop.
+        </FluentText>
+        <ul>
+            <li><strong>Add a time</strong> adds one: choose the <strong>Show</strong>, its <strong>Days</strong> and its times.</li>
+            <li>The line at the top says what it's playing right now and when that next changes.</li>
+            <li>If two times overlap, the higher one in the list wins. Use the arrow to move a time up.</li>
+            <li>A time that ends before it starts, such as 22:00 until 02:00, runs past midnight.</li>
+            <li>The screen switches when its current scene finishes.</li>
+            <li>When a button or automation plays another show on the screen, the screen goes back to its schedule
+                afterwards, carrying on from the scene it was on.</li>
+        </ul>
+    </HelpSection>
+
+    <HelpSection Title="Starting a show another way">
+        <FluentText>Shows are also started by:</FluentText>
+        <ul>
+            <li>an <a href="/help/automation">automation rule</a>, for example when a game ends;</li>
+            <li>a dashboard <strong>Button</strong> widget set to <strong>Start a show</strong>.</li>
+        </ul>
+    </HelpSection>
+
+    <HelpSection Title="When a kiosk loses the server">
+        <p>
+            A kiosk with <strong>Keep screens playing</strong> turned on (in the kiosk's <strong>Screens</strong> section, under
+            <strong>When the server can't be reached</strong>) keeps a copy of each screen's show, with its pictures and videos, and plays it
+            when it can't reach the server. Kiosks on version 1.0.52 or later play whole scenes offline: layouts,
+            pictures, slideshows, clocks, countdowns, QR codes and transitions all look as they do online.
+        </p>
+        <ul>
+            <li>Each screen plays its <strong>Default show</strong> offline. Its schedule and any show started on it need
+                the server, so they don't run until it's back.</li>
+            <li>Live venue data shows each text's fallback, the part after the <strong>|</strong>.</li>
+            <li>Dashboards and live cameras need the server, so their slots are left empty. A scene with only those in it
+                is skipped, and so are scenes that wait for a laser game or have <strong>Show only when…</strong>
+                conditions.</li>
+            <li>Pictures and videos that don't fit in the kiosk's cache limit are left out, and a scene that can't play
+                without them is skipped.</li>
+            <li>When the server is back, the screens go back to playing the show from the server.</li>
+            <li>Older kiosks still play the text and videos offline, one scene at a time, as before.</li>
+        </ul>
+    </HelpSection>
+</HelpTab>

@@ -11,7 +11,7 @@
         <div class="decide-dialog">
             <div class="decide-summary">
                 <div class="decide-name">@View.DisplayName</div>
-                <div>@View.Request.TimeOffType?.Name · @TimeOffFormat.DateRange(View.Request.StartDate, View.Request.EndDate)</div>
+                <div>@View.Request.TimeOffType?.Name, @TimeOffFormat.DateRange(View.Request.StartDate, View.Request.EndDate)</div>
                 <div class="decide-muted">@TimeOffFormat.DaysAndHours(View.Request.Hours, View.HoursPerDay)</div>
                 @if (View.Request.Notes is string requestNotes)
                 {
@@ -32,9 +32,10 @@
                 <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">@warning</FluentMessageBar>
             }
 
-            <FluentTextArea @bind-Value="reason" Rows="3" Maxlength="500" Style="width: 100%;"
+            <FluentTextArea @bind-Value="reason" Rows="3" Maxlength="500" Width="100%"
+                            Message="@reasonError" MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error"
                             Label="@(Approve ? "Note (optional)" : "Reason (they'll see this)")"
-                            Placeholder="@(Approve ? string.Empty : "e.g. We're short that weekend - could you take the week after?")" />
+                            Placeholder="@(Approve ? string.Empty : "e.g. We're short that weekend. Could you take the week after?")" />
 
             @if (errorMessage is not null)
             {
@@ -64,6 +65,7 @@
     public required string DeciderUserId { get; set; }
 
     private string? reason;
+    private string? reasonError;
     private string? errorMessage;
     private bool isBusy;
 
@@ -78,10 +80,11 @@
     private async Task SaveAsync()
     {
         errorMessage = null;
+        reasonError = null;
 
         if (!Approve && string.IsNullOrWhiteSpace(reason))
         {
-            errorMessage = "Give a reason - they'll see it.";
+            reasonError = "Enter a reason.";
             return;
         }
 

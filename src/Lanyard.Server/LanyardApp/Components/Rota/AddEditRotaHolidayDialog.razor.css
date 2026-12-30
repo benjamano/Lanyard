@@ -1,0 +1,24 @@
+.holiday-dialog {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    min-width: 0;
+}
+
+.holiday-dialog-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+.holiday-dialog-pair ::deep fluent-datepicker,
+.holiday-dialog-pair ::deep .fluent-datepicker {
+    width: 100%;
+}
+
+@media (max-width: 480px) {
+    .holiday-dialog-pair {
+        grid-template-columns: 1fr;
+    }
+}

@@ -50,8 +50,6 @@
 .landing-footer-heading {
     font-weight: 600;
     font-size: 0.8rem;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
     color: var(--colorNeutralForeground3);
 }
 

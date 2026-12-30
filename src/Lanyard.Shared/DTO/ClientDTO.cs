@@ -35,4 +35,10 @@ public class ClientProjectionSettingsDTO
 
     public int Width { get; set; }
     public int Height { get; set; }
+
+    /// <summary>
+    /// Staff sign in on this screen. Its page covers itself when the server can't be reached, so its
+    /// window is left open instead of being swapped for saved content or the Windows desktop.
+    /// </summary>
+    public bool KeepWhenOffline { get; set; }
 }

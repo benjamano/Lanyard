@@ -1,3 +1,4 @@
+using Lanyard.Tests.TestUtilities;
 using Lanyard.Application.Services;
 using Lanyard.Application.Services.Email;
 using Lanyard.Application.Services.Onboarding;
@@ -51,6 +52,11 @@ public class OnboardingServiceTests
         ctx.Companies.Add(company);
         await ctx.SaveChangesAsync();
 
+        // Onboarding is company-wide, so it's on when any location has it switched on.
+        ctx.Locations.Add(new Location { Name = "Head office", CompanyId = company.Id, IsActive = true });
+        await ctx.SaveChangesAsync();
+        await TestFeatures.SwitchOnEverywhereAsync(ctx);
+
         return company;
     }
 
@@ -61,6 +67,7 @@ public class OnboardingServiceTests
         Location location = new() { Name = "Ipswich", CompanyId = companyId, IsActive = true };
         ctx.Locations.Add(location);
         await ctx.SaveChangesAsync();
+        await TestFeatures.SwitchOnEverywhereAsync(ctx);
 
         return location;
     }
@@ -197,6 +204,27 @@ public class OnboardingServiceTests
         Assert.AreEqual("Poster.pdf", result.Data[1].FileMetadata!.FileName);
     }
 
+    // Attachments are emailed out, so a staff document's id must never become one.
+    [TestMethod]
+    public async Task AddStandingAttachmentAsync_RefusesRestrictedBinnedAndUnknownFiles()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        Company company = await SeedCompanyAsync(options);
+        FileMetadata restricted = new() { Id = Guid.NewGuid(), FileName = "Passport.pdf", FilePath = "/a.pdf", IsRestricted = true };
+        FileMetadata binned = new() { Id = Guid.NewGuid(), FileName = "Old.pdf", FilePath = "/b.pdf", IsActive = false };
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.FileMetadata.AddRange(restricted, binned);
+            await ctx.SaveChangesAsync();
+        }
+
+        foreach (Guid id in new[] { restricted.Id, binned.Id, Guid.NewGuid() })
+        {
+            Assert.IsFalse((await GetService(options).AddStandingAttachmentAsync(company.Id, null, id)).IsSuccess);
+        }
+    }
+
     [TestMethod]
     public async Task AddStandingAttachmentAsync_CompanyWideAndLocationScoped_AreKeptSeparate()
     {
@@ -293,7 +321,7 @@ public class OnboardingServiceTests
                 WelcomeEmailSubject = "Welcome",
                 WelcomeEmailBodyHtml = "<p>Hi</p>"
             });
-            ctx.CompanyFeatureSettings.Add(new CompanyFeatureSetting { CompanyId = company.Id, Feature = CompanyFeature.Onboarding, IsEnabled = false });
+            await TestFeatures.SwitchOffForCompanyAsync(ctx, company.Id, CompanyFeature.Onboarding);
             await ctx.SaveChangesAsync();
             userId = user.Id;
         }

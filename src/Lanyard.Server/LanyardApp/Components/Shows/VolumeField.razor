@@ -1,0 +1,9 @@
+<div class="studio-volume">
+    <label class="studio-label">Volume: @Value</label>
+    <FluentSlider TValue="int" Min="0" Max="100" Step="5" Value="@Value" ValueChanged="@(v => ValueChanged.InvokeAsync(v))" />
+</div>
+
+@code {
+    [Parameter] public int Value { get; set; }
+    [Parameter] public EventCallback<int> ValueChanged { get; set; }
+}

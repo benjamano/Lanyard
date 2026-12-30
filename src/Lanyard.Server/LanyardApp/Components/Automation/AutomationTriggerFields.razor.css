@@ -1,0 +1,73 @@
+/* One full-width column, or two on the rule page where there's room. */
+.trigger-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px 24px;
+    align-items: start;
+    width: 100%;
+}
+
+.trigger-fields.is-two { gap: 20px 24px; }
+
+.trigger-fields > *,
+.trigger-pair > * {
+    min-width: 0;
+}
+
+.trigger-fields ::deep fluent-field,
+.trigger-fields ::deep fluent-dropdown,
+.trigger-fields ::deep fluent-text-input {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+}
+
+/* On the page the grid's gap does the spacing. */
+.trigger-fields.is-two ::deep fluent-field {
+    margin-block: 0;
+}
+
+.trigger-pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+}
+
+.room-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.trigger-error {
+    font-size: 0.85rem;
+    color: var(--colorStatusDangerForeground1);
+}
+
+@media (max-width: 767.98px) {
+    .room-chips ::deep fluent-button {
+        min-height: 44px;
+    }
+}
+
+@media (min-width: 600px) {
+    .trigger-pair {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .trigger-fields.is-two {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    /* A pair keeps its two halves in the page's two columns. */
+    .trigger-fields.is-two .trigger-pair {
+        display: contents;
+    }
+
+    /* Seven day buttons fit on one line across both columns. */
+    .trigger-fields.is-two ::deep .day-field,
+    .trigger-fields.is-two .room-chips,
+    .trigger-fields.is-two .trigger-error {
+        grid-column: 1 / -1;
+    }
+}

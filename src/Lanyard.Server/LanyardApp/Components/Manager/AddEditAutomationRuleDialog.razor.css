@@ -1,69 +1,47 @@
-/* Conditions step. Mobile first: every field stacks in one column, and pairs sit side by side only
-   once there's room for both. */
-.conditions-step {
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-    width: 100%;
-    min-width: 0;
-}
-
-.conditions-empty,
-.condition-hint {
+.rule-error {
     font-size: 0.85rem;
-    color: var(--colorNeutralForeground3);
+    color: var(--colorStatusDangerForeground1);
 }
 
-.condition-row {
+/* An action: its fields on the left; the remove button stays on the right, level with the first
+   line's boxes (a spacer the height of a field label above it, and the field's 12px margin). */
+.automation-action-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: start;
+    width: 100%;
+}
+
+.automation-action-remove {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    padding: 12px;
-    border: 1px solid var(--colorNeutralStroke2);
-    border-radius: 8px;
+    gap: 2px;
+    margin-block: 12px;
 }
 
-.condition-row-header {
-    display: flex;
-    align-items: flex-end;
-    gap: 8px;
+/* The new look drops the field's top margin inside dialogs. */
+body:has(.ly-shell) .automation-action-remove {
+    margin-block: 0 14px;
 }
 
-.condition-type {
-    flex: 1 1 auto;
-    min-width: 0;
+.automation-action-spacer {
+    height: var(--lineHeightBase300);
 }
 
-/* The select's fluent-field reserves a message line under the dropdown; lift the button by the
-   same amount so it lines up with the dropdown rather than the empty message line. */
-.condition-remove {
-    flex: 0 0 auto;
-    margin-bottom: 17px;
+/* Tells one action from the next, now that each one is a column of fields on a phone. */
+.automation-action-row + .automation-action-row {
+    border-top: 1px solid var(--colorNeutralStroke2);
+    padding-top: 12px;
 }
 
-.condition-fields {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 12px;
-    /* Also used on the Rule Details step, whose FluentStack aligns children to the start, which
-       would otherwise shrink this div to its content. */
-    width: 100%;
-}
+@media (max-width: 767.98px) {
+    .automation-action-remove ::deep fluent-button {
+        min-width: 44px;
+        min-height: 44px;
+    }
 
-.condition-fields ::deep fluent-field,
-.condition-fields ::deep fluent-text-input {
-    width: 100%;
-    max-width: none;
-}
-
-.condition-days {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 12px;
-}
-
-@media (min-width: 600px) {
-    .condition-fields {
-        grid-template-columns: 1fr 1fr;
+    .automation-action-add ::deep fluent-button {
+        min-height: 44px;
     }
 }

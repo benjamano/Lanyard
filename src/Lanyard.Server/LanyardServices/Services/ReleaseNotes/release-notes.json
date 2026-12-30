@@ -465,7 +465,7 @@
     "details": [
       "Managers can put a shift on the rota with nobody on it yet: choose \"Open shift\" as the staff member, or use the new Open shifts row at the top of the Rota Builder. When it's published, everyone who could work it (right position, not already working, not booked off) gets a notification.",
       "If someone calls in sick, click their shift on the Rota Builder and choose \"Open up for cover\". They're taken off it and told, and it's offered to everyone who could cover.",
-      "Staff see open shifts under My Shifts > Up for grabs and can ask for one. By default a manager decides who gets it; each location can switch that off so the first person to pick it up gets it.",
+      "Staff see open shifts under My Shifts > Open shifts and can ask for one. By default a manager decides who gets it; each location can switch that off so the first person to pick it up gets it.",
       "Staff can say \"Can't make it\" on one of their shifts, with a reason. A manager decides; if they agree, the shift becomes open and is offered to everyone who could cover it.",
       "Staff can ask to swap a shift. Colleagues who could work it are told and can offer one of their own shifts in return; the person picks the offer they want. Where the location needs approval, a manager then approves the swap, and both shifts change hands at once.",
       "New Manage > Rota > Shift Requests page for managers, with pick-ups, call-offs and agreed swaps waiting at their location, and the switch for whether pick-ups and swaps need approval. The Rota menu badge now counts these as well as time-off requests. Managers can't approve requests involving their own shifts.",
@@ -493,7 +493,7 @@
       "Every location now has a team channel (for example \"Peterborough team\") and every company an everyone channel. You're in the channels for wherever you work, and they update by themselves when that changes. New starters can read back through the channel's history.",
       "Managers can pin posts in their location's channel, either an existing message or a new post written under Manage > Chat Channels; admins can do this in any channel. Pinned posts stay at the top of the channel and at the top of the Chat page, and everyone in the channel gets a notification.",
       "Managers can remove any message in their location's channel (it shows as \"Removed by a manager\"), and can switch off staff posting there if a channel is being misused. Manage > Chat Channels lists recent removals.",
-      "When a shift is opened up for cover or someone asks for a swap, a card appears in that location's channel showing whether it's still up for grabs, with a link to pick it up or offer a swap.",
+      "When a shift is opened up for cover or someone asks for a swap, a card appears in that location's channel showing whether it is still available, with a link to pick it up or offer a swap.",
       "New notification settings for channel messages (off by default) and pinned posts (on by default).",
       "Only the person who started a group, or a manager or admin in it, can now rename the group or add people to it. Everyone else can still post, mute it or leave.",
       "Chat is now kept for two years. Messages older than that are deleted automatically (pinned posts stay until they're unpinned), along with reports two years after they were dealt with.",
@@ -573,7 +573,7 @@
     "releaseDate": "2026-09-29",
     "summary": "Managers can now update positions, contract requirements and time-off allowances for many staff at once.",
     "details": [
-      "On a phone, the Shifts button in the bottom bar now stays highlighted when you open your time off or shifts up for grabs, not just your upcoming shifts.",
+      "On a phone, the Shifts button in the bottom bar now stays highlighted when you open your time off or open shifts, not just your upcoming shifts.",
       "Added a new Staff page under Manage > Rota that lists everyone at your company with their positions, contract and personal allowances.",
       "Tick people (or \"Select everyone\"), then add, remove or replace their positions and choose their primary position in one go.",
       "Set, keep or reset (inherit) each contract requirement for everyone selected, such as minimum and maximum hours per week.",
@@ -656,7 +656,7 @@
     "details": [
       "Positions can now require training. Under Manage > Rota > Positions, open a position's settings and tick the courses someone must pass before they can work it, such as Laser Arena Marshalling for Marshals.",
       "Staff can't pick up an open shift, or take one in a swap, for a position until they've passed its required courses. For a course that has to be renewed, the pass must still be in date on the day of the shift.",
-      "Up for grabs still shows those shifts, with the reason and a button that goes straight to the course.",
+      "Open shifts still shows those shifts, with the reason and a button that goes straight to the course.",
       "Open-shift and swap notifications only go to people who have the training. A pending request from someone without it can't be approved until they've done the course.",
       "Managers can still put anyone on the rota. Saving a shift for someone who is missing the training shows a warning instead of stopping you.",
       "The rota builder marks upcoming shifts whose person is missing the position's training with a graduation-cap icon. Hover over it, or on a phone read the line under the shift, to see which course. Opening the shift explains it too.",
@@ -791,7 +791,1033 @@
       "A kiosk that still showed \"Shared secret\" on Manage > Clients can't connect any more. Pair it again with Add kiosk: it keeps its settings.",
       "Tell us what you think: a new feedback button in the top bar lets you give Lanyard a thumbs up or down, with an optional comment, from any page. It goes straight to the Lanyard team.",
       "Every month or so Lanyard asks you to rate it out of 5 stars and say why. Press Not now to be asked again in a week, or Don't ask again to stop it for good.",
-      "The Hall of Fame dashboard widget updates as soon as a game ends, instead of up to a minute later. Dashboards showing it also put much less load on the server."
+      "Manage > Clients keeps itself up to date without the page working away every second: a kiosk connecting or disconnecting, or a change to its settings or update ring, now shows within a second, even when it was made in another tab.",
+      "The Session Length column on Manage > Clients no longer starts again from zero after 24 hours (it shows the days, like 1d 02:15:00) and has lost the stray \"s\" on the end.",
+      "Chat keeps up faster when someone posts: an open conversation now adds just the new message instead of reloading everything, so busy channels stay quick on phones.",
+      "Screen readers now read out new chat messages from other people as they arrive, with who sent them and the start of what they say.",
+      "Kiosks use much less processing power while reading laser game traffic. They log far less during a game, handle game messages in the order the control box sent them, and send the scoreboard at most four updates a second, while game starts and ends still reach the server straight away.",
+      "A kiosk's Zone Scoreboard settings have two new switches. \"Only read laser game traffic\" has the network card throw away everything except the game's messages, which saves even more processing power on a busy network. \"Read traffic sent to other machines\" can be turned off where the control box sends to a broadcast address. Saved changes reach a connected kiosk straight away.",
+      "Platform admins have a help page for Lanyard Feedback, with a Help button on the feedback inbox."
+    ]
+  },
+  {
+    "version": "1.4.19",
+    "releaseDate": "2026-10-20",
+    "summary": "Book kids' parties in Lanyard and print every party document from it.",
+    "details": [
+      "New Parties section under Management. Book a party with the birthday child's name and age, the parent's contact details, how many children and adults are coming, the room, the eating and laser tag times, hot or cold food and the party host.",
+      "The Parties page lists upcoming parties day by day, with filters for past parties, cancelled parties and payment status.",
+      "Record the total price and deposit, then mark the deposit and the balance as paid. Each party shows whether it's unpaid, deposit paid or paid in full, and how much is still to pay.",
+      "Parties can be cancelled and reinstated. Admins can switch between locations; managers see the parties at their own location.",
+      "Admins can switch Parties on or off for each company under Manage > Companies & Locations.",
+      "Each party now has a Print card with a reserved table card, the food sheet, and a Print everything button that puts them in one document. They open in a new tab, ready to print.",
+      "The reserved table card folds in half so the child's name reads from both sides of the table.",
+      "Hot parties get a food sheet with the party details and allergy notes at the top, then every meal with its allergens and a row per side to tally. Cold parties get a row per child for their sandwich choice and an allergy panel.",
+      "New Party Settings page for each location: set the hot and cold menus with their allergens, and how long a party lasts and when the children eat and play laser tag.",
+      "When you book a party, Lanyard now fills in the finish, eating and laser tag times from the arrival time using those settings. You can still change them on any party.",
+      "Each party's Print card now has a Free return voucher and a Feedback form. The voucher shows the child's name, the party date, an expiry date and \"Authorised by\" with the name of whoever prints it. The feedback form has the party name and host filled in.",
+      "New Parties > Printouts page: upload your own blank artwork for the voucher and feedback form, and Lanyard prints each party's details into the boxes. A drawing of the artwork shows where every box goes as you move it, and Preview prints a sample.",
+      "Choose how many months a voucher is valid for (12 by default).",
+      "Without your own artwork, Lanyard prints a standard voucher and feedback form with your logo and colour.",
+      "A5 printouts print at their real size on A4. Print everything puts the voucher and feedback form side by side on one sheet.",
+      "New Parties help page, with a Help button on every Parties page: booking, payments, printing, menus and printouts."
+    ]
+  },
+  {
+    "version": "1.4.20",
+    "releaseDate": "2026-11-04",
+    "summary": "Audio clips can now be switched on or off for each company. A redesigned Music page that works on phones, and a more reliable music player.",
+    "details": [
+      "Admins can switch Audio clips on or off for each company under Manage > Companies & Locations. It stays on for every company until someone turns it off.",
+      "With Audio clips off, the Audio Clips page and its menu link are hidden, the Play Audio Clip action is no longer offered in automation rules, and the Audio Clips tab disappears from Music help.",
+      "Clips no longer play for a company with Audio clips off, whether from a schedule, an automation rule or the Play button. Nothing is deleted, so switching it back on brings every clip and schedule back.",
+      "The Print buttons on a party (Print everything, reserved table card, food sheet, voucher and feedback form) and Preview saved version on the Printouts page now open the PDF in a new tab again, instead of showing Not Found.",
+      "Lanyard loads faster, especially on a phone: pages no longer wait for scripts they don't use, and the text editor's files now come from Lanyard itself instead of an outside server.",
+      "Shuffle now plays every song in a playlist once before any repeat, and Previous goes back to the song that actually played before.",
+      "Turning shuffle off carries on in playlist order from the song that's playing.",
+      "Playing a song from a playlist now carries on with the songs after it, instead of moving that song to the front.",
+      "Previous restarts the song if it's more than 3 seconds in, otherwise goes back one.",
+      "A kiosk reconnecting no longer briefly shows the wrong song or loses its place in the queue.",
+      "Music commands that fail (for example when a kiosk has just dropped off) now say so instead of failing silently.",
+      "The music schedule retries a playlist that failed to start, and no longer jumps the volume up from silence on a kiosk that hasn't reported its volume yet.",
+      "Adding a song back to a playlist it was removed from now works, instead of failing with an error.",
+      "Playlists keep their own song order, ready for reordering on the Music page.",
+      "Playlist pickers list playlists alphabetically.",
+      "Editing a playlist while it's playing updates what plays next without interrupting the song.",
+      "The Music page is redesigned. Every kiosk is shown along the top with what it's playing, and the player shows the song, its playlist and what's up next.",
+      "The page now fits phones properly: two-line song lists, bigger controls, and a small player along the bottom while you scroll through songs.",
+      "Songs in All songs can now be played, and the library and playlists can be searched.",
+      "Playlists can be renamed, deleted and reordered (drag on a computer, or Move up/down in a song's ⋯ menu).",
+      "The Music page and the music timeline dashboard widget no longer refresh every second while music plays, and update straight away when a kiosk goes offline or comes back.",
+      "The Music page is now only for Admins, Managers and people with the CanControlMusic or CanManagePlaylists role. It used to open for anyone signed in.",
+      "Music has its own item in the menu (it was tucked under Clients and only shown to Admins).",
+      "The CanManagePlaylists role now exists, so it can be given to people who should look after playlists without being Admins.",
+      "With kiosk version 1.0.45, a kiosk responds to pause, stop and other commands straight away even while it's still downloading a song, and skipping quickly through songs no longer queues up downloads.",
+      "The DMX desk now follows the lights while Edit Mode is off, including while a scene runs, instead of showing the levels from when the page opened.",
+      "A flash (hold) scene no longer stays on after a very quick tap or key press. Holding two flash buttons at once stops each one as you let go, and leaving the page or switching kiosk lets go of anything still held.",
+      "Restarting a flash scene that's already running no longer blacks its lights out for a moment.",
+      "Fader moves made while editing a scene step are saved together, and the last ones are no longer lost if you leave the page straight away.",
+      "Switching kiosk on the DMX desk closes the open scene, so its steps can't be sent to the other kiosk's lights.",
+      "Dragging a DMX fader sends to the kiosk at most about 40 times a second, so the lights keep up instead of lagging behind your finger.",
+      "A kiosk that restarts gets back the lights Lanyard was last sending it, instead of starting dark.",
+      "Scenes are listed in name order. A scene that stops because of a fault now says why.",
+      "Deleting a scene step renumbers the steps after it, so a running scene's progress bar no longer runs past the end. Steps must now last longer than 0 seconds.",
+      "With kiosk version 1.0.46, a kiosk's DMX lights keep working after it reconnects to Lanyard. Before, a reconnect could leave the DMX interface stuck closed until the kiosk was restarted.",
+      "With kiosk version 1.0.46, unplugging and replugging the DMX USB interface brings the lights back within a few seconds, and an interface plugged in after the kiosk started is picked up on its own.",
+      "With kiosk version 1.0.46, a kiosk sends DMX at a steady 40 frames a second, even while scenes and faders send it lots of changes.",
+      "Lanyard now remembers each kiosk's DMX lights, so if Lanyard itself restarts, every kiosk's lights come back as they were when it reconnects.",
+      "A redesigned DMX desk. Each light now has its own card with a Brightness slider, a Colour picker with quick colours, and Pan and Tilt for moving heads, so you don't need to know which channel does what.",
+      "Raw faders move to the Channels tab, 32 at a time or one light at a time with By fixture. The desk is much quicker, especially on phones.",
+      "Edit Mode and Blind Editing Mode are replaced by a simple Live / Blind switch. In Blind, an amber bar reminds you the lights aren't following, with Send to lights and Discard changes.",
+      "New on the DMX desk: a Master slider that dims every light together without moving heads or changing colours, a Blackout button, and a Lock that stops faders being moved by accident (on by default on phones).",
+      "Scenes show Run, Stop and Hold buttons, their keybinds, how far through a running scene is, and why a scene stopped if something went wrong. Stop all stops every scene on the kiosk.",
+      "The DMX desk lists every kiosk, including ones that are switched off (marked offline), and remembers the one you used last.",
+      "DMX scenes have their own editor page. Steps sit in a strip along the top with a preview of each look; set a step with the fixture cards or faders, and it saves as you go.",
+      "Scene steps can be renamed, dragged into a new order, duplicated, and set to fractions of a second (such as 0.25 s) for fast chases.",
+      "Capture lights saves what the lights are showing right now into a step. Channels a step doesn't set are shown dimmed and left alone when it plays; × takes a channel out of a step.",
+      "The scene editor starts Blind so the lights don't change while you work; Show on lights previews the selected step on the kiosk. Deleting a scene warns you if an automation rule runs it, and adding a keybind warns if another scene already uses that key.",
+      "DMX scene steps can fade in: set Fade in (s) on a step and the lights blend smoothly into it, on the kiosk and in Preview, instead of snapping. The fade is part of the step's length."
+    ]
+  },
+  {
+    "version": "1.4.21",
+    "releaseDate": "2026-11-06",
+    "summary": "Build the rota automatically from shift templates, staff wishes and booked parties. Plus seasonal themes: snow at Christmas, pumpkins at Halloween.",
+    "details": [
+      "New Rota > Shift Templates page: add the shifts a location needs every week, such as Saturday AM 09:00 to 14:00, and how many people of each position they need (for example 2 Duty Managers and 4 Hosts).",
+      "A template can be limited to some dates, such as the school holidays, and archived when it's no longer needed.",
+      "Each position on a template can have regulars, the people who normally work it. Auto-build gives them the shift first whenever they can work it.",
+      "A template position can need 0 people, for a shift that only exists when a party or private hire needs extra staff, such as a late evening shift.",
+      "New Learn from past rota on Shift Templates: Lanyard reads the rota you published over the last few weeks and suggests the templates, regulars and private hire staffing that would build the same rota, and shows how closely Auto-build would have matched what you actually worked. You choose which suggestions to save.",
+      "A location with no templates is offered them once it has published four weeks of rota by hand: a message on the rota says Lanyard has learned its templates and how closely Auto-build would match, with Set up Auto-build to review and save them. After that, Lanyard compares the templates with the rota you publish every month and suggests changes if your rota has moved on.",
+      "New Auto-build button on the rota: it fills the week or month you're looking at from your shift templates and picks who works each shift, using their positions, training, contracts, availability and time off. You see the whole list first, and the shifts are added as drafts to check before you publish.",
+      "Auto-build never puts someone on a time they've said they can't work, over their weekly maximum, without 11 hours' rest overnight, or on a day they've asked for off. Shifts nobody can take are added as open shifts, and shifts already on the rota are left as they are.",
+      "Staff can now say how much they'd like to work, as at most so many shifts or hours a week, on My Shifts > Availability (managers can set it from the person's Rota tab). Suggestions and Auto-build pick people who'd go past it last.",
+      "New Party staffing on Party Settings: set how many extra staff each type of party needs, for example 2 more Party Hosts for a Lazer + Play party. Auto-build adds them to the shift each booked party falls in, for the whole shift, on top of what the shift template needs.",
+      "Two bookings in the same shift add up, and the extra people go to the shift that already lists their position (or else covers most of the booking). If no shift template covers a booking's time, Auto-build warns you instead of adding anyone.",
+      "Book a private hire from Book a Party: choose Private hire, then Play only, Laser tag + Play or Laser tag only. A hire just needs who booked it, times, guests and payment, and Party staffing can set extra staff for each kind of hire.",
+      "If a party is cancelled or moves to another shift after Auto-build, running it again takes off that party's draft shifts; published shifts are left alone with a warning.",
+      "From 1 to 26 December, snow falls across Lanyard, cards get a layer of snow on top, and the card at the top of each page gets a string of twinkling Christmas lights.",
+      "From 24 to 31 October, jack-o'-lanterns glow in the bottom corner, a bat flies past now and then, and cards get a cobweb in the corner.",
+      "Admins choose Seasonal themes for their company on Companies & Locations: Automatic (follow the calendar), Off, or a season shown straight away for previewing.",
+      "Anyone can turn seasonal themes off for themselves under Seasonal Themes on their account page.",
+      "Kiosk screens, the clock-in terminal and the login page are never decorated, and nothing moves when reduced motion is on."
+    ]
+  },
+  {
+    "version": "1.4.22",
+    "releaseDate": "2026-11-12",
+    "summary": "Mark holidays and closed days for Auto-build, track kiosk and automation issues, and see updates to party cards, What's new and Music.",
+    "details": [
+      "The megaphone button in the header, next to Send feedback, shows the latest update's summary. More info opens every release's notes.",
+      "A red dot on the button means there's an update you haven't looked at yet in this browser.",
+      "The sidebar no longer has the What's new card at the bottom, so it has more room for the menu.",
+      "New Rota > Holidays page: add your local school holidays, bank holidays and the days you're closed for each location. School holidays differ from area to area, so you add your own.",
+      "Shift templates have a new Runs setting: Every week, Term time only or School holidays only. Auto-build uses the right ones for each day, so a busier holiday Tuesday can have its own template.",
+      "A bank holiday is staffed like a day you choose (Sunday to start with): Auto-build uses that day's templates. On a closed day Auto-build adds no shifts, and warns you if a party is booked.",
+      "Add bank holidays fills in the England and Wales bank holidays for the rest of this year and next year, for you to check and change.",
+      "Holidays and closed days are labelled on the rota, and Auto-build lists the ones in the week or month before you add anything.",
+      "Learn from past rota now leaves holidays and closed days out, so the templates it suggests are for an ordinary week.",
+      "New Operations alerts page (Management > Operations Alerts) for Admins and Managers: one list of what needs attention right now, starting with kiosks offline or needing attention and automation rules that fail.",
+      "Acknowledge an alert to show you're dealing with it, or resolve it with a note. Alerts clear themselves when the problem goes away, such as a kiosk coming back online, and stay in History for 90 days.",
+      "New alerts appear without reloading and are announced to screen readers. The menu shows how many are waiting to be acknowledged.",
+      "Admins and the location's Managers get a new Automation rule failed notification the first time a rule fails, rather than on every run.",
+      "New Operations Alerts dashboard widget: the open alerts for your locations, with Acknowledge and Resolve, and settings to show only warnings or only unacknowledged alerts.",
+      "Operations alerts now include missed clock-ins: when a published shift has been running for 15 minutes with nobody clocked in, the location's managers are told. Change the time, or turn it off, with the new Missed clock-in alert setting in Rota settings.",
+      "Overdue training and staff documents due for renewal or expired also appear as operations alerts, with one summary notification an hour rather than one per alert. They clear themselves once the course is done or the document is renewed.",
+      "The reserved table card now prints at A5, to fit a table-card stand: two copies on one A4 sheet, one for each side of the stand.",
+      "Upload your own reserved card design on Parties > Printouts, like the voucher and feedback form, and choose where the child's name goes. The card can also show the arrival time and room.",
+      "The side menu has a new Music group: open it to find Music Player, Audio Clips and Music Schedule in one place, instead of spread across the menu and the Management section.",
+      "Sign-in is harder to abuse: someone who knows your username can no longer lock you out by trying wrong passwords from their own device. Every failed sign-in now shows the same message, and after several failed attempts from one device sign-in is paused there for 15 minutes."
+    ]
+  },
+  {
+    "version": "1.4.23",
+    "releaseDate": "2026-11-18",
+    "summary": "Fix printout artwork saving and previews, and add kiosk music equaliser controls.",
+    "details": [
+      "Staff documents such as right-to-work checks, ID and certificates no longer appear in File Manager, and kiosks and other staff can't download them. Only Admins and the person's Managers can see, upload or delete them, from the Documents tab on the person's page. Documents uploaded before this change are hidden the same way.",
+      "Erasing a person's data now also deletes their staff documents and the files behind them. Documents they uploaded for other people are kept.",
+      "File Manager only accepts images, video, audio, PDFs, office documents, text, CSV, JSON and ZIP files, up to 100 MB each. Other types, such as programs or web pages, are refused.",
+      "Deleting a file no longer loses it if something goes wrong part way: the file is only removed from storage once it's gone from Lanyard. Moving a file out of a folder and then deleting the folder no longer deletes the moved file.",
+      "A file or folder can't be uploaded into, moved into or created inside another company's folder, and an automation rule can't be set to start from another company's kiosk.",
+      "Error messages from File Manager and staff documents no longer show technical details.",
+      "Deleting a file in File Manager now puts it in a Recycle bin, where it's kept for 30 days before it's removed for good. Anything still used elsewhere in Lanyard, such as a company logo or a projection program's video, is never removed for good while it's in use.",
+      "Uploading a file with the same name as one already in the folder no longer gives you two files with the same name: the new one becomes \"poster (2).png\". Renaming a file or folder to a name already used in that folder is refused.",
+      "Audio clip sounds no longer show up in File Manager. They're managed on the Audio Clips page.",
+      "File Manager is now Files, rebuilt from the ground up. Folders sit in a tree on the left, files show as picture tiles or a list, and Quick access jumps to Recent, Images, Videos, Audio or Documents from every folder at once.",
+      "Search finds files and folders by name in every folder, and shows which folder each one is in.",
+      "Select a file to see a preview, its size, who uploaded it and when, and everything in Lanyard that uses it, such as the company logo, a projection program or a training course. Preview opens images, videos, music, PDFs and text files in the page, with arrows to step through the folder.",
+      "Every file and folder has a ⋯ menu (or right-click) to rename, move or delete it, and folders can now be renamed, moved and deleted too. Files are uploaded with the Upload button, as many as you like at once.",
+      "Deleted files and folders go to the new Recycle bin, where they can be restored for 30 days. While they're in the bin they can't be opened or downloaded, unless something in Lanyard still uses them.",
+      "Share a folder with staff, and everyone can see and download what's in it from Shared files in the menu, without being able to change anything. Handy for menus, price lists and guides.",
+      "Files is in the main menu for everyone with the CanManageFiles role, not only managers.",
+      "Files works on phones: Quick access is a row of buttons, folders open with a tap, and details and menus slide up from the bottom.",
+      "Uploading in Files is much quicker to use: drag files from your computer anywhere onto the page, or onto a folder to put them straight in it. Drop a whole folder and its folders are made for you. Paste a screenshot with Ctrl+V.",
+      "Each upload shows its progress in a box at the bottom right, where you can cancel it, try it again or jump to the folder it went into. Big videos upload far more reliably, and videos can now be up to 500 MB.",
+      "Files' picture tiles load quickly: Lanyard makes a small preview of every picture, and of a frame from each video, instead of loading the full-size file. Videos also show their length.",
+      "Select several files and folders in Files at once: tick their boxes, Ctrl-click or Shift-click, or press Ctrl+A. Then download them as one .zip, move them or delete them together. A folder can be downloaded as a .zip from its ⋯ menu.",
+      "Drag files and folders onto another folder to move them, and press Undo straight after a move or delete if it was a mistake.",
+      "Copy link in Files copies a link to a file for a chat or a course, and Files now updates by itself when someone else changes something.",
+      "Choosing a file elsewhere in Lanyard now looks and works like Files: the course editor's picture button, a projection step's video and onboarding email attachments show thumbnails, can search every folder and have a Recent list. People who manage files can drop or upload straight into the open folder.",
+      "A projection step's video picker now only offers videos. It used to list every kind of file.",
+      "Parties > Printouts and party documents: the PDFs are no longer kept by the browser, so Preview saved version and each party's printouts always show what's saved now. Before, some browsers (Firefox especially) kept showing the old artwork, even after a reload.",
+      "Parties > Printouts: Save now waits until new artwork has finished uploading. Before, saving during the upload kept the old artwork.",
+      "On the Music page, the new EQ button next to the volume opens the kiosk's equaliser: Bass, Mid and Treble sliders from -12 to +12 dB, with the change playing on the kiosk as you drag.",
+      "Presets for Flat, Bass Boost, Vocal, Treble Boost and Warm, plus Reset to flat. The EQ button shows which preset the kiosk is on, or Custom.",
+      "The same equaliser is on the Music tab of a kiosk's Settings.",
+      "Only the music changes. Audio clips and announcements play as they are.",
+      "Each kiosk keeps its own equaliser, also when it's offline or restarts. Kiosks need version 1.0.48 or later; older ones apply it once they update."
+    ]
+  },
+  {
+    "version": "1.4.24",
+    "releaseDate": "2026-11-18",
+    "summary": "Import party bookings automatically from Just Step Online.",
+    "details": [
+      "New Parties > Booking Import page (Admins): sign in to Just Step Online per location and Lanyard brings that venue's party bookings into Parties by itself. By default it imports once an hour between 07:00 and 23:00 and rests overnight; the frequency and hours are set per location on the page.",
+      "Enter each location's Just Step Online email and password, switch import on, then use Test connection or Run now. The password is stored encrypted and never shown again.",
+      "Bookings are matched on their Just Step reference, so later runs update them in place instead of duplicating, and a booking cancelled or removed in Just Step is cancelled in Lanyard too. Confirmed and provisional bookings both come in, with provisional ones marked.",
+      "Each import is listed on the page with its result and how many bookings came in. If an import can't run - a wrong password or the site being down - Admins and the location's Managers get one alert on Operations Alerts, which clears itself once an import succeeds again."
+    ]
+  },
+  {
+    "version": "1.4.25",
+    "releaseDate": "2026-11-18",
+    "summary": "A tidier side menu, grouped by what you're doing.",
+    "details": [
+      "Home, Chat and Dashboards sit at the top. Your own shifts, time off, training and music are under a new My Work heading.",
+      "Management is regrouped: Operations Alerts, Insights and File Manager first, then Rota, Parties, People (users, roles, onboarding, staff documents and compliance), Training and Communication (announcements, chat channels and chat reports). The old catch-all Manage group is gone.",
+      "Rota and Parties list their day-to-day pages first and their set-up pages after.",
+      "Kiosks, projection, automation and DMX are under a new Venue heading, and Companies & Locations and Lanyard Feedback under Admin. People with the DMX role but not Admin now see DMX Control in the menu.",
+      "The Communication group shows a count when chat reports are waiting, like Rota does, so it's visible even while the group is closed."
+    ]
+  },
+  {
+    "version": "1.4.29",
+    "releaseDate": "2026-11-20",
+    "summary": "Insights counts party bookings, What's On shows venue schedules, automation rules can be copied and run at party times, and Identify displays shows which kiosk screen is which.",
+    "details": [
+      "Insights counts booked parties at the location and the children expected at them, per hour and per day. Cancelled parties are left out; provisional Just Step bookings count.",
+      "Games are split into walk-in games and party games. Each party is given its first two games: the first starting from 10 minutes before the party's laser tag time to half an hour after it, and the second within 20 minutes of the first. Parties with no laser tag time use the location's default from Party settings, and a laser tag private hire counts every game during the booking.",
+      "Busy and quiet flags, and the typical games per staff hour they are measured against, now leave out hours with a party on, so a party no longer makes a normal hour look understaffed. An hour that has a party most weeks shows as Mostly parties instead of being flagged.",
+      "On the Insights page: new Parties and Party children tiles, the Games tile shows how many games were at parties, Games per day draws walk-in and party games as separate lines, and Shade by in Typical week offers Party games and Party children. A note says how many parties had no laser tag time, with a link to Party settings to set a default.",
+      "The Demand and Staffing dashboard widget shows the parties, children and party games in its range, and never lists a party hour as busy or quiet.",
+      "The Insights help has a new Parties tab explaining how games are matched to parties and why party hours aren't flagged.",
+      "Export CSV has four new columns at the end: Walk-in games, Party games, Parties on and Expected children. Like the rest of the file they are counts only, with no names, contact details, allergies or prices.",
+      "Only for companies using Parties. Without it, Insights works as before.",
+      "New What's On page under Management (Admins and Managers): everything booked at a location for one day or one week. For now it shows parties, including ones imported from Just Step Online.",
+      "The Day view is a timeline: each party is a block from arrival to finish, with its eating and laser tag times marked, and parties that overlap sit side by side. Today's timeline has a line at the time now. On a phone the day is a list of party cards instead.",
+      "The Week view shows Monday to Sunday, side by side on a computer and one under another on a phone, with each day's parties and headcount. Click a day to open its timeline, or a party to open it.",
+      "Totals at the top add up the parties, children and adults expected, hot and cold food, parties not paid in full with the balance due, and provisional holds.",
+      "The Day view also lists everyone on the published rota that day, with their times and position.",
+      "New What's On Today dashboard widget (Admins and Managers): today's parties, children and staff on, and the parties still to come, with a link to the day's timeline. Right-click it to choose how many to list and, for Admins, which location."
+    ]
+  },
+  {
+    "version": "1.4.30",
+    "releaseDate": "2026-11-19",
+    "summary": "Projection screens can now welcome the birthday child and show party details.",
+    "details": [
+      "Projection text steps can show the party that's on now: Party welcome (\"Happy 7th birthday, Ava!\"), the birthday child's first name, or what's next (\"Laser tag at 14:30\"). A party shows from 15 minutes before it starts until it ends.",
+      "New Party room setting on each kiosk (Settings, General tab): its screen shows the party in that room. Without one it shows a party at the kiosk's location.",
+      "Names only appear on screens once an Admin turns on \"Show the birthday child's first name on screens\" under Party settings > Venue screens. Only the first name is shown, and offline kiosks never keep it."
+    ]
+  },
+  {
+    "version": "1.4.31",
+    "releaseDate": "2026-11-22",
+    "summary": "Opening, closing and other checklists for each location.",
+    "details": [
+      "New Rota > Checklists page (Managers and Admins): set up the routines a location runs, such as Opening, Closing or Party room reset, each with its tasks in order.",
+      "Choose the days each checklist runs and when it's due: a number of minutes after opening or before closing (from the location's opening hours), a set time such as 10:00, or no set time. Days the location is closed are skipped.",
+      "A checklist task can ask for just a tick, a tick with an optional note, or a number reading with a unit, such as a fridge temperature in °C. Reorder tasks with the up and down arrows.",
+      "A checklist can be limited to one position, such as Duty Manager for Closing; otherwise anyone on that day's rota can tick it. Checklists can be switched on or off per company under Companies & Locations.",
+      "New Checklists page for staff: today's checklists where you're working, with each task ticked off on your phone. Your name and the time are recorded, a reading or note can be added where the task asks for one, and you can untick your own mistakes the same day.",
+      "New Rota > Checklists Today page for managers: each of today's checklists with who ticked what and when, Overdue once past its due time, and the last 14 days with anything Missed. Pick a day to see exactly what was done.",
+      "Checklists on the clock-in terminal: a Checklists button appears when there's one today. Tap your name, enter your clock-in PIN (it doesn't clock you in) and tick tasks; press Done when finished. Ticks say they were made on the terminal.",
+      "The clock-in terminal now warns before it closes the PIN pad or checklists for being left alone: a Still there? message counts down, and Keep going gives you the full time again.",
+      "Missed checklists show up on Operations Alerts: when a checklist goes past its due time with tasks left (or its day ends, if it has no set time), the location's Managers and the company's Admins get one Checklist missed alert and a push. It clears itself if the checklist is finished late.",
+      "New Checklists Today dashboard widget: today's checklists with how many tasks are done and whether each is overdue, with an option to hide the finished ones.",
+      "Dashboard widgets can now be shown only at certain times: while editing a dashboard, the eye button on a widget sets Show only when… with the same conditions as automation rules (time of day, days of the week, a kiosk in or out of a game, a location open or closed). Outside them the widget's space stays empty.",
+      "New Checklist Card dashboard widget: one checklist with its tasks for a wall screen, such as the laser arena's closing checks on the laser kiosk after 18:00. It can allow ticking on a kiosk, where nobody signs in and the tick is recorded as the kiosk.",
+      "New Duplicate rule button on Automation: it copies a rule with its trigger, conditions and actions as \"Copy of\" the rule's name, switched off, and opens it so you can change what's different before turning it on.",
+      "The Automation rule list now fits on a phone: each rule's name shows in full with its kiosk and trigger underneath, instead of being cut short with the switch and buttons off the side of the screen.",
+      "The Edit and Delete buttons on Automation, and the rule names in the Execution Log, now work with the keyboard and screen readers and show what they do when you hover over them."
+    ]
+  },
+  {
+    "version": "1.4.32",
+    "releaseDate": "2026-11-22",
+    "summary": "Managers can now build and edit dashboards, and dashboards get groundwork for the new drag-and-drop designer.",
+    "details": [
+      "Managers can now create, edit and delete dashboards, not just Admins.",
+      "Fixed the Text Area widget being editable on home screens and kiosk displays. It now only shows its text there, and is edited in the dashboard editor.",
+      "Fixed editing a Text Area widget saving the dashboard's unfinished layout. Nothing is saved until you press Save.",
+      "The dashboard editor's arrange buttons now push other widgets out of the way instead of overlapping them, and each widget has a Settings button (no more right-clicking).",
+      "A widget that fails to load now shows a short message instead of breaking the whole dashboard."
+    ]
+  },
+  {
+    "version": "1.4.33",
+    "releaseDate": "2026-11-22",
+    "summary": "A redesigned dashboard editor, and features can now be switched on per location.",
+    "details": [
+      "Drag widgets from a searchable, grouped widget list straight onto a dashboard, or tap one to add it.",
+      "Drag widgets to move them; anything in the way moves down to make room, with an outline showing where it will land.",
+      "Resize widgets by dragging their edges or corner.",
+      "Select a widget to change its title, size, phone visibility and settings in a side panel, and duplicate or remove it.",
+      "Text widgets are now typed in the side panel, and the dashboard updates as you type.",
+      "Keyboard shortcuts: arrow keys move the selected widget, Shift+arrows resize it, Delete removes it and Ctrl+D duplicates it.",
+      "Works with touch on tablets and phones, where the widget list and settings open as panels.",
+      "Choose a row height for each dashboard (compact, comfortable or spacious), and tidy up gaps in one go.",
+      "Fixed a deleted dashboard still showing on kiosk screens, and a designer tab left open being able to save it back.",
+      "Fixed the last few words typed into a Text widget being lost when saving straight away.",
+      "Features for on Companies & Locations now has a switch for every feature at every location. Staff only see the features switched on for the location they signed in to.",
+      "A new location starts with every feature off. Use All on under its name to switch everything on at once.",
+      "Every existing location keeps the features its company had, so nothing changes until you change it.",
+      "Company-wide things, such as calendar feeds, onboarding emails and audio clips in automation rules, work when at least one location has the feature."
+    ]
+  },
+  {
+    "version": "1.4.34",
+    "releaseDate": "2026-11-24",
+    "summary": "Test automation rules on demand and see what each action will do first.",
+    "details": [
+      "Admins can run enabled automation rules on demand. A confirmation shows the real actions that will happen before the test runs, and the result shows which actions passed or failed.",
+      "Tests appear in the Execution Log with a Test badge and who ran them. They don't raise Operations Alerts or count as the rule's last run."
+    ]
+  },
+  {
+    "version": "1.4.34",
+    "releaseDate": "2026-11-22",
+    "summary": "Every dashboard widget's settings are now in the designer's side panel, with no pop-ups.",
+    "details": [
+      "Select a widget in the dashboard designer to change its settings right there, and see the change on the dashboard straight away.",
+      "Kiosk, location and screen choices work the same way on every widget.",
+      "A widget that still needs something choosing, like a kiosk or an automation rule, says so on the dashboard and in its settings.",
+      "A widget whose kiosk has been removed now says so in its settings, instead of looking unset."
+    ]
+  },
+  {
+    "version": "1.4.35",
+    "releaseDate": "2026-11-22",
+    "summary": "Undo, redo and safer saving in the dashboard designer.",
+    "details": [
+      "Undo and redo in the dashboard designer, with toolbar buttons and Ctrl+Z / Ctrl+Shift+Z.",
+      "Press Ctrl+S to save. The designer shows whether there are unsaved changes.",
+      "Leaving the designer with unsaved changes now asks first.",
+      "If someone else saved the same dashboard while you were editing it, you're told when you save instead of overwriting their work without warning."
+    ]
+  },
+  {
+    "version": "1.4.36",
+    "releaseDate": "2026-11-22",
+    "summary": "Lay dashboards out for phones and kiosk TVs.",
+    "details": [
+      "New Desktop, Tablet, Phone and TV views in the dashboard designer.",
+      "Phone view: drag widgets into the order they should appear on phones and hide any you don't need there, with a live phone preview.",
+      "TV view: see a dashboard full-screen at 1920 × 1080, and turn on Fill the screen so it fits a kiosk TV exactly with no scrolling.",
+      "Home screens on phones now follow each dashboard's phone order and hidden widgets."
+    ]
+  },
+  {
+    "version": "1.4.37",
+    "releaseDate": "2026-11-22",
+    "summary": "A new Dashboards page, with ready-made layouts and copying.",
+    "details": [
+      "The Dashboards page now shows each dashboard as a card with a picture of its layout, and badges for your home screen, everyone's home screen and dashboards shown on kiosk TVs.",
+      "Start a new dashboard from a ready-made layout: Staff home screen, Manager's morning, Front desk or Arena scoreboard TV. It opens in the designer straight away.",
+      "Duplicate or delete a dashboard from its card."
+    ]
+  },
+  {
+    "version": "1.4.38",
+    "releaseDate": "2026-11-22",
+    "summary": "Text widgets can be edited on the kiosk screen.",
+    "details": [
+      "Turn on Can be edited on the kiosk screen in a Text widget's settings, and a kiosk showing it gets an Edit button, so staff can update notices at the screen itself.",
+      "Or turn on Save automatically as people type, so the text is always ready to type into on the kiosk and saves itself a moment after typing stops.",
+      "Text widgets stay read-only everywhere else, and saving the dashboard in the designer no longer overwrites what was typed on the kiosk."
+    ]
+  },
+  {
+    "version": "1.4.42",
+    "releaseDate": "2026-11-27",
+    "summary": "Safer rotas for staff under 18, easier staff phone set-up, live dashboard views, clearer dark-mode text dividers, kiosk volume and EQ, more flexible automation music controls and projection programs that wait for a laser game.",
+    "details": [
+      "Mark staff who are under 18 (Managers and Admins): on a person's Rota tab under Manage > Users, the new Under 18 section takes their date of birth and shows when they turn 18 and, for anyone under 16, when they're over school leaving age. It's only kept for staff under 18 and deleted on their 18th birthday, and staff can't see it.",
+      "Staff now shows who is currently marked as under 18, and Rota Settings has a new choice for the night hours staff under 18 can't work: 22:00 to 06:00, or 23:00 to 07:00 if their contract says so.",
+      "The rota now keeps staff under 18 within the UK young worker limits: 8 hours a day and 40 a week, a 30 minute break on shifts over 4.5 hours, 12 hours off between working days, 48 hours off in a row each week, and no night work. Hours at every location count.",
+      "Staff under 18 can't pick up, swap onto or be given through a request a shift that would break a limit; they see why instead. Anyone under school leaving age can't pick up shifts at all. Managers can still put them on a shift by hand, with a warning, for real emergencies.",
+      "On the rota, U18 marks staff under 18, and a broken limit shows as a warning for that week (on a phone, under rota warnings). Add shift warns as you fill it in, with a Set break to 30 min button, and Suggest staff lists anyone it would break a limit for under Not suggested.",
+      "Auto-build never breaks the limits for staff under 18, counting the shifts it has just given them too. A long shift gets a 30 minute break rather than skipping them, and a shift only under-18s were free for is left open with the reason. The Auto-build list says how many shifts had their break set or were left open for this.",
+      "The What's on today dashboard card now shows to everyone who can see the dashboard, including staff and kiosk screens, instead of only Admins and Managers. Only Admins and that location's Managers can click through to a party or the full day.",
+      "New Get Started page (/get-started) for every member of staff. It checks the phone you're on and takes you through what's left: putting the app on your Home Screen, turning on notifications (with a Send me a test button to check they arrive), and optionally Face ID or fingerprint sign-in. The install and notification steps tick off as they're done, and you'll see You're all ready to use Lanyard once the important ones are.",
+      "On iPhone and iPad, Get Started shows exactly how to Add to Home Screen, and explains that notifications are turned on from the app rather than Safari. On Android, Install opens the phone's own install prompt. If notifications are blocked, it says where to allow them for your phone and rechecks when you come back.",
+      "When new staff set their password, Continue to Login now signs them in and takes them straight to Get Started. Anyone can open it again from Account Management with Set up this device, beside Notifications.",
+      "Managers and Admins see a Copy link button at the bottom of Get Started, to turn into a QR code for a staff meeting so everyone can get set up at once.",
+      "New Staff Set-up page for Managers and Admins (Management › People › Staff Set-up). It lists everyone at your location with a tick or cross for the app on their phone, notifications and Face ID sign-in, shows how many are ready, and can hide everyone who already is. Anyone who hasn't accepted their invite is marked, and locked accounts are left out. Copy set-up link copies the Get Started link to send or show as a QR code.",
+      "Automation rules: a Music Control Play step with a playlist can now carry on where the music paused if that playlist is already loaded, instead of starting it again from the top. Handy for playing music while a game is on and pausing it when it ends.",
+      "Music Control Play steps can also turn Shuffle on or off and set Repeat to Off, Repeat playlist or Repeat song. Leave them as they are to keep the kiosk's current setting.",
+      "Dividers in text widgets are now easy to see in dark mode, both on the kiosk screen and while editing. Opening a text widget to edit it no longer removes the dividers already in it.",
+      "Coming back to Lanyard on a phone after pressing the home button now reconnects in about a second, instead of showing Reconnecting for a minute or more. If the phone's network is still waking up, it reconnects within a few seconds of the network coming back.",
+      "View any dashboard live from the Dashboards page: select View on its card to open it on its own page, working just as it does on a home screen. Full screen fills the screen with it (press Esc to leave), handy for a spare monitor or TV. Managers and Admins can also select Open live in the dashboard designer.",
+      "The Now playing dashboard widget can now show the kiosk's volume slider and EQ button: turn on Show volume and EQ in the widget's settings. They work the same as on the Music page.",
+      "Projection programs have a new Wait for Game step (Managers and Admins, on Projection). It holds the program until a laser kiosk's game gets ready, starts, ends, or has a set number of seconds left, and keeps the previous screen up meanwhile. One program can now run your attract loop, the live scoreboard and the results with no automation rules. Give Up After moves on anyway if the game never comes.",
+      "Projection Control and the Projection Status widget show what a Wait for Game step is waiting for, and warn when its laser kiosk isn't sending game updates.",
+      "Steps can be added to a projection program without dragging: each step in the toolbox has an Add button that puts it at the end. The program editor now uses the full width on a phone.",
+      "Fixed: a setting added to a projection step that was already saved could be lost when the program was saved again."
+    ]
+  },
+  {
+    "version": "1.4.43",
+    "releaseDate": "2026-11-28",
+    "summary": "Watch a kiosk's camera live from the Clients page, and gun names show on the laser scoreboard widget.",
+    "details": [
+      "Added a Live camera button on the Clients page for kiosks with a camera or capture card plugged in. It shows that camera live in a dialog, with a picker when there's more than one camera.",
+      "A kiosk already showing the same camera in a Live Capture step keeps working while you watch.",
+      "The laser scoreboard dashboard widget's Name column was blank. It now shows each player's gun, such as Gun 4, and sorting by Name puts guns in number order."
+    ]
+  },
+  {
+    "version": "1.4.44",
+    "releaseDate": "2026-11-28",
+    "summary": "Show a kiosk's camera live on a dashboard, past games on the Laser game status card, and a solo layout for the laser scoreboard.",
+    "details": [
+      "New Live capture dashboard widget (under Kiosks & projection). Pick a camera or capture card plugged into any of your kiosks and it plays live in the tile, the same picture a projection Live Capture step shows.",
+      "On a kiosk screen it plays straight away and keeps trying on its own if the camera drops out. On a signed-in dashboard only Admins and Managers see the picture.",
+      "Sound is off unless you turn on Play the camera's sound. In a browser it then starts muted, with a speaker button to turn it on. Fill the tile crops the picture to fill the tile instead of showing bars.",
+      "While you edit a dashboard the tile shows the camera's name instead of the picture, so the camera only switches on when you preview or view the dashboard.",
+      "The Laser Scoreboard dashboard widget now follows the game mode: solo games show one blue Solo list ranked by score instead of putting everyone under Red Team. Team games still show Red Team and Green Team. Kiosks need client 1.0.50 or later to report the mode.",
+      "The Laser game status dashboard card can now list the kiosk's past games: turn on Show past games in its settings and choose How many games. Each game shows when it started, which team won, both teams' scores and how many players there were, and a new game appears as soon as it finishes. Equal team totals show as a Draw, and when nobody was on a team the gun with the top score wins."
+    ]
+  },
+  {
+    "version": "1.4.45",
+    "releaseDate": "2026-11-28",
+    "summary": "Record a real laser game on a kiosk and replay it later, to test scoreboards, screens and lights without anyone playing.",
+    "details": [
+      "New Record / replay games button on the Clients page (Admins). Record a real laser game as it happens, stopping after the next game ends or when you press Stop recording, with an optional note. The recording uploads to a Packet captures folder in File Manager.",
+      "Replay any recording on a kiosk at real speed or 2, 5 or 10 times faster. The kiosk's scoreboards, dashboards and screens follow it exactly as they did the real game, and the laser game status and scoreboard widgets show a Replay badge.",
+      "A replay never counts as a real game: nothing is added to the Hall of Fame, game history, top scores or insights. A replay can't start during a real game, and a real game starting on the arena stops a replay straight away.",
+      "Turn on Run automation rules to test lights, sound and screens with a replay. Those runs are logged in each rule's history as test runs, labelled packet replay by you, and don't raise Operations alerts.",
+      "A kiosk's row on the Clients page shows Recording or Replaying while it's doing either. Kiosks need client 1.0.51 or later."
+    ]
+  },
+  {
+    "version": "1.4.45",
+    "releaseDate": "2026-11-28",
+    "summary": "Type an announcement and have a voice say it over the music.",
+    "details": [
+      "Add clip on Audio Clips now has Type an announcement: type what to say, choose one of nine British voices, set the speed and pitch, and press Preview to hear it.",
+      "Announcements play, schedule and work in automation rules just like uploaded clips. Pair one with Time remaining drops below to call a two minute warning in a laser tag game.",
+      "Kiosks now download the clips their automation rules play ahead of time, so they start right on the moment.",
+      "The voices run on the Lanyard server itself, so the words aren't sent to anyone else."
+    ]
+  },
+  {
+    "version": "1.4.46",
+    "releaseDate": "2026-11-28",
+    "summary": "Save voice presets for typed announcements.",
+    "details": [
+      "Audio Clips has a new Voice presets section: save a voice with its speed and pitch, such as an Arena announcer or a Party host, and preview it.",
+      "When typing an announcement, choose a preset as its voice. Change the preset later and every announcement using it is spoken again, and kiosks fetch the new version.",
+      "Presets can be for every location (Admins) or one location (that location's Managers), like clips."
+    ]
+  },
+  {
+    "version": "1.4.47",
+    "releaseDate": "2026-11-28",
+    "summary": "Effects and ready-made voice presets for announcements.",
+    "details": [
+      "Voice presets now have an Effect: Arena echo for a big sports-hall sound, Hall reverb, Radio for a walkie-talkie crackle, or Robot.",
+      "Start a new preset from Arena announcer, Party host, Radio or Robot, then change anything you like.",
+      "Changing a preset's effect speaks every announcement using it again."
+    ]
+  },
+  {
+    "version": "1.4.48",
+    "releaseDate": "2026-11-28",
+    "summary": "Announcements with live party and game details.",
+    "details": [
+      "Insert a live part into a typed announcement: the birthday child's first name, the party welcome or what's next, the game's time left or the team in the lead, and more. They're filled in at the moment it plays, for the party in that kiosk's room.",
+      "Add a sentence to say instead for when there's nothing to fill in, such as when no party is on.",
+      "Party settings has a new Announcements switch, Speak the birthday child's first name in announcements. It's off to start with and separate from screens.",
+      "In an automation rule, game parts describe the trigger kiosk's game, so \"{game.live-leading-team} are winning with {game.live-time-left} to go!\" works on the arena speakers.",
+      "Live announcements need kiosk version 1.0.51; older kiosks say the other sentence."
+    ]
+  },
+  {
+    "version": "1.4.49",
+    "releaseDate": "2026-11-28",
+    "summary": "Announce: type something and have it spoken now, from your phone.",
+    "details": [
+      "New Announce page under Music: type what to say, choose a voice or preset, tick the kiosks and select Speak now. It works well on a phone.",
+      "For Admins, Managers and anyone with the CanPlayAudioClips role, at their own location. What was said shows in Recently played on Audio Clips for 30 days, with who said it.",
+      "Automation rules: New announcement… under Play Audio Clip types an announcement without leaving the rule.",
+      "Typed announcements need kiosk version 1.0.51."
+    ]
+  },
+  {
+    "version": "1.4.50",
+    "releaseDate": "2026-11-28",
+    "summary": "Checklist readings can have an acceptable range, a reading outside it alerts a manager, and each task has a readings history.",
+    "details": [
+      "A number task on a checklist, such as a fridge temperature, can have a lowest and highest acceptable reading",
+      "A reading outside the range shows a warning before and after it's ticked, on a phone, the clock-in terminal and kiosk checklist cards, with an optional note to say what was done",
+      "Each task chooses whether a reading outside its range raises an Operations Alert and notifies the location's Managers, raises an alert only, or is just flagged on the task",
+      "The alert clears itself when a reading inside the range is recorded for that task the same day",
+      "Fixed kiosk checklist cards checking the wrong location's Checklists switch",
+      "Each number task has a readings history for Managers and Admins: a chart and a list of every reading for up to 3 months, each marked in range, too high or too low, with a CSV export"
+    ]
+  },
+  {
+    "version": "1.4.40",
+    "releaseDate": "2026-11-26",
+    "summary": "Managers are told when a party change leaves the built rota with the wrong party staff.",
+    "details": [
+      "When a party or private hire is booked, moved, changed or cancelled after the rota for its day was built (today or the next 14 days), a Party staffing out of date alert appears on Operations alerts and the company's Admins and the location's Managers get a push.",
+      "Rerun Auto-build for that day, on the alert or on the party, opens the rota with Auto-build ready for just that day. The alert clears itself once the day matches the bookings again.",
+      "A published shift for a cancelled or moved party is never changed for you: the alert names it so you can change it on the rota and publish.",
+      "Bookings brought in, moved or cancelled by the Just Step booking import are checked the same way, once per import, so a season of new bookings is a single push rather than one per day.",
+      "Changing Party staffing on Party Settings checks today and the next 14 days the same way. Turn the push off under Notifications if you'd rather only see the alert.",
+      "The Just Step Online booking import now only brings bookings in at locations that have Parties switched on, and the Booking Import page is hidden while Parties is off.",
+      "A failed booking import now shows as Booking import failed on the Alerts page, with an Open Booking Import link."
+    ]
+  },
+  {
+    "version": "1.4.51",
+    "releaseDate": "2026-11-28",
+    "summary": "A kiosk's camera can be shown by its own projection and watched from dashboards at the same time.",
+    "details": [
+      "A projection Live Capture step showing a camera or capture card on its own kiosk no longer locks everyone else out of it, so a dashboard's Live capture widget and the Clients page Live camera can watch while the projection shows it.",
+      "When a kiosk can't start its camera or capture card, the Live capture widget, the Clients page Live camera and the Live Capture step now say so straight away, instead of waiting 20 seconds and saying the camera didn't respond.",
+      "The message suggests the likely cause: a capture card whose source device is switched off, or a camera another app is using.",
+      "Live camera pictures are sharper: the picture is sent at a higher quality where the network allows.",
+      "Kiosks now try a busy camera again for a few seconds before giving up, and open it once instead of twice."
+    ]
+  },
+  {
+    "version": "1.4.52",
+    "releaseDate": "2026-11-29",
+    "summary": "Live camera pictures keep their shape.",
+    "details": [
+      "A kiosk's camera or capture card is no longer squashed into 4:3 when the first screen to show it is a 4:3 projector. It's always captured in widescreen and each screen gets it at the right shape, with bars where needed."
+    ]
+  },
+  {
+    "version": "1.4.53",
+    "releaseDate": "2026-11-29",
+    "summary": "Capture cards open in widescreen more reliably.",
+    "details": [
+      "A capture card that offers both widescreen and 4:3 modes is now asked for its widescreen 1080p mode, instead of sometimes opening in a 4:3 mode and squashing the picture."
+    ]
+  },
+  {
+    "version": "1.4.54",
+    "releaseDate": "2026-11-29",
+    "summary": "Capture cards stay in widescreen after a kiosk restarts.",
+    "details": [
+      "Kiosks now open a capture card once, straight in its widescreen mode, and ask it to switch if it comes up in a smaller one. This is to stop a card opening in a small 4:3 mode after the kiosk restarts, which only came right once something else, like the Windows Camera app, had opened it."
+    ]
+  },
+  {
+    "version": "1.4.55",
+    "releaseDate": "2026-11-29",
+    "summary": "Solo laser games no longer show a team as the winner.",
+    "details": [
+      "In the Laser Game Status widget's past games, a solo game now shows the top gun as the winner (for example \"Gun 7 won\", marked Solo) instead of \"Red won\". Hall of Fame team totals also leave solo games out, and a projection screen showing the last game's winner names the top gun after a solo game."
+    ]
+  },
+  {
+    "version": "1.4.56",
+    "releaseDate": "2026-11-29",
+    "summary": "Dashboard buttons can show an icon.",
+    "details": [
+      "Button widgets now have an Icon setting in the dashboard designer. Pick from a set of icons (play, stop, megaphone, lights and more) to show one with the button's label, or on its own if the label is left blank."
+    ]
+  },
+  {
+    "version": "1.4.57",
+    "releaseDate": "2026-11-29",
+    "summary": "The What's On Today widget scrolls to the party that's on now.",
+    "details": [
+      "Later in the day the What's On Today dashboard widget scrolls its list to the most recent party to start (or the next one, before any have started), instead of starting at the parties from hours ago. Earlier parties still running stay above it, and parties under way are marked \"On now\"."
+    ]
+  },
+  {
+    "version": "1.4.58",
+    "releaseDate": "2026-11-29",
+    "summary": "Projection videos can play to the end, and songs can be queued to play next and reordered on a dashboard.",
+    "details": [
+      "On the Music page, a song's ⋯ menu now has Play next and Add to queue. Added songs play before the playlist carries on from where it was, and are marked Added in Up next.",
+      "New Up next dashboard widget: the songs a kiosk plays next. Songs people added can be dragged into a new order, moved with the arrow buttons, or removed.",
+      "Play a Video steps in projection programs have a new Wait Until Video Ends switch. With it on, the program stays on the step until the video finishes, then moves on, instead of cutting the video off after a set time. A briefing started from a dashboard button now plays in full, then its window closes and the screen goes back to what it normally shows.",
+      "Pausing a projection program now pauses the video on screen too, and resuming carries on from the same point."
+    ]
+  },
+  {
+    "version": "1.4.59",
+    "releaseDate": "2026-11-29",
+    "summary": "A Song search dashboard widget for playing or queueing any song.",
+    "details": [
+      "New Song search dashboard widget: find a song by name or album and play it now, play it next, or add it to the queue. It can search one playlist instead of the whole library, and is off on kiosk screens unless you allow it."
+    ]
+  },
+  {
+    "version": "1.4.60",
+    "releaseDate": "2026-11-29",
+    "summary": "A Soundboard dashboard widget for playing audio clips with one tap.",
+    "details": [
+      "New Soundboard dashboard widget: big buttons that play the audio clips you choose on a kiosk, with a Stop button while one plays. It can play on whichever kiosk is showing the dashboard."
+    ]
+  },
+  {
+    "version": "1.4.61",
+    "releaseDate": "2026-11-29",
+    "summary": "An All kiosks' music dashboard widget, with Pause all and Resume all.",
+    "details": [
+      "New All kiosks' music dashboard widget: what every kiosk at a location (or all of them) is playing, with play and pause for each and Pause all / Resume all after a confirm."
+    ]
+  },
+  {
+    "version": "1.4.62",
+    "releaseDate": "2026-11-29",
+    "summary": "A Music schedule today dashboard widget.",
+    "details": [
+      "New Music schedule today dashboard widget: today's parts of the day at a location with what each plays, a 24-hour bar with the time now, and where each kiosk is in the schedule."
+    ]
+  },
+  {
+    "version": "1.4.63",
+    "releaseDate": "2026-11-29",
+    "summary": "A Beat pulse dashboard widget that shows the song's tempo.",
+    "details": [
+      "New Beat pulse dashboard widget: the tempo of the song a kiosk is playing, with a light that pulses (or counts 1 2 3 4) on the beat."
+    ]
+  },
+  {
+    "version": "1.4.64",
+    "releaseDate": "2026-11-29",
+    "summary": "Groundwork for rebuilt projection shows: existing projection programs are converted automatically.",
+    "details": [
+      "Projection programs are now stored as shows made of scenes, ready for the new show player and editor. Every existing program is converted automatically when the app starts and keeps its id, so kiosk assignments, automations, buttons and widgets carry on working. Nothing changes on screen yet."
+    ]
+  },
+  {
+    "version": "1.4.65",
+    "releaseDate": "2026-11-29",
+    "summary": "A new show player for projection screens: smooth transitions, layouts, and screens that carry on where they were after a reload.",
+    "details": [
+      "Projection screens now play shows with a new player. Scenes can fade, slide or zoom in, and can be split into layouts (split screen, lower third, L-shape, picture in picture, grid) with text, titles, pictures, videos, dashboards and live cameras in each part.",
+      "Text sizes itself to fit its space, and live data (like today's top score or the birthday child's name) can sit inside any sentence.",
+      "The next scene's pictures and videos load in the background, so scenes change without a blank gap.",
+      "If a kiosk's screen reloads or briefly loses its connection, the show carries on from the scene it was on instead of starting again.",
+      "Stop on the Projection Control page now clears the screen, like the Stop button on dashboards, instead of leaving the last picture frozen.",
+      "Existing programs look the same, except that their text now grows to fill the screen."
+    ]
+  },
+  {
+    "version": "1.4.66",
+    "releaseDate": "2026-11-29",
+    "summary": "A new Show Studio for building what projection screens play, with a live preview.",
+    "details": [
+      "Projection Programs is now Shows (Kiosks > Shows). Build a show from scenes: pick a layout, then put a title, text, picture, video, dashboard or live camera in each part, over a colour, picture or video background.",
+      "A big preview shows the selected scene as screens will, with today's live data filled in. Scenes sit in a filmstrip underneath: drag to reorder, or copy and delete them from there.",
+      "Choose how each scene moves on (after a set time, when its video ends, when something happens in a laser game, or only when someone presses Next) and how it comes on (cut, fade, slide or zoom).",
+      "Changes save as you go, with Undo. Screens keep playing the last published version until you select Publish, and Discard throws unpublished changes away.",
+      "Shows can be renamed and duplicated, and deleting one asks first.",
+      "The Projection Templates page has gone: shows don't need templates."
+    ]
+  },
+  {
+    "version": "1.4.67",
+    "releaseDate": "2026-11-29",
+    "summary": "Schedules for projection screens, and triggered shows that hand the screen back where it was.",
+    "details": [
+      "Each kiosk screen can now have a schedule: select Set times beside it on the kiosk's projection tab to play other shows on chosen days and times, such as a party show at weekends. The screen switches over at the end of its current scene.",
+      "When a button or automation plays a show on a screen, the screen goes back to its usual show afterwards from the scene it was on, instead of starting it again.",
+      "The Start Projection Program automation action can now say whether the show plays once or until it's stopped, and give it a high priority so a normal start can't cut into it. Existing rules carry on as before."
+    ]
+  },
+  {
+    "version": "1.4.68",
+    "releaseDate": "2026-11-30",
+    "summary": "Clocks, countdowns, QR codes, picture slideshows, and scenes that only show at the right time.",
+    "details": [
+      "Show scenes can now hold a clock, a countdown to a time of day (such as doors opening), a QR code for a web address, or a slideshow of pictures.",
+      "A scene can have conditions under When it shows: a time of day, days, a laser game running, opening hours, or a party being on. Screens skip it whenever they don't hold, so a party welcome only appears during parties."
+    ]
+  },
+  {
+    "version": "1.4.69",
+    "releaseDate": "2026-11-30",
+    "summary": "Start a show from a ready-made one, and try it on a real screen before publishing.",
+    "details": [
+      "New show now offers ready-made shows to start from: Leaderboard loop, Party welcome, Game in progress, and Opening hours and things to do, as well as Blank.",
+      "Play on a screen (in the Show Studio's … menu) plays a show on a chosen kiosk screen straight away, including the unpublished draft, so you can check it on the real screen before publishing."
+    ]
+  },
+  {
+    "version": "1.4.70",
+    "releaseDate": "2026-11-30",
+    "summary": "Screens play whole scenes when a kiosk loses the server (kiosk 1.0.52).",
+    "details": [
+      "Kiosks on 1.0.52 or later keep playing a screen's show offline with its layouts, pictures, slideshows, clocks, countdowns, QR codes and transitions, instead of just its text and videos.",
+      "Offline, a scene that moves on when its video ends now waits for the video to finish, as it does online.",
+      "Kiosks now also keep the show's pictures in their offline cache, within the same cache limit as videos."
+    ]
+  },
+  {
+    "version": "1.4.71",
+    "releaseDate": "2026-12-01",
+    "summary": "The Lanyard phone app keeps your shifts so you can see them with no signal.",
+    "details": [
+      "In the Lanyard app for iPhone and Android, your published shifts for the next six weeks are saved on your phone each time you open it. With no signal, the app shows them laid out as on My Shifts, with when they were last updated, instead of a connection error, and goes back to the full app when the signal returns.",
+      "Only your own shifts are saved, never their notes, and signing out removes them from the phone. Nothing can be changed or requested while offline.",
+      "In the app, notifications are the phone's own: turn them on from Account Management as usual, and tapping one opens the page it's about. The phone appears under Your devices as the Lanyard app.",
+      "Account Management has a new Delete Your Account section: you can ask for your account to be deleted, and an administrator approves (erasing your personal details) or declines it. Admins are notified, and see waiting requests on Users, on the person's page and as an operations alert where those are on.",
+      "Once the Lanyard app is in the App Store and Google Play, the install steps on iPhones and Android phones link straight to it."
+    ]
+  },
+  {
+    "version": "1.4.72",
+    "releaseDate": "2026-12-02",
+    "summary": "Face ID and fingerprint sign-in work in the Android app, which now has the Lanyard icon.",
+    "details": [
+      "In the Lanyard app for Android, Face ID & Fingerprint Sign-in can now be set up from Account Management and used on the sign-in page, as in Chrome. Passkeys already set up in Chrome on the same phone work in the app too.",
+      "If the phone's Android System WebView is too old for it, the app now says to update it, instead of telling you to open Lanyard on your phone.",
+      "The Android app's icon, on the home screen and beside its notifications, is now the Lanyard λ instead of a placeholder."
+    ]
+  },
+  {
+    "version": "1.4.73",
+    "releaseDate": "2026-12-02",
+    "summary": "The privacy policy now covers the Lanyard app and how to delete your account.",
+    "details": [
+      "The privacy policy lists everything Lanyard keeps (including chat messages, uploads, training, bookings and notification devices), what the iPhone and Android apps store on your phone, and the services that handle data for Lanyard.",
+      "It has a new Deleting your account section explaining how to ask for your account to be deleted, what is erased and what stays without your name.",
+      "Approving someone's account deletion no longer fails, or deletes the venue's lighting fixtures, when that person had set up or edited DMX fixtures; the fixtures stay without their name."
+    ]
+  },
+  {
+    "version": "1.4.74",
+    "releaseDate": "2026-12-02",
+    "summary": "The iPhone app fills the screen properly, and Chat fits on phones.",
+    "details": [
+      "In the Lanyard iPhone app, the white strips above and below the page are gone: the header's colour runs up behind the clock and battery, the bottom bar runs down behind the home indicator, and Chat and Logout no longer sit in the screen's rounded corners. Needs the app update that comes with it.",
+      "The scroll bar no longer flashes down the right-hand side of pages in the iPhone app, and the side menu's close button stays clear of the clock.",
+      "On phones, Chat no longer runs off the right-hand side of the screen, so the New button and the end of each message preview are visible again."
+    ]
+  },
+  {
+    "version": "1.4.75",
+    "releaseDate": "2026-12-02",
+    "summary": "The Just Step booking import now says when Just Step wants the account's email verified.",
+    "details": [
+      "If Just Step Online holds the import's account on its \"Verify your email address\" page, the failed import run and its alert now say so and explain how to clear it, instead of a general error.",
+      "Imports that fail because Just Step is busy or its pages changed are no longer shown as Login failed; that label is now only used when the email or password is rejected."
+    ]
+  },
+  {
+    "version": "1.4.76",
+    "releaseDate": "2026-12-02",
+    "summary": "Kiosk screens showing a single scene on repeat no longer reload every few seconds.",
+    "details": [
+      "A kiosk show with one scene used to redraw that scene each time its duration ran out (every 10 seconds by default), restarting live cameras and reloading dashboards, notes included. The scene now stays on screen as it is until the show moves to a different scene. Pressing Skip still redraws it, if a screen needs a refresh.",
+      "This applies while a kiosk is connected to Lanyard. A kiosk playing its offline copy of a show still redraws the scene each time, until a later kiosk update."
+    ]
+  },
+  {
+    "version": "1.4.77",
+    "releaseDate": "2026-12-02",
+    "summary": "The Christmas theme no longer has Christmas lights or falling snow.",
+    "details": [
+      "The string of twinkling Christmas lights on the top card of each page has gone, and so has the falling snow. Cards still get a layer of snow on top.",
+      "Fixed the Halloween theme's pumpkins, bats and cobwebs not showing, caused by a mistake in the theme's stylesheet."
+    ]
+  },
+  {
+    "version": "1.4.78",
+    "releaseDate": "2026-12-03",
+    "summary": "Kiosk music copes better with a busy PC.",
+    "details": [
+      "Music on kiosks is less likely to skip when the PC is busy with video or projection (needs kiosk client 1.0.53)"
+    ]
+  },
+  {
+    "version": "1.4.79",
+    "releaseDate": "2026-12-03",
+    "summary": "The privacy policy now covers health information.",
+    "details": [
+      "The privacy policy now says that Lanyard holds sickness absence, and that party bookings hold the birthday child's name and age and any allergy or dietary notes."
+    ]
+  },
+  {
+    "version": "1.4.80",
+    "releaseDate": "2026-12-03",
+    "summary": "The Christmas theme is now just falling snow.",
+    "details": [
+      "Falling snow is back in the Christmas theme, and cards no longer have a layer of snow on top."
+    ]
+  },
+  {
+    "version": "1.4.81",
+    "releaseDate": "2026-12-04",
+    "summary": "Pop-up messages no longer cover the clock in the iPhone app.",
+    "details": [
+      "In the Lanyard iPhone app, pop-up messages now appear below the clock and battery instead of overlapping them.",
+      "In the same app, the Feedback and What's new panels now open below the header instead of over it."
+    ]
+  },
+  {
+    "version": "1.5.1",
+    "releaseDate": "2026-12-24",
+    "summary": "A new look for Lanyard, with a new menu, home page and search. Training courses remember where you left them, kiosk music carries on after a lost connection, and there are new Christmas and New Year decorations.",
+    "details": [
+      "Everyone gets the new look from this version. To go back to the old one on the device you're using, turn on Use the classic look under Appearance in Account management. The classic look has the same switch at the top of every page, to come back.",
+      "Every page has a cleaner design in light and dark, with a reorganised menu and your company's colour and logo. Press Ctrl+K (⌘K on a Mac) to search for any page.",
+      "Home is rebuilt around today: your shift and what you have to do, or the whole day at your location if you're a manager, plus anything waiting for your approval. On a phone, staff see their own badge at the top.",
+      "My shifts has three tabs that fit on a phone: Shifts, Open shifts and Time off. Hours worked is at the top of Shifts, and Availability is under Time off.",
+      "My shifts can also be a calendar: a month with your shifts, the hours you've worked and open shifts you could work. Select a day for its details and buttons.",
+      "\"Up for grabs\" is now \"Open shifts\", and \"Can't make it\" is \"Can't work this shift\". Managers see those requests under \"Call-offs\".",
+      "Shift requests and Time off requests have the same two buttons, Approve and Reject. On a phone, swipe a request right to approve it or left to reject it; you are asked to confirm first.",
+      "Shift requests and Time off keep their title, location filter and buttons in one row, and each request is shorter, so more of them fit on a phone. The switch for whether pick-ups and swaps need approval is in the More menu.",
+      "The Rota builder has one row at the top: the dates, location, view, Publish, Add shift, and a More menu with Auto-build and Copy last week. In the month view, shift times with minutes (such as 09:30) stay inside their own day, and the message after Auto-build can be dismissed.",
+      "On a computer, the week in the Rota builder fits more people on the screen, grouped by position, with how many are on each day along the bottom. A new Day view draws one day's shifts against the hours and lists everyone who isn't working.",
+      "On a phone, the Rota builder opens on one day, with everyone's shift drawn against the hours and the shifts nobody is on at the top. Tap Week for all seven days, or the dates for a calendar and a whole month. Publish is along the bottom while there are changes to publish.",
+      "Timesheets is one list for the week, with each person's clocked hours against their rota and a line for each day. It points out late starts, early finishes, staying 15 minutes or more after a shift, and shifts nobody clocked in for. On a phone, Approve all is along the bottom and tapping the times edits them.",
+      "Export for payroll is in the More menu on Timesheets, and has one Period list.",
+      "Operations alerts is a short list, one line for each alert. Select one to see what happened and open the page it's about. Type, severity and location are behind one filter button on a phone.",
+      "The Training dashboard has two lists at the top: what to show, and which course or person. People are listed with anyone overdue first, and selecting a person shows their quiz attempts and buttons. It keeps the course you chose when you change what it shows.",
+      "Checklists today folds away the checklists that are done or not needed yet, so the ones to do now fit on a phone. Tap the date for a calendar.",
+      "Learn from past rota is a page of its own, with a card for each day. Tick a whole day or single templates, and see how often each shift ran.",
+      "Clock-in terminals show your venue and a large clock, with a PIN pad in your company's colour. A wrong PIN is shown above the keypad so you can try again straight away.",
+      "Pages with a lot of sections no longer have a row of tabs to scroll sideways. On a phone, one button shows the section you're in and opens a list of them all; on a computer the list is down the side.",
+      "On a phone, the bar at the top shows your company and location, and the page's title moves up into it as you scroll. Pull a page down from its top to reload it.",
+      "On a phone, you can choose which four pages sit in the bar along the bottom: open Menu, then Change tabs.",
+      "Taking one small thing off a list, such as an announcement, a holiday or a song in a playlist, no longer asks \"Are you sure?\". A bar at the bottom offers Undo for eight seconds. Bigger things, such as deleting a course or a user, still ask first.",
+      "Editors and Rota settings say when something isn't saved and offer Discard. Leaving with unsaved changes asks first.",
+      "Pop-up windows keep their buttons in one place at the bottom, say what is missing under the box it belongs to, and name the thing you are about to delete.",
+      "Messages such as \"Shift added.\" now appear at the bottom of the page, in the same bar as Undo, and stay long enough to read. Errors stay until you close them and say what couldn't be done in plain words instead of technical text.",
+      "If the connection drops, a small \"Reconnecting…\" message at the top of the page replaces the box in the middle of the screen. A page that stops working says \"Something went wrong\" with a Reload button.",
+      "Pages have less explanatory text. What it said is in Help, which has a guide for every area.",
+      "The Clients page is now called Kiosks. Each kiosk has Settings, Restart and a More menu, and the page shows how many are online.",
+      "A kiosk's settings are now a page of their own, in eight sections from General to Security, with one Save changes button for all of them. Zone scoreboard is now called Laser tag, and DMX is under Lighting.",
+      "Labels, buttons and page titles use the same style throughout, and Lanyard says \"Sign in\" and \"Sign out\" everywhere.",
+      "If you open a page your role doesn't allow, Lanyard now says you don't have access instead of showing the sign-in page.",
+      "Signing in: after a wrong password the form keeps your username and location, and still takes you where you were going. Empty fields are marked with a message under each one.",
+      "After a wrong emailed code or recovery code at sign-in, the page stays on that kind of code. Before, it went back to the authenticator app, so the right code was refused.",
+      "A training course you leave part way opens where you left it, with the sections you had read still unlocked. It used to start again from the first section.",
+      "A finished course opens as finished, with the date, your score, a Certificate button and every section unlocked for reading again.",
+      "A course lists its sections down the side, or behind one button on a phone, with a bar showing how far through you are. After a quiz you don't pass, every question is listed as correct or incorrect, with Read the course again and Try again.",
+      "Course quizzes show the answer you picked when you go back to a question. After a failed quiz, the answers you got wrong are marked and the ones you got right are kept for the next try.",
+      "Bulleted and numbered lists in a course show their bullets and numbers, and a long section title no longer squeezes the text into a narrow column.",
+      "My training is split into To do and Done, and says how late an overdue course is. Training timing shows the time spent in the sections, where it showed the gap between starting and finishing.",
+      "Assigning a course to several people uses rows to tick. Saving a section or quiz question no longer undoes course details you'd changed but not saved yet.",
+      "Music, Audio clips, Announce and Music schedule are easier to find your way around: Audio clips is split into clips, schedules, voice presets and recent plays, and Announce shows which kiosks are ready.",
+      "Automation uses plainer words for triggers and actions, its day buttons start on Monday, and it shows whether the engine is on.",
+      "An automation rule has its own page instead of a three-step window: when it runs, what it checks and what it does, all in one place. Each action is one line until you edit it, and the More menu moves actions up and down.",
+      "The DMX desk keeps its buttons on one row where they fit, and its kiosk box no longer shows a kiosk that hasn't been chosen. Scene keybinds are now called keyboard shortcuts.",
+      "Projection control says Nothing is playing when no show is running.",
+      "A new Arena screen widget for laser tag TVs shows the time left, both teams' totals and every gun's score, big enough to read across a room. After a game it shows the winner, the top three and the final scores.",
+      "Between games the Arena screen shows the Hall of Fame, the best accuracy and the next parties, with a party's time, type and room but no names. Choose Arena scoreboard TV when you make a dashboard to start with one. Dashboards you already have stay the same.",
+      "Dashboards have a labelled menu. Insights shows ratios to one decimal place, with a symbol as well as a colour, and its chart legends no longer overlap the next chart on a phone.",
+      "Parties opens on a diary of the day with a column for each room. Free spaces can be selected to book a party there, and a message says when two parties overlap in one room.",
+      "Select a party in the diary to see its details without leaving the page, and change its room, mark it paid or print from there. Parties also has a week by room, and a list you can search by name or phone number.",
+      "What's on is now part of Parties, and links to it open the same day there. The classic look keeps it as a page of its own.",
+      "Party settings has a list of your party rooms, in the order the diary shows them. Renaming a room also changes it on bookings, kiosks, automation rules, dashboards and shows.",
+      "Booking a party is three short steps beside the diary, which shows where the party will go. Each room says whether it is free, and you can book as soon as you have a name and phone number, then add the details later.",
+      "A party's page shows its times, allergies, payment, contact and printouts at a glance, with an Edit button on each part. Cancelling a party is in its menu and asks first.",
+      "Printouts shows the reserved table card, voucher and feedback form side by side, each with Edit and Preview. What they print is the same as before.",
+      "Users are on one searchable list. Roles have readable names and ask before being deleted.",
+      "Users, Checklists, Announcements, Courses and Compliance have one row at the top and shorter lists, so more fits on a phone. Select an announcement to edit it.",
+      "The File manager opens as a compact list, with search, sorting, New folder and Upload in one row. On a phone, Recent, Images, Documents and the Recycle bin are behind the filter button. Grid is still there if you prefer it.",
+      "Companies & locations shows a live preview of your menu, sign-in and staff badge as you pick a colour and logo, and warns when a colour is too pale for white text.",
+      "Lanyard's own colour is now indigo instead of green, on the sign-in pages, the app icon and any company that hasn't chosen a colour. The sign-in page stays dark if you use dark mode.",
+      "Emails have a new design with your company's colour and logo, a greeting, and a plain link underneath in case the button doesn't work.",
+      "The public homepage is rebuilt, with three demo staff badges to pick up and pictures of the new look.",
+      "Buttons are easier to tap on a phone or tablet. With a keyboard, Skip to content jumps past the menu. Screen readers now name every box and list, and read the rota grid row by row.",
+      "The Lanyard app from the App Store or Google Play opens on your company's sign-in screen once you have chosen your company, and no longer shows pop-ups on its own. Feedback is under Send feedback in the menu.",
+      "The first time you sign in to the app, pick where you work, then follow a few short steps to turn on notifications, set up Face ID or fingerprint sign-in and choose your clock-in PIN. Every step can be skipped.",
+      "After the app's next update, its icon shows how many things are waiting for you, holding it down gives shortcuts to your pages, and the phone ticks as you pull or swipe.",
+      "File preview on a phone shortens a long file name, so Close, Download and the arrows stay on the screen.",
+      "Saving your details or a person's details now says when the save was refused and why, where it used to say it had saved.",
+      "Fixed: Face ID and two-factor settings sometimes failed to load, kiosk settings could save a blank name, and the Disabled roles list could keep loading for good.",
+      "Christmas has new decorations, shown until 26 December: a snowy forest in your company's colour, a sprig of holly, and a robin that sits on a different card each day. Click the robin or the holly to see what they do. To hide them, turn off Show seasonal themes on your account page.",
+      "Falling snow now goes behind the page, so it no longer crosses anything you're reading. With reduced motion switched on, the decorations show without moving.",
+      "New Year decorations take over from 27 December to 2 January: a town at night in your company's colour, with small, slow fireworks and a church clock that tells the time. Click the picture on Home to send a firework up, or the party popper to set it off.",
+      "If a song ends while a kiosk can't reach Lanyard, the next one starts as soon as it reconnects. A kiosk that goes offline starts its saved songs even when the last song had just ended.",
+      "A full-screen show on a kiosk stays in front of other windows on that PC. Touch the mouse or keyboard and the other windows come back; two minutes after the last touch, the show covers them again.",
+      "A kiosk stays confirmed for 24 hours after it was last used, up from 12, so text you can edit on its screen is less likely to say the screen \"couldn't be confirmed as a kiosk\".",
+      "A kiosk PC without the driver for a DMX lighting adapter no longer shows \"Failed to load FTD2XX.DLL\" messages over its show.",
+      "The kiosk music and show changes need kiosk client 1.0.55 or later.",
+      "On the homepage, See what's inside, Get in touch and the links at the bottom now scroll smoothly to their section. With reduced motion switched on in your device's settings, they still jump straight there.",
+      "The made-up staff in the demo have new names, and the homepage's pictures show them.",
+      "Laser tag guns can have names. An Admin types them on a kiosk's settings page, under Laser tag, and the scoreboard, Hall of Fame, past games, shows and announcements use the name instead of the gun number.",
+      "Home for managers and admins shows today against the clock: parties, laser tag games, checklists and everyone on the rota, with a line at the current time. Shifts nobody is on, late clock-ins and overdue checklists stand out.",
+      "On a phone, the same day runs down the page with a column for each person. Tap a name to see their position and times.",
+      "Admins with several locations can switch between them on Home, and see which are open and how many people are on.",
+      "The demo now has sample parties and checklists. They start afresh every night, and visitors' voice presets are cleared too.",
+      "Home for staff has your badge and one box: how long until you start or finish, what you have to do, and who's on with you. Everyone on a published shift can see the names and times of the people whose shifts at that location overlap theirs.",
+      "The menu is shorter for managers and admins. Rota and People each end with Settings, which lists the pages you set up once, such as Positions, Holidays and Roles. Search still finds every page, and links and phone tabs you already have still work.",
+      "When a location is closed, Home says when it next opens and shows that day.",
+      "Home has its own help page.",
+      "Insights opens with three answers: whether there were more or fewer laser games than in the same days before, the hours that were short of staff, and the hours with more staff than needed. The detailed figures are underneath, each beside the period before.",
+      "Insights says more or fewer only when the change is at least 10% and too big to be chance, and says so when there isn't enough history to compare. A venue with no laser tag is compared on its parties.",
+      "In Insights, days marked closed on the rota no longer count towards the averages, so a typical week isn't pulled down by a day you were shut.",
+      "In Insights and the Demand and staffing widget, hours with games but nobody clocked in are now listed as No clock-ins. They used to count as busy for the staff on, when the cause may only have been a missed clock-in.",
+      "Opening a page no longer flashes a loading spinner across the top, and your company's name and colour, the menu, the seasonal decorations and the home page are there from the start."
+    ]
+  },
+  {
+    "version": "1.5.2",
+    "releaseDate": "2026-12-25",
+    "summary": "AI agents can work in Lanyard as you. Laser tag results on players' phones, and scores that arrive late are kept.",
+    "details": [
+      "An AI agent such as Claude Code can look up, add, change and cancel parties and record what has been paid. It can only do what your own account can do.",
+      "It can also work with checklists, training, automation, dashboards, chat, files, announcements, alerts, What's on and Insights, and with party rooms, menus and printouts. It can read your courses to you, but it can't do them for you.",
+      "It can also look after your own shifts, time off and availability. For managers it can build and publish the rota, answer requests, approve timesheets, and look after staff, their roles and their documents. For Admins it can change company details, locations and opening hours.",
+      "It can look after kiosks too: check their health, change settings and screens, restart and update them, pair new ones, and read their logs.",
+      "It can make, publish and play shows, run the lights and their scenes, and look up laser tag scores, past games and leaderboards.",
+      "An agent can also run the sound: play music and change the volume on a kiosk, look after playlists and the music schedule, and play, schedule and speak audio clips and announcements.",
+      "Make a key for it under AI agents on your account page. A key can be read only or able to make changes, works at one location, and expires after 30 days, 90 days or a year. Remove it and the agent stops straight away.",
+      "Apps that connect by signing in, such as claude.ai, can use Lanyard too. Give the app the address on your account page, sign in, and choose read only or able to make changes. Connected apps are listed under AI agents, where you can remove them.",
+      "Admins can use AI agents. For anyone else, give them the new Can use AI agents role.",
+      "Laser tag scores that arrive just after a game ends are now saved with that game, so past games and the Hall of Fame agree with the Arena screen.",
+      "Players can see their laser tag result on their phone. After each game the Arena screen shows a code; scanning it opens that game, and choosing a gun shows its place, score and accuracy. Nobody signs in or types a name, and a link works for 12 months.",
+      "Phone results are off at every location until a platform admin switches them on in Companies & Locations. All on leaves them off, because the location's privacy check comes first.",
+      "The clock on the Arena screen no longer loses its last digit when a game has 10 minutes or more left.",
+      "Fixed: switching automation off for one company stopped it for every company, and after a restart they could all follow one company's switch. Each company's switch now only affects its own rules.",
+      "Fixed: deleting someone failed if they had their own contract hours set."
+    ]
+  },
+  {
+    "version": "1.5.3",
+    "releaseDate": "2026-12-26",
+    "summary": "Party day: today's parties as they happen, and what's running late. Parents can confirm numbers and allergies on their own page. Allergy notes are now deleted 30 days after each party.",
+    "details": [
+      "Party day is a new page for everyone working at a location with Parties switched on. It lists what happens next at each of today's parties, with anything late at the top, and one button to say it's done.",
+      "It can also show the day as a timeline, with a row for each party and a line at the current time.",
+      "When a party is running behind, open it and move the rest later. You see the new times first, and a warning if the next party needs the room.",
+      "Everyone sees the same thing: when one person marks a party as arrived, it changes on everybody else's screen.",
+      "Party day shows names, guest numbers, rooms, food, allergies and notes, but never prices. The contact's phone number only appears while a party is late to arrive.",
+      "AI agents can look up today's parties, mark what has happened and move a party later.",
+      "Party day is also a dashboard widget, so a kiosk in a staff area can show it every time it starts. Choose the list or the timeline. Children's names and the word Allergies are off until you turn them on, and only show on kiosks set to the same location as the widget. It never says what the allergies are.",
+      "Fixed: the What's on today card on a kiosk screen showed children's names and ages, and who had booked a private hire. It now only shows each party's time, type and room. Staff who are signed in see the same as before.",
+      "Send the parent who booked a private link to their party's page, by text or email, from the party in the new look. They confirm how many are coming and tell you about allergies, and the party in Lanyard is updated straight away.",
+      "They can change their answers until a deadline you choose in Party settings, and share a separate invitation with their guests that can't change anything. Both links stop working the day after the party.",
+      "Party pages are off at every location until a platform admin switches them on in Companies & Locations. All on leaves them off, because the location's privacy check comes first.",
+      "Allergy notes on every party are now deleted 30 days after it, and can't be brought back. The first time this version runs it deletes the notes of all parties that finished more than 30 days ago. Nothing else on a party is deleted.",
+      "Write allergies in the allergies box, not in a party's general notes, which are not cleaned up.",
+      "AI agents can now see that a party has allergies, but not what they are. They can still add to or replace them, and can make and turn off parent page links.",
+      "Fixed: on pages with a list of sections, such as Party settings, filling in a box could jump back to the first section.",
+      "Dashboard widgets have a new look: the clock, buttons, live capture, text, What's on today, laser game status and Now playing. Your dashboards keep their layout and settings.",
+      "Fixed: the dashboard clock could be an hour behind in summer. It now always shows the time at the venue.",
+      "Announcements have a Show on customer screens switch, off to start with. A kiosk's Announcements widget shows the ones with it on, for the location chosen in the widget's settings.",
+      "What's on today has a Staff-only screen: show names switch for kiosk screens customers can't see. It adds the child's first name, never their surname, age or who booked, and is off to start with.",
+      "Fixed: after a restart, a kiosk's dashboard could refuse music, soundboard, note and checklist buttons, and leave out live capture from another kiosk, until it was restarted again. This needs kiosk client 1.0.56 or later, and so do names and allergies on kiosk screens.",
+      "A kiosk can ask staff to sign in before it shows anything: they choose their name and type their clock-in PIN. It signs them out when it isn't used for a while. Turn it on under Sign-in in the kiosk's settings; it's off to start with, and other kiosks don't change. This needs kiosk client 1.0.56 or later.",
+      "Staff can also sign in on a kiosk by scanning a QR code with their phone. Turn on QR code for screens customers can reach, so no names are listed there, and for screens with no touchscreen or mouse.",
+      "A kiosk screen staff sign in on can show some widgets before that. Set the screen to Show chosen widgets, then choose which under On kiosks with sign-in in the dashboard's designer. They are only to look at unless you turn on Can be used before sign-in.",
+      "On a kiosk screen with sign-in, children's names and staff announcements only show while somebody is signed in.",
+      "A kiosk's Sign-in settings show who is signed in now, with a Sign out button, and who did what there in the last 90 days. A checklist task ticked on the kiosk is recorded with the name of whoever is signed in.",
+      "AI agents can turn kiosk sign-in on and off, choose the ways to sign in and which screens ask for it, and which widgets show before that."
+    ]
+  },
+  {
+    "version": "1.5.4",
+    "releaseDate": "2026-12-28",
+    "summary": "Lanyard can set party rooms for you, bring in more from Just Step Online, including how full each session is, and show Admins what happened on a kiosk. Live cameras are more reliable too.",
+    "details": [
+      "Fixed: for a few minutes after a kiosk restarted, its live camera could keep dropping back to \"Starting camera…\".",
+      "Fixed: a live camera could sometimes fail to start, or be replaced by \"The kiosk's camera didn't respond\" just after you switched to another camera.",
+      "Fixed: changing camera while another was still starting or stopping could leave the wrong picture, a black screen or an error over the new one. A camera that doesn't respond now says so sooner.",
+      "Fixed: if Just Step Online changes its booking report or sends one too long to read in full, the import now fails and raises an alert. Before, it could say No changes or cancel parties that were still booked.",
+      "Fixed: a party with two or more food lines in Just Step Online could be imported with the wrong contact, child and party type.",
+      "Admins can have Lanyard choose the room for each party. The rules are set for each location under Party rooms on the Booking import page, and are off until you switch them on.",
+      "A rule matches words in the party type, or any private hire, and gives those parties a room or the whole venue. You choose which rooms to try first, and whether a party has its room the whole time or only for part of it.",
+      "Choose whether the rules are for new bookings only or for parties already booked too, and see what would change before saving. A room somebody chose is kept, unless a rule gives the party the whole venue: that party can't be put in a room.",
+      "Party day's room warnings count from when the next party needs its room, not from when it arrives. A party that plays laser tag first no longer sets them off early.",
+      "The diary says when a party has no free room, and shows a party that has the whole venue across every room.",
+      "Admins can choose what else comes in from Just Step Online, under What to bring in on the Booking import page: private hires, hot or cold food, requests typed on bookings and the parent's email. All of it is off until you switch it on.",
+      "A request typed on a booking shows on the party's page to Admins and Managers, as unread until somebody marks it as read. It's deleted 30 days after the party.",
+      "Admins can also bring in how many people have booked tickets for each session in Just Step Online, as totals without names. They show above the day's parties, with how many places are left online, and past sessions can be brought in too.",
+      "If a lot of upcoming parties go missing from Just Step Online at once, the import no longer cancels them. It raises an alert so you can check.",
+      "Booking import is split into sections in the new look: Just Step Online, What to bring in, Party rooms and Import runs.",
+      "AI agents acting for an Admin can look up, preview and change the room rules, and choose what comes in from Just Step Online. For Admins and Managers they can also see how full booked sessions are.",
+      "Kiosks now keep about 14 days of their log on their own disk, so it's still there after a restart or crash. Admins can have their AI agent search it by time, or for errors only.",
+      "Fixed: changing the game mode or length on the laser control box did nothing in Lanyard until the game's clock started. The Laser game status widget now shows both under Next game, and a game's time left says how long the game is. This needs kiosk client 1.0.57 or later.",
+      "Kiosks that read the laser tag system now record every game by themselves and keep it for about 14 days. Admins can have their AI agent look through a game's packets, including the ones Lanyard doesn't recognise.",
+      "Admins can have their AI agent say what happened to a kiosk around a given time, for the last 90 days: restarts, lost connections, updates, camera drops, screen changes and laser games.",
+      "A kiosk's page has three new sections for Admins: Timeline shows what happened to it each day, Logs searches its log, and Laser games shows what the laser tag system sent in each game. They replace the Diagnostics window, except in the classic look."
+    ]
+  },
+  {
+    "version": "1.5.5",
+    "releaseDate": "2026-12-28",
+    "summary": "Set holiday opening hours once and Lanyard switches to them for you. Kiosks can test their own equipment every night, and Insights shows people booked into sessions, when parties were booked, and online ticket takings.",
+    "details": [
+      "Admins can have a kiosk test itself every night, after its scheduled restart or at a set time. It's off for every kiosk until you turn it on under Self-test on the kiosk's page.",
+      "Choose what to test: speakers, lights, laser tag, shows, screens and cameras. The beep and the light flash each have their own tick.",
+      "A nightly test waits up to an hour if a game, announcement or music is on or the kiosk is offline, then skips that night and says why.",
+      "If a nightly test finds a problem you get one alert, which clears when the kiosk next passes.",
+      "Test now asks what to test, instead of always testing everything and beeping. It can check cameras too.",
+      "At night the laser tag test checks the network card but doesn't look for game messages, because the laser tag box may be switched off.",
+      "AI agents acting for an Admin can choose what to test and set up the nightly test.",
+      "Self-tests need kiosk client 1.0.58 or later.",
+      "Insights counts the people booked online into sessions such as open play, where Booking import brings them in. Choose Booked into sessions in Typical week to see them hour by hour. The CSV has them too, and AI agents can read them.",
+      "Insights has four new cards in the new look: party bookings made each week, how far ahead parties are booked, online ticket takings each week, and how full sessions were. They're for Admins and Managers and show totals only, and AI agents can read them.",
+      "Takings are what was paid online, without walk-ins or refunds. To add them to sessions already brought in, an Admin can press Bring in past sessions again on Booking import.",
+      "Fixed: when a camera's kiosk lost power, its last picture could stay on screen for over a minute. It now goes within about 15 seconds.",
+      "Fixed: changing from a camera whose kiosk has gone offline could wait up to a minute before starting the new one, and a camera that dropped soon after starting could say it didn't respond instead of trying again.",
+      "Each location can have two weeks of opening hours: Term time and Holidays. Admins set both from Opening hours on the Companies & locations page.",
+      "Lanyard uses the holiday hours on the school and bank holidays in the location's Holidays list, and goes back to term time after the last day. With no holiday hours set, holidays use the term time week.",
+      "Fixed: a day marked closed in the Holidays list now counts as closed everywhere. Before, kiosk alerts, screens that show opening hours, scheduled announcements and automation still followed the usual week.",
+      "On a day marked closed, screens that show today's opening hours say Closed today, and no announcement schedule plays, not even one at a set time.",
+      "AI agents acting for an Admin can look up and change both weeks of opening hours."
+    ]
+  },
+  {
+    "version": "1.5.6",
+    "releaseDate": "2026-12-29",
+    "summary": "Parties and sessions each have their own page under Bookings, and live cameras come back sooner after a power cut.",
+    "details": [
+      "New: Parties in the menu is now called Bookings. For Managers and Admins it has Parties, Sessions, Printouts and Settings.",
+      "New: Sessions shows how many people are booked into each session, for a day or a week, and which ones are full. It's in the menu when booked sessions is switched on.",
+      "Changed: Parties shows only parties. A link there says how many people are booked into sessions, and opens Sessions.",
+      "Changed: for Managers and Admins, Party day is now a button on today's Parties page. On a phone it's in the menu with three dots. Search still finds it, and phone tabs you've chosen stay as they are.",
+      "Changed: Booking import and Party settings are now under Settings in Bookings. A Manager's Settings opens Party settings.",
+      "Fixed: a long session name had a big gap between its lines.",
+      "Fixed: when a network blocked a live camera's video, the picture stayed black or went on starting for ever. The screen now says the camera is on but its picture can't get through the network. The Clients page and signed-in dashboards also show Try again.",
+      "Fixed: when a camera's kiosk lost power, the picture could take over a minute to come back once the kiosk was on again. It now usually takes about 20 seconds.",
+      "Fixed: a live camera's sound could keep playing behind an error message.",
+      "Fixed: a live camera that dropped just as it started could show a black picture marked as live for up to a minute."
+    ]
+  },
+  {
+    "version": "1.5.7",
+    "releaseDate": "2026-12-29",
+    "summary": "The section or tab you have open is now in the page's address, so you can share it and go back through them.",
+    "details": [
+      "Changed: choosing a section or tab now puts it in the address. The browser's Back and Forward buttons move between the ones you've opened, and refreshing the page keeps your place.",
+      "Copy the address to send somebody straight to that section. They still need access to the page.",
+      "This works in a kiosk's settings, Booking import, Party settings, a person's page, the training dashboard, My shifts, Time off requests, Operations alerts and Help.",
+      "Removed: the line under the comment box in Send feedback. Feedback still includes your name and the page you're on."
+    ]
+  },
+  {
+    "version": "1.5.8",
+    "releaseDate": "2026-12-30",
+    "summary": "You can set how many children each party room holds, and automatic rooms take it into account.",
+    "details": [
+      "New: each room in Party settings has Holds up to (children). Leave it blank for no limit. Nothing changes until you enter a number.",
+      "Automatic party rooms never put a party in a room that's too small. A party that only fits one room gets it first, and when two parties with the same rule want the same room, the one with the most children gets it.",
+      "Before the day, a bigger party booked later can move a smaller one to another room. A room somebody chose is never changed because of size.",
+      "If changing a room's number would move parties already booked, you see which ones and can cancel.",
+      "Need a room and the diary say when a party is too big for a room. When you choose a room yourself, a room that's too small shows how many it holds, and you can still choose it.",
+      "AI agents can look up and set how many children a room holds, and see which parties would move first."
     ]
   }
 ]

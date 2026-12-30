@@ -11,13 +11,17 @@ namespace Lanyard.Application.Services;
 public class DmxFixtureService(
     IDbContextFactory<ApplicationDbContext> factory,
     ILogger<DmxFixtureService> logger,
-    ISecurityService securityService) : IDmxFixtureService
+    ISecurityService securityService,
+    IDmxService dmxService) : IDmxFixtureService
 {
     public const int UniverseSize = 512;
 
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
     private readonly ILogger<DmxFixtureService> _logger = logger;
     private readonly ISecurityService _securityService = securityService;
+
+    // Told after any patch change, so the grand master/blackout act on the right channels.
+    private readonly IDmxService _dmxService = dmxService;
 
     public async Task<Result<IEnumerable<DmxFixture>>> GetFixturesForClientAsync(Guid clientId)
     {
@@ -27,6 +31,7 @@ public class DmxFixtureService(
 
             List<DmxFixture> fixtures = await context.DmxFixtures
                 .AsNoTracking()
+                .TagWith("Active fixtures patched on one kiosk with their modes and channels, for the DMX desk")
                 .TagWithCallSite()
                 .Include(f => f.FixtureMode)
                     .ThenInclude(m => m!.Definition)
@@ -106,6 +111,8 @@ public class DmxFixtureService(
 
             newFixture.FixtureMode = mode;
 
+            await _dmxService.RefreshPatchAsync(clientId);
+
             return Result<DmxFixture>.Ok(newFixture);
         }
         catch (Exception ex)
@@ -134,6 +141,7 @@ public class DmxFixtureService(
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync();
 
             DmxFixture? existingFixture = await context.DmxFixtures
+                .TagWith("Active fixture by id, loaded to edit its name and patch")
                 .TagWithCallSite()
                 .Where(f => f.Id == fixtureId && f.IsActive)
                 .FirstOrDefaultAsync();
@@ -181,6 +189,8 @@ public class DmxFixtureService(
 
             await context.SaveChangesAsync();
 
+            await _dmxService.RefreshPatchAsync(existingFixture.ClientId);
+
             return Result<bool>.Ok(true);
         }
         catch (Exception ex)
@@ -197,6 +207,7 @@ public class DmxFixtureService(
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync();
 
             DmxFixture? fixture = await context.DmxFixtures
+                .TagWith("Active fixture by id, loaded to delete it")
                 .TagWithCallSite()
                 .Where(f => f.Id == fixtureId && f.IsActive)
                 .FirstOrDefaultAsync();
@@ -209,6 +220,8 @@ public class DmxFixtureService(
             fixture.IsActive = false;
 
             await context.SaveChangesAsync();
+
+            await _dmxService.RefreshPatchAsync(fixture.ClientId);
 
             return Result<bool>.Ok(true);
         }
@@ -241,6 +254,7 @@ public class DmxFixtureService(
     private static Task<DmxFixtureMode?> FindModeAsync(ApplicationDbContext context, Guid fixtureModeId) =>
         context.DmxFixtureModes
             .AsNoTracking()
+            .TagWith("Fixture mode with its definition and channels, to validate a fixture patch")
             .TagWithCallSite()
             .Include(m => m.Definition)
             .Include(m => m.Channels)
@@ -284,6 +298,7 @@ public class DmxFixtureService(
 
         List<OverlapCandidate> candidates = await context.DmxFixtures
             .AsNoTracking()
+            .TagWith("Active fixtures on a kiosk whose channels overlap a range, for patch overlap warnings")
             .TagWithCallSite()
             .Where(f => f.ClientId == clientId && f.IsActive && f.Id != excludeFixtureId)
             .Where(f => f.StartChannel <= lastChannel && f.StartChannel + f.FixtureMode!.ChannelCount - 1 >= startChannel)

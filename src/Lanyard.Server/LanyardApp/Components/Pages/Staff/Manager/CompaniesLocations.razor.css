@@ -1,0 +1,6 @@
+/* Preview look: the company, its locations and features, then who works where, one under another. */
+.companies-new {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+}

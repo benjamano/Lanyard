@@ -915,6 +915,141 @@ public class CourseAssignmentServiceTests
     }
 
     [TestMethod]
+    public async Task GetReachedSectionIdsAsync_ReturnsEachSectionTheOwnerHasOpened()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        CourseAssignmentService service = GetService(options);
+        Course course = await SeedCourseAsync(options);
+        UserProfile user = await SeedUserAsync(options);
+        CourseAssignment assignment = await SeedAssignmentAsync(options, course.Id, user.Id);
+
+        Guid first = Guid.NewGuid();
+        Guid second = Guid.NewGuid();
+        Guid third = Guid.NewGuid();
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.CourseSections.AddRange(
+                new CourseSection { Id = first, CourseId = course.Id, Title = "One", SortOrder = 0, IsActive = true },
+                new CourseSection { Id = second, CourseId = course.Id, Title = "Two", SortOrder = 1, IsActive = true },
+                new CourseSection { Id = third, CourseId = course.Id, Title = "Three", SortOrder = 2, IsActive = true });
+            await ctx.SaveChangesAsync();
+        }
+
+        DateTime start = new(2026, 1, 1, 9, 0, 0, DateTimeKind.Utc);
+        await service.RecordSectionTransitionAsync(assignment.Id, user.Id, null, first, start);
+        await service.RecordSectionTransitionAsync(assignment.Id, user.Id, first, second, start.AddMinutes(2));
+
+        Result<List<Guid>> result = await service.GetReachedSectionIdsAsync(assignment.Id, user.Id);
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+        CollectionAssert.AreEquivalent(new[] { first, second }, result.Data);
+    }
+
+    [TestMethod]
+    public async Task RecordSectionTransitionAsync_ComingBackToASectionNeverLeft_StartsItsClockAgain()
+    {
+        // Opened on Monday evening, tab closed, picked up on Tuesday morning and read for four
+        // minutes: four minutes of reading, not sixteen hours.
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        CourseAssignmentService service = GetService(options);
+        Course course = await SeedCourseAsync(options);
+        UserProfile user = await SeedUserAsync(options);
+        CourseAssignment assignment = await SeedAssignmentAsync(options, course.Id, user.Id);
+
+        Guid sectionId = Guid.NewGuid();
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.CourseSections.Add(new CourseSection { Id = sectionId, CourseId = course.Id, Title = "Only Section", SortOrder = 0, IsActive = true });
+            await ctx.SaveChangesAsync();
+        }
+
+        DateTime monday = new(2026, 1, 5, 17, 0, 0, DateTimeKind.Utc);
+        DateTime tuesday = new(2026, 1, 6, 9, 0, 0, DateTimeKind.Utc);
+
+        await service.RecordSectionTransitionAsync(assignment.Id, user.Id, null, sectionId, monday);
+        await service.RecordSectionTransitionAsync(assignment.Id, user.Id, null, sectionId, tuesday);
+        await service.RecordSectionTransitionAsync(assignment.Id, user.Id, sectionId, null, tuesday.AddMinutes(4));
+
+        Result<List<AssignmentSectionTiming>> timings = await service.GetSectionTimingsForAssignmentAsync(assignment.Id);
+
+        Assert.IsTrue(timings.IsSuccess, timings.Error);
+        Assert.AreEqual(4, timings.Data!.Single().DurationMinutes);
+    }
+
+    [TestMethod]
+    public async Task RecordSectionTransitionAsync_OnAFinishedCourse_RecordsNothing()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        CourseAssignmentService service = GetService(options);
+        Course course = await SeedCourseAsync(options);
+        UserProfile user = await SeedUserAsync(options);
+        CourseAssignment assignment = await SeedAssignmentAsync(options, course.Id, user.Id);
+
+        Guid sectionId = Guid.NewGuid();
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.CourseSections.Add(new CourseSection { Id = sectionId, CourseId = course.Id, Title = "Added Later", SortOrder = 0, IsActive = true });
+            CourseAssignment stored = await ctx.CourseAssignments.SingleAsync(x => x.Id == assignment.Id);
+            stored.CompletedDate = new DateTime(2026, 3, 1, 9, 0, 0, DateTimeKind.Utc);
+            await ctx.SaveChangesAsync();
+        }
+
+        Result<bool> result = await service.RecordSectionTransitionAsync(assignment.Id, user.Id, null, sectionId, new DateTime(2026, 6, 1, 9, 0, 0, DateTimeKind.Utc));
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+        await using ApplicationDbContext verifyCtx = new(options);
+        Assert.AreEqual(0, await verifyCtx.CourseSectionProgresses.CountAsync(x => x.AssignmentId == assignment.Id));
+    }
+
+    [TestMethod]
+    public async Task GetCourseTimingSummaryAsync_AveragesTheTimeInSections_NotStartToFinish()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        CourseAssignmentService service = GetService(options);
+        Course course = await SeedCourseAsync(options);
+
+        Guid sectionId = Guid.NewGuid();
+        Guid assignmentId = Guid.NewGuid();
+        DateTime started = new(2026, 1, 1, 9, 0, 0, DateTimeKind.Utc);
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.CourseSections.Add(new CourseSection { Id = sectionId, CourseId = course.Id, Title = "Only Section", SortOrder = 0, IsActive = true });
+            // Started one day, finished the next, with eight minutes in the section.
+            ctx.CourseAssignments.Add(new CourseAssignment
+            {
+                Id = assignmentId, CourseId = course.Id, UserId = "someone", AssignedDate = started,
+                StartedDate = started, CompletedDate = started.AddDays(1), IsActive = true
+            });
+            ctx.CourseSectionProgresses.Add(new CourseSectionProgress
+            {
+                Id = Guid.NewGuid(), AssignmentId = assignmentId, SectionId = sectionId,
+                EnteredDate = started, LeftDate = started.AddMinutes(8)
+            });
+            await ctx.SaveChangesAsync();
+        }
+
+        Result<CourseTimingSummary> result = await service.GetCourseTimingSummaryAsync(course.Id, AdminScope);
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+        Assert.AreEqual(8, result.Data!.AverageTotalMinutes);
+    }
+
+    [TestMethod]
+    public async Task GetReachedSectionIdsAsync_RefusesSomeoneElsesAssignment()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        CourseAssignmentService service = GetService(options);
+        Course course = await SeedCourseAsync(options);
+        UserProfile user = await SeedUserAsync(options);
+        CourseAssignment assignment = await SeedAssignmentAsync(options, course.Id, user.Id);
+
+        Result<List<Guid>> result = await service.GetReachedSectionIdsAsync(assignment.Id, "someone-else");
+
+        Assert.IsFalse(result.IsSuccess);
+    }
+
+    [TestMethod]
     public async Task RecordSectionTransitionAsync_RevisitingSectionAfterQuiz_DoesNotExtendItsRecordedDuration()
     {
         // Reproduces the reported bug: a learner reads the last section, moves into the

@@ -6,15 +6,17 @@
         <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Chat</FluentText>
         <div class="inbox-header-actions">
             <HelpButton AreaKey="@HelpRegistry.Chat" Compact="true" />
-            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.ChatAdd())" OnClick="() => OnNew.InvokeAsync()">New</FluentButton>
+            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.ChatAdd())" OnClick="() => OnNew.InvokeAsync()">New message</FluentButton>
         </div>
     </div>
 
     @if (Items is null)
     {
-        <FluentStack HorizontalAlignment="HorizontalAlignment.Center" Style="padding: 24px;">
-            <FluentSpinner />
-        </FluentStack>
+        <LyLoading Leading="true" Count="6">
+            <FluentStack HorizontalAlignment="HorizontalAlignment.Center" Style="padding: 24px;">
+                <FluentSpinner />
+            </FluentStack>
+        </LyLoading>
     }
     else if (Items.Count == 0)
     {
@@ -42,11 +44,15 @@
             </div>
         }
 
-        <ul class="inbox-list">
+        <ul class="inbox-list" data-ly-flow>
             @foreach (ChatInboxItem item in Items)
             {
-                <li>
-                    <a href="@($"/chat/{item.ConversationId}")" class="inbox-item @(item.ConversationId == SelectedId ? "is-selected" : string.Empty) @(item.UnreadCount > 0 ? "is-unread" : string.Empty)">
+                // The open conversation is being read: it's marked read a moment after a message
+                // arrives, so it never shows as unread in the meantime.
+                bool unread = item.UnreadCount > 0 && item.ConversationId != SelectedId;
+
+                <li @key="item.ConversationId">
+                    <a href="@($"/chat/{item.ConversationId}")" class="inbox-item @(item.ConversationId == SelectedId ? "is-selected" : string.Empty) @(unread ? "is-unread" : string.Empty)">
                         <span class="inbox-avatar @(item.Kind != ChatConversationKind.Direct ? "is-group" : string.Empty) @(IsChannel(item) ? "is-channel" : string.Empty)" aria-hidden="true">
                             @if (IsChannel(item))
                             {
@@ -72,9 +78,9 @@
                                 {
                                     <FluentIcon Value="@(new Icons.Regular.Size16.AlertOff())" Color="Color.Custom" CustomColor="var(--colorNeutralForeground3)" Title="Muted" />
                                 }
-                                @if (item.UnreadCount > 0)
+                                @if (unread)
                                 {
-                                    <span class="inbox-count" aria-label="@($"{item.UnreadCount} unread")">@(item.UnreadCount > 99 ? "99+" : item.UnreadCount.ToString())</span>
+                                    <span class="inbox-count" aria-label="@($"{item.UnreadCount} unread")"><LyRoll>@(item.UnreadCount > 99 ? "99+" : item.UnreadCount.ToString())</LyRoll></span>
                                 }
                             </span>
                         </span>

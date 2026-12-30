@@ -6,15 +6,15 @@
     <TitleTemplate>
         <FluentStack VerticalAlignment="VerticalAlignment.Center">
             <FluentIcon Margin="@Margin.End2" Value="@(new Icons.Regular.Size24.Briefcase())" />
-            <FluentText As="@TextTag.H3">@(Position is null ? "New Position" : "Edit Position")</FluentText>
+            <FluentText As="@TextTag.H3">@(Position is null ? "New position" : "Edit position")</FluentText>
         </FluentStack>
     </TitleTemplate>
     <ChildContent>
         <div class="position-dialog">
-            <EditForm EditContext="@_editContext" OnValidSubmit="HandleSaveAsync">
+            <EditForm id="staff-position-form" EditContext="@_editContext" OnValidSubmit="HandleSaveAsync">
                 <DataAnnotationsValidator />
                 <FluentStack Orientation="Orientation.Vertical" VerticalGap="12">
-                    <FluentTextInput @bind-Value="model.Name" Label="Name" Required="true" Width="100%"
+                    <FluentTextInput @bind-Value="model.Name" Label="Name" Width="100%"
                                      Message="@_editContext.GetValidationMessage(() => model.Name)"
                                      MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
                     <FluentTextInput @bind-Value="model.Description" Label="Description" Width="100%" />
@@ -33,19 +33,16 @@
                             }
                         </div>
                     </div>
-
-                    <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="6" Margin="@Margin.Top2">
-                        <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Primary" Disabled="@isSaving">
-                            @(isSaving ? "Saving..." : (Position is null ? "Create" : "Save"))
-                        </FluentButton>
-                        <FluentButton Appearance="ButtonAppearance.Default" OnClick="@CancelAsync" Disabled="@isSaving">
-                            Cancel
-                        </FluentButton>
-                    </FluentStack>
                 </FluentStack>
             </EditForm>
         </div>
     </ChildContent>
+    <ActionTemplate>
+        <FluentButton Type="ButtonType.Submit" form="staff-position-form" Appearance="ButtonAppearance.Primary" Disabled="@isSaving">
+            @(isSaving ? "Saving..." : "Save")
+        </FluentButton>
+        <FluentButton OnClick="@CancelAsync" Disabled="@isSaving">Cancel</FluentButton>
+    </ActionTemplate>
 </FluentDialogBody>
 
 @code {
@@ -96,7 +93,7 @@
         if (!scopeResult.IsSuccess || scopeResult.Data is null)
         {
             isSaving = false;
-            _toastService.ShowError($"Failed to resolve your location: {scopeResult.Error}");
+            _toastService.ShowError($"Couldn't resolve your location: {scopeResult.Error}");
             return;
         }
 
@@ -117,11 +114,11 @@
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to save position: {result.Error}");
+            _toastService.ShowError($"Couldn't save position: {result.Error}");
             return;
         }
 
-        _toastService.ShowSuccess(Position is null ? "Position created." : "Position saved.");
+        _toastService.ShowSuccess(Position is null ? "Position added." : "Position saved.");
         await Dialog.CloseAsync(true);
     }
 

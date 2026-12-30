@@ -1,3 +1,4 @@
+using Lanyard.Application.Services.LaserGuns;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.DTO;
@@ -25,6 +26,7 @@ public class LastGameWinnerBindingSource(ISystemDbContextFactory factory) : IPro
 
             GameResult? game = await GameBindingScope.GamesToday(ctx, context)
                 .AsNoTracking()
+                .TagWith("Latest game played today with its player scores, for the last game winner text")
                 .TagWithCallSite()
                 .Include(g => g.PlayerScores)
                 .OrderByDescending(g => g.PlayedAtUtc)
@@ -35,7 +37,9 @@ public class LastGameWinnerBindingSource(ISystemDbContextFactory factory) : IPro
                 return Result<string?>.Ok(null);
             }
 
-            return Result<string?>.Ok(DescribeWinner(game.PlayerScores));
+            (await GunNameLookup.LoadAsync(ctx, [game.ClientId], cancellationToken)).Fill(game.ClientId, game.PlayerScores);
+
+            return Result<string?>.Ok(DescribeWinner(game.PlayerScores, GameResultService.IsSoloGame(game.GameMode, game.PlayerScores.Select(s => s.Team))));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -43,9 +47,11 @@ public class LastGameWinnerBindingSource(ISystemDbContextFactory factory) : IPro
         }
     }
 
-    public static string DescribeWinner(IReadOnlyCollection<GameResultPlayerScore> scores)
+    // In a solo game the box still tags every gun with a team, so team totals are skipped and the
+    // top gun wins.
+    public static string DescribeWinner(IReadOnlyCollection<GameResultPlayerScore> scores, bool isSolo = false)
     {
-        List<(Team Team, int Total)> teams = [.. scores
+        List<(Team Team, int Total)> teams = isSolo ? [] : [.. scores
             .Where(s => s.Team.HasValue)
             .GroupBy(s => s.Team!.Value)
             .Select(g => (g.Key, g.Sum(s => s.Score)))

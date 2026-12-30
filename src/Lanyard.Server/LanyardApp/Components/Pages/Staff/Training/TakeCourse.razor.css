@@ -1,0 +1,41 @@
+/* New look only: the classic course page is a FluentCard and has no scoped styles. */
+.course-page {
+    max-width: 980px;
+}
+
+.course-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: inherit;
+    text-decoration: none;
+}
+
+.course-back:hover {
+    color: var(--ly-text);
+}
+
+.course-done-summary {
+    margin: 0 0 16px;
+    color: var(--ly-text-2);
+}
+
+.course-done-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+@media (max-width: 767.98px) {
+    /* The due date has a line of its own: beside the name, a long one left it hanging off the end
+       of the last line. */
+    .course-page ::deep .ly-page-title-aside {
+        display: flex;
+        margin: 10px 0 0;
+    }
+
+    .course-done-actions ::deep .ly-btn {
+        flex: 1 1 100%;
+        min-height: 44px;
+    }
+}

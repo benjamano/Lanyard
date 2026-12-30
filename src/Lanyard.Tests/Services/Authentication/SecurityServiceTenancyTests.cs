@@ -213,7 +213,7 @@ public class SecurityServiceTenancyTests
         await f.UserManager.SetTwoFactorEnabledAsync(tracked, true);
 
         stale.FirstName = "Renamed";
-        await service.UpdateUserProfileAsync(stale);
+        Assert.IsTrue((await service.UpdateUserProfileAsync(stale)).IsSuccess);
 
         await using ApplicationDbContext ctx = new(f.Options);
         UserProfile saved = await ctx.Users.AsNoTracking().SingleAsync(x => x.Id == f.CallerB.Id);
@@ -224,13 +224,52 @@ public class SecurityServiceTenancyTests
         Assert.AreEqual(tracked.SecurityStamp, saved.SecurityStamp);
     }
 
+    // Sign-in by email and password reset find people by the normalised address.
+    [TestMethod]
+    public async Task ChangingTheEmailAddress_UpdatesTheOneSignInLooksUp()
+    {
+        Fixture f = await SeedAsync();
+        SecurityService service = ServiceFor(f);
+
+        UserProfile mine = (await service.GetCurrentUserProfileAsync()).Data!;
+        mine.Email = "new.address@example.com";
+
+        Assert.IsTrue((await service.UpdateUserProfileAsync(mine)).IsSuccess);
+
+        await using ApplicationDbContext ctx = new(f.Options);
+        UserProfile saved = await ctx.Users.AsNoTracking().SingleAsync(x => x.Id == f.CallerB.Id);
+
+        Assert.AreEqual("new.address@example.com", saved.Email);
+        Assert.AreEqual("NEW.ADDRESS@EXAMPLE.COM", saved.NormalizedEmail);
+    }
+
+    [TestMethod]
+    public async Task ADemoLoginAccount_IsNotChanged_AndTheSaveSaysSo()
+    {
+        Fixture f = await SeedAsync();
+        SecurityService service = ServiceFor(f);
+
+        UserProfile demo = new() { Id = DemoAccounts.StaffUserId, UserName = "demostaff", FirstName = "Sam", LastName = "Demo" };
+        Assert.IsTrue((await f.UserManager.CreateAsync(demo, "Original-Pw1")).Succeeded);
+
+        Result<bool> update = await service.UpdateUserProfileAsync(new UserProfile { Id = demo.Id, UserName = "demostaff", FirstName = "Changed", LastName = "Demo" });
+
+        Assert.IsFalse(update.IsSuccess);
+        StringAssert.Contains(update.Error, "demo");
+
+        await using ApplicationDbContext ctx = new(f.Options);
+        Assert.AreEqual("Sam", (await ctx.Users.AsNoTracking().SingleAsync(x => x.Id == demo.Id)).FirstName);
+    }
+
     [TestMethod]
     public async Task AnotherCompanysUser_CannotBeEditedDeletedOrUnlocked()
     {
         Fixture f = await SeedAsync();
         SecurityService service = ServiceFor(f);
 
-        await service.UpdateUserProfileAsync(new UserProfile { Id = f.AdminA.Id, UserName = "admina", FirstName = "Hacked", LastName = "Admin" });
+        Result<bool> update = await service.UpdateUserProfileAsync(new UserProfile { Id = f.AdminA.Id, UserName = "admina", FirstName = "Hacked", LastName = "Admin" });
+        Assert.IsFalse(update.IsSuccess, "A refused save must say so, not look like it worked.");
+        Assert.IsFalse(string.IsNullOrWhiteSpace(update.Error));
         Assert.IsFalse((await service.DeleteUserAsync(f.AdminA.Id)).IsSuccess);
         Assert.IsFalse((await service.UnlockUserAsync(f.AdminA.Id)).IsSuccess);
 

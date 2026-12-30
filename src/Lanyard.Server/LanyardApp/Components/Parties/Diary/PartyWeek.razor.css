@@ -1,0 +1,60 @@
+.pw {
+    width: 100%;
+    border: 1px solid var(--ly-border);
+    border-collapse: separate;
+    border-spacing: 0;
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    font-variant-numeric: tabular-nums;
+    table-layout: fixed;
+}
+
+.pw th { padding: 12px 10px; font-weight: 600; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.pw thead a { color: inherit; font-weight: 500; text-decoration: none; }
+.pw thead a:hover { text-decoration: underline; }
+.pw thead b { font-family: var(--ly-font-display); font-size: 22px; font-weight: 620; }
+.pw thead span { display: block; font-size: 12.5px; font-weight: 450; color: var(--ly-text-3); }
+.pw .is-today a { color: var(--ly-accent-text); }
+.pw tr > :first-child { width: 120px; }
+.pw tbody > tr > * { border-top: 1px solid var(--ly-border-subtle); }
+.pw tbody td { height: 72px; padding: 8px 6px; border-left: 1px solid var(--ly-border-subtle); vertical-align: top; }
+.pw .is-loose th { color: var(--ly-warning); }
+
+.pw-item {
+    display: block;
+    padding: 3px 6px;
+    border-radius: 5px;
+    color: var(--ly-text);
+    font-size: var(--ly-text-sm);
+    font-weight: 540;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+
+.pw-item:hover { background: var(--ly-hover); text-decoration: none; }
+.pw-item time { margin-right: 3px; font-weight: 450; color: var(--ly-text-3); }
+.pw-item.is-provisional { color: var(--ly-text-3); font-style: italic; }
+.pw-item.is-cancelled { color: var(--ly-text-3); text-decoration: line-through; }
+.pw-item ::deep .pw-warning { color: var(--ly-warning); vertical-align: -1px; }
+
+.pw-phone { display: none; }
+
+@media (max-width: 767.98px) {
+    .pw { display: none; }
+    .pw-phone { display: block; font-variant-numeric: tabular-nums; }
+
+    .pw-phone section {
+        display: grid;
+        grid-template-columns: 52px minmax(0, 1fr);
+        gap: 8px;
+        padding: 12px 0;
+        border-bottom: 1px solid var(--ly-border);
+    }
+
+    .pw-day { min-height: 44px; color: inherit; text-align: center; text-decoration: none; }
+    .pw-day b { display: block; font-family: var(--ly-font-display); font-size: 24px; font-weight: 620; line-height: 1.1; }
+    .pw-day.is-today { color: var(--ly-accent-text); }
+    .pw-phone p { margin: 0; padding-top: 4px; color: var(--ly-text-2); }
+    .pw-items { display: grid; grid-template-columns: 1fr 1fr; margin: 4px -6px 0; }
+    .pw-item { padding: 11px 6px; }
+}

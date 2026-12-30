@@ -70,5 +70,70 @@ namespace Lanyard.Tests.Services.VideoStreaming
             Assert.IsTrue(service.ValidatePublisherToken(clientId, first), "Issuing a second token must not invalidate the first.");
             Assert.IsTrue(service.ValidatePublisherToken(clientId, second));
         }
+
+        // A kiosk window keeps its token in its URL across a server restart; the new server must
+        // take it back (same Data Protection keys), for that kiosk only.
+        [TestMethod]
+        public void ViewerToken_StillWorksAfterARestart_ForThatKioskOnly()
+        {
+            Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider keys = new();
+            Lanyard.Tests.Services.Scheduling.TestClock clock = new(DateTime.UtcNow);
+            Guid clientId = Guid.NewGuid();
+
+            string token = new VideoStreamTokenService(keys, clock).IssueViewerToken(clientId);
+            VideoStreamTokenService restarted = new(keys, clock);
+
+            Assert.IsFalse(restarted.ValidateViewerToken(Guid.NewGuid(), token), "Another kiosk can't use it.");
+            Assert.IsTrue(restarted.ValidateViewerToken(clientId, token));
+            Assert.IsTrue(restarted.ValidateViewerToken(clientId, token), "And it slides as before.");
+            Assert.IsFalse(restarted.ValidatePublisherToken(clientId, token));
+            Assert.IsFalse(restarted.ValidateViewerToken(clientId, token[..^2] + "xx"), "A tampered token is refused.");
+            Assert.IsFalse(new VideoStreamTokenService().ValidateViewerToken(clientId, token), "Other keys don't accept it.");
+        }
+
+        [TestMethod]
+        public void ViewerToken_TooOldToComeBackAfterARestart()
+        {
+            Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider keys = new();
+            Lanyard.Tests.Services.Scheduling.TestClock clock = new(DateTime.UtcNow);
+            Guid clientId = Guid.NewGuid();
+
+            string token = new VideoStreamTokenService(keys, clock).IssueViewerToken(clientId);
+            clock.Advance(VideoStreamTokenService.MaxViewerTokenAge + TimeSpan.FromDays(1));
+
+            Assert.IsFalse(new VideoStreamTokenService(keys, clock).ValidateViewerToken(clientId, token));
+        }
+
+        [TestMethod]
+        public void ViewerToken_LeftIdlePastItsLifetime_DoesNotComeBack()
+        {
+            Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider keys = new();
+            Lanyard.Tests.Services.Scheduling.TestClock clock = new(DateTime.UtcNow);
+            VideoStreamTokenService service = new(keys, clock);
+            Guid clientId = Guid.NewGuid();
+
+            string token = service.IssueViewerToken(clientId);
+            clock.Advance(VideoStreamTokenService.ViewerTokenLifetime + TimeSpan.FromHours(1));
+
+            Assert.IsFalse(service.ValidateViewerToken(clientId, token), "Idle past its lifetime on the same server: lapsed, signed or not.");
+            Assert.IsFalse(service.ValidateViewerToken(clientId, token));
+        }
+
+        [TestMethod]
+        public void ViewerToken_UsedWithinADay_KeepsSliding()
+        {
+            Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider keys = new();
+            Lanyard.Tests.Services.Scheduling.TestClock clock = new(DateTime.UtcNow);
+            VideoStreamTokenService service = new(keys, clock);
+            Guid clientId = Guid.NewGuid();
+
+            string token = service.IssueViewerToken(clientId);
+
+            // Idle 23 hours, used, idle another 23: still good, as each use buys another 24 hours.
+            clock.Advance(TimeSpan.FromHours(23));
+            Assert.IsTrue(service.ValidateViewerToken(clientId, token));
+            clock.Advance(TimeSpan.FromHours(23));
+            Assert.IsTrue(service.ValidateViewerToken(clientId, token));
+        }
     }
 }

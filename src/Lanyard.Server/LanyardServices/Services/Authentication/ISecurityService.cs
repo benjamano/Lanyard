@@ -13,7 +13,7 @@ namespace Lanyard.Application.Services.Authentication
         Task<Result<UserProfile>> GetUserByIdAsync(string userId);
         Task<string?> GetCurrentUserName();
         Task<IEnumerable<UserProfile>> GetAllUsersAsync();
-        Task UpdateUserProfileAsync(UserProfile updatedUserProfile);
+        Task<Result<bool>> UpdateUserProfileAsync(UserProfile updatedUserProfile);
         Task<IEnumerable<UserProfile>> GetActiveUsersAsync();
         Task<IEnumerable<UserProfile>> GetActiveUsersInLocationAsync(int locationId);
         Task<Result<UserCreationResult>> CreateUserAsync(UserProfile user, List<int> locationIds,

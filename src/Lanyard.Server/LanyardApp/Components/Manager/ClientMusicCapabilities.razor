@@ -1,10 +1,12 @@
 ﻿@using Lanyard.Application.SignalR
+@using Lanyard.App.Components.Music
+@using Lanyard.Shared.Audio
 @using Lanyard.Shared.DTO
 @using Microsoft.AspNetCore.SignalR
 
 @inject IClientService _clientService
 @inject INotificationService _toastService
-@inject MusicPlayerService _musicPlayerService
+@inject IMusicPlayerService _musicPlayerService
 @inject SignalRProjectionControlHubEvents _signalRProjectionControlHubEvents
 
 @implements IDisposable
@@ -15,10 +17,13 @@
         <FluentStack Orientation="Orientation.Vertical">
             <div>
                 <FluentTextInput Value="@_cacheLimitStr"
-                                 ValueChanged="@(v => { _cacheLimitStr = v; if (int.TryParse(v, out int n)) client!.MusicCacheLimitMb = n; })"
-                                 Label="Music Cache Limit (MB)"
+                                 ValueChanged="@(v => { _cacheLimitStr = v; _cacheLimitError = null; if (int.TryParse(v, out int n)) client!.MusicCacheLimitMb = n; })"
+                                 Label="Music cache limit (MB)"
+                                 Width="100%"
+                                 Message="@_cacheLimitError"
+                                 MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                                 MessageState="MessageState.Error"
                                  TextInputType="TextInputType.Number" />
-                <FluentText Style="display: block; color: var(--neutral-foreground-hint);">Minimum @MinCacheLimitMb MB. A limit that's too low disables local caching, forcing every track to stream over the network.</FluentText>
             </div>
             <div>
                 <FluentSelect TOption="AudioDeviceOption" TValue="string"
@@ -26,18 +31,27 @@
                               OptionText="@(x => x.Label)"
                               OptionValue="@(x => x.Id)"
                               @bind-Value="_selectedAudioDeviceId"
-                              Label="Default Audio Output"
+                              Label="Default audio output"
                               Width="100%" />
                 @if (_selectedAudioDeviceIsMissing)
                 {
                     <FluentText Style="display: block; color: var(--colorPaletteRedForeground1);">
-                        This device isn't connected to the client right now. The client will switch back to it as soon as it's plugged in again.
+                        This device isn't connected to the kiosk right now. The kiosk switches back to it when it's plugged in again.
                     </FluentText>
                 }
-                <FluentText Style="display: block; color: var(--neutral-foreground-hint);">The client checks this every minute and switches Windows back to it, so a TV or projector that reconnects can't take over the sound. The list shows the devices the client reported when it last connected.</FluentText>
+            </div>
+            <div class="client-eq-section" style="margin: 0.75rem 0;">
+                <FluentText Weight="TextWeight.Semibold" Style="display: block;">Equaliser</FluentText>
+                @if (!_eqSupported)
+                {
+                    <FluentText Style="display: block; color: var(--colorPaletteRedForeground1); margin-bottom: 0.5rem;">
+                        This kiosk needs version @MusicEqualiserSettings.MinimumClientVersion or later for the equaliser. It's saved now and applies once the kiosk updates.
+                    </FluentText>
+                }
+                <MusicEqualiserControls @bind-Value="_eqSettings" />
             </div>
             <FluentButton Type="ButtonType.Button" Appearance="ButtonAppearance.Outline" Disabled="!isClientConnected" IconStart="new Icons.Regular.Size20.ArrowDownload()" @onclick="GetCachedSongs">
-                Get Cached Songs
+                Get cached songs
             </FluentButton>
             <FluentButton class="ms-auto me-0" Type="ButtonType.Submit" Appearance="ButtonAppearance.Outline" IconStart="new Icons.Regular.Size20.Save()">
                 Save
@@ -55,6 +69,7 @@
     private Client? client = null;
     private bool isClientConnected = false;
     private string _cacheLimitStr = "500";
+    private string? _cacheLimitError;
 
     private const string NoAudioDeviceId = "";
 
@@ -62,6 +77,9 @@
     private string _selectedAudioDeviceId = NoAudioDeviceId;
 
     private record AudioDeviceOption(string Id, string Name, string Label, bool IsMissing = false);
+
+    private MusicEqualiserSettings _eqSettings = MusicEqualiserSettings.Flat;
+    private bool _eqSupported = true;
 
     private bool _selectedAudioDeviceIsMissing => _audioDeviceOptions.Any(x => x.Id == _selectedAudioDeviceId && x.IsMissing);
 
@@ -83,11 +101,13 @@
         {
             client = result.Data!;
             _cacheLimitStr = client.MusicCacheLimitMb.ToString();
+            _eqSettings = new MusicEqualiserSettings(client.EqBassDb, client.EqMidDb, client.EqTrebleDb);
+            _eqSupported = MusicEqualiserSettings.IsSupportedBy(client.ReportedClientVersion);
             await LoadAudioDeviceOptionsAsync();
         }
         else
         {
-            _toastService.ShowError($"Failed to load client capabilities, {result.Error}");
+            _toastService.ShowError($"Couldn't load the kiosk's music settings: {result.Error}");
         }
 
         Result<bool> connectionResult = await _clientService.IsClientConnectedAsync(ClientId!.Value);
@@ -97,7 +117,7 @@
         }
         else
         {
-            _toastService.ShowError($"Failed to determine if client is connected, {connectionResult.Error}");
+            _toastService.ShowError($"Couldn't check whether the kiosk is connected: {connectionResult.Error}");
         }
     }
 
@@ -113,7 +133,7 @@
         }
         else
         {
-            _toastService.ShowError($"Failed to load client audio devices, {devicesResult.Error}");
+            _toastService.ShowError($"Couldn't load the kiosk's audio devices: {devicesResult.Error}");
         }
 
         // Keep the saved choice selectable while it's unplugged, otherwise saving the tab would silently clear it.
@@ -131,9 +151,12 @@
     {
         if (client == null) return;
 
-        if (client.MusicCacheLimitMb < MinCacheLimitMb)
+        _cacheLimitError = !int.TryParse(_cacheLimitStr, out int cacheLimit) || cacheLimit < MinCacheLimitMb
+            ? $"The music cache limit must be at least {MinCacheLimitMb} MB."
+            : null;
+
+        if (_cacheLimitError is not null)
         {
-            _toastService.ShowError($"Music Cache Limit must be at least {MinCacheLimitMb}MB.");
             return;
         }
 
@@ -144,7 +167,7 @@
 
         if (!freshResult.IsSuccess || freshResult.Data == null)
         {
-            _toastService.ShowError($"Failed to update client capabilities, {freshResult.Error}");
+            _toastService.ShowError($"Couldn't save the music settings: {freshResult.Error}");
             return;
         }
 
@@ -152,6 +175,7 @@
 
         // Compared against what's actually saved, so a save that failed last time is still treated as a change.
         bool audioDeviceChanged = (freshClient.PreferredAudioDeviceId ?? NoAudioDeviceId) != _selectedAudioDeviceId;
+        bool equaliserChanged = new MusicEqualiserSettings(freshClient.EqBassDb, freshClient.EqMidDb, freshClient.EqTrebleDb) != _eqSettings;
         AudioDeviceOption? selectedAudioDevice = _audioDeviceOptions.FirstOrDefault(x => x.Id == _selectedAudioDeviceId);
 
         freshClient.MusicCacheLimitMb = client.MusicCacheLimitMb;
@@ -162,15 +186,44 @@
 
         if (!updateResult.IsSuccess)
         {
-            _toastService.ShowError($"Failed to update client capabilities, {updateResult.Error}");
+            _toastService.ShowError($"Couldn't save the music settings: {updateResult.Error}");
             return;
         }
 
         client = freshClient;
 
+        // The equaliser has its own save, which UpdateClientAsync never overwrites, and is sent live.
+        string? equaliserNote = null;
+
+        if (equaliserChanged)
+        {
+            Result<ClientEqualiserStateDTO> eqResult = await _clientService.SetClientEqualiserAsync(client.Id, _eqSettings);
+
+            if (!eqResult.IsSuccess)
+            {
+                _toastService.ShowError($"Settings saved, but the equaliser couldn't be saved: {eqResult.Error}");
+            }
+            else
+            {
+                _eqSettings = eqResult.Data!.Settings;
+                equaliserNote = eqResult.Data.Status switch
+                {
+                    EqualiserApplyStatus.Applied => " The equaliser is playing on the kiosk now.",
+                    EqualiserApplyStatus.SavedKioskOffline => " The equaliser applies when the kiosk reconnects.",
+                    _ => " The equaliser applies once the kiosk updates."
+                };
+            }
+        }
+
+        if (!audioDeviceChanged && equaliserChanged)
+        {
+            _toastService.ShowSuccess($"Music settings saved.{equaliserNote}");
+            return;
+        }
+
         if (!audioDeviceChanged)
         {
-            _toastService.ShowSuccess("Client capabilities updated, changes will propagate to this client on next restart.");
+            _toastService.ShowSuccess("Music settings saved. They apply when the kiosk next restarts.");
             return;
         }
 
@@ -179,15 +232,15 @@
 
         if (!audioResult.IsSuccess)
         {
-            _toastService.ShowError($"Settings saved, but the audio device couldn't be sent to the client, {audioResult.Error}");
+            _toastService.ShowError($"Settings saved, but the audio device couldn't be sent to the kiosk: {audioResult.Error}");
         }
         else if (audioResult.Data)
         {
-            _toastService.ShowSuccess("Client capabilities updated. The default audio output has been applied on the client.");
+            _toastService.ShowSuccess($"Music settings saved. The kiosk is using the new audio output.{equaliserNote}");
         }
         else
         {
-            _toastService.ShowSuccess("Client capabilities updated. The client is offline, so the default audio output will apply when it next connects.");
+            _toastService.ShowSuccess($"Music settings saved. The kiosk is offline, so the audio output applies when it next connects.{equaliserNote}");
         }
     }
 
@@ -201,19 +254,24 @@
         await _musicPlayerService.GetCachedSongsAsync(ClientId.Value);
     }
 
-    private void HandleReceiveCachedSongs(Result<IEnumerable<CachedSongDTO>> cachedSongsResult)
+    private void HandleReceiveCachedSongs(Guid clientId, Result<IEnumerable<CachedSongDTO>> cachedSongsResult)
     {
+        if (clientId != ClientId)
+        {
+            return;
+        }
+
         if (cachedSongsResult.IsSuccess)
         {
             IEnumerable<CachedSongDTO> cachedSongs = cachedSongsResult.Data!;
 
-            string message = "Cached Songs:\n" + string.Join("\n", cachedSongs.Select(x => $"{x.Name}"));
+            string message = "Cached songs:\n" + string.Join("\n", cachedSongs.Select(x => $"{x.Name}"));
 
             _toastService.ShowInfo(message);
         }
         else
         {
-            _toastService.ShowError($"Failed to receive cached songs, {cachedSongsResult.Error}");
+            _toastService.ShowError($"Couldn't get the cached songs: {cachedSongsResult.Error}");
         }
     }
 

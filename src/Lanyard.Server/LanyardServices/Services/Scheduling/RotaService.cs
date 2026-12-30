@@ -44,6 +44,7 @@ public class RotaService(
 
             Location? location = await ctx.Locations
                 .AsNoTracking()
+                .TagWith("Active location for the rota view")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == locationId && x.IsActive);
 
@@ -63,6 +64,7 @@ public class RotaService(
 
             List<Shift> locationShifts = await ctx.Shifts
                 .AsNoTracking()
+                .TagWith("Shifts at the location in the weeks around the range, for the rota grid")
                 .TagWithCallSite()
                 .Include(x => x.StaffPosition)
                 .Where(x => x.LocationId == locationId
@@ -73,6 +75,7 @@ public class RotaService(
 
             List<string> memberIds = await ctx.UserLocationMemberships
                 .AsNoTracking()
+                .TagWith("Members of the location (not the deleted-user placeholder), for rota rows")
                 .TagWithCallSite()
                 .Where(x => x.LocationId == locationId && x.UserId != ApplicationDbContext.SystemDeletedUserPlaceholderId)
                 .Select(x => x.UserId)
@@ -80,6 +83,7 @@ public class RotaService(
 
             List<UserPosition> memberPositions = await ctx.UserPositions
                 .AsNoTracking()
+                .TagWith("Position assignments of those people, for rota rows and sorting")
                 .TagWithCallSite()
                 .Include(x => x.StaffPosition)
                 .Where(x => memberIds.Contains(x.UserId) && x.StaffPosition!.IsActive && x.StaffPosition.CompanyId == companyId)
@@ -98,6 +102,7 @@ public class RotaService(
 
             List<UserProfile> users = await ctx.Users
                 .AsNoTracking()
+                .TagWith("User profiles of the people shown on the rota")
                 .TagWithCallSite()
                 .Where(x => rowIds.Contains(x.Id))
                 .ToListAsync();
@@ -105,13 +110,14 @@ public class RotaService(
             // Hours are counted company-wide: someone doing 20 h at Ipswich and 20 h at Wisbech has
             // a 40 h week, whichever site's rota is being looked at.
             List<int> companyLocationIds = await ctx.Locations
-                .AsNoTracking()
+                .AsNoTracking().TagWith("All location ids in the company, so weekly hours are counted company-wide").TagWithCallSite()
                 .Where(x => x.CompanyId == companyId)
                 .Select(x => x.Id)
                 .ToListAsync();
 
             List<Shift> companyShifts = await ctx.Shifts
                 .AsNoTracking()
+                .TagWith("Company-wide active shifts of the rota people, to count their weekly hours")
                 .TagWithCallSite()
                 .Where(x => x.IsActive
                     && x.UserId != null && rowIds.Contains(x.UserId)
@@ -142,6 +148,7 @@ public class RotaService(
 
             List<StaffPosition> positions = await ctx.StaffPositions
                 .AsNoTracking()
+                .TagWith("Active staff positions in the company in display order, for the rota")
                 .TagWithCallSite()
                 .Where(x => x.CompanyId == companyId && x.IsActive)
                 .OrderBy(x => x.SortOrder)
@@ -162,6 +169,13 @@ public class RotaService(
                 .Where(x => x.IsPrimary)
                 .GroupBy(x => x.UserId)
                 .ToDictionary(g => g.Key, g => g.First());
+
+            // Young workers' limits are judged on every shift they work, at every location, with the
+            // weeks either side for rest at the edges.
+            Dictionary<string, YoungWorkerProfile> youngWorkers =
+                await ShiftClaimRules.LoadYoungWorkerProfilesAsync(ctx, rowIds, firstWeek.AddDays(-1));
+            ILookup<string, WorkBlock> youngShifts = await ShiftClaimRules.LoadWorkBlocksAsync(ctx, youngWorkers.Keys.ToList(),
+                windowStartUtc - YoungWorkerRules.LookAround, windowEndUtc + YoungWorkerRules.LookAround);
 
             HashSet<string> memberSet = memberIds.ToHashSet();
             List<DateOnly> weekStarts = [];
@@ -205,6 +219,12 @@ public class RotaService(
 
                         warnings.AddRange(weekWarnings);
                         warnings.AddRange(ContractCompliance.ShiftsDuringTimeOff(user.Id, week, inWeek, approvedTimeOff));
+
+                        if (youngWorkers.TryGetValue(user.Id, out YoungWorkerProfile? young))
+                        {
+                            warnings.AddRange(YoungWorkerRules.EvaluateWeek(young, week, youngShifts[user.Id])
+                                .Select(x => new ContractWarning(user.Id, week, ContractWarningKind.YoungWorkerLimit, x.Message)));
+                        }
                     }
                 }
 
@@ -217,7 +237,9 @@ public class RotaService(
                     isMember)
                 {
                     TimeOff = userTimeOff,
-                    Availability = availabilityByUser[user.Id].ToList()
+                    Availability = availabilityByUser[user.Id].ToList(),
+                    IsYoungWorker = youngWorkers.TryGetValue(user.Id, out YoungWorkerProfile? youngProfile)
+                        && (youngProfile.IsUnder18On(from) || youngProfile.IsUnder18On(to))
                 });
             }
 
@@ -238,6 +260,18 @@ public class RotaService(
                 .Select(x => x.UserId)
                 .ToListAsync();
 
+            List<Shift> openShifts = locationShifts.Where(x => x.UserId is null && x.IsActive).ToList();
+            List<Guid> openShiftIds = openShifts.Select(x => x.Id).ToList();
+
+            Dictionary<Guid, int> openShiftRequests = openShiftIds.Count == 0 ? [] : await ctx.ShiftClaims
+                .AsNoTracking()
+                .TagWith("How many people are waiting to hear about each open shift, for the rota")
+                .TagWithCallSite()
+                .Where(x => openShiftIds.Contains(x.ShiftId) && x.Kind == ShiftClaimKind.Pickup && x.Status == ShiftClaimStatus.Pending)
+                .GroupBy(x => x.ShiftId)
+                .Select(x => new { ShiftId = x.Key, Count = x.Count() })
+                .ToDictionaryAsync(x => x.ShiftId, x => x.Count);
+
             return Result<RotaRangeView>.Ok(new RotaRangeView(
                 locationId,
                 companyId,
@@ -249,9 +283,11 @@ public class RotaService(
                 pendingUserIds.Count,
                 pendingUserIds.Where(x => x is not null).Distinct().Count())
             {
-                OpenShifts = locationShifts.Where(x => x.UserId is null && x.IsActive).ToList(),
+                OpenShifts = openShifts,
+                OpenShiftRequests = openShiftRequests,
                 UnpublishedOpenShiftCount = pendingUserIds.Count(x => x is null),
-                TrainingGapsByShift = trainingGaps
+                TrainingGapsByShift = trainingGaps,
+                Holidays = await RotaHolidayService.ForRangeAsync(ctx, locationId, from, to)
             });
         }
         catch (Exception ex)
@@ -278,7 +314,7 @@ public class RotaService(
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            Location? location = await ctx.Locations.AsNoTracking().FirstOrDefaultAsync(x => x.Id == shift.LocationId && x.IsActive);
+            Location? location = await ctx.Locations.TagWith("Active location of a shift being saved").TagWithCallSite().AsNoTracking().FirstOrDefaultAsync(x => x.Id == shift.LocationId && x.IsActive);
 
             if (location is null)
             {
@@ -289,7 +325,7 @@ public class RotaService(
 
             if (shift.Id != Guid.Empty)
             {
-                existing = await ctx.Shifts.FirstOrDefaultAsync(x => x.Id == shift.Id);
+                existing = await ctx.Shifts.TagWith("Existing shift being edited").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == shift.Id);
 
                 if (existing is null || !existing.IsActive)
                 {
@@ -309,7 +345,7 @@ public class RotaService(
 
             if (assigningPerson)
             {
-                bool isMember = await ctx.UserLocationMemberships
+                bool isMember = await ctx.UserLocationMemberships.TagWith("Whether the person is a member of the location, before assigning a shift").TagWithCallSite()
                     .AnyAsync(x => x.UserId == shift.UserId && x.LocationId == shift.LocationId);
 
                 if (!isMember)
@@ -326,7 +362,7 @@ public class RotaService(
                 // still be edited; it just can't be newly chosen.
                 bool keepingArchivedPosition = existing?.StaffPositionId == positionId;
 
-                StaffPosition? position = await ctx.StaffPositions.AsNoTracking()
+                StaffPosition? position = await ctx.StaffPositions.AsNoTracking().TagWith("Position chosen for a shift, checked against the company").TagWithCallSite()
                     .FirstOrDefaultAsync(x => x.Id == positionId && x.CompanyId == location.CompanyId && (x.IsActive || keepingArchivedPosition));
 
                 if (position is null)
@@ -335,7 +371,7 @@ public class RotaService(
                 }
 
                 bool holdsPosition = shift.UserId is null
-                    || await ctx.UserPositions.AnyAsync(x => x.UserId == shift.UserId && x.StaffPositionId == positionId);
+                    || await ctx.UserPositions.TagWith("Whether the person holds the chosen position, to warn if not").TagWithCallSite().AnyAsync(x => x.UserId == shift.UserId && x.StaffPositionId == positionId);
 
                 if (!holdsPosition && position.IsActive)
                 {
@@ -393,6 +429,13 @@ public class RotaService(
                 {
                     warnings.Add($"This person has said they can't work {StaffAvailabilityRules.Describe(unavailable)}.");
                 }
+            }
+
+            // Young worker limits: staff can't take a shift that breaks one, but a manager giving it
+            // to them directly is making that call (cover in an emergency), so only a warning.
+            if (shift.UserId is string youngId)
+            {
+                warnings.AddRange((await ShiftClaimRules.YoungWorkerBreachesAsync(ctx, youngId, shift)).Select(x => x.Message));
             }
 
             DateTime now = DateTime.UtcNow;
@@ -476,7 +519,7 @@ public class RotaService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            Shift? shift = await ctx.Shifts.FirstOrDefaultAsync(x => x.Id == shiftId && x.IsActive);
+            Shift? shift = await ctx.Shifts.TagWith("Active shift to delete").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == shiftId && x.IsActive);
 
             if (shift is null)
             {
@@ -534,6 +577,7 @@ public class RotaService(
 
             List<Shift> source = await ctx.Shifts
                 .AsNoTracking()
+                .TagWith("Source shifts to copy, with people and positions")
                 .TagWithCallSite()
                 .Include(x => x.User)
                 .Include(x => x.StaffPosition)
@@ -541,7 +585,7 @@ public class RotaService(
                 .OrderBy(x => x.StartUtc)
                 .ToListAsync();
 
-            HashSet<string> members = (await ctx.UserLocationMemberships
+            HashSet<string> members = (await ctx.UserLocationMemberships.TagWith("Members of the location, so copies skip non-members").TagWithCallSite()
                 .Where(x => x.LocationId == locationId)
                 .Select(x => x.UserId)
                 .ToListAsync()).ToHashSet();
@@ -554,6 +598,7 @@ public class RotaService(
 
             List<Shift> occupied = await ctx.Shifts
                 .AsNoTracking()
+                .TagWith("Existing shifts of the same people across the target window, to catch clashes")
                 .TagWithCallSite()
                 .Where(x => x.IsActive && x.UserId != null && sourceUserIds.Contains(x.UserId) && x.StartUtc < targetEndUtc && x.EndUtc > targetStartUtc)
                 .ToListAsync();
@@ -627,6 +672,7 @@ public class RotaService(
 
             List<Shift> candidates = await ctx.Shifts
                 .AsNoTracking()
+                .TagWith("Published upcoming shifts that have not had a reminder yet, for the reminder sweep")
                 .TagWithCallSite()
                 .Include(x => x.Location)
                 .Include(x => x.StaffPosition)
@@ -653,6 +699,7 @@ public class RotaService(
             // A company with no settings row gets the defaults: reminders on, 24 hours ahead.
             Dictionary<int, CompanySchedulingSettings> settingsByCompany = await ctx.CompanySchedulingSettings
                 .AsNoTracking()
+                .TagWith("Scheduling settings per company, for shift reminder settings")
                 .TagWithCallSite()
                 .Where(x => companyIds.Contains(x.CompanyId))
                 .ToDictionaryAsync(x => x.CompanyId);
@@ -697,7 +744,7 @@ public class RotaService(
             // Everything the claim depends on is in the WHERE clause of one UPDATE, so two sweeps
             // can't both win, and nothing else about the shift is written - a manager saving the
             // same shift at that moment isn't affected.
-            IQueryable<Shift> claimable = ctx.Shifts.Where(x => x.Id == shiftId
+            IQueryable<Shift> claimable = ctx.Shifts.TagWith("Claim a shift reminder only if still unsent and unchanged since publishing").TagWithCallSite().Where(x => x.Id == shiftId
                 && x.IsActive
                 && x.PublishedDateUtc != null
                 && (x.UpdateDate == null || x.UpdateDate <= x.PublishedDateUtc)
@@ -811,7 +858,7 @@ public class RotaService(
             // failed publish.
             try
             {
-                string locationName = await ctx.Locations.AsNoTracking().TagWithCallSite()
+                string locationName = await ctx.Locations.AsNoTracking().TagWith("Name of the location, for the rota published emails").TagWithCallSite()
                     .Where(x => x.Id == locationId)
                     .Select(x => x.Name)
                     .FirstOrDefaultAsync() ?? "your location";
@@ -860,6 +907,7 @@ public class RotaService(
 
             List<Shift> shifts = await ctx.Shifts
                 .AsNoTracking()
+                .TagWith("Published active shifts for one user in a range, for their own rota")
                 .TagWithCallSite()
                 .Include(x => x.Location)
                 .Include(x => x.StaffPosition)
@@ -876,8 +924,60 @@ public class RotaService(
         }
     }
 
+    public async Task<Result<List<PublishedShift>>> GetPublishedShiftsForUserAsync(string userId, DateTime fromUtc, DateTime toUtc)
+    {
+        try
+        {
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            // A row with no snapshot (published before the columns existed and missed the
+            // back-fill) falls back to its live values, as in CalendarFeedService.
+            var rows = await ctx.Shifts
+                .AsNoTracking()
+                .TagWith("Published shifts for one user in a range including pending removals, for the calendar")
+                .TagWithCallSite()
+                .Where(x => x.UserId == userId && x.PublishedDateUtc != null && (x.IsActive || x.RemovalPending)
+                    && (x.PublishedEndUtc ?? x.EndUtc) > fromUtc
+                    && (x.PublishedStartUtc ?? x.StartUtc) < toUtc)
+                .Select(x => new
+                {
+                    x.Id,
+                    StartUtc = x.PublishedEndUtc != null ? x.PublishedStartUtc ?? x.StartUtc : x.StartUtc,
+                    EndUtc = x.PublishedEndUtc ?? x.EndUtc,
+                    BreakMinutes = x.PublishedEndUtc != null ? x.PublishedBreakMinutes ?? 0 : x.BreakMinutes,
+                    PositionId = x.PublishedEndUtc != null ? x.PublishedStaffPositionId : x.StaffPositionId,
+                    LocationName = x.Location!.Name,
+                })
+                .ToListAsync();
+
+            List<Guid> positionIds = rows.Select(x => x.PositionId).OfType<Guid>().Distinct().ToList();
+
+            Dictionary<Guid, StaffPosition> positions = await ctx.StaffPositions
+                .AsNoTracking()
+                .TagWith("Positions of a user's published shifts, for names and colours")
+                .TagWithCallSite()
+                .Where(x => positionIds.Contains(x.Id))
+                .ToDictionaryAsync(x => x.Id);
+
+            List<PublishedShift> shifts = rows
+                .Select(x =>
+                {
+                    StaffPosition? position = x.PositionId is Guid id ? positions.GetValueOrDefault(id) : null;
+                    return new PublishedShift(x.Id, x.StartUtc, x.EndUtc, x.BreakMinutes, position?.Name, position?.ColorIndex, x.LocationName);
+                })
+                .OrderBy(x => x.StartUtc)
+                .ToList();
+
+            return Result<List<PublishedShift>>.Ok(shifts);
+        }
+        catch (Exception ex)
+        {
+            return Result<List<PublishedShift>>.Fail($"Failed to load published shifts: {ex.Message}");
+        }
+    }
+
     // After saving a shift change: tells the people whose requests it withdrew, and refreshes open
-    // Up for grabs and Shift Requests pages. The change is already saved, so a failure here is
+    // Open shifts and Shift Requests pages. The change is already saved, so a failure here is
     // logged, never reported as the save failing.
     private async Task AfterClaimsChangedAsync(ApplicationDbContext ctx, int locationId, List<ShiftClaim> withdrawn, bool openShiftChanged)
     {
@@ -901,7 +1001,7 @@ public class RotaService(
     // in the range now, or if it started in the range when it was last published - so moving a
     // published shift into another week can't hide the change from the week the person knows about.
     private static IQueryable<Shift> PendingForRange(ApplicationDbContext ctx, int locationId, DateTime startUtc, DateTime endUtc) =>
-        ctx.Shifts.Where(x => x.LocationId == locationId
+        ctx.Shifts.TagWith("Shifts with changes not yet published in a time range").TagWithCallSite().Where(x => x.LocationId == locationId
             && ((x.StartUtc >= startUtc && x.StartUtc < endUtc)
                 || (x.PublishedStartUtc != null && x.PublishedStartUtc >= startUtc && x.PublishedStartUtc < endUtc))
             && ((x.IsActive && (x.PublishedDateUtc == null || x.UpdateDate > x.PublishedDateUtc))
@@ -993,7 +1093,7 @@ public class RotaService(
     private static async Task<string?> FindOverlapAsync(ApplicationDbContext ctx, string userId, DateTime startUtc, DateTime endUtc, Guid excludeShiftId)
     {
         Shift? clash = await ctx.Shifts
-            .AsNoTracking()
+            .AsNoTracking().TagWith("Active shifts of the person overlapping a proposed time, to catch double-booking").TagWithCallSite()
             .Include(x => x.Location)
             .Include(x => x.User)
             .Where(x => x.IsActive && x.UserId == userId && x.Id != excludeShiftId

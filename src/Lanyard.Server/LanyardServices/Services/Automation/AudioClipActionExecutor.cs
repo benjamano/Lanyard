@@ -50,6 +50,7 @@ public class AudioClipActionExecutor(
             // The kiosk's company: the playback service refuses a clip from any other.
             int? companyId = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("The target kiosk's company, so audio clip playback refuses another company's clip")
                 .TagWithCallSite()
                 .Where(x => x.Id == parameters.TargetClientId)
                 .Select(x => (int?)x.CompanyId)
@@ -61,7 +62,10 @@ public class AudioClipActionExecutor(
             }
 
             Result<List<AudioClipKioskOutcome>> result = await playback.PlayAsync(
-                new AudioClipPlayRequest(parameters.AudioClipId, [parameters.TargetClientId], company, AudioClipPlaySource.Automation, null));
+                // The rule's trigger kiosk is the one whose game a live announcement talks about
+                // ("{game.live-time-left} to go"); the target is just the one with the speakers.
+                new AudioClipPlayRequest(parameters.AudioClipId, [parameters.TargetClientId], company, AudioClipPlaySource.Automation, null,
+                    GameClientId: triggerClientId == Guid.Empty ? null : triggerClientId));
 
             if (!result.IsSuccess)
             {

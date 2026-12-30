@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
-using System.Text;
+using Lanyard.Application.Services.Common;
 using Lanyard.Infrastructure.DTO.Scheduling;
 
 namespace Lanyard.Application.Services.Scheduling;
@@ -8,20 +8,22 @@ namespace Lanyard.Application.Services.Scheduling;
 public class TerminalEphemeralTokenService(TimeProvider timeProvider) : ITerminalEphemeralTokenService
 {
     public static readonly TimeSpan PairingCodeLifetime = TimeSpan.FromMinutes(5);
-    public static readonly TimeSpan QrRotationInterval = TimeSpan.FromSeconds(30);
-    public static readonly TimeSpan QrNonceLifetime = TimeSpan.FromSeconds(60);
-    public static readonly TimeSpan QrSignInHold = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan QrRotationInterval = RotatingCodes<Guid>.ShownFor;
+    public static readonly TimeSpan QrNonceLifetime = RotatingCodes<Guid>.Lifetime;
+    public static readonly TimeSpan QrSignInHold = RotatingCodes<Guid>.SignInHold;
     public const int MaxPinFailures = 5;
     public static readonly TimeSpan PinLockout = TimeSpan.FromSeconds(30);
     public static readonly TimeSpan MaxPinLockout = TimeSpan.FromHours(1);
     public static readonly TimeSpan PinFailureMemory = TimeSpan.FromHours(24);
+    public static readonly TimeSpan ChecklistGrantIdle = TimeSpan.FromMinutes(2);
 
     private readonly TimeProvider _timeProvider = timeProvider;
 
     private readonly ConcurrentDictionary<string, PendingPairing> _pairingCodes = new();
-    private readonly ConcurrentDictionary<string, QrNonce> _qrNonces = new();
+    private readonly RotatingCodes<Guid> _qrNonces = new(timeProvider);
 
-    private sealed record QrNonce(Guid TerminalId, DateTime ExpiresUtc, string? HoldKey);
+    private sealed record ChecklistGrant(Guid TerminalId, string UserId, DateTime ExpiresUtc);
+    private readonly ConcurrentDictionary<string, ChecklistGrant> _checklistGrants = new();
     private readonly ConcurrentDictionary<string, PinFailureState> _pinFailures = new();
 
     private sealed class PinFailureState
@@ -54,48 +56,48 @@ public class TerminalEphemeralTokenService(TimeProvider timeProvider) : ITermina
             ? pairing
             : null;
 
-    public string IssueQrNonce(Guid terminalId)
+    public string IssueQrNonce(Guid terminalId) => _qrNonces.Issue(terminalId);
+
+    public Guid? PeekQrNonce(string nonce, string? holdKey = null) => _qrNonces.TryPeek(nonce, holdKey, out Guid terminalId) ? terminalId : null;
+
+    public Guid? ConsumeQrNonce(string nonce, string? holdKey = null) => _qrNonces.TryConsume(nonce, holdKey, out Guid terminalId) ? terminalId : null;
+
+    public string? HoldQrNonceForSignIn(string nonce) => _qrNonces.Hold(nonce);
+
+    public string IssueChecklistGrant(Guid terminalId, string userId)
     {
         Prune();
 
-        string nonce = NewToken();
-        _qrNonces[nonce] = new QrNonce(terminalId, Now.Add(QrNonceLifetime), null);
+        string token = NewToken();
+        _checklistGrants[token] = new ChecklistGrant(terminalId, userId, Now.Add(ChecklistGrantIdle));
 
-        return nonce;
+        return token;
     }
 
-    public Guid? PeekQrNonce(string nonce, string? holdKey = null) =>
-        !string.IsNullOrEmpty(nonce) && _qrNonces.TryGetValue(nonce, out QrNonce? entry) && IsUsable(entry, holdKey)
-            ? entry.TerminalId
-            : null;
-
-    public Guid? ConsumeQrNonce(string nonce, string? holdKey = null)
+    public string? TouchChecklistGrant(string? token, Guid terminalId)
     {
-        if (string.IsNullOrEmpty(nonce) || !_qrNonces.TryGetValue(nonce, out QrNonce? entry) || !IsUsable(entry, holdKey))
+        if (string.IsNullOrEmpty(token) || !_checklistGrants.TryGetValue(token, out ChecklistGrant? grant))
         {
             return null;
         }
 
-        // Removes only the entry just checked, so two presses can't both use it.
-        return _qrNonces.TryRemove(new KeyValuePair<string, QrNonce>(nonce, entry)) ? entry.TerminalId : null;
-    }
-
-    public string? HoldQrNonceForSignIn(string nonce)
-    {
-        if (string.IsNullOrEmpty(nonce) || !_qrNonces.TryGetValue(nonce, out QrNonce? entry) || entry.ExpiresUtc <= Now || entry.HoldKey is not null)
+        if (grant.ExpiresUtc <= Now || grant.TerminalId != terminalId)
         {
             return null;
         }
 
-        string holdKey = NewToken();
+        _checklistGrants.TryUpdate(token, grant with { ExpiresUtc = Now.Add(ChecklistGrantIdle) }, grant);
 
-        return _qrNonces.TryUpdate(nonce, entry with { ExpiresUtc = Now.Add(QrSignInHold), HoldKey = holdKey }, entry) ? holdKey : null;
+        return grant.UserId;
     }
 
-    private bool IsUsable(QrNonce entry, string? holdKey) =>
-        entry.ExpiresUtc > Now
-        && (entry.HoldKey is null
-            || (holdKey is not null && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(entry.HoldKey), Encoding.UTF8.GetBytes(holdKey))));
+    public void RevokeChecklistGrant(string? token)
+    {
+        if (!string.IsNullOrEmpty(token))
+        {
+            _checklistGrants.TryRemove(token, out _);
+        }
+    }
 
     public DateTime? PinLockedUntil(string userId)
     {
@@ -171,9 +173,9 @@ public class TerminalEphemeralTokenService(TimeProvider timeProvider) : ITermina
             _pairingCodes.TryRemove(entry.Key, out _);
         }
 
-        foreach (KeyValuePair<string, QrNonce> entry in _qrNonces.Where(x => x.Value.ExpiresUtc <= now))
+        foreach (KeyValuePair<string, ChecklistGrant> entry in _checklistGrants.Where(x => x.Value.ExpiresUtc <= now))
         {
-            _qrNonces.TryRemove(entry.Key, out _);
+            _checklistGrants.TryRemove(entry.Key, out _);
         }
     }
 }

@@ -175,7 +175,7 @@ public class KioskConnectivityMonitor(
     {
         KioskOfflineManifestDTO? manifest = _offlineCache.Manifest;
 
-        return manifest is { OfflineFallbackEnabled: true } && manifest.Displays.Count > 0;
+        return manifest is { OfflineFallbackEnabled: true, HasScreens: true };
     }
 
     private async Task GoOfflineAsync()
@@ -187,8 +187,8 @@ public class KioskConnectivityMonitor(
         _history = new OfflineHistory { StartedUtc = _timeProvider.GetUtcNow().UtcDateTime };
         SaveHistory();
 
-        await _projectionProgramsService.EnterOfflineModeAsync(manifest, _offlineCache.CachedVideoIds, _offlineCache.MediaFolder);
-        await _offlineMusicService.EnterOfflineModeAsync();
+        await _projectionProgramsService.EnterOfflineModeAsync(manifest, _offlineCache.CachedFileIds, _offlineCache.MediaFolder);
+        _offlineMusicService.EnterOfflineMode();
     }
 
     private async Task ReturnOnlineAsync()

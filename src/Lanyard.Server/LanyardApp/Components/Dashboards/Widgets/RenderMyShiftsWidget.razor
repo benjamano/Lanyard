@@ -5,13 +5,13 @@
 @inject IRotaService _rotaService
 @inject ITimeOffService _timeOffService
 
-@* Per-viewer like My Training: whoever is looking sees their own shifts. On a kiosk nobody is
+@* Per-viewer like My training: whoever is looking sees their own shifts. On a kiosk nobody is
    signed in, so it says so rather than showing an empty rota. *@
 
 <FluentCard Height="100%">
     <div class="sw-body">
         <div class="sw-header">
-            <span class="sw-title">@(Widget.Title ?? "My Shifts")</span>
+            <span class="sw-title">@(Widget.Title ?? "My shifts")</span>
             @if (!_isLoading && !_loadFailed && _currentUserId is not null)
             {
                 <span class="sw-count">Next @Widget.DaysAhead days</span>
@@ -119,7 +119,7 @@
                 s.LocalDate(),
                 s.StartUtc,
                 DayText(s.LocalDate(), today),
-                string.Join(" · ", new[] { s.TimeRange(), s.StaffPosition?.Name, s.Location?.Name }.Where(x => !string.IsNullOrWhiteSpace(x))),
+                string.Join(", ", new[] { s.TimeRange(), s.StaffPosition?.Name, s.Location?.Name }.Where(x => !string.IsNullOrWhiteSpace(x))),
                 s.StartUtc <= DateTime.UtcNow && s.EndUtc > DateTime.UtcNow ? "On now" : null,
                 BadgeColor.Success,
                 false));

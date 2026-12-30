@@ -1,11 +1,20 @@
 @page "/help/files"
-@attribute [Authorize(Roles = "Admin,CanManageFiles")]
+@attribute [Authorize]
 
 @using Microsoft.AspNetCore.Authorization
 @using Lanyard.App.Components.Help.Files
 
 <HelpPage AreaKey="@HelpRegistry.Files">
-    <FluentTab Id="help-overview" Header="File Manager" IconStart="@(new Icons.Regular.Size16.Folder())">
-        <FilesHelpTab />
-    </FluentTab>
+    <LySection Id="help-overview" Label="Finding files" Icon="@(new Icons.Regular.Size16.Search())">
+        <FilesBrowsingHelpTab />
+    </LySection>
+    <LySection Id="help-organising" Label="Uploading and organising" Icon="@(new Icons.Regular.Size16.FolderArrowUp())">
+        <FilesOrganisingHelpTab />
+    </LySection>
+    <LySection Id="help-sharing" Label="Sharing with staff" Icon="@(new Icons.Regular.Size16.People())">
+        <FilesSharingHelpTab />
+    </LySection>
+    <LySection Id="help-bin" Label="Recycle bin" Icon="@(new Icons.Regular.Size16.Delete())">
+        <FilesBinHelpTab />
+    </LySection>
 </HelpPage>

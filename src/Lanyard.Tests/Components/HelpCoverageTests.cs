@@ -1,4 +1,6 @@
+using System.Runtime.CompilerServices;
 using System.Security.Claims;
+using System.Text.RegularExpressions;
 using Lanyard.App.Help;
 using Lanyard.Application.Services.Features;
 using Lanyard.Infrastructure.Enum;
@@ -19,7 +21,6 @@ public class HelpCoverageTests
     // in belongs in a help area instead.
     private static readonly Dictionary<string, string> Exempt = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["/"] = "Home page - links out to everything else",
         ["/help"] = "The hub and the help pages themselves (EveryHelpPage_IsRegistered checks those)",
         ["/login"] = "Sign-in flow",
         ["/login/verify-2fa"] = "Sign-in flow",
@@ -29,7 +30,9 @@ public class HelpCoverageTests
         ["/set-password"] = "Reached from an invite email, explains itself",
         ["/privacy"] = "Legal text",
         ["/not-found"] = "Error page",
+        ["/no-access"] = "Error page",
         ["/whats-new"] = "Release notes",
+        ["/design"] = "Lanyard UI reference: the design system's tokens and components, for whoever builds pages",
         ["/kiosk"] = "Rendered on kiosk screens, not by people",
         ["/video-publisher"] = "Rendered on kiosk screens, not by people"
     };
@@ -137,6 +140,28 @@ public class HelpCoverageTests
         }
     }
 
+    // A Help button for a topic the registry doesn't list opens the area's first topic instead.
+    [TestMethod]
+    public void EveryHelpSection_IsATopicInTheRegistry()
+    {
+        string pages = Path.Combine(ServerFolder(), "LanyardApp", "Components", "Pages", "Help");
+        List<string> missing = [];
+
+        foreach (string file in Directory.GetFiles(pages, "*Help.razor"))
+        {
+            string source = File.ReadAllText(file);
+            string route = Regex.Match(source, "@page \"([^\"]+)\"").Groups[1].Value;
+            HelpArea area = HelpRegistry.Areas.First(a => a.Route.Equals(route, StringComparison.OrdinalIgnoreCase));
+
+            missing.AddRange(Regex.Matches(source, "<LySection Id=\"([^\"]+)\"")
+                .Select(m => m.Groups[1].Value)
+                .Where(id => !area.Topics.Any(t => t.TabId == id))
+                .Select(id => $"{Path.GetFileName(file)}: {id}"));
+        }
+
+        Assert.IsTrue(missing.Count == 0, "Help sections with no topic in HelpRegistry:\n" + string.Join('\n', missing));
+    }
+
     [TestMethod]
     public void UrlFor_IgnoresUnknownTopics()
     {
@@ -164,6 +189,9 @@ public class HelpCoverageTests
         Assert.IsFalse(manage.IsVisibleTo(manager, noTraining));
         Assert.IsFalse(mine.IsVisibleTo(new ClaimsPrincipal(new ClaimsIdentity()), none));
     }
+
+    private static string ServerFolder([CallerFilePath] string path = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path)!, "..", "..", "Lanyard.Server"));
 
     private static ClaimsPrincipal User(params string[] roles) =>
         new(new ClaimsIdentity(roles.Select(r => new Claim(ClaimTypes.Role, r)).Append(new Claim(ClaimTypes.Name, "test")), "Test"));

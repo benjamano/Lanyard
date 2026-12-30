@@ -98,3 +98,62 @@
         margin-left: 0;
     }
 }
+
+/* Preview look ------------------------------------------------------------------------------ */
+
+html[data-look="new"] .time-off-page {
+    gap: 0;
+    padding: 0;
+}
+
+html[data-look="new"] .request-card {
+    gap: 6px;
+    padding: 12px;
+    border-color: var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+}
+
+html[data-look="new"] .request-name {
+    font-size: var(--ly-text-md);
+    font-weight: 600;
+    color: var(--ly-text);
+}
+
+html[data-look="new"] .request-dates {
+    font-weight: 550;
+    color: var(--ly-text-2);
+    font-variant-numeric: tabular-nums;
+}
+
+html[data-look="new"] .request-facts,
+html[data-look="new"] .request-others,
+html[data-look="new"] .request-asked {
+    color: var(--ly-text-3);
+    font-size: var(--ly-text-sm);
+}
+
+html[data-look="new"] .request-note {
+    color: var(--ly-text-2);
+    font-size: var(--ly-text-sm);
+}
+
+html[data-look="new"] .request-card ::deep .request-own {
+    color: var(--ly-text-3);
+    font-style: normal;
+    font-size: var(--ly-text-sm);
+}
+
+/* When it was asked for, with the buttons at the other end. The classic look keeps them apart. */
+.request-foot { display: contents; }
+
+html[data-look="new"] .request-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px 12px;
+    margin-top: auto;
+}
+
+html[data-look="new"] .request-foot > :first-child { margin-right: auto; }

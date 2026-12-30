@@ -1,0 +1,22 @@
+.pb-steps { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0 0 20px; padding: 0; list-style: none; font-size: 14px; }
+.pb-steps:focus { outline: none; }
+.pb-steps li, .pb-steps button { display: flex; align-items: center; gap: 8px; color: var(--ly-text-2); }
+.pb-steps li.is-on { color: var(--ly-text); font-weight: 620; }
+
+.pb-steps button { min-height: 24px; margin: 0; padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+.pb-steps button:hover { color: var(--ly-text); }
+.pb-steps button:focus-visible { outline: 2px solid var(--ly-accent-text); outline-offset: 2px; border-radius: var(--ly-r-sm); }
+
+.pb-steps i {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border: 1px solid var(--ly-border-strong);
+    border-radius: 50%;
+    font-size: 12px;
+    font-style: normal;
+}
+
+.pb-steps li.is-on i { border-color: var(--ly-accent); background: var(--ly-accent); color: var(--ly-on-accent); }
+.pb-space { flex: 1; }

@@ -1,0 +1,951 @@
+@page "/welcome"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+
+@using Lanyard.App.Components.Notifications
+@using Lanyard.Application.Services.MobileApp
+@using Lanyard.Application.Services.Notifications
+@using Lanyard.Application.Services.Scheduling
+@using Lanyard.Infrastructure.DTO.Scheduling
+@using Lanyard.App.Components.Rota
+
+@implements IAsyncDisposable
+
+@inject IJSRuntime JS
+@inject IPushSender PushSender
+@inject IPushSubscriptionService PushSubscriptionService
+@inject IPasskeyService PasskeyService
+@inject ILogger<Welcome> Logger
+@inject ICompanyFeatureService CompanyFeatureService
+@inject IClockInPinService ClockInPinService
+@inject IRotaService RotaService
+
+<PageTitle>Welcome</PageTitle>
+
+@* What the iPhone and Android app shows the first time someone signs in on a phone (see
+   LanyardAppWelcome): one step at a time, notifications and then Face ID or fingerprint, each one
+   skippable. Steps this phone can't do are left out. Get started (/get-started) has the same set-up
+   on one page for coming back to later. *@
+@if (Look.IsNew)
+{
+    @* The preview look: the steps make up your badge. Tap one to do it; the bar on the badge fills
+       as they're ticked off, and the last one finishes it. *@
+    <div class="fr" aria-live="polite">
+        @if (loadFailed)
+        {
+            <section class="fr-screen fr-plain">
+                <h1 class="fr-title">Couldn't check this phone</h1>
+                <p class="fr-sub">You can set it up from Account management.</p>
+                <button type="button" class="fr-btn fr-btn-primary" @onclick="Finish">Continue</button>
+            </section>
+        }
+        else if (steps.Count == 0)
+        {
+            <section class="fr-screen fr-plain fr-loading">
+                <span class="ly-skeleton fr-skel-title"></span>
+                <span class="ly-skeleton fr-skel-badge"></span>
+            </section>
+        }
+        else if (finished)
+        {
+            <section class="fr-screen fr-done">
+                <div class="fr-done-center">
+                    <span class="fr-cord" aria-hidden="true"></span>
+                    <div class="fr-badge fr-swing">
+                        <span class="fr-slot" aria-hidden="true"></span>
+                        <span class="fr-photo">@Initials</span>
+                        <span class="fr-name">@fullName</span>
+                        <span class="fr-role">@BadgeRole</span>
+                    </div>
+                    <h1 class="fr-done-title">@(DoneCount == TotalCount ? "Set-up complete" : "Set-up not finished")</h1>
+                    @if (NextShiftText is not null)
+                    {
+                        <p class="fr-done-text">@NextShiftText</p>
+                    }
+                </div>
+                <button type="button" class="fr-btn fr-btn-light" @onclick="Finish">@FinishLabel</button>
+            </section>
+        }
+        else if (openStep is null)
+        {
+            <section class="fr-screen">
+                <div class="fr-head">
+                    <h1 class="fr-title">@(DoneCount == TotalCount ? "Set-up complete" : "Set up this phone")</h1>
+                    <HelpButton AreaKey="@HelpRegistry.GetStarted" />
+                </div>
+
+                <div class="fr-badge-wrap">
+                    <span class="fr-clip" aria-hidden="true"><LyMark /></span>
+                    <div class="fr-badge">
+                        <span class="fr-slot" aria-hidden="true"></span>
+                        <span class="fr-photo">@Initials</span>
+                        <span class="fr-name">@fullName</span>
+                        <span class="fr-role">@BadgeRole</span>
+                        <span class="fr-progress" role="progressbar" aria-label="Set-up" aria-valuemin="0" aria-valuemax="@TotalCount" aria-valuenow="@DoneCount"
+                              aria-valuetext="@($"{DoneCount} of {TotalCount} done")">
+                            <span style="@($"width:{DoneCount * 100 / TotalCount}%")"></span>
+                        </span>
+                    </div>
+                </div>
+
+                <ul class="fr-steps">
+                    @foreach (WelcomeStep step in SetupSteps)
+                    {
+                        bool done = IsDone(step);
+                        <li>
+                            <button type="button" class="fr-step @(done ? "is-done" : null)" disabled="@done" @onclick="() => OpenStep(step)">
+                                <span class="fr-step-icon"><LyIcon Name="@StepIcon(step)" Size="17" /></span>
+                                <span class="fr-step-text">
+                                    <span class="fr-step-title">@StepTitle(step)</span>
+                                    @if (StepStatus(step) is string status)
+                                    {
+                                        <span class="fr-step-desc">@status</span>
+                                    }
+                                </span>
+                                <span class="fr-step-state">
+                                    @if (done)
+                                    {
+                                        <LyIcon Name="check" Size="13" />
+                                    }
+                                </span>
+                            </button>
+                        </li>
+                    }
+                </ul>
+
+                @if (DoneCount == TotalCount)
+                {
+                    <button type="button" class="fr-btn fr-btn-primary" @onclick="SkipRest">Continue</button>
+                }
+                else
+                {
+                    <button type="button" class="fr-skip" @onclick="SkipRest">Skip</button>
+                }
+            </section>
+        }
+        else
+        {
+            <section class="fr-screen">
+                <button type="button" class="fr-back" disabled="@isBusy" @onclick="CloseStepAsync">
+                    <LyIcon Name="chevron-left" Size="18" />
+                    Back
+                </button>
+
+                @switch (openStep)
+                {
+                    case WelcomeStep.Notifications:
+                        <h1 class="fr-title">Turn on notifications</h1>
+                        @if (notifications == GetStartedNotifications.Blocked)
+                        {
+                            <p class="fr-sub">Notifications are turned off for Lanyard in your phone's settings. @BlockedHelp</p>
+                            <div class="fr-actions">
+                                <button type="button" class="fr-btn fr-btn-primary" @onclick="RefreshAsync">Check again</button>
+                                <button type="button" class="fr-btn fr-btn-ghost" @onclick="CloseStepAsync">Skip</button>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="fr-actions">
+                                @* Plain element: the permission request must run inside the tap itself (see lanyardPush.js). *@
+                                <button type="button" class="fr-btn fr-btn-primary" @ref="enableButton" disabled="@isBusy">
+                                    @(isBusy ? "Turning on..." : "Turn on notifications")
+                                </button>
+                                <button type="button" class="fr-btn fr-btn-ghost" disabled="@isBusy" @onclick="CloseStepAsync">Skip</button>
+                            </div>
+                        }
+                        break;
+
+                    case WelcomeStep.Passkey:
+                        <h1 class="fr-title">@PasskeyTitle</h1>
+                        @if (passkeyCount > 0)
+                        {
+                            <p class="fr-sub">@AlreadySetUpText</p>
+                        }
+                        @if (!string.IsNullOrEmpty(passkeyMessage))
+                        {
+                            <LyAlert Tone="LyTone.Warning" Class="fr-alert">@passkeyMessage</LyAlert>
+                        }
+                        <div class="fr-actions">
+                            <button type="button" class="fr-btn fr-btn-primary" disabled="@isBusy" @onclick="AddPasskeyAsync">
+                                @(isBusy ? "Waiting for your phone..." : "Set up")
+                            </button>
+                            <button type="button" class="fr-btn fr-btn-ghost" disabled="@isBusy" @onclick="CloseStepAsync">Skip</button>
+                        </div>
+                        break;
+
+                    case WelcomeStep.Pin:
+                        <h1 class="fr-title">Set your clock-in PIN</h1>
+                        <form class="fr-pin @(pinTouched ? "is-typing" : null)" @onsubmit="SavePinAsync" @onsubmit:preventDefault>
+                            @if (!string.IsNullOrEmpty(pinSaveError))
+                            {
+                                <LyAlert Tone="LyTone.Danger">@pinSaveError</LyAlert>
+                            }
+                            <label class="fr-field @(pinError is not null ? "is-invalid" : null)">
+                                <span>PIN</span>
+                                <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off"
+                                       aria-invalid="@(pinError is not null ? "true" : null)" aria-describedby="fr-pin-hint"
+                                       @bind="pin" @bind:event="oninput" @bind:after="ClearPinErrors" disabled="@isBusy" @onfocus="@(() => pinTouched = true)" />
+                                <span class="fr-hint" id="fr-pin-hint" role="@(pinError is not null ? "alert" : null)">@(pinError ?? "4 to 6 digits")</span>
+                            </label>
+                            <label class="fr-field @(pinAgainError is not null ? "is-invalid" : null)">
+                                <span>PIN again</span>
+                                <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off"
+                                       aria-invalid="@(pinAgainError is not null ? "true" : null)" aria-describedby="fr-pin-again-hint"
+                                       @bind="pinAgain" @bind:event="oninput" @bind:after="ClearPinErrors" disabled="@isBusy" @onfocus="@(() => pinTouched = true)" />
+                                @if (pinAgainError is not null)
+                                {
+                                    <span class="fr-hint" id="fr-pin-again-hint" role="alert">@pinAgainError</span>
+                                }
+                            </label>
+                            <div class="fr-actions">
+                                <button type="submit" class="fr-btn fr-btn-primary" disabled="@isBusy">@(isBusy ? "Saving..." : "Save PIN")</button>
+                                <button type="button" class="fr-btn fr-btn-ghost" disabled="@isBusy" @onclick="CloseStepAsync">Skip</button>
+                            </div>
+                        </form>
+                        break;
+                }
+            </section>
+        }
+    </div>
+}
+else
+{
+    <div class="welcome-page">
+        @if (loadFailed)
+        {
+            <div class="welcome-card">
+                <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                    Couldn't check this phone. You can set it up from Account management.
+                </FluentMessageBar>
+                <div class="welcome-actions">
+                    <FluentButton Appearance="ButtonAppearance.Primary" OnClick="Finish">Continue</FluentButton>
+                </div>
+            </div>
+        }
+        else if (steps.Count == 0)
+        {
+            <div class="welcome-card welcome-loading">
+                <FluentSpinner />
+            </div>
+        }
+        else
+        {
+            <div class="welcome-card" aria-live="polite">
+                <div class="welcome-top">
+                    <div class="welcome-dots" role="img" aria-label="@($"Step {stepIndex + 1} of {steps.Count}")">
+                        @for (int i = 0; i < steps.Count; i++)
+                        {
+                            <span class="welcome-dot @(i == stepIndex ? "is-current" : i < stepIndex ? "is-past" : "")"></span>
+                        }
+                    </div>
+                    <HelpButton AreaKey="@HelpRegistry.GetStarted" />
+                </div>
+
+                @switch (CurrentStep)
+                {
+                    case WelcomeStep.Hello:
+                        <div class="welcome-hero">
+                            <FluentIcon Value="@(new Icons.Regular.Size24.HandWave())" Color="Color.Custom" CustomColor="var(--colorBrandForeground1)" />
+                        </div>
+                        <h1 class="welcome-title">@(string.IsNullOrEmpty(firstName) ? "Welcome to Lanyard" : $"Welcome, {firstName}")</h1>
+                        <p class="welcome-text">
+                            Set up notifications and sign-in on this phone.
+                        </p>
+                        <div class="welcome-actions">
+                            <FluentButton Appearance="ButtonAppearance.Primary" OnClick="Next">Start</FluentButton>
+                            <FluentButton Appearance="ButtonAppearance.Subtle" OnClick="Finish">Skip set-up</FluentButton>
+                        </div>
+                        break;
+
+                    case WelcomeStep.Notifications:
+                        <div class="welcome-hero">
+                            <FluentIcon Value="@(new Icons.Regular.Size24.Alert())" Color="Color.Custom" CustomColor="var(--colorBrandForeground1)" />
+                        </div>
+                        <h1 class="welcome-title">Turn on notifications</h1>
+
+                        @switch (notifications)
+                        {
+                            case GetStartedNotifications.On:
+                                <p class="welcome-text welcome-done">
+                                    <FluentIcon Value="@(new Icons.Filled.Size20.CheckmarkCircle())" Color="Color.Custom" CustomColor="var(--colorStatusSuccessForeground1)" />
+                                    Notifications are on.
+                                </p>
+                                <div class="welcome-actions">
+                                    <FluentButton Appearance="ButtonAppearance.Primary" OnClick="Next">Next</FluentButton>
+                                </div>
+                                break;
+
+                            case GetStartedNotifications.Blocked:
+                                <p class="welcome-text">
+                                    Notifications are turned off for Lanyard in your phone's settings. @BlockedHelp
+                                </p>
+                                <div class="welcome-actions">
+                                    <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.ArrowClockwise())"
+                                                  OnClick="RefreshAsync">Check again</FluentButton>
+                                    <FluentButton Appearance="ButtonAppearance.Subtle" OnClick="Next">Skip</FluentButton>
+                                </div>
+                                break;
+
+                            default:
+                                <div class="welcome-actions">
+                                    @* Plain element: the permission request must run inside the tap itself (see lanyardPush.js). *@
+                                    <button type="button" class="welcome-enable" @ref="enableButton" disabled="@isBusy">
+                                        @(isBusy ? "Turning on..." : "Turn on notifications")
+                                    </button>
+                                    <FluentButton Appearance="ButtonAppearance.Subtle" Disabled="@isBusy" OnClick="Next">Skip</FluentButton>
+                                </div>
+                                break;
+                        }
+                        break;
+
+                    case WelcomeStep.Passkey:
+                        <div class="welcome-hero">
+                            <FluentIcon Value="@(new Icons.Regular.Size24.PersonKey())" Color="Color.Custom" CustomColor="var(--colorBrandForeground1)" />
+                        </div>
+                        <h1 class="welcome-title">@PasskeyTitle</h1>
+
+                        @if (passkeyAdded)
+                        {
+                            <p class="welcome-text welcome-done">
+                                <FluentIcon Value="@(new Icons.Filled.Size20.CheckmarkCircle())" Color="Color.Custom" CustomColor="var(--colorStatusSuccessForeground1)" />
+                                Face ID or fingerprint sign-in is set up.
+                            </p>
+                            <div class="welcome-actions">
+                                <FluentButton Appearance="ButtonAppearance.Primary" OnClick="Next">Next</FluentButton>
+                            </div>
+                        }
+                        else
+                        {
+                            @if (passkeyCount > 0)
+                            {
+                                <p class="welcome-text welcome-muted">@AlreadySetUpText</p>
+                            }
+                            @if (!string.IsNullOrEmpty(passkeyMessage))
+                            {
+                                <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">@passkeyMessage</FluentMessageBar>
+                            }
+                            <div class="welcome-actions">
+                                <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.PersonKey())"
+                                              Loading="@isBusy" Disabled="@isBusy" OnClick="AddPasskeyAsync">Set up</FluentButton>
+                                <FluentButton Appearance="ButtonAppearance.Subtle" Disabled="@isBusy" OnClick="Next">Skip</FluentButton>
+                            </div>
+                        }
+                        break;
+
+                    case WelcomeStep.Done:
+                        <div class="welcome-hero is-success">
+                            <FluentIcon Value="@(new Icons.Filled.Size24.CheckmarkCircle())" Color="Color.Custom" CustomColor="var(--colorStatusSuccessForeground1)" />
+                        </div>
+                        <h1 class="welcome-title">@(DoneCount == TotalCount ? "Set-up complete" : "Set-up not finished")</h1>
+                        <ul class="welcome-summary">
+                            @if (steps.Contains(WelcomeStep.Notifications))
+                            {
+                                <li>
+                                    <FluentIcon Value="@(notifications == GetStartedNotifications.On ? (Icon)new Icons.Regular.Size20.Checkmark() : new Icons.Regular.Size20.Dismiss())"
+                                                Color="Color.Custom" CustomColor="@(notifications == GetStartedNotifications.On ? "var(--colorStatusSuccessForeground1)" : "var(--colorNeutralForeground3)")" />
+                                    @(notifications == GetStartedNotifications.On ? "Notifications are on" : "Notifications are off")
+                                </li>
+                            }
+                            @if (steps.Contains(WelcomeStep.Passkey))
+                            {
+                                <li>
+                                    <FluentIcon Value="@(passkeyAdded ? (Icon)new Icons.Regular.Size20.Checkmark() : new Icons.Regular.Size20.Dismiss())"
+                                                Color="Color.Custom" CustomColor="@(passkeyAdded ? "var(--colorStatusSuccessForeground1)" : "var(--colorNeutralForeground3)")" />
+                                    @(passkeyAdded ? "Face ID or fingerprint sign-in is set up" : "Signing in with your password")
+                                </li>
+                            }
+                        </ul>
+                        <div class="welcome-actions">
+                            <FluentButton Appearance="ButtonAppearance.Primary" OnClick="Finish">Start using Lanyard</FluentButton>
+                        </div>
+                        break;
+                }
+
+                @if (stepIndex > 0 && CurrentStep != WelcomeStep.Done)
+                {
+                    <button type="button" class="welcome-back" @onclick="Back">
+                        <FluentIcon Value="@(new Icons.Regular.Size16.ArrowLeft())" Color="Color.Custom" CustomColor="currentColor" />
+                        Back
+                    </button>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private enum WelcomeStep
+    {
+        Hello,
+        Notifications,
+        Passkey,
+        Done,
+
+        // Preview look only: the clock-in PIN, for companies with shift management.
+        Pin
+    }
+
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
+    // Where the person was going before the welcome screens (set by LanyardAppWelcome.AfterSignIn).
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
+    // Which step of the preview look's badge is open; see OpenStep.
+    private const string StepQueryName = "step";
+
+    [SupplyParameterFromQuery(Name = StepQueryName)]
+    public string? StepQuery { get; set; }
+
+    private string? followedStepQuery;
+    private bool steppedIn;
+
+    private List<WelcomeStep> steps = [];
+    private int stepIndex;
+    private bool loadFailed;
+    private bool disposed;
+    private bool isBusy;
+    private bool bound;
+    private string? userId;
+    private string? firstName;
+    private BrowserDevice? browser;
+    private DeviceDescription? device;
+    private string? browserEndpoint;
+    private GetStartedNotifications notifications = GetStartedNotifications.Off;
+    private int passkeyCount;
+    private bool passkeyAdded;
+    private string? passkeyMessage;
+    private ElementReference enableButton;
+    private DotNetObjectReference<Welcome>? dotNetRef;
+
+    // The preview look's badge: null is the badge itself, otherwise the step that's open.
+    private WelcomeStep? openStep;
+    private bool finished;
+    private string? fullName;
+    private bool showPin;
+    private bool hasPin;
+    private string pin = string.Empty;
+    private bool pinTouched;
+    private string pinAgain = string.Empty;
+    private string? pinError;
+    private string? pinAgainError;
+    private string? pinSaveError;
+    private PublishedShift? nextShift;
+    private string? placeName;
+
+    // The step whose screen is showing, in either look.
+    private WelcomeStep? ActiveStep => Look.IsNew ? openStep : steps.Count > 0 ? CurrentStep : null;
+
+    private IEnumerable<WelcomeStep> SetupSteps =>
+        steps.Where(x => x is WelcomeStep.Notifications or WelcomeStep.Passkey)
+            .Concat(showPin ? [WelcomeStep.Pin] : []);
+
+    private int TotalCount => SetupSteps.Count();
+    private int DoneCount => SetupSteps.Count(IsDone);
+
+    private bool IsDone(WelcomeStep step) => step switch
+    {
+        WelcomeStep.Notifications => notifications == GetStartedNotifications.On,
+        WelcomeStep.Passkey => passkeyAdded,
+        WelcomeStep.Pin => hasPin,
+        _ => true
+    };
+
+    private string Initials => string.Concat((fullName ?? string.Empty)
+        .Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x => char.ToUpperInvariant(x[0])));
+
+    private string BadgeRole => string.Join(", ", new[] { nextShift?.PositionName, placeName }.Where(x => !string.IsNullOrEmpty(x)));
+
+    private string StepTitle(WelcomeStep step) => step switch
+    {
+        WelcomeStep.Notifications => "Turn on notifications",
+        WelcomeStep.Passkey => PasskeyTitle,
+        WelcomeStep.Pin => "Set your clock-in PIN",
+        _ => string.Empty
+    };
+
+    // Only something that has gone wrong; what a step is for is on the help page.
+    private string? StepStatus(WelcomeStep step) =>
+        step == WelcomeStep.Notifications && notifications == GetStartedNotifications.Blocked
+            ? "Turned off in your phone's settings"
+            : null;
+
+    private string AlreadySetUpText => $"Already set up on {(passkeyCount == 1 ? "1 device" : $"{passkeyCount} devices")}.";
+
+    private string StepIcon(WelcomeStep step) => step switch
+    {
+        WelcomeStep.Notifications => "bell",
+        WelcomeStep.Passkey => device?.IsApple == true ? "scan-face" : "fingerprint-pattern",
+        WelcomeStep.Pin => "lock",
+        _ => "check"
+    };
+
+    private string? NextShiftText => nextShift is PublishedShift shift
+        ? $"Your next shift is {ShiftDay(shift.StartUtc)} {RotaTime.ToVenueLocal(shift.StartUtc):HH:mm}–{RotaTime.ToVenueLocal(shift.EndUtc):HH:mm}."
+        : null;
+
+    private string FinishLabel => LanyardAppWelcome.SafeReturnUrl(ReturnUrl) == "/" ? "Go home" : "Continue";
+
+    private static string ShiftDay(DateTime startUtc)
+    {
+        DateOnly date = RotaTime.LocalDate(startUtc);
+        DateOnly today = RotaTime.Today(DateTime.UtcNow);
+
+        return date == today ? "today" : date == today.AddDays(1) ? "tomorrow" : RotaTime.ToVenueLocal(startUtc).ToString("dddd d MMMM");
+    }
+
+    private WelcomeStep CurrentStep => steps[stepIndex];
+
+    // The same words as the button on the sign-in page, so it's recognised there.
+    private const string PasskeyTitle = "Sign in with Face ID or fingerprint";
+
+    private string BlockedHelp => device?.IsApple == true
+        ? "Open Settings › Notifications › Lanyard and turn on Allow Notifications."
+        : "Long-press the Lanyard icon, choose App info › Notifications, and turn them on.";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await LoadAsync();
+            return;
+        }
+
+        if (ActiveStep == WelcomeStep.Notifications && notifications == GetStartedNotifications.Off
+            && !bound && browser is not null && dotNetRef is not null)
+        {
+            bound = true;
+            await PushTurnOn.BindAsync(JS, enableButton, dotNetRef, PushSender.PublicKey ?? string.Empty);
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            Result<UserProfile> user = await _securityService.GetCurrentUserProfileAsync();
+
+            if (!user.IsSuccess || user.Data is null)
+            {
+                loadFailed = true;
+                StateHasChanged();
+                return;
+            }
+
+            userId = user.Data.Id;
+            firstName = user.Data.FirstName;
+            fullName = string.Join(' ', new[] { user.Data.FirstName, user.Data.LastName }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
+            if (string.IsNullOrWhiteSpace(fullName))
+            {
+                fullName = user.Data.Email ?? user.Data.UserName;
+            }
+
+            if (Look.IsNew)
+            {
+                await LoadBadgeAsync();
+            }
+
+            Result<List<PasskeySummaryDto>> passkeys = await PasskeyService.GetMyPasskeysAsync();
+            passkeyCount = passkeys.Data?.Count ?? 0;
+
+            browser = await JS.InvokeAsync<BrowserDevice>("lanyardInstall.getDevice");
+            device = DeviceDescriptor.Describe(browser.Report);
+
+            bool passkeysSupported = await JS.InvokeAsync<bool>("lanyardPasskeys.isSupported");
+
+            if (disposed)
+            {
+                return;
+            }
+
+            dotNetRef ??= DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("lanyardInstall.watchVisible", dotNetRef);
+
+            await ReadNotificationsAsync();
+
+            // Only the steps this phone can actually do. Notifications that can't be switched on here
+            // (not set up on the server, or a phone too old for them) are left out rather than shown
+            // as a dead end; Get started explains those.
+            steps = [WelcomeStep.Hello];
+
+            if (notifications is GetStartedNotifications.Off or GetStartedNotifications.Blocked or GetStartedNotifications.On)
+            {
+                steps.Add(WelcomeStep.Notifications);
+            }
+
+            if (passkeysSupported)
+            {
+                steps.Add(WelcomeStep.Passkey);
+            }
+
+            steps.Add(WelcomeStep.Done);
+
+            if (Look.IsNew)
+            {
+                followedStepQuery = StepQuery;
+                ShowStep(StepFromKey(StepQuery));
+
+                // Nothing this phone can do: straight to the end rather than an empty list.
+                finished = TotalCount == 0;
+            }
+
+            StateHasChanged();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (Exception ex) when (ex is JSException or TaskCanceledException or InvalidOperationException)
+        {
+            Logger.LogWarning(ex, "Couldn't load the welcome screens for {UserId}", userId);
+            loadFailed = true;
+            StateHasChanged();
+        }
+    }
+
+    // The preview look's badge: where they work, their next shift, and whether they've a clock-in PIN.
+    private async Task LoadBadgeAsync()
+    {
+        Result<LocationScope> scope = await _currentLocationContext.GetScopeAsync();
+        placeName = scope.IsSuccess ? scope.Data?.LocationDisplayName : null;
+
+        if (!await CompanyFeatureService.IsEnabledForCurrentUserAsync(CompanyFeature.StaffScheduling))
+        {
+            return;
+        }
+
+        showPin = true;
+        Result<ClockInPinStatus> pinStatus = await ClockInPinService.GetStatusAsync(userId!);
+        hasPin = pinStatus.Data?.HasPin == true;
+
+        Result<List<PublishedShift>> shifts = await RotaService.GetPublishedShiftsForUserAsync(userId!, DateTime.UtcNow, DateTime.UtcNow.AddDays(14));
+        nextShift = shifts.Data?.Where(x => x.StartUtc > DateTime.UtcNow).OrderBy(x => x.StartUtc).FirstOrDefault();
+
+        if (!shifts.IsSuccess)
+        {
+            Logger.LogWarning("Couldn't load the next shift for the welcome badge for {UserId}: {Error}", userId, shifts.Error);
+        }
+    }
+
+    private async Task ReadNotificationsAsync()
+    {
+        Result<List<PushDeviceView>> list = await PushSubscriptionService.GetForUserAsync(userId!);
+        List<PushDeviceView> devices = list.Data ?? [];
+
+        BrowserPushState push = await JS.InvokeAsync<BrowserPushState>("lanyardPush.getState");
+        browserEndpoint = push.Endpoint;
+
+        notifications = GetStartedSteps.Evaluate(new GetStartedInput(
+            device!,
+            browser!.IsStandalone,
+            PushSender.IsAvailableFor(browser.Report),
+            push.Supported,
+            push.Permission,
+            push.Endpoint is not null && devices.Any(x => x.Endpoint == push.Endpoint),
+            passkeyCount)).Notifications;
+
+        bound = false;
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (disposed || userId is null || browser is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await ReadNotificationsAsync();
+            StateHasChanged();
+
+            // Back from Settings with them allowed, or just switched on: tick it off on the badge.
+            if (Look.IsNew && openStep == WelcomeStep.Notifications && notifications == GetStartedNotifications.On)
+            {
+                await StepDoneAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (Exception ex) when (ex is JSException or TaskCanceledException)
+        {
+            _toastService.ShowError("Couldn't check this phone. Try again in a moment.");
+        }
+    }
+
+    // Back from the phone's Settings app: notifications may have been allowed there.
+    [JSInvokable]
+    public Task OnPageVisible() => InvokeAsync(RefreshAsync);
+
+    [JSInvokable]
+    public async Task OnPushResult(string permission, PushSubscriptionInput? subscription)
+    {
+        isBusy = true;
+        StateHasChanged();
+
+        bool on = await PushTurnOn.HandleResultAsync(permission, subscription, userId, browser!.Report, PushSubscriptionService, _toastService);
+
+        isBusy = false;
+        await RefreshAsync();
+
+        // Straight on to the next step once they're on; anything else stays here with its explanation.
+        if (on && notifications == GetStartedNotifications.On)
+        {
+            // The preview look's badge was already ticked off by RefreshAsync.
+            if (Look.IsNew)
+            {
+                return;
+            }
+
+            Next();
+            StateHasChanged();
+        }
+    }
+
+    private async Task AddPasskeyAsync()
+    {
+        isBusy = true;
+        passkeyMessage = null;
+
+        try
+        {
+            // Longer than the default interop timeout: the phone's passkey sheet waits on the person.
+            PasskeyResult result = await JS.InvokeAsync<PasskeyResult>("lanyardPasskeys.register", TimeSpan.FromMinutes(5), []);
+
+            // A phone that already has one can't add another, and has nothing left to do here.
+            if (result.Ok || result.AlreadyRegistered)
+            {
+                passkeyAdded = true;
+
+                if (result.Ok)
+                {
+                    passkeyCount++;
+                }
+
+                if (Look.IsNew)
+                {
+                    isBusy = false;
+                    await StepDoneAsync();
+                    return;
+                }
+            }
+            else if (!result.Cancelled)
+            {
+                passkeyMessage = result.Message ?? "Couldn't set it up. Try again.";
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (Exception ex) when (ex is JSException or TaskCanceledException)
+        {
+            passkeyMessage = "Couldn't set it up. Try again.";
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    // An open step is its own history entry (/welcome?step=pin), so the phone's back gesture or
+    // button returns to the badge. Without one, back left the set-up for the sign-in page.
+    private void OpenStep(WelcomeStep step)
+    {
+        steppedIn = true;
+        ShowStep(step);
+        _navigationManager.NavigateTo(_navigationManager.GetUriWithQueryParameter(StepQueryName, StepKey(step)));
+    }
+
+    private async Task CloseStepAsync()
+    {
+        bool wasSteppedIn = steppedIn;
+        steppedIn = false;
+        ShowStep(null);
+
+        // Only while the step's entry is still the current one. After a back gesture the address is
+        // the badge's again, and going back from there would leave the set-up.
+        if (wasSteppedIn && !string.IsNullOrEmpty(StepQuery))
+        {
+            // Takes the step's entry off again, so back from the badge doesn't reopen it.
+            try
+            {
+                await JS.InvokeVoidAsync("history.back");
+                return;
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+            {
+            }
+        }
+
+        // Opened by its address (a reload on a step): nothing of ours is behind it to go back to.
+        _navigationManager.NavigateTo(_navigationManager.GetUriWithQueryParameter(StepQueryName, (string?)null), replace: true);
+    }
+
+    private void ShowStep(WelcomeStep? step)
+    {
+        if (openStep == step)
+        {
+            return;
+        }
+
+        openStep = step;
+        bound = false;
+        pinTouched = false;
+        passkeyMessage = null;
+        ClearPinErrors();
+    }
+
+    private void ClearPinErrors()
+    {
+        pinError = null;
+        pinAgainError = null;
+        pinSaveError = null;
+    }
+
+    private static string? StepKey(WelcomeStep? step) => step switch
+    {
+        WelcomeStep.Notifications => "notifications",
+        WelcomeStep.Passkey => "passkey",
+        WelcomeStep.Pin => "pin",
+        _ => null
+    };
+
+    private WelcomeStep? StepFromKey(string? key)
+    {
+        foreach (WelcomeStep step in SetupSteps)
+        {
+            if (StepKey(step) == key && !IsDone(step))
+            {
+                return step;
+            }
+        }
+
+        return null;
+    }
+
+    // Follows the address: back and forward move between the badge and a step.
+    protected override void OnParametersSet()
+    {
+        if (!Look.IsNew || StepQuery == followedStepQuery)
+        {
+            return;
+        }
+
+        followedStepQuery = StepQuery;
+
+        if (string.IsNullOrEmpty(StepQuery))
+        {
+            // Back at the badge by the back gesture: the step's entry is no longer behind us.
+            steppedIn = false;
+        }
+
+        if (steps.Count > 0)
+        {
+            ShowStep(StepFromKey(StepQuery));
+        }
+    }
+
+    // Back to the badge to see the tick land, and on to the finish once the last one's done.
+    private async Task StepDoneAsync()
+    {
+        await CloseStepAsync();
+        StateHasChanged();
+
+        if (DoneCount == TotalCount)
+        {
+            await Task.Delay(900);
+
+            if (!disposed && openStep is null)
+            {
+                finished = true;
+                StateHasChanged();
+            }
+        }
+    }
+
+    private void SkipRest()
+    {
+        finished = true;
+    }
+
+    private async Task SavePinAsync()
+    {
+        ClearPinErrors();
+
+        if (!System.Text.RegularExpressions.Regex.IsMatch(pin, @"^\d{4,6}$"))
+        {
+            pinError = "Enter 4 to 6 digits.";
+            return;
+        }
+
+        if (pin != pinAgain)
+        {
+            pinAgainError = "The PINs don't match.";
+            return;
+        }
+
+        isBusy = true;
+
+        Result<bool> result = await ClockInPinService.SetOwnPinAsync(userId!, pin);
+
+        isBusy = false;
+
+        if (!result.IsSuccess)
+        {
+            Logger.LogWarning("Couldn't save the clock-in PIN for {UserId}: {Error}", userId, result.Error);
+            pinSaveError = "Couldn't save your PIN. Try again.";
+            return;
+        }
+
+        hasPin = true;
+        pin = string.Empty;
+        pinAgain = string.Empty;
+        await StepDoneAsync();
+    }
+
+    private void Next()
+    {
+        if (stepIndex < steps.Count - 1)
+        {
+            stepIndex++;
+            bound = false;
+            passkeyMessage = null;
+        }
+    }
+
+    private void Back()
+    {
+        if (stepIndex > 0)
+        {
+            stepIndex--;
+            bound = false;
+            passkeyMessage = null;
+        }
+    }
+
+    private void Finish()
+    {
+        _navigationManager.NavigateTo(LanyardAppWelcome.SafeReturnUrl(ReturnUrl));
+    }
+
+    private sealed record PasskeyResult(bool Ok, bool Cancelled, string? Message, string? Name, bool AlreadyRegistered = false);
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+
+        if (dotNetRef is not null)
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("lanyardInstall.unwatchVisible");
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+
+            dotNetRef.Dispose();
+        }
+    }
+}

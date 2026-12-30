@@ -1,0 +1,280 @@
+@using Lanyard.App.Components.Parties.OnTheDay
+@using Lanyard.Application.Services.Parties
+@using Lanyard.Infrastructure.DTO.Parties
+@using Lanyard.Infrastructure.DTO.Scheduling
+@implements IAsyncDisposable
+
+@inject IPartyDayService PartyDay
+@inject IPartyDayEventBus Events
+@inject IJSRuntime JS
+
+@* Party day as a dashboard widget: nothing on it can be pressed, and the service has already
+   taken out what a passer-by shouldn't read. *@
+
+<LyWidget Class="ly-widget-party" Title="@(Widget.Title ?? "Party day")" Message="@Message" IsError="@(_error is not null)">
+    <Aside>@_screen?.LocationName</Aside>
+    <ChildContent>
+        @if (Widget.ShowTimeline)
+        {
+            <div class="ly-widget-party-hours" aria-hidden="true">
+                <div>
+                    @foreach (DateTime hour in Hours())
+                    {
+                        <span style="@At(hour)">@RotaFormat.LocalTime(hour)</span>
+                    }
+                </div>
+            </div>
+        }
+        <ol class="ly-widget-rows" @ref="_list">
+            @foreach (PartyDayParty party in _parties)
+            {
+                PartyDayStepView next = party.Next!;
+                bool late = next.IsLate(_now);
+
+                <li class="ly-widget-row @(late ? "is-late" : null)" @key="party.Id">
+                    @if (Widget.ShowTimeline)
+                    {
+                        <div class="ly-widget-party-name">
+                            <b>@(Who(party) ?? party.Room ?? "Party")</b>
+                            <span class="ly-widget-small ly-widget-muted">@PartyDayText.Name(next.Kind) @RotaFormat.LocalTime(next.DueUtc)</span>
+                        </div>
+                        <div class="ly-widget-party-lane" aria-hidden="true">
+                            <i class="is-bar" style="@($"{At(party.Steps[0].DueUtc)}right:{Css(100 - Percent(party.Step(PartyDayStepKind.Finish)!.DueUtc))}%;")"></i>
+                            @foreach (PartyDayStepView step in party.Steps.Where(x => x.Kind != PartyDayStepKind.ClearRoom && IsInView(x.DueUtc)))
+                            {
+                                <i class="is-dot @(step.DoneUtc is not null ? "is-done" : step.IsLate(_now) ? "is-late" : null)" style="@At(step.DueUtc)" title="@PartyDayText.Name(step.Kind)"></i>
+                            }
+                            <i class="is-now" style="@At(_now)"></i>
+                        </div>
+                    }
+                    else
+                    {
+                        <time>@RotaFormat.LocalTime(next.DueUtc)</time>
+                        <div class="ly-widget-party-name">
+                            <b>@PartyDayText.Name(next.Kind)</b>
+                            <span class="ly-widget-small ly-widget-muted">@string.Join(", ", new[] { Who(party), party.Place, PartyDayText.People(party) }.OfType<string>())</span>
+                        </div>
+                    }
+                    @if (party.HasAllergies || late || party.IsProvisional)
+                    {
+                        <div class="ly-widget-party-badges">
+                            @if (party.HasAllergies)
+                            {
+                                <LyBadge Tone="LyTone.Warning">Allergies</LyBadge>
+                            }
+                            @if (late)
+                            {
+                                <LyBadge Tone="LyTone.Danger">@next.MinutesLate(_now) min late</LyBadge>
+                            }
+                            @if (party.IsProvisional)
+                            {
+                                <LyBadge>Provisional</LyBadge>
+                            }
+                        </div>
+                    }
+                </li>
+            }
+        </ol>
+        @* Filled in and shown by partyDayWidget.js. *@
+        <div class="ly-widget-party-more ly-widget-small ly-widget-muted" hidden @ref="_more"></div>
+    </ChildContent>
+</LyWidget>
+
+@code {
+    [Parameter]
+    public required PartyDayWidget Widget { get; set; }
+
+    // The dashboard's company: a kiosk's dashboard runs signed out, so nothing else scopes the read.
+    [Parameter]
+    public int? CompanyId { get; set; }
+
+    [CascadingParameter]
+    public KioskWidgetAccess? Access { get; set; }
+
+    // Set when the dashboard is shown on a kiosk (see KioskScreen).
+    [CascadingParameter]
+    public KioskScreen? Kiosk { get; set; }
+
+    [CascadingParameter]
+    public SignedOutPreview? Preview { get; set; }
+
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(30);
+
+    // How long the last board stays up when it can't be loaded again.
+    private static readonly TimeSpan KeepFor = TimeSpan.FromMinutes(5);
+
+    private readonly CancellationTokenSource _closed = new();
+
+    // What has just been, for a party that's behind, and how much of the day to show at the least.
+    private static readonly TimeSpan Before = TimeSpan.FromHours(1);
+    private static readonly TimeSpan AtLeast = TimeSpan.FromHours(4);
+
+    private ElementReference _list;
+    private ElementReference _more;
+    private IJSObjectReference? _module;
+
+    private int _load;
+    private DateTime _loadedAt;
+    private PartyDayScreen? _screen;
+    private List<PartyDayParty> _parties = [];
+    private DateTime _now;
+    private DateTime _to;
+    private string? _error;
+    private (int? LocationId, bool ShowNames, bool ShowAllergies, int? CompanyId)? _loadedFor;
+
+    protected override void OnInitialized()
+    {
+        Events.OnChanged += Changed;
+        _ = RefreshAsync(_closed.Token);
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor != (Widget.LocationId, Widget.ShowNames, Widget.ShowAllergies, CompanyId))
+        {
+            _loadedFor = (Widget.LocationId, Widget.ShowNames, Widget.ShowAllergies, CompanyId);
+            _screen = null;
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        int load = ++_load;
+        // On a screen staff sign in on, names go by who is signed in there, never by a Lanyard login in its browser.
+        LocationScope? viewer = Access is null ? (await _currentLocationContext.GetScopeAsync()).Data : null;
+
+        // Previewed as a kiosk's screen, there is no viewer's location to fall back to.
+        LocationScope? shownTo = Preview is not null && Widget.LocationId is null && viewer is not null ? viewer with { LocationId = null } : viewer;
+        PartyDayKiosk? kiosk = Kiosk is null ? null : new(Widget.Id, Kiosk.ClientId, Kiosk.ViewerToken, await Access.StaffMaySeeAsync());
+        Result<PartyDayScreen> result = (CompanyId ?? viewer?.CompanyId) is int company
+            ? await PartyDay.GetScreenAsync(shownTo, kiosk, company, Widget.LocationId,
+                Widget.ShowNames && Preview?.BeforeSignIn != true, Widget.ShowAllergies && Preview?.BeforeSignIn != true)
+            : Result<PartyDayScreen>.Fail("Choose a location for this screen.");
+
+        // A later load has its own answer, and this one is out of date.
+        if (load != _load)
+        {
+            return;
+        }
+
+        _now = DateTime.UtcNow;
+
+        if (result.IsSuccess)
+        {
+            _screen = result.Data;
+            _error = null;
+            _loadedAt = _now;
+        }
+        else if (_screen is null || result.Error != IPartyDayService.ScreenNotLoaded || _now - _loadedAt > KeepFor)
+        {
+            _screen = null;
+            _error = result.Error;
+        }
+
+        // In the order things are due, which puts whatever is late at the top.
+        _parties = [.. (_screen?.Board.Parties ?? []).Where(x => PartyDayRules.IsOnList(x, _now)).OrderBy(x => x.Next!.DueUtc)];
+        _to = _parties.Select(x => x.Step(PartyDayStepKind.Finish)!.DueUtc.AddMinutes(15)).Append(From + AtLeast).Max();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Message is not null)
+        {
+            return;
+        }
+
+        try
+        {
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/partyDayWidget.js");
+            await _module.InvokeVoidAsync("countHidden", _list, _more);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException or ObjectDisposedException)
+        {
+            // The board matters more than the count of what's below it.
+        }
+    }
+
+    private string? Message => _error
+        ?? (_screen is null ? "Loading"
+        : _parties.Count > 0 ? null
+        : _screen.Board.Parties.Count == 0 ? "No parties today" : "No parties left today");
+
+    // Null with names off, when the room is what tells one party from another.
+    private static string? Who(PartyDayParty party) => party.IsPrivateHire || party.ChildName is not null ? party.ShortTitle : null;
+
+    private DateTime From => _now - Before;
+
+    private bool IsInView(DateTime utc) => utc >= From && utc <= _to;
+
+    private double Percent(DateTime utc) => Math.Clamp((utc - From) / (_to - From) * 100, 0, 100);
+
+    private string At(DateTime utc) => $"left:{Css(Percent(utc))}%;";
+
+    private static string Css(double value) => PartyDayText.Css(value);
+
+    private IEnumerable<DateTime> Hours()
+    {
+        int step = _to - From > TimeSpan.FromHours(7) ? 2 : 1;
+
+        // Not so near either end that the time would be cut off.
+        for (DateTime hour = From.Date.AddHours(From.Hour + 1); hour < _to.AddMinutes(-15); hour = hour.AddHours(step))
+        {
+            if (hour > From.AddMinutes(15))
+            {
+                yield return hour;
+            }
+        }
+    }
+
+    private void Changed(int locationId)
+    {
+        if (_screen?.Board.LocationId == locationId)
+        {
+            _ = InvokeAsync(ReloadAsync);
+        }
+    }
+
+    private async Task ReloadAsync()
+    {
+        if (!_closed.IsCancellationRequested)
+        {
+            await LoadAsync();
+            StateHasChanged();
+        }
+    }
+
+    private async Task RefreshAsync(CancellationToken token)
+    {
+        using PeriodicTimer timer = new(RefreshInterval);
+
+        try
+        {
+            while (await timer.WaitForNextTickAsync(token))
+            {
+                await InvokeAsync(ReloadAsync);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Events.OnChanged -= Changed;
+        _closed.Cancel();
+        _closed.Dispose();
+
+        if (_module is not null)
+        {
+            try
+            {
+                await _module.DisposeAsync();
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException)
+            {
+            }
+        }
+    }
+}

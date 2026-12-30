@@ -21,6 +21,8 @@ public static class AudioClipDefaults
 public class AudioClip : ICompanyOwned
 {
     public const int NameMaxLength = 100;
+    public const int SpeechTextMaxLength = 500;
+    public const int SpeechVoiceIdMaxLength = 100;
 
     public Guid Id { get; set; }
     public int CompanyId { get; set; }
@@ -35,6 +37,37 @@ public class AudioClip : ICompanyOwned
     public FileMetadata? FileMetadata { get; set; }
 
     public double DurationSeconds { get; set; }
+
+    public AudioClipKind Kind { get; set; } = AudioClipKind.File;
+
+    // Speech clips only: what is said, and by which voice. The rendered audio is FileMetadata, made
+    // again whenever any of these change (SpeechRenderKey tells when).
+    [StringLength(SpeechTextMaxLength)]
+    public string? SpeechText { get; set; }
+
+    // What's said instead when the words have live parts ({party.child-name}) and one of them has
+    // nothing to say right now, or the kiosk is too old for live announcements. It's what the
+    // stored audio says, so it's ready to play straight away.
+    [StringLength(SpeechTextMaxLength)]
+    public string? SpeechFallbackText { get; set; }
+
+    [StringLength(SpeechVoiceIdMaxLength)]
+    public string? SpeechVoiceId { get; set; }
+
+    // 1 = normal; 0.5 is half speed, 2 twice as fast.
+    public double? SpeechRate { get; set; }
+
+    // Semitones up (positive) or down (negative) from the voice's own pitch.
+    public int? SpeechPitch { get; set; }
+
+    // A voice preset to speak with instead of the voice settings above. When set, the preset's
+    // voice, speed and pitch are what's spoken, and editing the preset speaks the clip again.
+    public Guid? VoicePresetId { get; set; }
+    public VoicePreset? VoicePreset { get; set; }
+
+    // A hash of the text, voice and settings the stored audio was rendered from.
+    [StringLength(64)]
+    public string? SpeechRenderKey { get; set; }
 
     // Null means every location in the company; otherwise only that location's kiosks play it.
     public int? LocationId { get; set; }
@@ -69,7 +102,8 @@ public class AudioClipPlay : ICompanyOwned
     public Guid Id { get; set; }
     public int CompanyId { get; set; }
 
-    public Guid AudioClipId { get; set; }
+    // Null for a live announcement typed on the Announce page, which has no clip.
+    public Guid? AudioClipId { get; set; }
     public AudioClip? AudioClip { get; set; }
 
     public Guid ClientId { get; set; }
@@ -89,6 +123,13 @@ public class AudioClipPlay : ICompanyOwned
 
     [StringLength(500)]
     public string? Error { get; set; }
+
+    public const int AnnouncementTextMaxLength = 300;
+
+    // A live announcement's words, so a manager can see who said what over the speakers. Blanked
+    // after 30 days by LiveAnnouncementRetentionHostedService.
+    [StringLength(AnnouncementTextMaxLength)]
+    public string? AnnouncementText { get; set; }
 
     public DateTime RequestedAtUtc { get; set; }
     public DateTime? FinishedAtUtc { get; set; }

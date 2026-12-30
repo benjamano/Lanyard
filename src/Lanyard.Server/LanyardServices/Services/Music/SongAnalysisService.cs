@@ -30,6 +30,7 @@ public class SongAnalysisService(
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync(cancellationToken);
 
             Song? song = await context.Songs
+                .TagWith("The song to analyse for its BPM")
                 .TagWithCallSite()
                 .Where(s => s.Id == songId)
                 .FirstOrDefaultAsync(cancellationToken);
@@ -248,6 +249,7 @@ public class SongAnalysisService(
             await using ApplicationDbContext context = await _factory.CreateDbContextAsync();
 
             Song? song = await context.Songs
+                .TagWith("The song to mark as failed after an analysis error")
                 .TagWithCallSite()
                 .Where(s => s.Id == songId)
                 .FirstOrDefaultAsync();

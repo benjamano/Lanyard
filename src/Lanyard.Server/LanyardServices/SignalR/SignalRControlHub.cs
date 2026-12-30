@@ -9,9 +9,11 @@ using Lanyard.Infrastructure.DTO.Dmx;
 using Lanyard.Infrastructure.DTO.VideoDevices;
 using Lanyard.Infrastructure.DTO.ZoneScoreboard;
 using Lanyard.Infrastructure.Models;
+using Lanyard.Shared.Audio;
 using Lanyard.Shared.Contracts;
 using Lanyard.Shared.DTO;
 using Lanyard.Shared.Enum;
+using Lanyard.Shared.SignalR;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
@@ -24,11 +26,11 @@ namespace Lanyard.Application.SignalR;
 
 public class SignalRControlHub(
     ILogger<SignalRControlHub> logger,
-    MusicPlayerService playerService,
+    IMusicPlayerService playerService,
     IClientService clientService,
     ILaserGameStatusStore laserGameStatusStore,
     SignalRProjectionControlHubEvents hubEvents,
-    AutomationEngineService automationEngineService,
+    IAutomationEngineService automationEngineService,
     IDmxClientService dmxClientService,
     IClientZoneScoreboardService clientZoneScoreboardService,
     IVideoStreamTokenService videoStreamTokenService,
@@ -36,23 +38,30 @@ public class SignalRControlHub(
     IKioskMediaTokenService mediaTokenService,
     KioskConnectionRegistry connectionRegistry,
     IKioskHealthService kioskHealthService,
-    IAudioClipPlaybackService audioClipPlaybackService) : Hub, ISignalRProjectionControlHub
+    IAudioClipPlaybackService audioClipPlaybackService,
+    IKioskFleetEventBus fleetEvents,
+    ILaserGameStatusIngestService laserGameStatusIngest,
+    IPacketCaptureStore packetCaptureStore,
+    IKioskEventLog kioskEvents) : Hub, ISignalRProjectionControlHub
 {
     private readonly ILogger<SignalRControlHub> _logger = logger;
     private readonly IKioskMediaTokenService _mediaTokenService = mediaTokenService;
     private readonly KioskConnectionRegistry _connectionRegistry = connectionRegistry;
 
-    private readonly MusicPlayerService _playerService = playerService;
+    private readonly IMusicPlayerService _playerService = playerService;
     private readonly IClientService _clientService = clientService;
     private readonly SignalRProjectionControlHubEvents _hubEvents = hubEvents;
     private readonly ILaserGameStatusStore _laserGameStatusStore = laserGameStatusStore;
-    private readonly AutomationEngineService _automationEngineService = automationEngineService;
+    private readonly IAutomationEngineService _automationEngineService = automationEngineService;
     private readonly IDmxClientService _dmxClientService = dmxClientService;
     private readonly IClientZoneScoreboardService _clientZoneScoreboardService = clientZoneScoreboardService;
     private readonly IVideoStreamTokenService _videoStreamTokenService = videoStreamTokenService;
     private readonly IGameResultService _gameResultService = gameResultService;
     private readonly IKioskHealthService _kioskHealthService = kioskHealthService;
     private readonly IAudioClipPlaybackService _audioClipPlaybackService = audioClipPlaybackService;
+    private readonly IKioskFleetEventBus _fleetEvents = fleetEvents;
+    private readonly ILaserGameStatusIngestService _laserGameStatusIngest = laserGameStatusIngest;
+    private readonly IPacketCaptureStore _packetCaptureStore = packetCaptureStore;
 
     private static readonly ConcurrentDictionary<string, bool> _connections = new();
 
@@ -89,6 +98,7 @@ public class SignalRControlHub(
 
         bool supportsDmxBatch = httpContext?.Request.Query[ClientConnectionQuery.DmxBatch].ToString() == "1";
         _dmxClientService.SetConnectionSupportsBatch(Context.ConnectionId, supportsDmxBatch);
+        _dmxClientService.SetConnectionSupportsFrame(Context.ConnectionId, httpContext?.Request.Query[ClientConnectionQuery.DmxFrame].ToString() == "1");
 
         if (!supportsDmxBatch)
         {
@@ -116,6 +126,8 @@ public class SignalRControlHub(
         client.LastLogin = DateTime.UtcNow;
         client.LastAuthMethod = usesCredential ? ClientAuthMethod.Credential : ClientAuthMethod.LegacySecret;
 
+        string? versionBefore = client.ReportedClientVersion;
+
         LogClientVersionReport(clientId, ClientVersionReport.Apply(client, rawClientVersion, DateTime.UtcNow), rawClientVersion);
 
         Result<Client?> updateResult = await _clientService.UpdateClientAsync(client);
@@ -130,24 +142,32 @@ public class SignalRControlHub(
 
         _logger.LogInformation("Kiosk {ClientId} ({ConnectionId}) authenticated with {AuthMethod}", clientId, Context.ConnectionId, client.LastAuthMethod);
 
+        kioskEvents.Connected(clientId, versionBefore, client.ReportedClientVersion);
+
         // So revoking the kiosk can close this connection straight away.
         _connectionRegistry.Register(clientId, Context);
 
         await SendProjectionProgramInfoToClientAsync(client.Id);
         await SendMusicSettingsToClientAsync(client);
         await SendDmxSettingsToClientAsync(client);
+
+        // After the settings, so the kiosk has opened its DMX device before the universe arrives.
+        await _dmxClientService.RegisterConnectionAsync(client.Id, Context.ConnectionId);
+
         await SendZoneScoreboardSettingsToClientAsync(client);
         await SendRestartScheduleToClientAsync(client);
         await SendAudioSettingsToClientAsync(client);
+        await SendEqualiserSettingsToClientAsync(client);
 
-        string musicGroup = MusicGroupFor(client.CompanyId);
-        Context.Items[MusicGroupItemKey] = musicGroup;
-
-        await Groups.AddToGroupAsync(Context.ConnectionId, musicGroup);
-
-        _logger.LogInformation("Client {ClientName} ({ConnectionId}) connected and added to {MusicGroup}", client.Name, Context.ConnectionId, musicGroup);
+        _logger.LogInformation("Client {ClientName} ({ConnectionId}) connected", client.Name, Context.ConnectionId);
 
         _connections.TryAdd(Context.ConnectionId, true);
+
+        // After TryAdd, so a Clients page refreshing on this sees the kiosk as connected.
+        Context.Items[CompanyIdItemKey] = client.CompanyId;
+        _fleetEvents.Publish(client.CompanyId);
+
+        _playerService.MarkClientConnected(client.Id);
 
         // So a scheduled clip is already on the kiosk's disk when it's due. Logs its own failures.
         await _audioClipPlaybackService.PrefetchScheduledClipsAsync(client.Id, Context.ConnectionId);
@@ -177,12 +197,7 @@ public class SignalRControlHub(
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
-        if (Context.Items.TryGetValue(MusicGroupItemKey, out object? musicGroup) && musicGroup is string group)
-        {
-            await Groups.RemoveFromGroupAsync(Context.ConnectionId, group);
-        }
-
-        _logger.LogInformation("Client {ConnectionId} disconnected from its Music group", Context.ConnectionId);
+        _logger.LogInformation("Client {ConnectionId} disconnected", Context.ConnectionId);
 
         Result<Guid> getClientResult = await _clientService.GetClientIdFromConnectionIdAsync(Context.ConnectionId);
         if (getClientResult.IsSuccess)
@@ -194,6 +209,12 @@ public class SignalRControlHub(
             if (await IsCurrentConnectionForClientAsync(getClientResult.Data))
             {
                 _laserGameStatusStore.RemoveStatus(getClientResult.Data);
+
+                // A replay doesn't survive the kiosk going away; nothing later may fire under it,
+                // and the Clients page mustn't keep showing it as recording or replaying.
+                _packetCaptureStore.EndReplaySession(getClientResult.Data);
+                _packetCaptureStore.ClearState(getClientResult.Data);
+                _playerService.MarkClientDisconnected(getClientResult.Data);
             }
 
             await RecordClientDisconnectAsync(getClientResult.Data);
@@ -202,6 +223,11 @@ public class SignalRControlHub(
         _connections.TryRemove(Context.ConnectionId, out _);
         _connectionRegistry.Unregister(Context.ConnectionId);
         _dmxClientService.ForgetConnection(Context.ConnectionId);
+
+        if (Context.Items.TryGetValue(CompanyIdItemKey, out object? companyId) && companyId is int id)
+        {
+            _fleetEvents.Publish(id);
+        }
 
         await base.OnDisconnectedAsync(exception);
     }
@@ -235,6 +261,8 @@ public class SignalRControlHub(
 
             return;
         }
+
+        kioskEvents.Disconnected(clientId);
 
         _logger.LogInformation("Recorded disconnect for client {ClientId} ({ConnectionId})", clientId, Context.ConnectionId);
     }
@@ -292,7 +320,7 @@ public class SignalRControlHub(
             return;
         }
 
-        _playerService.UpdateCurrentSong(getClientResult.Data, song);
+        await _playerService.UpdateCurrentSongAsync(getClientResult.Data, song);
     }
 
     public async Task UpdateAvailableScreens(IEnumerable<ClientAvailableScreenDTO> screens)
@@ -320,32 +348,53 @@ public class SignalRControlHub(
             return;
         }
 
-        Guid clientId = getResult.Data;
+        // The live store, automation and game results, with replays kept out of the last two.
+        await _laserGameStatusIngest.IngestAsync(getResult.Data, status);
+    }
 
-        // Read the previous status before overwriting it, so the InGame -> NotStarted edge can be
-        // detected here. This has to be strictly edge-triggered: the kiosk goes on republishing
-        // the finished game's scores for the whole idle period (GameStateService only clears them
-        // on the next game start), so recording on any NotStarted heartbeat would write the same
-        // game over and over.
-        _laserGameStatusStore.TryGetStatus(clientId, out LaserGameStatusDTO? previousStatus);
-
-        bool gameJustEnded = previousStatus?.Status == GameStatus.InGame && status.Status == GameStatus.NotStarted;
-
-        _laserGameStatusStore.UpdateStatus(clientId, status);
-        _automationEngineService.EnqueueTransition(clientId, status.Status, status);
-
-        // After EnqueueTransition, so a publish that starts a game is counted as that new game.
-        _automationEngineService.EnqueueGameData(clientId, status);
-
-        if (gameJustEnded)
+    /// <summary>
+    /// Kiosk to server: what recording or replay is doing on this kiosk. The kiosk is taken from
+    /// the connection, never from the report, so a kiosk can only ever report for itself.
+    /// </summary>
+    public async Task ReportPacketCaptureState(PacketCaptureStateDTO state)
+    {
+        if (state == null)
         {
-            Result<bool> recordResult = await _gameResultService.RecordCompletedGameAsync(clientId, status);
-
-            if (!recordResult.IsSuccess)
-            {
-                _logger.LogWarning("Failed to record completed game for client {ClientId}: {Error}", clientId, recordResult.Error);
-            }
+            return;
         }
+
+        Result<Guid> getResult = await _clientService.GetClientIdFromConnectionIdAsync(Context.ConnectionId);
+        if (!getResult.IsSuccess)
+        {
+            _logger.LogWarning("Failed to resolve client ID for a packet capture report from {ConnectionId}: {Error}", Context.ConnectionId, getResult.Error);
+            return;
+        }
+
+        Guid clientId = getResult.Data;
+        PacketCaptureStateDTO sanitised = PacketCaptureService.Sanitise(state);
+
+        _packetCaptureStore.SaveState(clientId, sanitised);
+
+        // Ends the replay session once the kiosk, having replayed under it, is back to idle; an
+        // idle report sent before the replay began doesn't count.
+        _packetCaptureStore.OnKioskReported(clientId, sanitised.Mode);
+    }
+
+    // Hub methods are called by their C# name, so this must stay equal to ClientHubMethods.SendKioskHistory.
+    public async Task SendKioskHistory(KioskHistoryReplyDTO reply, [FromServices] IKioskHistoryExchange exchange)
+    {
+        // From the credential, never from the reply, so a kiosk only ever answers for itself.
+        if (reply == null || KioskRequestAuthorization.GetClientId(Context.User) is not Guid clientId)
+        {
+            return;
+        }
+
+        if (!exchange.Answer(clientId, reply))
+        {
+            _logger.LogInformation("Kiosk {ClientId} answered a question nobody is waiting on any more", clientId);
+        }
+
+        await Task.CompletedTask;
     }
 
     // Called by the kiosk's KioskHealthReporter every heartbeat; the name must match its
@@ -370,43 +419,8 @@ public class SignalRControlHub(
         return recordResult.Data;
     }
 
-    // Kiosks share one hub, so music commands go only to kiosks of the sender's own company.
-    private const string MusicGroupItemKey = "MusicGroup";
-
-    private static string MusicGroupFor(int companyId) => $"{ClientGroup.Music}:{companyId}";
-
-    private IClientProxy MusicGroupClients() =>
-        Context.Items.TryGetValue(MusicGroupItemKey, out object? group) && group is string name
-            ? Clients.Group(name)
-            : Clients.Clients([]);
-
-    public async Task Load(Guid songId)
-    {
-        _logger.LogInformation("Load command received for song {SongId}", songId);
-
-        await MusicGroupClients().SendAsync("Load", songId);
-    }
-
-    public async Task Play()
-    {
-        _logger.LogInformation("Play command received");
-
-        await MusicGroupClients().SendAsync("Play");
-    }
-
-    public async Task Pause()
-    {
-        _logger.LogInformation("Pause command received");
-
-        await MusicGroupClients().SendAsync("Pause");
-    }
-
-    public async Task Stop()
-    {
-        _logger.LogInformation("Stop command received");
-
-        await MusicGroupClients().SendAsync("Stop");
-    }
+    // Kept from connect so the disconnect can tell the kiosk's company's open pages.
+    private const string CompanyIdItemKey = "CompanyId";
 
     private async Task SendMusicSettingsToClientAsync(Client client)
     {
@@ -442,6 +456,15 @@ public class SignalRControlHub(
         _logger.LogInformation("Sent audio settings to client {ClientId}: preferred device {DeviceName} ({DeviceId})", client.Id, client.PreferredAudioDeviceName, client.PreferredAudioDeviceId);
     }
 
+    private async Task SendEqualiserSettingsToClientAsync(Client client)
+    {
+        MusicEqualiserSettings settings = new MusicEqualiserSettings(client.EqBassDb, client.EqMidDb, client.EqTrebleDb).Clamp();
+
+        // Kiosks before 1.0.48 have no handler; SignalR drops it there without an error.
+        await Clients.Caller.SendAsync(ClientHubMethods.ReceiveEqualiserSettings, settings);
+        _logger.LogInformation("Sent music equaliser to client {ClientId}: bass {BassDb} dB, mid {MidDb} dB, treble {TrebleDb} dB", client.Id, settings.BassDb, settings.MidDb, settings.TrebleDb);
+    }
+
     private async Task SendZoneScoreboardSettingsToClientAsync(Client client)
     {
         Result<ZoneScoreboardSettings?> getResult = await _clientZoneScoreboardService.GetZoneScoreboardSettingsAsync(client.Id);
@@ -454,15 +477,9 @@ public class SignalRControlHub(
 
         ZoneScoreboardSettings settings = getResult.Data;
 
-        ZoneScoreboardSettingsDTO settingsDto = new()
-        {
-            PreferredDeviceMacAddress = settings.PreferredDeviceMacAddress,
-            ZoneScoreboardVersion = settings.ZoneScoreboardVersion,
-            SourceIp = settings.SourceIp,
-            DestinationIp = settings.DestinationIp
-        };
+        ZoneScoreboardSettingsDTO settingsDto = ClientZoneScoreboardService.ToDto(settings);
 
-        await Clients.Caller.SendAsync("ReceiveZoneScoreboardSettings", settingsDto);
+        await Clients.Caller.SendAsync(ClientHubMethods.ReceiveZoneScoreboardSettings, settingsDto);
         _logger.LogInformation("Sent zone scoreboard settings to client {ClientId}", client.Id);
     }
 
@@ -537,7 +554,15 @@ public class SignalRControlHub(
 
     public async Task ReceiveCachedSongs(Result<IEnumerable<CachedSongDTO>> cachedSongs)
     {
-        await _hubEvents.RaiseReceiveCachedSongs(cachedSongs);
+        Result<Guid> getClientResult = await _clientService.GetClientIdFromConnectionIdAsync(Context.ConnectionId);
+
+        if (!getClientResult.IsSuccess)
+        {
+            _logger.LogWarning("Failed to resolve client ID from connection {ConnectionId}: {Error}", Context.ConnectionId, getClientResult.Error);
+            return;
+        }
+
+        await _hubEvents.RaiseReceiveCachedSongs(getClientResult.Data, cachedSongs);
     }
 
     public async Task UpdateAvailableDmxDevices(IEnumerable<string> devices)
@@ -694,6 +719,13 @@ public class SignalRControlHub(
         if (!setResult.IsSuccess)
         {
             _logger.LogWarning("Failed to update available video devices for client {ClientId}: {Error}", clientId, setResult.Error);
+            return;
+        }
+
+        // The Clients page shows Live camera only for clients with cameras, so refresh its list now.
+        if (Context.Items.TryGetValue(CompanyIdItemKey, out object? companyId) && companyId is int id)
+        {
+            _fleetEvents.Publish(id);
         }
     }
 

@@ -14,15 +14,14 @@
             case Step.EnterCode:
                 <FluentStack Orientation="Orientation.Vertical" VerticalGap="18px">
                     <FluentText>
-                        Start Lanyard Client on the new PC. It shows an 8-character pairing code on its screen. Type that code here.
+                        Type the code shown on the kiosk's own screen.
                     </FluentText>
                     <FluentTextInput @bind-Value="_code" Label="Pairing code" Placeholder="XXXX-XXXX"
                                      Class="w-100 pair-kiosk-code" Maxlength="12"
+                                     Message="@_error"
+                                     MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                                     MessageState="MessageState.Error"
                                      @onkeydown="OnCodeKeyDownAsync" />
-                    @if (_error is not null)
-                    {
-                        <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@_error</FluentMessageBar>
-                    }
                 </FluentStack>
                 break;
 
@@ -49,7 +48,10 @@
                     }
 
                     <FluentTextInput @bind-Value="_name" Label="Kiosk name" Placeholder="For example, Arena scoreboard"
-                                     Class="w-100" Maxlength="100" Required="true" />
+                                     Class="w-100" Maxlength="100"
+                                     Message="@_nameError"
+                                     MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                                     MessageState="MessageState.Error" />
 
                     <FluentSelect TOption="string" TValue="string" @bind-Value="_locationValue" Label="Location" Class="w-100">
                         <FluentOption Value="@NoLocationValue">Not set</FluentOption>
@@ -60,7 +62,7 @@
                     </FluentSelect>
 
                     <FluentText Size="TextSize.Size200" Color="Color.Info">
-                        Only approve a code you can see on the kiosk's own screen. The kiosk connects by itself a few seconds after you approve it.
+                        Only approve a code you can see on the kiosk's own screen.
                     </FluentText>
 
                     @if (_error is not null)
@@ -72,20 +74,18 @@
         }
     </ChildContent>
     <ActionTemplate>
-        <FluentStack HorizontalGap="8px" HorizontalAlignment="HorizontalAlignment.End" Wrap="true">
-            @if (_step == Step.EnterCode)
-            {
-                <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Search())"
-                              Loading="@_busy" OnClick="@FindAsync">Find kiosk</FluentButton>
-            }
-            else
-            {
-                <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Checkmark())"
-                              Loading="@_busy" OnClick="@ApproveAsync">Approve</FluentButton>
-                <FluentButton IconStart="@(new Icons.Regular.Size20.Dismiss())" Disabled="@_busy" OnClick="@RejectAsync">Reject</FluentButton>
-            }
-            <FluentButton Disabled="@_busy" OnClick="@CancelAsync">Cancel</FluentButton>
-        </FluentStack>
+        @if (_step == Step.EnterCode)
+        {
+            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Search())"
+                          Loading="@_busy" OnClick="@FindAsync">Find kiosk</FluentButton>
+        }
+        else
+        {
+            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Checkmark())"
+                          Loading="@_busy" OnClick="@ApproveAsync">Approve</FluentButton>
+            <FluentButton Disabled="@_busy" OnClick="@RejectAsync">Reject</FluentButton>
+        }
+        <FluentButton Disabled="@_busy" OnClick="@CancelAsync">Cancel</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 
@@ -102,6 +102,7 @@
     private string? _name;
     private string _locationValue = NoLocationValue;
     private string? _error;
+    private string? _nameError;
     private bool _busy;
     private PendingKioskEnrolment? _pending;
     private List<Location> _locations = [];
@@ -151,6 +152,13 @@
     private async Task ApproveAsync()
     {
         _error = null;
+        _nameError = string.IsNullOrWhiteSpace(_name) ? "Enter a kiosk name." : null;
+
+        if (_nameError is not null)
+        {
+            return;
+        }
+
         _busy = true;
 
         try

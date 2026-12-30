@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Lanyard.Application.Services.Authentication;
 using Lanyard.Infrastructure.DataAccess;
+using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Infrastructure.Models.Dmx;
@@ -17,19 +18,30 @@ namespace Lanyard.Application.Services.Gdpr;
 public class GdprService : IGdprService
 {
     private readonly IDbContextFactory<ApplicationDbContext> _factory;
+
+    // For the steps that clear the whole account: the person's rows in every company, not just
+    // the erasing admin's (whose tenant-aware contexts refuse to change another company's rows).
+    // Every query on it is keyed to the one user being erased, and EraseUserDataAsync has
+    // already checked this admin may erase them.
+    private readonly ISystemDbContextFactory _wholeAccount;
     private readonly UserManager<UserProfile> _userManager;
     private readonly ISecurityService _securityService;
+    private readonly IFileService _fileService;
     private readonly ILogger<GdprService> _logger;
 
     public GdprService(
         IDbContextFactory<ApplicationDbContext> factory,
+        ISystemDbContextFactory wholeAccount,
         UserManager<UserProfile> userManager,
         ISecurityService securityService,
+        IFileService fileService,
         ILogger<GdprService> logger)
     {
         _factory = factory;
+        _wholeAccount = wholeAccount;
         _userManager = userManager;
         _securityService = securityService;
+        _fileService = fileService;
         _logger = logger;
     }
 
@@ -70,6 +82,13 @@ public class GdprService : IGdprService
             if (!auditResult.IsSuccess)
             {
                 return Result<bool>.Fail($"Failed to record erasure audit trail: {auditResult.Error}");
+            }
+
+            Result<bool> documentsResult = await RemoveStaffDocumentsAsync(userId);
+
+            if (!documentsResult.IsSuccess)
+            {
+                return Result<bool>.Fail($"Failed to remove staff documents: {documentsResult.Error}");
             }
 
             Result<bool> anonymizeResult = await AnonymizeAttributionAsync(userId);
@@ -134,6 +153,85 @@ public class GdprService : IGdprService
         }
     }
 
+    // Their right-to-work checks, ID and certificates: the rows and the files behind them.
+    // Deleting the user would cascade the rows away on its own, but the files would be left
+    // behind with nothing pointing at them (Security Issue 9.8). The rows are deactivated
+    // first because FileService refuses to delete a file an active staff document still uses,
+    // then each file goes through FileService, which removes the bytes from storage and the
+    // now-inactive rows with them. Every step is safe to repeat if an earlier attempt failed.
+    private async Task<Result<bool>> RemoveStaffDocumentsAsync(string userId)
+    {
+        try
+        {
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            List<StaffDocument> documents = await ctx.StaffDocuments
+                .TagWith("The user's staff documents, to deactivate them when erasing the account")
+                .TagWithCallSite()
+                .Where(x => x.UserId == userId)
+                .ToListAsync();
+
+            if (documents.Count == 0)
+            {
+                return Result<bool>.Ok(true);
+            }
+
+            foreach (StaffDocument document in documents)
+            {
+                document.IsActive = false;
+            }
+
+            await ctx.SaveChangesAsync();
+
+            foreach (Guid fileId in documents.Select(x => x.FileMetadataId).Distinct())
+            {
+                Result<bool> deleted = await _fileService.DeleteRestrictedFileAsync(fileId, CancellationToken.None);
+
+                if (deleted.IsSuccess)
+                {
+                    continue;
+                }
+
+                // Uploaded before staff documents were made restricted and somehow missed by the
+                // migration that flagged them, or already deleted by an earlier attempt.
+                if (await ctx.FileMetadata.AsNoTracking()
+                    .TagWith("Whether the document's file is unrestricted, so it can be deleted as an ordinary file")
+                    .TagWithCallSite()
+                    .AnyAsync(x => x.Id == fileId && !x.IsRestricted))
+                {
+                    deleted = await _fileService.DeleteFileAsync(fileId, CancellationToken.None);
+                }
+                else if (!await ctx.FileMetadata.AsNoTracking()
+                    .TagWith("Whether the document's file still exists, during account erasure")
+                    .TagWithCallSite()
+                    .AnyAsync(x => x.Id == fileId))
+                {
+                    continue;
+                }
+
+                if (!deleted.IsSuccess)
+                {
+                    _logger.LogWarning("Could not delete staff document file {FileId} while erasing {UserId}: {Error}", fileId, userId, deleted.Error);
+                    return Result<bool>.Fail(deleted.Error ?? "A staff document's file couldn't be deleted.");
+                }
+            }
+
+            // FileService removes the rows that pointed at each file; this catches any it didn't.
+            await using ApplicationDbContext cleanup = await _factory.CreateDbContextAsync();
+            cleanup.StaffDocuments.RemoveRange(await cleanup.StaffDocuments
+                .TagWith("Staff documents left for the user after file removal, to delete them")
+                .TagWithCallSite()
+                .Where(x => x.UserId == userId).ToListAsync());
+            await cleanup.SaveChangesAsync();
+
+            return Result<bool>.Ok(true);
+        }
+        catch (Exception ex)
+        {
+            return Result<bool>.Fail(ex.Message);
+        }
+    }
+
     private static string HashEmail(string email) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(email.ToUpperInvariant())));
 
@@ -145,9 +243,11 @@ public class GdprService : IGdprService
     {
         try
         {
-            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+            await using ApplicationDbContext ctx = await _wholeAccount.CreateDbContextAsync();
 
             List<DmxScene> scenes = await ctx.DmxScenes
+                .TagWith("DMX scenes the user created or edited, to anonymise on erasure")
+                .TagWithCallSite()
                 .Where(x => x.CreateByUserId == userId || x.UpdateByUserId == userId)
                 .ToListAsync();
 
@@ -165,6 +265,8 @@ public class GdprService : IGdprService
             }
 
             List<DmxSceneStep> steps = await ctx.DmxSceneSteps
+                .TagWith("DMX scene steps the user created or edited, to anonymise on erasure")
+                .TagWithCallSite()
                 .Where(x => x.CreateByUserId == userId || x.UpdateByUserId == userId)
                 .ToListAsync();
 
@@ -182,6 +284,8 @@ public class GdprService : IGdprService
             }
 
             List<DmxSceneStepChannelValue> channelValues = await ctx.DmxSceneStepChannelValues
+                .TagWith("DMX step channel values the user created or edited, to anonymise on erasure")
+                .TagWithCallSite()
                 .Where(x => x.CreateByUserId == userId || x.UpdateByUserId == userId)
                 .ToListAsync();
 
@@ -198,7 +302,30 @@ public class GdprService : IGdprService
                 }
             }
 
+            // The venue's lighting rig. The keys would otherwise delete the fixtures they created
+            // (cascade) or block the delete altogether for ones they last edited.
+            List<DmxFixture> fixtures = await ctx.DmxFixtures
+                .TagWith("DMX fixtures the user created or edited, to anonymise on erasure")
+                .TagWithCallSite()
+                .Where(x => x.CreateByUserId == userId || x.UpdateByUserId == userId)
+                .ToListAsync();
+
+            foreach (DmxFixture fixture in fixtures)
+            {
+                if (fixture.CreateByUserId == userId)
+                {
+                    fixture.CreateByUserId = ApplicationDbContext.SystemDeletedUserPlaceholderId;
+                }
+
+                if (fixture.UpdateByUserId == userId)
+                {
+                    fixture.UpdateByUserId = null;
+                }
+            }
+
             List<ApplicationRole> roles = await ctx.Roles
+                .TagWith("Roles the user created, to anonymise on erasure")
+                .TagWithCallSite()
                 .Where(x => x.CreatedByUserId == userId)
                 .ToListAsync();
 
@@ -208,6 +335,8 @@ public class GdprService : IGdprService
             }
 
             List<Playlist> playlists = await ctx.Playlists
+                .TagWith("Playlists the user created or deleted, to anonymise on erasure")
+                .TagWithCallSite()
                 .Where(x => x.CreateByUserId == userId || x.DeleteByUserId == userId)
                 .ToListAsync();
 
@@ -225,6 +354,8 @@ public class GdprService : IGdprService
             }
 
             List<PlaylistSongMember> playlistSongMembers = await ctx.PlaylistSongMembers
+                .TagWith("Playlist songs the user added or removed, to anonymise on erasure")
+                .TagWithCallSite()
                 .Where(x => x.CreateByUserId == userId || x.DeleteByUserId == userId)
                 .ToListAsync();
 
@@ -242,6 +373,8 @@ public class GdprService : IGdprService
             }
 
             List<Announcement> announcements = await ctx.Announcements
+                .TagWith("Announcements the user created, to anonymise on erasure")
+                .TagWithCallSite()
                 .Where(x => x.CreatedByUserId == userId)
                 .ToListAsync();
 
@@ -251,6 +384,8 @@ public class GdprService : IGdprService
             }
 
             List<AudioClip> audioClips = await ctx.AudioClips
+                .TagWith("Audio clips the user created, to anonymise on erasure")
+                .TagWithCallSite()
                 .Where(x => x.CreatedByUserId == userId)
                 .ToListAsync();
 
@@ -259,7 +394,20 @@ public class GdprService : IGdprService
                 audioClip.CreatedByUserId = null;
             }
 
+            List<VoicePreset> voicePresets = await ctx.VoicePresets
+                .TagWith("Voice presets the user created, to anonymise on erasure")
+                .TagWithCallSite()
+                .Where(x => x.CreatedByUserId == userId)
+                .ToListAsync();
+
+            foreach (VoicePreset voicePreset in voicePresets)
+            {
+                voicePreset.CreatedByUserId = null;
+            }
+
             List<AudioClipPlay> audioClipPlays = await ctx.AudioClipPlays
+                .TagWith("Audio clip plays the user triggered, to anonymise on erasure")
+                .TagWithCallSite()
                 .Where(x => x.TriggeredByUserId == userId)
                 .ToListAsync();
 
@@ -269,6 +417,8 @@ public class GdprService : IGdprService
             }
 
             List<ClientSelfTestRun> selfTestRuns = await ctx.ClientSelfTestRuns
+                .TagWith("Kiosk self-test runs the user requested, to anonymise on erasure")
+                .TagWithCallSite()
                 .Where(x => x.RequestedByUserId == userId)
                 .ToListAsync();
 
@@ -278,6 +428,8 @@ public class GdprService : IGdprService
             }
 
             List<AudioClipSchedule> audioClipSchedules = await ctx.AudioClipSchedules
+                .TagWith("Audio clip schedules the user created, to anonymise on erasure")
+                .TagWithCallSite()
                 .Where(x => x.CreatedByUserId == userId)
                 .ToListAsync();
 
@@ -287,6 +439,8 @@ public class GdprService : IGdprService
             }
 
             List<CourseAssignment> assignedByRows = await ctx.CourseAssignments
+                .TagWith("Course assignments made by the user, to anonymise on erasure")
+                .TagWithCallSite()
                 .Where(x => x.AssignedByUserId == userId)
                 .ToListAsync();
 
@@ -295,7 +449,22 @@ public class GdprService : IGdprService
                 assignment.AssignedByUserId = null;
             }
 
+            // Documents they uploaded for other people stay with those people; only the
+            // uploader's name is taken off them.
+            List<StaffDocument> documentsUploaded = await ctx.StaffDocuments
+                .TagWith("Staff documents uploaded by the user, to anonymise on erasure")
+                .TagWithCallSite()
+                .Where(x => x.UploadedByUserId == userId)
+                .ToListAsync();
+
+            foreach (StaffDocument document in documentsUploaded)
+            {
+                document.UploadedByUserId = ApplicationDbContext.SystemDeletedUserPlaceholderId;
+            }
+
             List<FileMetadata> uploadedFiles = await ctx.FileMetadata
+                .TagWith("Files uploaded by the user, to anonymise on erasure")
+                .TagWithCallSite()
                 .Where(x => x.UploadedBy == userId)
                 .ToListAsync();
 
@@ -305,6 +474,8 @@ public class GdprService : IGdprService
             }
 
             List<Folder> createdFolders = await ctx.Folders
+                .TagWith("Folders created by the user, to anonymise on erasure")
+                .TagWithCallSite()
                 .Where(x => x.CreatedBy == userId)
                 .ToListAsync();
 
@@ -314,6 +485,8 @@ public class GdprService : IGdprService
             }
 
             List<ContractRequirement> updatedContracts = await ctx.ContractRequirements
+                .TagWith("Contract requirements last updated by the user, to anonymise on erasure")
+                .TagWithCallSite()
                 .Where(x => x.UpdatedByUserId == userId)
                 .ToListAsync();
 
@@ -323,6 +496,8 @@ public class GdprService : IGdprService
             }
 
             List<UserClockInPin> pinsSetByUser = await ctx.UserClockInPins
+                .TagWith("Clock-in PINs set by the user for others, to anonymise on erasure")
+                .TagWithCallSite()
                 .Where(x => x.SetByUserId == userId)
                 .ToListAsync();
 
@@ -332,6 +507,8 @@ public class GdprService : IGdprService
             }
 
             List<StaffAvailability> availabilitySetByUser = await ctx.StaffAvailabilities
+                .TagWith("Staff availability last set by the user for others, to anonymise on erasure")
+                .TagWithCallSite()
                 .Where(x => x.UpdatedByUserId == userId)
                 .ToListAsync();
 
@@ -340,9 +517,154 @@ public class GdprService : IGdprService
                 availability.UpdatedByUserId = null;
             }
 
+            List<StaffWorkPreference> preferencesSetByUser = await ctx.StaffWorkPreferences
+                .TagWith("Work preferences last set by the user for others, to anonymise on erasure")
+                .TagWithCallSite()
+                .Where(x => x.UpdatedByUserId == userId)
+                .ToListAsync();
+
+            foreach (StaffWorkPreference preference in preferencesSetByUser)
+            {
+                preference.UpdatedByUserId = null;
+            }
+
+            // Young worker dates they set for other people stay (the limits still apply), without
+            // their name. Every company's - the whole account is going.
+            List<YoungWorkerStatus> youngWorkerDatesSetByUser = await ctx.YoungWorkerStatuses
+                .IgnoreQueryFilters()
+                .TagWith("Young worker dates last set by the user, in every company, to anonymise on erasure")
+                .TagWithCallSite()
+                .Where(x => x.UpdatedByUserId == userId)
+                .ToListAsync();
+
+            foreach (YoungWorkerStatus status in youngWorkerDatesSetByUser)
+            {
+                status.UpdatedByUserId = null;
+            }
+
+            List<PartyStaffingRule> staffingRulesSetByUser = await ctx.PartyStaffingRules
+                .TagWith("Party staffing rules last set by the user, to anonymise on erasure")
+                .TagWithCallSite()
+                .Where(x => x.UpdatedByUserId == userId)
+                .ToListAsync();
+
+            foreach (PartyStaffingRule rule in staffingRulesSetByUser)
+            {
+                rule.UpdatedByUserId = null;
+            }
+
+            List<PartyRoomRule> roomRulesSetByUser = await ctx.PartyRoomRules
+                .IgnoreQueryFilters()
+                .TagWith("Party room rules last set by the user, in every company, to anonymise on erasure")
+                .TagWithCallSite()
+                .Where(x => x.UpdatedByUserId == userId)
+                .ToListAsync();
+
+            foreach (PartyRoomRule rule in roomRulesSetByUser)
+            {
+                rule.UpdatedByUserId = null;
+            }
+
+            List<BookingImportPartyType> importTypesSetByUser = await ctx.BookingImportPartyTypes
+                .IgnoreQueryFilters()
+                .TagWith("Imported party types last set by the user, in every company, to anonymise on erasure")
+                .TagWithCallSite()
+                .Where(x => x.UpdatedByUserId == userId)
+                .ToListAsync();
+
+            foreach (BookingImportPartyType type in importTypesSetByUser)
+            {
+                type.UpdatedByUserId = null;
+            }
+
+            List<PartyBookingRequest> requestsReadByUser = await ctx.PartyBookingRequests
+                .IgnoreQueryFilters()
+                .TagWith("Typed party requests the user marked as read, in every company, to anonymise on erasure")
+                .TagWithCallSite()
+                .Where(x => x.ReadByUserId == userId)
+                .ToListAsync();
+
+            foreach (PartyBookingRequest request in requestsReadByUser)
+            {
+                request.ForgetReader();
+            }
+
+            // Operations alerts they acknowledged or resolved stay as history, without their name.
+            // Every company's: the alert rows aren't theirs, only the attribution.
+            List<OperationsAlert> alertsHandledByUser = await ctx.OperationsAlerts
+                .IgnoreQueryFilters()
+                .TagWith("Operations alerts the user acknowledged or resolved, in every company, to anonymise on erasure")
+                .TagWithCallSite()
+                .Where(x => x.AcknowledgedByUserId == userId || x.ResolvedByUserId == userId)
+                .ToListAsync();
+
+            foreach (OperationsAlert alert in alertsHandledByUser)
+            {
+                if (alert.AcknowledgedByUserId == userId)
+                {
+                    alert.AcknowledgedByUserId = null;
+                }
+
+                if (alert.ResolvedByUserId == userId)
+                {
+                    alert.ResolvedByUserId = null;
+                }
+            }
+
+            List<TemplateSuggestionRun> runsDismissedByUser = await ctx.TemplateSuggestionRuns
+                .TagWith("Shift suggestion runs dismissed by the user, to anonymise on erasure")
+                .TagWithCallSite()
+                .Where(x => x.DismissedByUserId == userId)
+                .ToListAsync();
+
+            foreach (TemplateSuggestionRun run in runsDismissedByUser)
+            {
+                run.DismissedByUserId = null;
+            }
+
+            List<ShiftTemplate> templatesTouchedByUser = await ctx.ShiftTemplates
+                .TagWith("Shift templates the user created or edited, to anonymise on erasure")
+                .TagWithCallSite()
+                .Where(x => x.CreateByUserId == userId || x.UpdateByUserId == userId)
+                .ToListAsync();
+
+            foreach (ShiftTemplate template in templatesTouchedByUser)
+            {
+                if (template.CreateByUserId == userId)
+                {
+                    template.CreateByUserId = null;
+                }
+
+                if (template.UpdateByUserId == userId)
+                {
+                    template.UpdateByUserId = null;
+                }
+            }
+
+            List<RotaHoliday> holidaysTouchedByUser = await ctx.RotaHolidays
+                .TagWith("Rota holidays the user created or edited, to anonymise on erasure")
+                .TagWithCallSite()
+                .Where(x => x.CreateByUserId == userId || x.UpdateByUserId == userId)
+                .ToListAsync();
+
+            foreach (RotaHoliday holiday in holidaysTouchedByUser)
+            {
+                if (holiday.CreateByUserId == userId)
+                {
+                    holiday.CreateByUserId = null;
+                }
+
+                if (holiday.UpdateByUserId == userId)
+                {
+                    holiday.UpdateByUserId = null;
+                }
+            }
+
             // Decisions and records this person made on other people's time off keep their
             // outcome but lose the name. Their own requests are removed in RemoveOwnedRecordsAsync.
             List<TimeOffRequest> timeOffActedOn = await ctx.TimeOffRequests
+                .TagWith("Time off decided or requested by the user for others, to anonymise on erasure")
+                .TagWithCallSite()
                 .Where(x => x.UserId != userId && (x.DecidedByUserId == userId || x.RequestedByUserId == userId))
                 .ToListAsync();
 
@@ -360,6 +682,8 @@ public class GdprService : IGdprService
             }
 
             List<TimeOffAllowance> allowancesUpdated = await ctx.TimeOffAllowances
+                .TagWith("Time off allowances last updated by the user, to anonymise on erasure")
+                .TagWithCallSite()
                 .Where(x => x.UpdatedByUserId == userId)
                 .ToListAsync();
 
@@ -395,15 +719,19 @@ public class GdprService : IGdprService
     {
         try
         {
-            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+            await using ApplicationDbContext ctx = await _wholeAccount.CreateDbContextAsync();
 
             List<CourseAssignment> ownedAssignments = await ctx.CourseAssignments
+                .TagWith("The user's own course assignments, to delete on erasure")
+                .TagWithCallSite()
                 .Where(x => x.UserId == userId)
                 .ToListAsync();
 
             ctx.CourseAssignments.RemoveRange(ownedAssignments);
 
             List<UserLocationMembership> memberships = await ctx.UserLocationMemberships
+                .TagWith("The user's location memberships, to delete on erasure")
+                .TagWithCallSite()
                 .Where(x => x.UserId == userId)
                 .ToListAsync();
 
@@ -413,18 +741,32 @@ public class GdprService : IGdprService
             // clock-in PIN and any personal contract override. (Shifts and time entries, added by
             // later scheduling work, are retained-and-anonymised instead - see DATA_RETENTION.md.)
             List<UserPosition> userPositions = await ctx.UserPositions
+                .TagWith("The user's staff positions, to delete on erasure")
+                .TagWithCallSite()
                 .Where(x => x.UserId == userId)
                 .ToListAsync();
 
             ctx.UserPositions.RemoveRange(userPositions);
 
             List<UserClockInPin> pins = await ctx.UserClockInPins
+                .TagWith("The user's own clock-in PINs, to delete on erasure")
+                .TagWithCallSite()
                 .Where(x => x.UserId == userId)
                 .ToListAsync();
 
             ctx.UserClockInPins.RemoveRange(pins);
 
+            List<KioskSignIn> kioskSignIns = await ctx.KioskSignIns
+                .TagWith("The user's sign-ins on kiosks, to delete on erasure")
+                .TagWithCallSite()
+                .Where(x => x.UserId == userId)
+                .ToListAsync();
+
+            ctx.KioskSignIns.RemoveRange(kioskSignIns);
+
             List<ContractRequirement> personalContracts = await ctx.ContractRequirements
+                .TagWith("The user's personal contract requirements, to delete on erasure")
+                .TagWithCallSite()
                 .Where(x => x.UserId == userId)
                 .ToListAsync();
 
@@ -433,19 +775,36 @@ public class GdprService : IGdprService
             // Leave requests and personal allowances are the person's own records (see
             // DATA_RETENTION.md), so they go rather than being anonymised.
             List<TimeOffRequest> timeOffRequests = await ctx.TimeOffRequests
+                .TagWith("The user's own time off requests, to delete on erasure")
+                .TagWithCallSite()
                 .Where(x => x.UserId == userId)
                 .ToListAsync();
 
             ctx.TimeOffRequests.RemoveRange(timeOffRequests);
 
+            // Alerts about them (a missed clock-in, overdue training, an expiring document) say
+            // something about that person, so they go rather than being anonymised.
+            List<OperationsAlert> alertsAboutUser = await ctx.OperationsAlerts
+                .IgnoreQueryFilters()
+                .TagWith("Operations alerts about the user, in every company, to delete on erasure")
+                .TagWithCallSite()
+                .Where(x => x.SubjectUserId == userId)
+                .ToListAsync();
+
+            ctx.OperationsAlerts.RemoveRange(alertsAboutUser);
+
             // Product feedback they sent: their own words, so it goes with them.
             List<UserFeedback> feedback = await ctx.UserFeedback
+                .TagWith("Product feedback the user sent, to delete on erasure")
+                .TagWithCallSite()
                 .Where(x => x.UserId == userId)
                 .ToListAsync();
 
             ctx.UserFeedback.RemoveRange(feedback);
 
             List<TimeOffAllowance> personalAllowances = await ctx.TimeOffAllowances
+                .TagWith("The user's own time off allowances, to delete on erasure")
+                .TagWithCallSite()
                 .Where(x => x.UserId == userId)
                 .ToListAsync();
 
@@ -453,16 +812,48 @@ public class GdprService : IGdprService
 
             // When they said they can and can't work is theirs too. Every company's - the whole
             // account is going.
-            ctx.StaffAvailabilities.RemoveRange(await ctx.StaffAvailabilities.IgnoreQueryFilters().Where(x => x.UserId == userId).ToListAsync());
+            ctx.StaffAvailabilities.RemoveRange(await ctx.StaffAvailabilities.IgnoreQueryFilters()
+                .TagWith("The user's availability, in every company, to delete on erasure")
+                .TagWithCallSite()
+                .Where(x => x.UserId == userId).ToListAsync());
+            ctx.StaffWorkPreferences.RemoveRange(await ctx.StaffWorkPreferences.IgnoreQueryFilters()
+                .TagWith("The user's work preferences, in every company, to delete on erasure")
+                .TagWithCallSite()
+                .Where(x => x.UserId == userId).ToListAsync());
+            ctx.YoungWorkerStatuses.RemoveRange(await ctx.YoungWorkerStatuses.IgnoreQueryFilters()
+                .TagWith("The user's young worker status, in every company, to delete on erasure")
+                .TagWithCallSite()
+                .Where(x => x.UserId == userId).ToListAsync());
+            ctx.ShiftTemplateSlotRegulars.RemoveRange(await ctx.ShiftTemplateSlotRegulars.IgnoreQueryFilters()
+                .TagWith("The user's regular shift template slots, in every company, to delete on erasure")
+                .TagWithCallSite()
+                .Where(x => x.UserId == userId).ToListAsync());
 
             // Their devices and notification choices exist only for them.
-            ctx.PushSubscriptions.RemoveRange(await ctx.PushSubscriptions.Where(x => x.UserId == userId).ToListAsync());
-            ctx.NotificationPreferences.RemoveRange(await ctx.NotificationPreferences.Where(x => x.UserId == userId).ToListAsync());
-            ctx.AppInstallations.RemoveRange(await ctx.AppInstallations.Where(x => x.UserId == userId).ToListAsync());
+            ctx.PushSubscriptions.RemoveRange(await ctx.PushSubscriptions
+                .TagWith("The user's push subscriptions, to delete on erasure")
+                .TagWithCallSite()
+                .Where(x => x.UserId == userId).ToListAsync());
+            ctx.NotificationPreferences.RemoveRange(await ctx.NotificationPreferences
+                .TagWith("The user's notification preferences, to delete on erasure")
+                .TagWithCallSite()
+                .Where(x => x.UserId == userId).ToListAsync());
+            ctx.AppInstallations.RemoveRange(await ctx.AppInstallations
+                .TagWith("The user's app installations, to delete on erasure")
+                .TagWithCallSite()
+                .Where(x => x.UserId == userId).ToListAsync());
 
             // Calendar feed URLs are credentials for their shifts. Every company's, not just the
             // eraser's - the whole account is going.
-            ctx.CalendarFeedTokens.RemoveRange(await ctx.CalendarFeedTokens.IgnoreQueryFilters().Where(x => x.UserId == userId).ToListAsync());
+            ctx.CalendarFeedTokens.RemoveRange(await ctx.CalendarFeedTokens.IgnoreQueryFilters()
+                .TagWith("The user's calendar feed tokens, in every company, to delete on erasure")
+                .TagWithCallSite()
+                .Where(x => x.UserId == userId).ToListAsync());
+
+            ctx.AgentAccessKeys.RemoveRange(await ctx.AgentAccessKeys.IgnoreQueryFilters()
+                .TagWith("The user's AI agent keys, in every company, to delete on erasure")
+                .TagWithCallSite()
+                .Where(x => x.UserId == userId).ToListAsync());
 
             await ctx.SaveChangesAsync();
 

@@ -1,0 +1,69 @@
+.preset-dialog {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: 100%;
+}
+
+.preset-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.preset-slider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.preset-slider ::deep .preset-slider-input {
+    flex: 1;
+}
+
+.preset-slider ::deep .preset-slider-value {
+    min-width: 6.5em;
+    text-align: right;
+}
+
+.preset-dialog ::deep .preset-hint {
+    color: var(--colorNeutralForeground3);
+}
+
+.preset-preview {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+
+.preset-preview-audio {
+    flex: 1;
+    min-width: 200px;
+    max-width: 100%;
+}
+
+/* One label style for the sliders: the same as the labels Fluent draws over the other fields. */
+.preset-label {
+    color: var(--ly-text-2, var(--colorNeutralForeground1));
+    font-size: var(--ly-text-sm, var(--fontSizeBase300));
+    font-weight: 550;
+}
+
+/* Fields the dialog moves to when something is missing; they aren't controls themselves. */
+[tabindex="-1"]:focus {
+    outline: none;
+}
+
+/* Stays in view above the buttons however far the form is scrolled. */
+.preset-error {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+}
+
+@media (max-width: 767.98px) {
+    .preset-preview ::deep fluent-button {
+        min-height: 44px;
+    }
+}

@@ -1,12 +1,24 @@
-﻿using Lanyard.Infrastructure.DataAccess;
+﻿using Lanyard.Application.Services.Authentication;
+using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Models;
+using Lanyard.Shared.Projection;
 using Microsoft.EntityFrameworkCore;
 
 namespace Lanyard.Application.Services;
 
-public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) : IDashboardService
+public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, ISecurityService securityService) : IDashboardService
 {
+    // Building and changing dashboards is for Admins and Managers. The editor's route already
+    // says so, but the check lives here too so nothing else that reaches the service can change
+    // one - a kiosk renders dashboards signed out, and the Text Area widget used to save itself
+    // from wherever it was shown.
+    public const string NotAllowedToEditMessage = "Only Admins and Managers can change dashboards.";
+
+    // SaveDashboardAsync's failure when someone else saved the dashboard after this copy was
+    // loaded. The designer recognises it and offers to save over their changes.
+    public const string ChangedElsewhereMessage = "This dashboard was saved by someone else after you opened it.";
+
     // Organisation-wide rather than per-user, so it lives in the shared AppSettings key/value
     // table alongside "AutomationEngine.Enabled" instead of needing a column of its own. Writes go
     // through a read-then-upsert on this key, which keeps a single default without a second table.
@@ -15,6 +27,11 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
     private const string OrganisationDefaultDashboardSettingKey = "Dashboard.OrganisationDefaultDashboardId";
 
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
+    private readonly ISecurityService _securityService = securityService;
+
+    private async Task<bool> CanEditDashboardsAsync() =>
+        await _securityService.IsCurrentUserInRoleAsync("Admin")
+        || await _securityService.IsCurrentUserInRoleAsync("Manager");
 
     public async Task<Result<IEnumerable<Dashboard>>> GetDashboardsAsync()
     {
@@ -24,6 +41,8 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
 
             List<Dashboard> dashboards = await ctx.Dashboards
                 .AsNoTracking()
+                .TagWith("Active dashboards with their widgets, for the dashboards list")
+                .TagWithCallSite()
                 .Where(x => x.IsActive)
                 .Include(x => x.Widgets.Where(w => w.IsActive))
                 .OrderBy(x => x.Name)
@@ -57,6 +76,8 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
                     CreateDate = x.CreateDate,
                     LastUpdateDate = x.LastUpdateDate
                 })
+                .TagWith("Active dashboard names and dates, without widgets, for pickers")
+                .TagWithCallSite()
                 .ToListAsync();
 
             return Result<IEnumerable<Dashboard>>.Ok(dashboards);
@@ -64,6 +85,121 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
         catch (Exception ex)
         {
             return Result<IEnumerable<Dashboard>>.Fail(ex.Message);
+        }
+    }
+
+    public async Task<Result<IEnumerable<DashboardCard>>> GetDashboardCardsAsync()
+    {
+        try
+        {
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            var dashboards = await ctx.Dashboards
+                .AsNoTracking()
+                .TagWithCallSite()
+                .Where(x => x.IsActive)
+                .OrderBy(x => x.Name)
+                .Select(x => new
+                {
+                    x.Id,
+                    x.Name,
+                    x.Description,
+                    x.LastUpdateDate,
+                    Widgets = x.Widgets
+                        .Where(w => w.IsActive)
+                        .Select(w => new DashboardCardWidget(w.Type, w.GridX, w.GridY, w.GridW, w.GridH))
+                        .ToList()
+                })
+                .TagWith("Active dashboards with widget layout, for the dashboard gallery cards")
+                .TagWithCallSite()
+                .ToListAsync();
+
+            // A dashboard reaches a kiosk TV as the Dashboard parameter of a projection step,
+            // stored as the dashboard's id in text.
+            var uses = await ctx.Set<ProjectionProgramParameterValue>()
+                .AsNoTracking()
+                .TagWith("Projection steps that show a dashboard, to list where each is used")
+                .TagWithCallSite()
+                .Where(x => x.Parameter!.Name == ProjectionParameterNames.Dashboard
+                    && x.Value != null
+                    && x.ProjectionProgramStep!.IsActive
+                    && x.ProjectionProgramStep.ProjectionProgram!.IsActive)
+                .Select(x => new { x.Value, ProgramName = x.ProjectionProgramStep!.ProjectionProgram!.Name })
+                .ToListAsync();
+
+            Dictionary<string, List<string>> programsByDashboard = uses
+                .GroupBy(x => x.Value!.Trim(), StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.Select(x => x.ProgramName).Distinct().OrderBy(n => n).ToList(), StringComparer.OrdinalIgnoreCase);
+
+            List<DashboardCard> cards = [.. dashboards.Select(d => new DashboardCard(
+                d.Id,
+                d.Name,
+                d.Description,
+                d.LastUpdateDate,
+                d.Widgets,
+                programsByDashboard.GetValueOrDefault(d.Id.ToString()) ?? []))];
+
+            return Result<IEnumerable<DashboardCard>>.Ok(cards);
+        }
+        catch (Exception ex)
+        {
+            return Result<IEnumerable<DashboardCard>>.Fail(ex.Message);
+        }
+    }
+
+    public async Task<Result<Guid>> DuplicateDashboardAsync(Guid dashboardId)
+    {
+        try
+        {
+            if (!await CanEditDashboardsAsync())
+            {
+                return Result<Guid>.Fail(NotAllowedToEditMessage);
+            }
+
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            Dashboard? source = await ctx.Dashboards
+                .AsNoTracking()
+                .TagWith("The dashboard and its widgets to copy")
+                .TagWithCallSite()
+                .Include(x => x.Widgets.Where(w => w.IsActive))
+                .FirstOrDefaultAsync(x => x.Id == dashboardId && x.IsActive);
+
+            if (source is null)
+            {
+                return Result<Guid>.Fail("Dashboard not found.");
+            }
+
+            string name = $"{source.Name} (copy)";
+
+            Dashboard copy = new()
+            {
+                Id = Guid.NewGuid(),
+                Name = name.Length > 100 ? name[..100] : name,
+                Description = source.Description,
+                IsActive = true,
+                CreateDate = DateTime.UtcNow,
+                LastUpdateDate = DateTime.UtcNow,
+                FitToScreen = source.FitToScreen,
+                RowHeight = source.RowHeight
+            };
+
+            ctx.Dashboards.Add(copy);
+
+            foreach (DashboardWidget widget in source.Widgets)
+            {
+                widget.Id = Guid.Empty;
+                WhatsOnTodayWidget.StartOff(widget);
+                ctx.DashboardWidgets.Add(CreateWidgetCopy(widget, copy.Id));
+            }
+
+            await ctx.SaveChangesAsync();
+
+            return Result<Guid>.Ok(copy.Id);
+        }
+        catch (Exception ex)
+        {
+            return Result<Guid>.Fail(ex.Message);
         }
     }
 
@@ -75,8 +211,10 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
 
             Dashboard? dashboard = await ctx.Dashboards
                 .AsNoTracking()
+                .TagWith("One active dashboard with its active widgets, for the viewer or editor")
+                .TagWithCallSite()
                 .Include(x => x.Widgets.Where(w => w.IsActive))
-                .FirstOrDefaultAsync(x => x.Id == dashboardId);
+                .FirstOrDefaultAsync(x => x.Id == dashboardId && x.IsActive);
 
             if (dashboard is null)
             {
@@ -95,9 +233,16 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
     {
         try
         {
+            if (!await CanEditDashboardsAsync())
+            {
+                return Result<bool>.Fail(NotAllowedToEditMessage);
+            }
+
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             Dashboard? dashboard = await ctx.Dashboards
+                .TagWith("The dashboard being deleted, with its widgets")
+                .TagWithCallSite()
                 .Include(x => x.Widgets)
                 .FirstOrDefaultAsync(x => x.Id == dashboardId);
 
@@ -119,6 +264,8 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
             // click to clear it, while every inheriting user kept being bounced to the standard
             // home page. This is the only place that state can be reached from.
             AppSetting? organisationDefault = await ctx.AppSettings
+                .TagWith("The organisation default dashboard setting, cleared if this one was the default")
+                .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Key == OrganisationDefaultDashboardSettingKey);
 
             if (organisationDefault?.Value == dashboardId.ToString())
@@ -140,38 +287,54 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
         }
     }
 
-    public async Task<Result<bool>> CreateDashboardAsync(Dashboard dashboard)
+    public async Task<Result<Guid>> CreateDashboardAsync(Dashboard dashboard)
     {
         try
         {
             if (string.IsNullOrWhiteSpace(dashboard.Name))
             {
-                return Result<bool>.Fail("Dashboard name is required.");
+                return Result<Guid>.Fail("Dashboard name is required.");
+            }
+
+            if (!await CanEditDashboardsAsync())
+            {
+                return Result<Guid>.Fail(NotAllowedToEditMessage);
             }
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             Dashboard newDashboard = new()
             {
+                Id = Guid.NewGuid(),
                 Name = dashboard.Name.Trim(),
                 Description = dashboard.Description?.Trim(),
                 IsActive = true,
                 CreateDate = DateTime.UtcNow,
-                LastUpdateDate = DateTime.UtcNow
+                LastUpdateDate = DateTime.UtcNow,
+                FitToScreen = dashboard.FitToScreen,
+                RowHeight = ClampRowHeight(dashboard.RowHeight)
             };
 
             ctx.Dashboards.Add(newDashboard);
+
+            // A dashboard made from a template starts with its widgets.
+            foreach (DashboardWidget widget in dashboard.Widgets ?? [])
+            {
+                widget.Id = Guid.Empty;
+                ctx.DashboardWidgets.Add(CreateWidgetCopy(widget, newDashboard.Id));
+            }
+
             await ctx.SaveChangesAsync();
 
-            return Result<bool>.Ok(true);
+            return Result<Guid>.Ok(newDashboard.Id);
         }
         catch (Exception ex)
         {
-            return Result<bool>.Fail(ex.Message);
+            return Result<Guid>.Fail(ex.Message);
         }
     }
 
-    public async Task<Result<bool>> SaveDashboardAsync(Dashboard dashboard)
+    public async Task<Result<bool>> SaveDashboardAsync(Dashboard dashboard, bool overwrite = false)
     {
         try
         {
@@ -187,22 +350,45 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
                 return Result<bool>.Fail("Dashboard name is required.");
             }
 
+            if (!await CanEditDashboardsAsync())
+            {
+                return Result<bool>.Fail(NotAllowedToEditMessage);
+            }
+
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             Dashboard? existingDashboard = await ctx.Dashboards
-                .FirstOrDefaultAsync(x => x.Id == dashboard.Id);
+                .TagWith("The dashboard being saved, if it already exists")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == dashboard.Id && x.IsActive);
 
+            // A deleted dashboard can't be saved back to life from a tab that still has it open.
             if (existingDashboard is null)
             {
-                return Result<bool>.Fail("Dashboard not found.");
+                return Result<bool>.Fail("Dashboard not found. It may have been deleted.");
+            }
+
+            // LastUpdateDate is what the caller loaded. If the stored one has moved on, someone
+            // saved in between, and saving now would silently throw their work away.
+            if (!overwrite && existingDashboard.LastUpdateDate?.Ticks != dashboard.LastUpdateDate?.Ticks)
+            {
+                return Result<bool>.Fail(ChangedElsewhereMessage);
             }
 
             existingDashboard.Name = dashboard.Name.Trim();
             existingDashboard.Description = dashboard.Description?.Trim();
-            existingDashboard.LastUpdateDate = DateTime.UtcNow;
+            existingDashboard.FitToScreen = dashboard.FitToScreen;
+            existingDashboard.RowHeight = ClampRowHeight(dashboard.RowHeight);
+
+            // Whole microseconds, which is what Postgres stores, so the value the caller keeps
+            // below matches what it would read back on its next save.
+            DateTime now = DateTime.UtcNow;
+            existingDashboard.LastUpdateDate = new DateTime(now.Ticks - (now.Ticks % 10), DateTimeKind.Utc);
 
             List<DashboardWidget> incomingWidgets = dashboard.Widgets ?? [];
             List<DashboardWidget> existingWidgets = await ctx.DashboardWidgets
+                .TagWith("The saved widgets of the dashboard, to match against the incoming ones")
+                .TagWithCallSite()
                 .Where(x => x.DashboardId == dashboard.Id)
                 .ToListAsync();
 
@@ -251,6 +437,9 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
 
             await ctx.SaveChangesAsync();
 
+            // The caller's copy is now the saved one, so its next save isn't mistaken for a clash.
+            dashboard.LastUpdateDate = existingDashboard.LastUpdateDate;
+
             return Result<bool>.Ok(true);
         }
         catch (DbUpdateConcurrencyException)
@@ -274,9 +463,16 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
                 return Result<DashboardWidget>.Fail("Widget id is required.");
             }
 
+            if (!await CanEditDashboardsAsync())
+            {
+                return Result<DashboardWidget>.Fail(NotAllowedToEditMessage);
+            }
+
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             DashboardWidget? existingWidget = await ctx.DashboardWidgets
+                .TagWith("The widget being saved, if it already exists")
+                .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == widget.Id);
 
             if (existingWidget is null)
@@ -284,13 +480,15 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
                 return Result<DashboardWidget>.Fail("Widget not found.");
             }
 
-            // IsActive is deliberately not copied - this saves a widget's configuration, and only
-            // SaveDashboardAsync/DeleteDashboardAsync own the soft-delete flag.
+            // This saves a widget's configuration only. IsActive belongs to
+            // SaveDashboardAsync/DeleteDashboardAsync (the soft-delete flag), and so does the
+            // layout: copying the grid fields here used to save whatever half-finished layout was
+            // on screen in the editor, without the rest of the dashboard.
             existingWidget.Title = widget.Title?.Trim();
-            existingWidget.GridX = widget.GridX;
-            existingWidget.GridY = widget.GridY;
-            existingWidget.GridW = widget.GridW;
-            existingWidget.GridH = widget.GridH;
+            existingWidget.ShowConditionsJson = widget.ShowConditionsJson;
+            existingWidget.ShowTitle = widget.ShowTitle;
+            existingWidget.KioskAudience = widget.KioskAudience;
+            existingWidget.UsableSignedOut = widget.UsableSignedOut;
 
             if (existingWidget.GetType() != widget.GetType())
             {
@@ -300,7 +498,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
             switch (existingWidget)
             {
                 case TextAreaWidget existingTextArea when widget is TextAreaWidget incomingTextArea:
-                    existingTextArea.Content = incomingTextArea.Content;
+                    CopyTextArea(existingTextArea, incomingTextArea);
                     break;
 
                 case DigitalClockWidget existingClock when widget is DigitalClockWidget incomingClock:
@@ -314,11 +512,14 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
                 case ClientZoneLaserGameStatusWidget existingLaserGameStatus when widget is ClientZoneLaserGameStatusWidget incomingLaserGameStatus:
                     existingLaserGameStatus.ShowCurrentGameStatus = incomingLaserGameStatus.ShowCurrentGameStatus;
                     existingLaserGameStatus.ShowTimeLeft = incomingLaserGameStatus.ShowTimeLeft;
+                    existingLaserGameStatus.ShowGameHistory = incomingLaserGameStatus.ShowGameHistory;
+                    existingLaserGameStatus.GameHistoryCount = ClientZoneLaserGameStatusWidget.ClampGameHistoryCount(incomingLaserGameStatus.GameHistoryCount);
                     existingLaserGameStatus.ClientId = incomingLaserGameStatus.ClientId;
                     break;
                 case ButtonWidget existingButton when widget is ButtonWidget incomingButton:
                     existingButton.Label = incomingButton.Label;
                     existingButton.Appearance = incomingButton.Appearance;
+                    existingButton.Icon = incomingButton.Icon;
                     existingButton.ActionType = incomingButton.ActionType;
                     existingButton.ClientId = incomingButton.ClientId;
                     existingButton.ProjectionProgramId = incomingButton.ProjectionProgramId;
@@ -331,12 +532,56 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
                 case MusicTimelineWidget existingTimeline when widget is MusicTimelineWidget incomingTimeline:
                     existingTimeline.ClientId = incomingTimeline.ClientId;
                     existingTimeline.ShowSongTitle = incomingTimeline.ShowSongTitle;
+                    existingTimeline.ShowVolumeAndEq = incomingTimeline.ShowVolumeAndEq;
+                    break;
+                case MusicBeatPulseWidget existingPulse when widget is MusicBeatPulseWidget incomingPulse:
+                    existingPulse.ClientId = incomingPulse.ClientId;
+                    existingPulse.Style = incomingPulse.Style;
+                    existingPulse.ShowBpm = incomingPulse.ShowBpm;
+                    break;
+                case MusicScheduleTodayWidget existingSchedule when widget is MusicScheduleTodayWidget incomingSchedule:
+                    existingSchedule.LocationId = incomingSchedule.LocationId;
+                    break;
+                case MusicKiosksOverviewWidget existingOverview when widget is MusicKiosksOverviewWidget incomingOverview:
+                    existingOverview.LocationId = incomingOverview.LocationId;
+                    existingOverview.ShowMasterButtons = incomingOverview.ShowMasterButtons;
+                    existingOverview.ShowVolume = incomingOverview.ShowVolume;
+                    break;
+                case AudioClipSoundboardWidget existingBoard when widget is AudioClipSoundboardWidget incomingBoard:
+                    CopySoundboard(incomingBoard, existingBoard);
+                    break;
+                case MusicSongSearchWidget existingSearch when widget is MusicSongSearchWidget incomingSearch:
+                    existingSearch.ClientId = incomingSearch.ClientId;
+                    existingSearch.PlaylistId = incomingSearch.PlaylistId;
+                    existingSearch.AllowOnKioskScreens = incomingSearch.AllowOnKioskScreens;
+                    break;
+                case MusicUpNextWidget existingUpNext when widget is MusicUpNextWidget incomingUpNext:
+                    existingUpNext.ClientId = incomingUpNext.ClientId;
+                    existingUpNext.MaxItems = ClampUpNextItems(incomingUpNext.MaxItems);
+                    existingUpNext.ShowPendingPlaylist = incomingUpNext.ShowPendingPlaylist;
                     break;
                 case AutomationRuleStatusWidget existingRuleStatus when widget is AutomationRuleStatusWidget incomingRuleStatus:
                     existingRuleStatus.AutomationRuleId = incomingRuleStatus.AutomationRuleId;
                     break;
                 case KioskHealthWidget existingKioskHealth when widget is KioskHealthWidget incomingKioskHealth:
                     existingKioskHealth.OnlyShowOffline = incomingKioskHealth.OnlyShowOffline;
+                    break;
+                case OperationsAlertsWidget existingAlerts when widget is OperationsAlertsWidget incomingAlerts:
+                    existingAlerts.AlertMinimumSeverity = incomingAlerts.AlertMinimumSeverity;
+                    existingAlerts.AlertOnlyUnacknowledged = incomingAlerts.AlertOnlyUnacknowledged;
+                    break;
+                case ChecklistsTodayWidget existingChecklists when widget is ChecklistsTodayWidget incomingChecklists:
+                    existingChecklists.ChecklistsHideComplete = incomingChecklists.ChecklistsHideComplete;
+                    break;
+                case ChecklistCardWidget existingCard when widget is ChecklistCardWidget incomingCard:
+                    existingCard.ChecklistCardChecklistId = incomingCard.ChecklistCardChecklistId;
+                    existingCard.ChecklistCardAllowKioskTicking = incomingCard.ChecklistCardAllowKioskTicking;
+                    existingCard.ChecklistCardHideWhenDone = incomingCard.ChecklistCardHideWhenDone;
+                    break;
+                case LaserArenaScreenWidget existingArena when widget is LaserArenaScreenWidget incomingArena:
+                    existingArena.ClientId = incomingArena.ClientId;
+                    existingArena.Period = incomingArena.Period;
+                    existingArena.ShowParties = incomingArena.ShowParties;
                     break;
                 case HallOfFameWidget existingHallOfFame when widget is HallOfFameWidget incomingHallOfFame:
                     existingHallOfFame.Period = incomingHallOfFame.Period;
@@ -354,8 +599,15 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
                     existingProjectionStatus.DisplayIndex = incomingProjectionStatus.DisplayIndex;
                     existingProjectionStatus.ShowControls = incomingProjectionStatus.ShowControls;
                     break;
+                case LiveCaptureWidget existingLiveCapture when widget is LiveCaptureWidget incomingLiveCapture:
+                    existingLiveCapture.ClientId = incomingLiveCapture.ClientId;
+                    existingLiveCapture.DeviceName = incomingLiveCapture.DeviceName;
+                    existingLiveCapture.EnableAudio = incomingLiveCapture.EnableAudio;
+                    existingLiveCapture.FillTile = incomingLiveCapture.FillTile;
+                    break;
                 case AnnouncementsWidget existingAnnouncements when widget is AnnouncementsWidget incomingAnnouncements:
                     existingAnnouncements.MaxItems = incomingAnnouncements.MaxItems;
+                    existingAnnouncements.LocationId = incomingAnnouncements.LocationId;
                     break;
                 case MyShiftsWidget existingMyShifts when widget is MyShiftsWidget incomingMyShifts:
                     existingMyShifts.MaxItems = incomingMyShifts.MaxItems;
@@ -378,9 +630,22 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
                     existingDemand.RangeDays = incomingDemand.RangeDays;
                     existingDemand.LocationId = incomingDemand.LocationId;
                     break;
+                case PartyDayWidget existingPartyDay when widget is PartyDayWidget incomingPartyDay:
+                    existingPartyDay.LocationId = incomingPartyDay.LocationId;
+                    existingPartyDay.ShowTimeline = incomingPartyDay.ShowTimeline;
+                    existingPartyDay.ShowNames = incomingPartyDay.ShowNames;
+                    existingPartyDay.ShowAllergies = incomingPartyDay.ShowAllergies;
+                    break;
+                case WhatsOnTodayWidget existingWhatsOn when widget is WhatsOnTodayWidget incomingWhatsOn:
+                    existingWhatsOn.MaxItems = incomingWhatsOn.MaxItems;
+                    existingWhatsOn.LocationId = incomingWhatsOn.LocationId;
+                    existingWhatsOn.ShowNames = incomingWhatsOn.ShowNames;
+                    break;
             }
 
             Dashboard? parentDashboard = await ctx.Dashboards
+                .TagWith("The dashboard a saved widget belongs to, to update its last edited date")
+                .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == existingWidget.DashboardId);
 
             if (parentDashboard is not null)
@@ -414,6 +679,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
             // from "never chose one" and explain the fallback to the user.
             Guid? defaultDashboardId = await ctx.Users
                 .AsNoTracking()
+                .TagWith("A user's chosen default dashboard")
                 .TagWithCallSite()
                 .Where(x => x.Id == userId)
                 .Select(x => x.DefaultDashboardId)
@@ -442,6 +708,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
             {
                 bool dashboardIsUsable = await ctx.Dashboards
                     .AsNoTracking()
+                    .TagWith("Whether the dashboard chosen as a user's default is active")
                     .TagWithCallSite()
                     .AnyAsync(x => x.Id == targetDashboardId && x.IsActive);
 
@@ -451,7 +718,10 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
                 }
             }
 
-            UserProfile? user = await ctx.Users.FirstOrDefaultAsync(x => x.Id == userId);
+            UserProfile? user = await ctx.Users
+                .TagWith("The user whose default dashboard is being set")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == userId);
 
             if (user is null)
             {
@@ -488,7 +758,10 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            UserProfile? user = await ctx.Users.FirstOrDefaultAsync(x => x.Id == userId);
+            UserProfile? user = await ctx.Users
+                .TagWith("The user whose standard home page choice is being set")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == userId);
 
             if (user is null)
             {
@@ -522,6 +795,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
 
             string? storedValue = await ctx.AppSettings
                 .AsNoTracking()
+                .TagWith("The stored organisation default dashboard id")
                 .TagWithCallSite()
                 .Where(x => x.Key == OrganisationDefaultDashboardSettingKey)
                 .Select(x => x.Value)
@@ -547,6 +821,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
             {
                 bool dashboardIsUsable = await ctx.Dashboards
                     .AsNoTracking()
+                    .TagWith("Whether the dashboard chosen as the organisation default is active")
                     .TagWithCallSite()
                     .AnyAsync(x => x.Id == targetDashboardId && x.IsActive);
 
@@ -557,6 +832,8 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
             }
 
             AppSetting? setting = await ctx.AppSettings
+                .TagWith("The organisation default dashboard setting, to save the new choice")
+                .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Key == OrganisationDefaultDashboardSettingKey);
 
             string value = dashboardId?.ToString() ?? string.Empty;
@@ -599,6 +876,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
 
             UserProfile? user = await ctx.Users
                 .AsNoTracking()
+                .TagWith("The user's home page settings, to pick their home screen dashboard")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == userId);
 
@@ -662,6 +940,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
     {
         return ctx.Dashboards
             .AsNoTracking()
+            .TagWith("Whether a dashboard exists and is active")
             .TagWithCallSite()
             .AnyAsync(x => x.Id == dashboardId && x.IsActive);
     }
@@ -672,7 +951,9 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
         {
             TextAreaWidget textAreaWidget => new TextAreaWidget
             {
-                Content = textAreaWidget.Content
+                Content = textAreaWidget.Content,
+                EditableOnKiosk = textAreaWidget.EditableOnKiosk,
+                KioskAutoSave = textAreaWidget.KioskAutoSave
             },
             DigitalClockWidget clockWidget => new DigitalClockWidget
             {
@@ -684,6 +965,8 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
             {
                 ShowCurrentGameStatus = laserGameStatusWidget.ShowCurrentGameStatus,
                 ShowTimeLeft = laserGameStatusWidget.ShowTimeLeft,
+                ShowGameHistory = laserGameStatusWidget.ShowGameHistory,
+                GameHistoryCount = ClientZoneLaserGameStatusWidget.ClampGameHistoryCount(laserGameStatusWidget.GameHistoryCount),
                 ClientId = laserGameStatusWidget.ClientId
             },
             ClientZoneLaserScoreboardWidget scoreboardWidget => new ClientZoneLaserScoreboardWidget
@@ -694,6 +977,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
             {
                 Label = buttonWidget.Label,
                 Appearance = buttonWidget.Appearance,
+                Icon = buttonWidget.Icon,
                 ActionType = buttonWidget.ActionType,
                 ClientId = buttonWidget.ClientId,
                 ProjectionProgramId = buttonWidget.ProjectionProgramId,
@@ -707,7 +991,34 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
             MusicTimelineWidget timelineWidget => new MusicTimelineWidget
             {
                 ClientId = timelineWidget.ClientId,
-                ShowSongTitle = timelineWidget.ShowSongTitle
+                ShowSongTitle = timelineWidget.ShowSongTitle,
+                ShowVolumeAndEq = timelineWidget.ShowVolumeAndEq
+            },
+            AudioClipSoundboardWidget boardWidget => CopySoundboard(boardWidget, new AudioClipSoundboardWidget()),
+            MusicScheduleTodayWidget scheduleWidget => new MusicScheduleTodayWidget { LocationId = scheduleWidget.LocationId },
+            MusicBeatPulseWidget pulseWidget => new MusicBeatPulseWidget
+            {
+                ClientId = pulseWidget.ClientId,
+                Style = pulseWidget.Style,
+                ShowBpm = pulseWidget.ShowBpm
+            },
+            MusicKiosksOverviewWidget overviewWidget => new MusicKiosksOverviewWidget
+            {
+                LocationId = overviewWidget.LocationId,
+                ShowMasterButtons = overviewWidget.ShowMasterButtons,
+                ShowVolume = overviewWidget.ShowVolume
+            },
+            MusicSongSearchWidget searchWidget => new MusicSongSearchWidget
+            {
+                ClientId = searchWidget.ClientId,
+                PlaylistId = searchWidget.PlaylistId,
+                AllowOnKioskScreens = searchWidget.AllowOnKioskScreens
+            },
+            MusicUpNextWidget upNextWidget => new MusicUpNextWidget
+            {
+                ClientId = upNextWidget.ClientId,
+                MaxItems = ClampUpNextItems(upNextWidget.MaxItems),
+                ShowPendingPlaylist = upNextWidget.ShowPendingPlaylist
             },
             AutomationRuleStatusWidget ruleStatusWidget => new AutomationRuleStatusWidget
             {
@@ -716,6 +1027,27 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
             KioskHealthWidget kioskHealthWidget => new KioskHealthWidget
             {
                 OnlyShowOffline = kioskHealthWidget.OnlyShowOffline
+            },
+            OperationsAlertsWidget alertsWidget => new OperationsAlertsWidget
+            {
+                AlertMinimumSeverity = alertsWidget.AlertMinimumSeverity,
+                AlertOnlyUnacknowledged = alertsWidget.AlertOnlyUnacknowledged
+            },
+            ChecklistsTodayWidget checklistsWidget => new ChecklistsTodayWidget
+            {
+                ChecklistsHideComplete = checklistsWidget.ChecklistsHideComplete
+            },
+            ChecklistCardWidget cardWidget => new ChecklistCardWidget
+            {
+                ChecklistCardChecklistId = cardWidget.ChecklistCardChecklistId,
+                ChecklistCardAllowKioskTicking = cardWidget.ChecklistCardAllowKioskTicking,
+                ChecklistCardHideWhenDone = cardWidget.ChecklistCardHideWhenDone
+            },
+            LaserArenaScreenWidget arenaWidget => new LaserArenaScreenWidget
+            {
+                ClientId = arenaWidget.ClientId,
+                Period = arenaWidget.Period,
+                ShowParties = arenaWidget.ShowParties
             },
             HallOfFameWidget hallOfFameWidget => new HallOfFameWidget
             {
@@ -740,9 +1072,17 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
                 DisplayIndex = projectionStatusWidget.DisplayIndex,
                 ShowControls = projectionStatusWidget.ShowControls
             },
+            LiveCaptureWidget liveCaptureWidget => new LiveCaptureWidget
+            {
+                ClientId = liveCaptureWidget.ClientId,
+                DeviceName = liveCaptureWidget.DeviceName,
+                EnableAudio = liveCaptureWidget.EnableAudio,
+                FillTile = liveCaptureWidget.FillTile
+            },
             AnnouncementsWidget announcementsWidget => new AnnouncementsWidget
             {
-                MaxItems = announcementsWidget.MaxItems
+                MaxItems = announcementsWidget.MaxItems,
+                LocationId = announcementsWidget.LocationId
             },
             MyShiftsWidget myShiftsWidget => new MyShiftsWidget
             {
@@ -770,6 +1110,19 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
                 RangeDays = demandWidget.RangeDays,
                 LocationId = demandWidget.LocationId
             },
+            PartyDayWidget partyDayWidget => new PartyDayWidget
+            {
+                LocationId = partyDayWidget.LocationId,
+                ShowTimeline = partyDayWidget.ShowTimeline,
+                ShowNames = partyDayWidget.ShowNames,
+                ShowAllergies = partyDayWidget.ShowAllergies
+            },
+            WhatsOnTodayWidget whatsOnWidget => new WhatsOnTodayWidget
+            {
+                MaxItems = whatsOnWidget.MaxItems,
+                LocationId = whatsOnWidget.LocationId,
+                ShowNames = whatsOnWidget.ShowNames
+            },
             _ => throw new InvalidOperationException("Unsupported widget type.")
         };
 
@@ -778,24 +1131,49 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
         UpdateCommonMutableWidgetProperties(copy, widget);
         copy.DashboardId = dashboardId;
         copy.IsActive = true;
+        copy.ShowConditionsJson = widget.ShowConditionsJson;
 
         return copy;
     }
 
     private static void UpdateCommonMutableWidgetProperties(DashboardWidget target, DashboardWidget source)
     {
+        target.ShowConditionsJson = source.ShowConditionsJson;
         target.Title = source.Title?.Trim();
+        target.ShowTitle = source.ShowTitle;
         target.GridX = source.GridX;
         target.GridY = source.GridY;
         target.GridW = source.GridW;
         target.GridH = source.GridH;
+        target.HideOnPhone = source.HideOnPhone;
+        target.KioskAudience = source.KioskAudience;
+        target.UsableSignedOut = source.UsableSignedOut;
+        target.PhoneOrder = source.PhoneOrder;
+    }
+
+    private static int ClampRowHeight(int rowHeight) =>
+        rowHeight <= 0 ? Dashboard.DefaultRowHeight : Math.Clamp(rowHeight, Dashboard.MinRowHeight, Dashboard.MaxRowHeight);
+
+    // Text a kiosk can edit belongs to the kiosk: once the stored widget is kiosk-editable (and
+    // stays so), whatever the editor sends is the text as it was when the editor loaded, so
+    // copying it would throw away anything typed on the kiosk since. Turning the setting on or
+    // off still saves the editor's text.
+    private static void CopyTextArea(TextAreaWidget target, TextAreaWidget source)
+    {
+        if (!(target.EditableOnKiosk && source.EditableOnKiosk))
+        {
+            target.Content = source.Content;
+        }
+
+        target.EditableOnKiosk = source.EditableOnKiosk;
+        target.KioskAutoSave = source.KioskAutoSave;
     }
 
     private static void UpdateTypeSpecificWidgetProperties(DashboardWidget target, DashboardWidget source)
     {
         if (target is TextAreaWidget targetTextArea && source is TextAreaWidget sourceTextArea)
         {
-            targetTextArea.Content = sourceTextArea.Content;
+            CopyTextArea(targetTextArea, sourceTextArea);
             return;
         }
 
@@ -810,6 +1188,8 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
         {
             targetLaserGameStatus.ShowCurrentGameStatus = sourceLaserGameStatus.ShowCurrentGameStatus;
             targetLaserGameStatus.ShowTimeLeft = sourceLaserGameStatus.ShowTimeLeft;
+            targetLaserGameStatus.ShowGameHistory = sourceLaserGameStatus.ShowGameHistory;
+            targetLaserGameStatus.GameHistoryCount = ClientZoneLaserGameStatusWidget.ClampGameHistoryCount(sourceLaserGameStatus.GameHistoryCount);
             targetLaserGameStatus.ClientId = sourceLaserGameStatus.ClientId;
         }
 
@@ -822,6 +1202,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
         {
             targetButton.Label = sourceButton.Label;
             targetButton.Appearance = sourceButton.Appearance;
+            targetButton.Icon = sourceButton.Icon;
             targetButton.ActionType = sourceButton.ActionType;
             targetButton.ClientId = sourceButton.ClientId;
             targetButton.ProjectionProgramId = sourceButton.ProjectionProgramId;
@@ -838,6 +1219,45 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
         {
             targetTimeline.ClientId = sourceTimeline.ClientId;
             targetTimeline.ShowSongTitle = sourceTimeline.ShowSongTitle;
+            targetTimeline.ShowVolumeAndEq = sourceTimeline.ShowVolumeAndEq;
+        }
+
+        if (target is MusicBeatPulseWidget targetPulse && source is MusicBeatPulseWidget sourcePulse)
+        {
+            targetPulse.ClientId = sourcePulse.ClientId;
+            targetPulse.Style = sourcePulse.Style;
+            targetPulse.ShowBpm = sourcePulse.ShowBpm;
+        }
+
+        if (target is MusicScheduleTodayWidget targetSchedule && source is MusicScheduleTodayWidget sourceSchedule)
+        {
+            targetSchedule.LocationId = sourceSchedule.LocationId;
+        }
+
+        if (target is MusicKiosksOverviewWidget targetOverview && source is MusicKiosksOverviewWidget sourceOverview)
+        {
+            targetOverview.LocationId = sourceOverview.LocationId;
+            targetOverview.ShowMasterButtons = sourceOverview.ShowMasterButtons;
+            targetOverview.ShowVolume = sourceOverview.ShowVolume;
+        }
+
+        if (target is AudioClipSoundboardWidget targetBoard && source is AudioClipSoundboardWidget sourceBoard)
+        {
+            CopySoundboard(sourceBoard, targetBoard);
+        }
+
+        if (target is MusicSongSearchWidget targetSearch && source is MusicSongSearchWidget sourceSearch)
+        {
+            targetSearch.ClientId = sourceSearch.ClientId;
+            targetSearch.PlaylistId = sourceSearch.PlaylistId;
+            targetSearch.AllowOnKioskScreens = sourceSearch.AllowOnKioskScreens;
+        }
+
+        if (target is MusicUpNextWidget targetUpNext && source is MusicUpNextWidget sourceUpNext)
+        {
+            targetUpNext.ClientId = sourceUpNext.ClientId;
+            targetUpNext.MaxItems = ClampUpNextItems(sourceUpNext.MaxItems);
+            targetUpNext.ShowPendingPlaylist = sourceUpNext.ShowPendingPlaylist;
         }
 
         if (target is AutomationRuleStatusWidget targetRuleStatus && source is AutomationRuleStatusWidget sourceRuleStatus)
@@ -849,6 +1269,35 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
         if (target is KioskHealthWidget targetKioskHealth && source is KioskHealthWidget sourceKioskHealth)
         {
             targetKioskHealth.OnlyShowOffline = sourceKioskHealth.OnlyShowOffline;
+            return;
+        }
+
+        if (target is OperationsAlertsWidget targetAlerts && source is OperationsAlertsWidget sourceAlerts)
+        {
+            targetAlerts.AlertMinimumSeverity = sourceAlerts.AlertMinimumSeverity;
+            targetAlerts.AlertOnlyUnacknowledged = sourceAlerts.AlertOnlyUnacknowledged;
+            return;
+        }
+
+        if (target is ChecklistsTodayWidget targetChecklists && source is ChecklistsTodayWidget sourceChecklists)
+        {
+            targetChecklists.ChecklistsHideComplete = sourceChecklists.ChecklistsHideComplete;
+            return;
+        }
+
+        if (target is ChecklistCardWidget targetCard && source is ChecklistCardWidget sourceCard)
+        {
+            targetCard.ChecklistCardChecklistId = sourceCard.ChecklistCardChecklistId;
+            targetCard.ChecklistCardAllowKioskTicking = sourceCard.ChecklistCardAllowKioskTicking;
+            targetCard.ChecklistCardHideWhenDone = sourceCard.ChecklistCardHideWhenDone;
+            return;
+        }
+
+        if (target is LaserArenaScreenWidget targetArena && source is LaserArenaScreenWidget sourceArena)
+        {
+            targetArena.ClientId = sourceArena.ClientId;
+            targetArena.Period = sourceArena.Period;
+            targetArena.ShowParties = sourceArena.ShowParties;
             return;
         }
 
@@ -872,6 +1321,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
         if (target is AnnouncementsWidget targetAnnouncements && source is AnnouncementsWidget sourceAnnouncements)
         {
             targetAnnouncements.MaxItems = sourceAnnouncements.MaxItems;
+            targetAnnouncements.LocationId = sourceAnnouncements.LocationId;
         }
 
         if (target is MyShiftsWidget targetMyShifts && source is MyShiftsWidget sourceMyShifts)
@@ -905,11 +1355,47 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory) :
             targetDemand.LocationId = sourceDemand.LocationId;
         }
 
+        if (target is PartyDayWidget targetPartyDay && source is PartyDayWidget sourcePartyDay)
+        {
+            targetPartyDay.LocationId = sourcePartyDay.LocationId;
+            targetPartyDay.ShowTimeline = sourcePartyDay.ShowTimeline;
+            targetPartyDay.ShowNames = sourcePartyDay.ShowNames;
+            targetPartyDay.ShowAllergies = sourcePartyDay.ShowAllergies;
+            return;
+        }
+
+        if (target is WhatsOnTodayWidget targetWhatsOn && source is WhatsOnTodayWidget sourceWhatsOn)
+        {
+            targetWhatsOn.MaxItems = sourceWhatsOn.MaxItems;
+            targetWhatsOn.LocationId = sourceWhatsOn.LocationId;
+            targetWhatsOn.ShowNames = sourceWhatsOn.ShowNames;
+        }
+
         if (target is ProjectionStatusWidget targetProjectionStatus && source is ProjectionStatusWidget sourceProjectionStatus)
         {
             targetProjectionStatus.ClientId = sourceProjectionStatus.ClientId;
             targetProjectionStatus.DisplayIndex = sourceProjectionStatus.DisplayIndex;
             targetProjectionStatus.ShowControls = sourceProjectionStatus.ShowControls;
         }
+
+        if (target is LiveCaptureWidget targetLiveCapture && source is LiveCaptureWidget sourceLiveCapture)
+        {
+            targetLiveCapture.ClientId = sourceLiveCapture.ClientId;
+            targetLiveCapture.DeviceName = sourceLiveCapture.DeviceName;
+            targetLiveCapture.EnableAudio = sourceLiveCapture.EnableAudio;
+            targetLiveCapture.FillTile = sourceLiveCapture.FillTile;
+        }
     }
+
+    private static AudioClipSoundboardWidget CopySoundboard(AudioClipSoundboardWidget source, AudioClipSoundboardWidget target)
+    {
+        target.ClientId = source.ClientId;
+        target.PlayOnScreenKiosk = source.PlayOnScreenKiosk;
+        target.SetClipIds(source.GetClipIds());
+        target.Columns = Math.Clamp(source.Columns, AudioClipSoundboardWidget.MinColumns, AudioClipSoundboardWidget.MaxColumns);
+        return target;
+    }
+
+    private static int ClampUpNextItems(int maxItems) =>
+        Math.Clamp(maxItems, MusicUpNextWidget.MinItems, MusicUpNextWidget.MaxItemsLimit);
 }

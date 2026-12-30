@@ -8,9 +8,13 @@
         </FluentStack>
     </TitleTemplate>
     <ChildContent>
-        <CalendarFeedPanel />
+        <CalendarFeedPanel @ref="panel" InDialog="true" StateChanged="@(() => StateHasChanged())" />
     </ChildContent>
     <ActionTemplate>
+        @if (panel?.CanCreate == true)
+        {
+            <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@panel.IsBusy" OnClick="@panel.CreateAsync">Create calendar link</FluentButton>
+        }
         <FluentButton Appearance="ButtonAppearance.Outline" OnClick="@(() => Dialog.CloseAsync())">Close</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
@@ -18,4 +22,6 @@
 @code {
     [CascadingParameter]
     public required IDialogInstance Dialog { get; set; }
+
+    private CalendarFeedPanel? panel;
 }

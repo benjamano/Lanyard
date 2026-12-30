@@ -47,7 +47,12 @@ public class RouteAuthorizationCoverageTests
             ("/manage/onboarding", CompanyFeature.Onboarding),
             ("/manage/staff-documents", CompanyFeature.Onboarding),
             ("/manage/announcements", CompanyFeature.Announcements),
-            ("/manage/insights", CompanyFeature.Insights)
+            ("/manage/insights", CompanyFeature.Insights),
+            ("/manage/parties", CompanyFeature.Parties),
+            ("/party-day", CompanyFeature.Parties),
+            ("/manage/audio-clips", CompanyFeature.AudioClips),
+            ("/checklists", CompanyFeature.Checklists),
+            ("/manage/checklists", CompanyFeature.Checklists)
         ];
 
         string[] anonymousExceptions = ["/rota/terminal", "/rota/scan/"];

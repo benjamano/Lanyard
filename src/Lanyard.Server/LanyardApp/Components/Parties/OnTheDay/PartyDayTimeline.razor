@@ -1,0 +1,103 @@
+@* Every party as a row against the clock. Places on the line are minutes since midnight in CSS
+   variables, so where there isn't room for the day the same rows show the next couple of hours of it. *@
+
+<div class="tt @(Narrow ? "is-near" : null)" style="@($"--day-from:{_from};--day-to:{_to};--near-from:{_nearFrom};--near-to:{_nearTo};")">
+    <div class="tt-head" aria-hidden="true">
+        <div></div>
+        <div class="tt-lane">
+            @for (int hour = (int)Math.Ceiling(_from / 60.0); hour * 60 <= _to; hour++)
+            {
+                <span style="@($"--at:{hour * 60};")">@($"{(hour + 24) % 24:00}:00")</span>
+            }
+        </div>
+        <div></div>
+    </div>
+    <ul>
+        @foreach (PartyDayParty party in Parties)
+        {
+            PartyDayStepView? next = PartyDayRules.IsOnList(party, NowUtc) ? party.Next : null;
+            bool late = next?.IsLate(NowUtc) == true;
+
+            <li class="@(late ? "is-late" : next is null ? "is-over" : null)" @key="party.Id">
+                <button type="button" class="tt-party" @onclick="@(() => OnOpen.InvokeAsync(party))">
+                    <b>@party.ShortTitle</b>
+                    <span>
+                        @party.Place
+                        @if (party.AllergyNotes is not null)
+                        {
+                            <LyIcon Name="triangle-exclamation-point" Size="13" Label="Allergies" />
+                        }
+                    </span>
+                </button>
+                <div class="tt-lane">
+                    <i class="tt-bar" style="@($"--at:{Minute(party.Steps[0])};--end:{Minute(party.Step(PartyDayStepKind.Finish)!)};")"></i>
+                    @foreach (PartyDayStepView step in party.Steps.Where(x => x.Kind != PartyDayStepKind.ClearRoom))
+                    {
+                        <span class="tt-dot @(step.DoneUtc is not null ? "is-done" : step.IsLate(NowUtc) ? "is-late" : null)" style="@($"--at:{Minute(step)};")" title="@Tip(step)">
+                            @if (step.DoneUtc is not null)
+                            {
+                                <LyIcon Name="check" Size="11" StrokeWidth="3" />
+                            }
+                            <em>@PartyDayText.Name(step.Kind)</em>
+                        </span>
+                    }
+                </div>
+                <div class="tt-do">
+                    @if (next is not null)
+                    {
+                        <small>@(late ? $"{next.MinutesLate(NowUtc)} min late" : $"{PartyDayText.Name(next.Kind)} {RotaFormat.LocalTime(next.DueUtc)}")</small>
+                        <PartyDayButton Class="tt-mark" Small="true" Primary="@PartyDayText.IsDue(next, NowUtc)" Disabled="@Busy" AriaLabel="@($"{PartyDayText.DoneLong(next.Kind)}, {PartyDayText.FirstName(party)}")"
+                                        OnClick="@(() => OnMark.InvokeAsync((party, next.Kind)))">@PartyDayText.Done(next.Kind)</PartyDayButton>
+                    }
+                </div>
+            </li>
+        }
+    </ul>
+    <div class="tt-now" aria-hidden="true"><div class="tt-lane"><i style="@($"--at:{_now};")"></i></div></div>
+</div>
+
+@code {
+    // What fits on a phone or beside an open party: a little of what has just been, and what's ahead.
+    private const int NearBefore = 50;
+    private const int NearMinutes = 195;
+
+    [Parameter, EditorRequired] public DateOnly Day { get; set; }
+    [Parameter, EditorRequired] public IReadOnlyList<PartyDayParty> Parties { get; set; } = [];
+    [Parameter, EditorRequired] public DateTime NowUtc { get; set; }
+    [Parameter] public bool Busy { get; set; }
+
+    /// <summary>A party is open beside it.</summary>
+    [Parameter] public bool Narrow { get; set; }
+
+    [Parameter] public EventCallback<PartyDayParty> OnOpen { get; set; }
+    [Parameter] public EventCallback<(PartyDayParty Party, PartyDayStepKind Step)> OnMark { get; set; }
+
+    private int _from;
+    private int _to;
+    private int _nearFrom;
+    private int _nearTo;
+    private int _now;
+
+    protected override void OnParametersSet()
+    {
+        _now = Minute(NowUtc);
+
+        int first = Parties.Count == 0 ? _now : Parties.Min(x => Minute(x.Steps[0]));
+        int last = Parties.Count == 0 ? _now : Parties.Max(x => Minute(x.Step(PartyDayStepKind.Finish)!));
+
+        _from = first - 20;
+        _to = Math.Max(last + 20, _from + NearMinutes);
+        _nearFrom = Math.Clamp(_now - NearBefore, _from, _to - NearMinutes);
+        _nearTo = _nearFrom + NearMinutes;
+    }
+
+    // Something done stays where it was booked for; what's left moves with a party that's running late.
+    private int Minute(PartyDayStepView step) => Minute(step.DoneUtc is null ? step.DueUtc : step.PlannedUtc);
+
+    // Over 1440 for a party that finishes after midnight, and below 0 for the start of one that began yesterday.
+    private int Minute(DateTime utc) => (int)(RotaTime.ToVenueLocal(utc) - Day.ToDateTime(TimeOnly.MinValue)).TotalMinutes;
+
+    private static string Tip(PartyDayStepView step) => step.DoneUtc is DateTime done
+        ? $"{PartyDayText.DoneLong(step.Kind)} at {RotaFormat.LocalTime(done)}, due {RotaFormat.LocalTime(step.PlannedUtc)}"
+        : $"{PartyDayText.Name(step.Kind)} at {RotaFormat.LocalTime(step.DueUtc)}";
+}

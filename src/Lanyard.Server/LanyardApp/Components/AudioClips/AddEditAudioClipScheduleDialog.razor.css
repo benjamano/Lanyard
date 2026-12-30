@@ -11,11 +11,11 @@
     gap: 8px;
 }
 
-/* Wraps to a second row on a phone rather than squeezing seven checkboxes onto one line. */
-.schedule-days {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 14px;
+/* One label style for the sliders: the same as the labels Fluent draws over the other fields. */
+.schedule-label {
+    color: var(--ly-text-2, var(--colorNeutralForeground1));
+    font-size: var(--ly-text-sm, var(--fontSizeBase300));
+    font-weight: 550;
 }
 
 .schedule-slider {
@@ -34,16 +34,65 @@
     text-align: right;
 }
 
-.schedule-dialog ::deep .schedule-hint {
-    color: var(--colorNeutralForeground3);
-}
-
-.schedule-actions {
-    display: flex;
+/* The week in one even row, on a phone too. */
+.day-chips {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 6px;
-    margin-top: 4px;
 }
 
-.schedule-actions-spacer {
-    flex: 1;
+.day-chip {
+    min-width: 0;
+    min-height: 36px;
+    padding: 0;
+    border: 1px solid var(--colorNeutralStroke1);
+    border-radius: var(--borderRadiusMedium);
+    background: var(--colorNeutralBackground1);
+    color: var(--colorNeutralForeground1);
+    font: inherit;
+    font-size: var(--fontSizeBase200);
+    cursor: pointer;
+}
+
+.day-chip:hover {
+    background: var(--colorNeutralBackground1Hover);
+}
+
+.day-chip.is-on {
+    border-color: var(--colorBrandStroke1);
+    background: var(--colorBrandBackground2);
+    color: var(--colorBrandForeground2);
+    font-weight: var(--fontWeightSemibold);
+}
+
+.day-chip:focus-visible {
+    outline: 2px solid var(--colorStrokeFocus2);
+    outline-offset: 1px;
+}
+
+.day-chips-error {
+    color: var(--colorPaletteRedForeground1);
+    font-size: var(--fontSizeBase200);
+}
+
+@media (max-width: 767.98px) {
+    .day-chips {
+        gap: 4px;
+    }
+
+    .day-chip {
+        min-height: 44px;
+    }
+}
+
+/* Fields the dialog moves to when something is missing; they aren't controls themselves. */
+[tabindex="-1"]:focus {
+    outline: none;
+}
+
+/* Stays in view above the buttons however far the form is scrolled. */
+.schedule-error-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
 }

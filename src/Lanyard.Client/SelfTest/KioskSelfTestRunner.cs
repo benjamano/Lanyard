@@ -1,4 +1,5 @@
 using Lanyard.Client.AudioDevices;
+using Lanyard.Client.Identify;
 using Lanyard.Client.PacketSniffing;
 using Lanyard.Client.ProjectionPrograms;
 using Lanyard.Infrastructure.DTO;
@@ -11,7 +12,7 @@ using NAudio.Wave;
 namespace Lanyard.Client.SelfTest;
 
 /// <summary>
-/// Runs the hardware self-test an Admin starts from the Clients page. Each group of checks runs on
+/// Runs the parts of the hardware self-test the server asks for, for an Admin or at night. Each group of checks runs on
 /// its own with a time limit, so a hung driver or missing device only fails its own rows. Nothing
 /// here opens hardware the kiosk is already using: DMX and packet capture are read from the
 /// services that own them, and the test tone and DMX flash only run when nothing else is playing.
@@ -42,6 +43,7 @@ public sealed class KioskSelfTestRunner(
     private static readonly TimeSpan DmxTimeout = TimeSpan.FromSeconds(8);
     private static readonly TimeSpan CaptureTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan WebView2Timeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan DisplaysTimeout = TimeSpan.FromSeconds(5);
 
     private readonly IAudioDeviceService _audioDeviceService = audioDeviceService;
     private readonly IAudioEndpointProvider _audioEndpoints = audioEndpoints;
@@ -73,11 +75,23 @@ public sealed class KioskSelfTestRunner(
             };
 
             // The groups touch different hardware, so they run side by side to keep the whole test short.
-            List<KioskSelfTestCheckDTO>[] groups = await Task.WhenAll(
-                RunGroupAsync(SelfTestCheckKeys.AudioDevice, AudioTimeout, CheckAudioAsync),
-                RunGroupAsync(SelfTestCheckKeys.DmxDriver, DmxTimeout, () => CheckDmxAsync(request.FlashDmx)),
-                RunGroupAsync(SelfTestCheckKeys.CaptureDriver, CaptureTimeout, CheckCaptureAsync),
-                RunGroupAsync(SelfTestCheckKeys.WebView2Runtime, WebView2Timeout, CheckWebView2Async));
+            List<Task<List<KioskSelfTestCheckDTO>>> picked = [];
+
+            void Add(SelfTestParts part, string firstKey, TimeSpan timeout, Func<Task<List<KioskSelfTestCheckDTO>>> run)
+            {
+                if (request.Parts.HasFlag(part))
+                {
+                    picked.Add(RunGroupAsync(firstKey, timeout, run));
+                }
+            }
+
+            Add(SelfTestParts.Speakers, SelfTestCheckKeys.AudioDevice, AudioTimeout, () => CheckAudioAsync(request.Parts.HasFlag(SelfTestParts.Beep)));
+            Add(SelfTestParts.Lights, SelfTestCheckKeys.DmxDriver, DmxTimeout, () => CheckDmxAsync(request.Parts.HasFlag(SelfTestParts.Flash)));
+            Add(SelfTestParts.LaserTag, SelfTestCheckKeys.CaptureDriver, CaptureTimeout, () => CheckCaptureAsync(request.ExpectGameMessages));
+            Add(SelfTestParts.Shows, SelfTestCheckKeys.WebView2Runtime, WebView2Timeout, CheckWebView2Async);
+            Add(SelfTestParts.Screens, SelfTestCheckKeys.DisplaysList, DisplaysTimeout, CheckDisplaysAsync);
+
+            List<KioskSelfTestCheckDTO>[] groups = await Task.WhenAll(picked);
 
             result.Checks = groups.SelectMany(x => x).Take(SelfTestRules.MaxChecks).ToList();
             result.FinishedUtc = Now();
@@ -108,7 +122,7 @@ public sealed class KioskSelfTestRunner(
         }
     }
 
-    private async Task<List<KioskSelfTestCheckDTO>> CheckAudioAsync()
+    private async Task<List<KioskSelfTestCheckDTO>> CheckAudioAsync(bool beepRequested)
     {
         (List<SelfTestRules.AudioEndpoint> devices, string? defaultId) = _audioEndpoints.GetRenderEndpoints();
 
@@ -118,7 +132,11 @@ public sealed class KioskSelfTestRunner(
         SelfTestToneResult tone;
         string? toneError = null;
 
-        if (SelfTestRules.ToneBlockedBy(musicPlaying, _audioClipPlayer.IsPlaying) is SelfTestToneResult blocked)
+        if (!beepRequested)
+        {
+            tone = SelfTestToneResult.NotRequested;
+        }
+        else if (SelfTestRules.ToneBlockedBy(musicPlaying, _audioClipPlayer.IsPlaying) is SelfTestToneResult blocked)
         {
             tone = blocked;
         }
@@ -207,7 +225,7 @@ public sealed class KioskSelfTestRunner(
             true, driverAvailable, _dmxController.ConfiguredIndex, devices, open, framesBefore, framesAfter, writeError, flash, flashError));
     }
 
-    private Task<List<KioskSelfTestCheckDTO>> CheckCaptureAsync()
+    private Task<List<KioskSelfTestCheckDTO>> CheckCaptureAsync(bool expectGameMessages)
     {
         if (!_packetSniffer.IsConfigured)
         {
@@ -231,7 +249,9 @@ public sealed class KioskSelfTestRunner(
             _packetSniffer.ActiveDeviceName,
             _packetSniffer.CaptureStartedUtc,
             _packetSniffer.LastPacketUtc,
-            _packetSniffer.LastGamePacketUtc), Now()));
+            _packetSniffer.LastGamePacketUtc,
+            _packetSniffer.CaptureFilter != null,
+            expectGameMessages), Now()));
     }
 
     private async Task<List<KioskSelfTestCheckDTO>> CheckWebView2Async()
@@ -244,6 +264,11 @@ public sealed class KioskSelfTestRunner(
             version,
             error,
             windows.Select(w => new SelfTestRules.ProjectionWindow(w.DisplayIndex, w.IsLoaded, w.IsOffline)).ToList()));
+    }
+
+    private static Task<List<KioskSelfTestCheckDTO>> CheckDisplaysAsync()
+    {
+        return Task.FromResult(SelfTestRules.EvaluateDisplays(DisplaySnapshot.TakeFacts()));
     }
 
     private DateTime Now()

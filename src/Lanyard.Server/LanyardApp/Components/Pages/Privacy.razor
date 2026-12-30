@@ -2,37 +2,106 @@
 @attribute [Microsoft.AspNetCore.Authorization.AllowAnonymous]
 @attribute [Lanyard.App.Components.Layout.AllowWithoutTwoFactor]
 
-<PageTitle>Privacy Policy</PageTitle>
+<PageTitle>Privacy policy</PageTitle>
 
-<div style="max-width: 820px; margin: 0 auto; padding: 32px 20px;">
-    <h1>Privacy Policy</h1>
+<div class="privacy">
+    <h1>Privacy policy</h1>
     <p><em>Last updated: @lastUpdated.ToString("d MMMM yyyy")</em></p>
 
     <p>
-        This notice explains how Lanyard handles personal data within the Lanyard Staff and CRM System. The data controller is Lanyard / Benjamin Mercer. For any privacy questions or to
-        exercise your rights, contact   
+        This notice explains how Lanyard handles personal data in the Lanyard Staff and CRM System: the website
+        and the Lanyard apps for iPhone and Android. Lanyard accounts are created by your employer, the venue
+        company that uses Lanyard. The data controller is Lanyard / Benjamin Mercer. For any privacy questions or
+        to exercise your rights, contact
         <a href="mailto:benmercer76@btinternet.com">benmercer76@btinternet.com</a>.
     </p>
 
     <h2>What we process</h2>
     <ul>
-        <li>Staff account details: username, email, name, date of birth, preferred language, and a hashed password.</li>
-        <li>Attendance records: clock-in/out times, shifts, and rota assignments.</li>
-        <li>Device and network data: client device IP addresses and network interface addresses.</li>
+        <li>Account details: username, name, email address, phone number, date of birth, preferred language, a
+            hashed password and your settings, such as which notifications you get.</li>
+        <li>Sign-in security: your two-factor authentication settings and, if you set up Face ID or fingerprint
+            sign-in, a key your device creates and the name of that device. Your face and fingerprint never leave
+            your device; Lanyard never receives them.</li>
+        <li>Work records: shifts, rota assignments, clock-in/out times, availability, time-off requests and
+            allowances, checklists you complete and policies you acknowledge.</li>
+        <li>Health information: sickness absence, where your employer records it as time off, and any health
+            details written in a time-off request. It's used to manage absence and plan the rota.</li>
+        <li>What you write or upload: chat messages, photos and files, staff documents (such as right-to-work
+            checks, ID and certificates), training progress and answers, and feedback you send us.</li>
+        <li>Customer bookings: for venues that take bookings through Lanyard, the booking contact's name, phone
+            number and email address, the birthday child's name and age, allergy and dietary notes, and the
+            details of the booking. Staff use the allergy and dietary notes to prepare the food and run the party.
+            Where a venue switches it on, this includes any request typed when booking on the venue's own booking
+            system, which may mention allergies. Staff check allergies with the parent before using them.</li>
+        <li>Laser tag scores: each gun's score, accuracy and team, and when the game was played. We don't know who
+            had which gun. Where a venue switches on phone results, a code on its screen opens one game's scores on
+            your phone. You choose a gun and type nothing, and the page sets no cookies. Your choice isn't saved with
+            the game, but like any page you visit, its address (which includes the gun number) can appear in the
+            security logs below. Anyone with the link can open that game's scores for 12 months.</li>
+        <li>Party pages: where a venue switches them on, it can send the parent who booked a private link to their
+            party's page. The page shows the child's first name, the date, time and place, and the number of guests.
+            The parent can confirm the numbers and tell the venue about allergies or food needs. The page then shows
+            only that they were given, not what they are. Staff at that venue and the company's administrators can
+            see them. Anyone the parent forwards the private link to can see the page and change the answers until
+            the venue's deadline. The parent can also share a separate invitation, which shows the child's first
+            name, the date, time and place, and what to bring, and can't change anything. Neither page sets cookies,
+            and both stop working the day after the party. Like any page you visit, their addresses can appear in the
+            security logs below.</li>
+        <li>Allergies and food needs are health information. We use them only to prepare the food and keep guests
+            safe at the party, and only with consent. On a party page, the person filling it in ticks a box to agree.
+            When staff write them down for a parent, they ask first. Anyone giving another child's details should
+            check with that child's parent. To change or remove them, use the party page until the venue's deadline,
+            or ask the venue.</li>
+        <li>Devices and notifications: the devices you turn notifications on for (a device name and the address
+            or token your browser or phone gives us to deliver them), and, for venue kiosk devices, their IP and
+            network interface addresses.</li>
+        <li>When you sign in on a kiosk: who signed in, when, and what was done there. We keep this for 90 days.</li>
         <li>Security logs, which may include IP addresses.</li>
     </ul>
 
+    <h2>The Lanyard app</h2>
+    <p>
+        The app shows the Lanyard website, so it handles the same data as the website. In addition:
+    </p>
+    <ul>
+        <li>A copy of your own published shifts for the next six weeks is saved on your phone, so you can see
+            them with no signal. It stays on your phone and is removed when you sign out.</li>
+        <li>If you turn notifications on, Google (on Android) or Apple (on iPhone) gives the app a notification
+            token, which we keep so we can send them.</li>
+    </ul>
+    <p>
+        The app has no advertising, doesn't track you across other apps or websites, and doesn't collect your
+        location or contacts.
+    </p>
+
     <h2>Why, and our legal basis</h2>
     <p>
-        We process this data to manage staff access, to keep working-time records (a legal
-        obligation and part of your employment), and to operate and secure our venue systems (our
-        legitimate interests).
+        We process this data to run the work your employer uses Lanyard for: managing staff access, rotas,
+        training, team communication and bookings. We keep working-time records because they're a legal
+        obligation and part of your employment, and we operate and secure our venue systems as our legitimate
+        interests.
     </p>
+
+    <h2>Who we share it with</h2>
+    <p>
+        We don't sell personal data or use it for advertising. These services handle it for us, only to run
+        Lanyard:
+    </p>
+    <ul>
+        <li>Railway, which hosts Lanyard and its database;</li>
+        <li>a cloud storage provider, which stores uploaded photos and files;</li>
+        <li>Resend, which sends Lanyard's emails, such as invites and password resets;</li>
+        <li>Google Firebase Cloud Messaging and Apple Push Notification service, which deliver the app's
+            notifications, and your browser's push service, which delivers the website's.</li>
+    </ul>
 
     <h2>Retention</h2>
     <p>
-        We keep personal data only as long as necessary for these purposes and to meet legal
-        obligations. Retention periods are set out in our internal data-retention policy.
+        We keep personal data only as long as necessary for these purposes and to meet legal obligations.
+        Retention periods are set out in our internal data-retention policy. Shift and timesheet records are kept
+        for at least six years; if your account is deleted they stay without your name. Allergy and dietary notes on a party booking, and requests typed when booking, are
+        deleted from Lanyard 30 days after the party.
     </p>
 
     <h2>Your rights</h2>
@@ -43,14 +112,32 @@
         the Information Commissioner's Office (ICO).
     </p>
 
+    <h2 id="delete-account">Deleting your account</h2>
+    <p>
+        To ask for your account to be deleted, sign in to Lanyard on the website or in the app, open
+        <strong>Account management</strong>, and under <strong>Delete your account</strong> choose
+        <strong>Delete my account</strong>. An administrator at your employer confirms the request, because your
+        account holds employment records. You can also ask by emailing
+        <a href="mailto:benmercer76@btinternet.com">benmercer76@btinternet.com</a>.
+    </p>
+    <p>
+        Once it's confirmed, your account and personal details are erased, including your documents, training
+        records, time-off requests, devices and feedback, and the direct messages you sent are emptied. Some
+        things stay without your name: shift and timesheet history (for at least six years), checklists you completed,
+        messages you sent in group chats and channels, so the conversation still makes sense to everyone else,
+        and things you made for the venue, such as playlists or lighting scenes.
+    </p>
+
     <h2>Cookies</h2>
     <p>
         Lanyard uses only strictly-necessary cookies: an authentication cookie to keep you signed
-        in (up to 14 days) and an antiforgery token to protect forms. These are essential to the
-        service and are not used for tracking or analytics.
+        in (up to 14 days) and an antiforgery token to protect forms. The iPhone and Android app
+        also keeps a cookie that only records that its welcome screens have been shown on that
+        phone, so they don't show again. These are essential to the service and are not used for
+        tracking or analytics.
     </p>
 </div>
 
 @code {
-    private DateTime lastUpdated = new DateTime(2026, 7, 16);
+    private DateTime lastUpdated = new DateTime(2026, 12, 27);
 }

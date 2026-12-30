@@ -1,0 +1,47 @@
+.task-dialog {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    min-width: 0;
+}
+
+.task-range {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    border: none;
+    min-width: 0;
+}
+
+/* A legend keeps the browser's large default type otherwise. Quieter than the two field labels under it. */
+.task-range-legend {
+    padding: 0;
+    margin-bottom: 4px;
+    font-size: 0.8125rem;
+    font-weight: 400;
+    color: var(--colorNeutralForeground3);
+}
+
+.task-range-inputs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.task-range-field {
+    flex: 1 1 140px;
+    min-width: 0;
+}
+
+.task-range-field ::deep fluent-field {
+    margin: 0;
+}
+
+.task-range-error {
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--colorStatusDangerForeground1, var(--colorPaletteRedForeground1));
+}

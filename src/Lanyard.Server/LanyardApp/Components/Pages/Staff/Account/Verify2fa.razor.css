@@ -5,3 +5,84 @@
 .verify2fa-fields ::deep .verify2fa-submit-btn {
     margin-top: 8px;
 }
+
+/* The phone app's version: the company's band (AppSignInBand), then one column of full-width
+   controls, as on the app's sign-in screen. */
+.app-fr {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    background: var(--ly-surface);
+    color: var(--ly-text);
+}
+
+.app-verify {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 16px;
+    padding: 24px max(20px, calc((100% - 440px) / 2)) max(env(safe-area-inset-bottom), 28px);
+}
+
+.app-verify-title {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+}
+
+.app-verify-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.app-verify ::deep .app-verify-ways {
+    display: flex;
+    width: 100%;
+}
+
+.app-verify ::deep .app-verify-ways button {
+    flex: 1;
+    justify-content: center;
+    height: 44px;
+    font-size: var(--ly-text-md);
+}
+
+.app-verify ::deep .app-verify-button {
+    height: 50px;
+}
+
+/* The edge outlines a white or near-black company colour; it hardly shows on any other. */
+.app-verify ::deep .app-verify-submit {
+    border-color: color-mix(in oklab, var(--app-on-co, #fff) 18%, var(--app-co));
+    background: var(--app-co);
+    color: var(--app-on-co, #fff);
+}
+
+.app-verify ::deep .ly-input {
+    height: 46px;
+    font-size: 16px;
+}
+
+.app-verify ::deep .ly-check {
+    min-height: 44px;
+    margin-block: -8px;
+}
+
+/* The tick in the colour meant for text on the company's, as on the sign-in screen. */
+.app-verify ::deep .ly-check input:checked {
+    display: grid;
+    place-items: center;
+    border-color: color-mix(in oklab, var(--ly-on-accent) 25%, var(--ly-accent));
+    background-image: none;
+}
+
+.app-verify ::deep .ly-check input:checked::after {
+    content: '';
+    width: 12px;
+    height: 12px;
+    background: var(--ly-on-accent);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat;
+}

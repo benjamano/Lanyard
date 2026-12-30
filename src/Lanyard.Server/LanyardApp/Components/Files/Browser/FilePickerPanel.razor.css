@@ -1,0 +1,18 @@
+@media (max-width: 767.98px) {
+    .files-picker-tab {
+        min-height: 44px;
+    }
+
+    .files-up {
+        width: 44px;
+        height: 44px;
+    }
+
+    .files-picker-path .files-crumb {
+        min-height: 44px;
+    }
+
+    .files-picker-upload ::deep fluent-button {
+        min-height: 44px;
+    }
+}

@@ -95,7 +95,7 @@ public class CourseRecurrenceHostedService(
                     continue;
                 }
 
-                UserProfile? user = await ctx.Users.AsNoTracking().FirstOrDefaultAsync(x => x.Id == previous.UserId, stoppingToken);
+                UserProfile? user = await ctx.Users.TagWith("The user whose course repeats, for the retraining email").TagWithCallSite().AsNoTracking().FirstOrDefaultAsync(x => x.Id == previous.UserId, stoppingToken);
 
                 if (user is null)
                 {

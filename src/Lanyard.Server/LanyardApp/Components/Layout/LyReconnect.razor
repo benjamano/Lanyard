@@ -1,0 +1,16 @@
+@* The preview look's ReconnectModal: the same ids, state classes and script (Blazor finds the
+   dialog by its id, and ReconnectModal.razor.js opens and closes it), drawn as a strip along the
+   top of the page. Styled by lanyard-ui.css, which only this look loads. *@
+
+<script type="module" src="@Assets["Components/Layout/ReconnectModal.razor.js"]"></script>
+
+<dialog id="components-reconnect-modal" class="ly-reconnect" aria-label="Connection" closedby="none" data-nosnippet>
+    <span class="ly-spinner components-reconnect-spinner" aria-hidden="true"></span>
+    <span class="components-reconnect-first-attempt-visible components-reconnect-repeated-attempt-visible">Reconnecting…</span>
+    <span class="components-reconnect-failed-visible">Couldn't reconnect</span>
+    <button type="button" id="components-reconnect-button" class="ly-reconnect-btn components-reconnect-failed-visible">Retry</button>
+    <span class="components-pause-visible">Session paused</span>
+    <button type="button" id="components-resume-button" class="ly-reconnect-btn components-pause-visible">Resume</button>
+    <span class="components-resume-failed-visible">Couldn't resume</span>
+    <button type="button" id="components-reload-button" class="ly-reconnect-btn components-resume-failed-visible">Reload</button>
+</dialog>

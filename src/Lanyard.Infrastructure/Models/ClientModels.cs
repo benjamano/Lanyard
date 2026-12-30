@@ -1,4 +1,4 @@
-using Lanyard.Infrastructure.Enum;
+﻿using Lanyard.Infrastructure.Enum;
 using Lanyard.Shared.Contracts;
 using Lanyard.Shared.Enum;
 using System.ComponentModel.DataAnnotations;
@@ -32,6 +32,11 @@ public class Client : ICompanyOwned
     public int? LocationId { get; set; }
     public Location? Location { get; set; }
 
+    // The party room this kiosk's screen is in (matched to PartyBooking.Room, ignoring case and
+    // extra spaces), so its party live text shows that room's party. Null = the whole location.
+    [System.ComponentModel.DataAnnotations.MaxLength(100)]
+    public string? PartyRoom { get; set; }
+
     // Set when someone changes the music by hand while the location's schedule is on: the
     // schedule leaves this kiosk alone until then (the start of its next part of the day). Kept in
     // the database so a server restart doesn't undo a manager's choice. Only MusicScheduleEngine
@@ -50,11 +55,28 @@ public class Client : ICompanyOwned
     public int AutoRestartIntervalCount { get; set; } = 1;
     public TimeOnly AutoRestartTimeOfDay { get; set; } = new TimeOnly(4, 0);
 
+    // The self-test it runs every night, off until an Admin turns it on. After the scheduled restart,
+    // or at NightlyTestTime if there isn't one. Only KioskSelfTestService.SetNightlyAsync and the
+    // nightly test itself write these.
+    public bool NightlyTestEnabled { get; set; }
+    public bool NightlyTestAfterRestart { get; set; } = true;
+    public TimeOnly NightlyTestTime { get; set; } = new TimeOnly(4, 30);
+    public SelfTestParts NightlyTestParts { get; set; }
+
+    // Tests due up to here are done with, so one never runs twice.
+    public DateTime? NightlyTestHandledUtc { get; set; }
+
     // Windows endpoint ID of the output device the client keeps as its default. The name is
     // kept alongside it so the setting still reads sensibly while the device is unplugged, and
     // so the client can fall back to a name match if the endpoint comes back under a new ID.
     public string? PreferredAudioDeviceId { get; set; }
     public string? PreferredAudioDeviceName { get; set; }
+
+    // The music equaliser, in dB (-12 to +12, 0 is flat). Only ClientService.SetClientEqualiserAsync
+    // writes these, so a stale Client written back by UpdateClientAsync can't undo a change.
+    public int EqBassDb { get; set; }
+    public int EqMidDb { get; set; }
+    public int EqTrebleDb { get; set; }
 
     // The Velopack version the kiosk said it was running when it last connected. Null means it
     // has never reported one - every client older than 1.0.41, which doesn't send it. Kept when
@@ -74,6 +96,16 @@ public class Client : ICompanyOwned
     // How the kiosk authenticated on its latest hub connection. Null until it connects once after
     // per-kiosk credentials shipped. Only SignalRControlHub.OnConnectedAsync writes it.
     public ClientAuthMethod? LastAuthMethod { get; set; }
+
+    // Staff signing in on this kiosk's screens. Off until an Admin switches it on; which screens ask
+    // for it is ClientProjectionSettings.SignInMode. A stale Client written back by
+    // UpdateClientAsync can't undo these.
+    public bool SignInEnabled { get; set; }
+    public bool SignInWithPin { get; set; } = true;
+    public bool SignInWithQr { get; set; }
+
+    // Signed out after this long without a touch, mouse move or key press.
+    public int SignInIdleMinutes { get; set; } = 2;
 
     public List<ClientCredential> Credentials { get; set; } = [];
 }
@@ -222,8 +254,8 @@ public class ClientHealthSnapshot
 }
 
 /// <summary>
-/// One hardware self-test an Admin ran on a kiosk from the Clients page, with the checklist the
-/// kiosk sent back. Kept for <c>KioskSelfTestOptions.RetentionDays</c>, then purged. Runs where the
+/// One hardware self-test of a kiosk, run by an Admin or every night, with the checklist the kiosk
+/// sent back. A nightly test that couldn't start is kept too, as Skipped with the reason in Error. Kept for <c>KioskSelfTestOptions.RetentionDays</c>, then purged. Runs where the
 /// kiosk never answered are kept too, because "it didn't respond" is useful history.
 /// </summary>
 public class ClientSelfTestRun : ICompanyOwned
@@ -250,6 +282,12 @@ public class ClientSelfTestRun : ICompanyOwned
     public string? ClientVersion { get; set; }
 
     public bool FlashRequested { get; set; }
+
+    // The nightly test, rather than one somebody ran.
+    public bool IsNightly { get; set; }
+
+    // What was picked. Null for a run from before anything could be: those tested everything but the camera.
+    public SelfTestParts? Parts { get; set; }
 
     public List<ClientSelfTestCheck> Checks { get; set; } = [];
 }
@@ -306,6 +344,42 @@ public class ClientProjectionSettings
     public int? Height { get; set; }
 
     public bool IsActive { get; set; }
+
+    // What this screen shows with nobody signed in. Off (no sign-in) unless an Admin chooses otherwise.
+    public KioskSignInMode SignInMode { get; set; } = KioskSignInMode.Off;
+
+    // Whether somebody standing at the screen can press things on it. Without a touchscreen or
+    // mouse there is no typing a PIN and no seeing whether the screen is in use.
+    public bool HasInput { get; set; } = true;
+
+    // The display's channel: ProjectionProgramId is the show it plays when no slot covers the time.
+    public virtual List<ClientProjectionScheduleSlot> ScheduleSlots { get; set; } = [];
+}
+
+/// <summary>
+/// A daypart on a display's channel: on these days, between these times (venue time), the display
+/// plays this show instead of its usual one. The first matching slot by SortOrder wins. An end
+/// before the start runs past midnight into the next morning.
+/// </summary>
+public class ClientProjectionScheduleSlot
+{
+    public Guid Id { get; set; }
+
+    public Guid ClientProjectionSettingsId { get; set; }
+    public ClientProjectionSettings? ClientProjectionSettings { get; set; }
+
+    public Guid ProjectionProgramId { get; set; }
+    public ProjectionProgram? ProjectionProgram { get; set; }
+
+    /// <summary>Lanyard.Shared.Projection.Shows.ShowDays flags.</summary>
+    public int Days { get; set; }
+
+    public TimeOnly StartTime { get; set; }
+    public TimeOnly EndTime { get; set; }
+
+    public int SortOrder { get; set; }
+
+    public bool IsActive { get; set; } = true;
 }
 
 public class ClientAvailableScreen

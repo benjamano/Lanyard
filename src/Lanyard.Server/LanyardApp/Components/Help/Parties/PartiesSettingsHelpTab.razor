@@ -1,0 +1,146 @@
+<HelpTab>
+    <HelpSection Title="Party settings">
+        <FluentText>
+            <a href="/manage/parties/settings">Party settings</a> is per location. Admins pick the <strong>Location</strong>;
+            managers change the one they signed in to. In the new look, the address bar keeps the section you have open, so
+            you can send somebody a link to it, and Back returns to the one before.
+        </FluentText>
+        <ul>
+            <li><strong>Rooms</strong> (new look): the rooms or tables you hold parties in, in the order the diary shows them. See
+                below.</li>
+            <li><strong>Timings</strong>: how long a party lasts, and how many minutes after arrival the children eat and play
+                laser tag. These fill in the times when you book a party. Leave a time blank to leave that box empty. Press
+                <strong>Save timings</strong> when you're done.</li>
+            <li><strong>Hot food menu</strong>: the <strong>Meals</strong>, with their allergens, and the <strong>Sides</strong>
+                offered with every meal.</li>
+            <li><strong>Cold food menu</strong>: the <strong>Sandwiches</strong>, and the <strong>Other items in the box</strong>,
+                which only appear in the allergy panel.</li>
+        </ul>
+        <FluentText>
+            The buttons beside a menu item move it up or down, edit it and remove it. In the new look a menu item
+            or a party staffing line you remove goes straight away, and <strong>Undo</strong> at the bottom of the page
+            brings it back for a few seconds.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Rooms">
+        <FluentText>
+            Rooms are in the new look. Press <strong>Add a room</strong> and type its name. The buttons beside a room move it up
+            or down, edit it and remove it, and each change saves straight away.
+        </FluentText>
+        <ul>
+            <li><strong>Holds up to (children)</strong> is the most children a room takes, from 1 to 500. Leave it blank for no
+                limit. It counts children only, or every guest for a private hire. Lanyard never puts a party in a room that's too
+                small, and a room you choose yourself shows a warning.</li>
+            <li>If rooms are set automatically, changing the number can move parties already booked. You see each party with its room
+                now and after. Press <strong>Save and move</strong>, or <strong>Cancel</strong> to change nothing. The list can include
+                a party that was already due to move under your room rules. If nobody would move, it just saves.</li>
+            <li>Rooms you've typed on bookings before are under <strong>Used on bookings, not in the list</strong>. Press
+                <strong>Add</strong> to put one in the list.</li>
+            <li>Renaming a room also changes it on the location's bookings, on the kiosks set to that room, and in the
+                automation rules, dashboards and shows that use it. A show that's already playing uses the new name the next
+                time it starts.</li>
+            <li>Removing a room doesn't change any bookings. They keep the name, and the diary still shows a column for it on
+                those days. <strong>Undo</strong> brings the room back for a few seconds.</li>
+            <li>An Admin can have Lanyard choose each party's room, under <strong>Party rooms</strong> on
+                <strong>Booking import</strong>.</li>
+        </ul>
+    </HelpSection>
+
+    <HelpSection Title="Party staffing">
+        <FluentText>
+            Under <strong>Party staffing</strong> on Party settings, say how many extra staff each type of party needs.
+            When you use <strong>Auto-build</strong> on the rota, it adds them to the shift each booked party falls in, on top
+            of what that shift's template needs. They work the whole shift, for example 09:00 to 14:00 for a party at 10:00,
+            and do the party as part of it. It needs Staff Scheduling to be switched on.
+        </FluentText>
+        <ol>
+            <li>Select <strong>Add party staffing</strong>.</li>
+            <li>Under <strong>For</strong>, pick a party type you've used on bookings, <strong>Another party type...</strong> to type
+                one in, <strong>Any other party</strong> for every type that has no staffing of its own, or one of the
+                <strong>Private hire</strong> kinds.</li>
+            <li>Choose the <strong>Position</strong> and <strong>How many extra</strong>, then save.</li>
+        </ol>
+        <FluentText>
+            Add one line per position, for example 2 Party Hosts and 1 Kitchen for "Lazer + Play". Types are matched to each
+            booking's type ignoring capitals; private hires only use their own lines. Two bookings in the same shift add up.
+            The extra people go to one shift: the one during the booking whose template already lists that position (so a
+            hire's extra manager joins the late manager shift), otherwise the shift that covers most of the booking. On the rota the extra shift's note shows the shift and "Party: " with the type, never the child's name.
+        </FluentText>
+        <FluentText>
+            If no shift template covers a party's time, Auto-build adds nobody for it and warns you, so you can add a template
+            or staff it by hand.
+        </FluentText>
+        <FluentText>
+            If a party is cancelled or moves to another shift after Auto-build, the next Auto-build takes off the party's
+            draft shifts and adds new ones where needed. A shift you've already published is left alone, with a warning to change it yourself.
+        </FluentText>
+        <FluentText>
+            You don't have to remember to rerun it: when a party changes after its day's rota is built, Admins and Managers get a
+            <strong>Party staffing out of date</strong> alert with a button that opens Auto-build for that day. Changing the party
+            staffing here checks today and the next 14 days the same way.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Party times in automation">
+        <FluentText>
+            An Admin can make an <a href="/automation">Automation</a> rule with the <strong>Party time</strong> trigger. It runs
+            lighting, music or projection actions for each party, at its start, eat time, laser tag time or end, or up to 120 minutes
+            before. Changing or cancelling a party here changes when its rules run straight away. See
+            <a href="/help/automation">Automation help</a> for how to set one up.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Venue screens">
+        <FluentText>
+            Shows can display live party details on the screen in the party's room (see
+            <a href="/help/projection">Projection help</a>). Under <strong>Venue screens</strong> (<strong>Names on screens</strong> in the new look), an Admin can turn on
+            <strong>Show the birthday child's first name on screens</strong>. It's off to start with and applies to every location in
+            your company. With it off, screens show fallback text instead of a name, while times such as "Laser tag at 14:30" still
+            show. Managers can see the setting but not change it.
+        </FluentText>
+        <FluentText>
+            Only the first name is shown, so "Ava Smith" shows as "Ava", and twins booked as "Ava and Leo" show as "Ava &amp; Leo".
+            If it isn't clear which word is the first name, as in "Smith, Ava" or "Miss Smith", no name is shown.
+            A booking with only a surname would show the surname.
+            The name comes from the booking's <strong>Name</strong>, so it's worth checking that imported Just Step bookings have the
+            child's name rather than the parent's.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Announcements">
+        <FluentText>
+            Typed announcements on <a href="/manage/audio-clips">Audio clips</a> can say live party details, such as
+            "Ava's party, please come to the arena". Under <strong>Announcements</strong> (<strong>Names on screens</strong> in the new look), an Admin can turn on
+            <strong>Speak the birthday child's first name in announcements</strong>. It's separate from screens, because speakers
+            reach the whole venue: a name allowed on screens is never spoken unless this is on too. With it off, an announcement that
+            includes the name says its fallback sentence instead. Nothing an announcement says is kept.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Printouts">
+        <FluentText>
+            <a href="/manage/parties/printouts">Printouts</a> lets you use your own artwork for the reserved table card, the free
+            return voucher and the feedback form. These apply at every location in your company. Without artwork, Lanyard prints its standard design with
+            your logo and colour.
+        </FluentText>
+        <FluentText>
+            In the new look the page shows all three. Press <strong>Edit</strong> to change one, or <strong>Preview</strong> to print a sample.
+        </FluentText>
+        <ol>
+            <li>Export your blank design, with the boxes left empty, as a PNG or JPEG, and upload it. <strong>Save</strong> is greyed
+                out while it uploads, with "Uploading the artwork" underneath, and comes back when the upload is done.</li>
+            <li>Set the <strong>Printed size</strong> in millimetres and choose <strong>Handwritten</strong> or <strong>Standard</strong> lettering.</li>
+            <li>Under <strong>Boxes</strong>, choose <strong>What goes here</strong> for each box and position it in millimetres from
+                the artwork's top-left corner: <strong>Across</strong>, <strong>Down</strong>, <strong>Width</strong> and <strong>Height</strong>. The drawing shows where every box goes; click a box on it to edit that one.
+                <strong>Add a box</strong> and <strong>Reset to default size and positions</strong> are underneath.</li>
+            <li>The reserved table card starts as A5 landscape with one box across the middle for the child's name in capitals.
+                You can add boxes for the arrival time, room, party date, age or host.</li>
+            <li>For the voucher, set how many months it's valid for after the party (12 by default, up to 60).</li>
+            <li>Press <strong>Save</strong>, then <strong>Preview saved version</strong> to print a sample.</li>
+        </ol>
+        <FluentText>
+            To go back to Lanyard's own design, press <strong>Remove artwork (use the standard design)</strong>, then <strong>Save</strong>.
+        </FluentText>
+    </HelpSection>
+</HelpTab>

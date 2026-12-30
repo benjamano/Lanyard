@@ -1,0 +1,21 @@
+@page "/help/booking-import"
+@attribute [Authorize(Roles = "Admin")]
+@attribute [RequiresFeature(CompanyFeature.Parties)]
+
+@using Microsoft.AspNetCore.Authorization
+@using Lanyard.App.Components.Help.BookingImport
+
+<HelpPage AreaKey="@HelpRegistry.BookingImport">
+    <LySection Id="help-setup" Label="Setting it up" Icon="@(new Icons.Regular.Size16.Key())">
+        <BookingImportSetupHelpTab />
+    </LySection>
+    <LySection Id="help-bring-in" Label="What to bring in" Icon="@(new Icons.Regular.Size16.ArrowDownload())" Deferred="true">
+        <BookingImportChoicesHelpTab />
+    </LySection>
+    <LySection Id="help-rooms" Label="Party rooms" Icon="@(new Icons.Regular.Size16.DoorArrowRight())" Deferred="true">
+        <BookingImportRoomsHelpTab />
+    </LySection>
+    <LySection Id="help-runs" Label="Import runs &amp; alerts" Icon="@(new Icons.Regular.Size16.History())" Deferred="true">
+        <BookingImportRunsHelpTab />
+    </LySection>
+</HelpPage>

@@ -103,6 +103,7 @@ public class SongAnalysisHostedService(
 
             List<Guid> pendingSongIds = await context.Songs
                 .AsNoTracking()
+                .TagWith("Active songs not yet BPM-analysed, to queue for analysis at startup")
                 .TagWithCallSite()
                 .Where(s => s.IsActive && s.BpmAnalysisStatus == BpmAnalysisStatus.NotAnalyzed)
                 .Select(s => s.Id)

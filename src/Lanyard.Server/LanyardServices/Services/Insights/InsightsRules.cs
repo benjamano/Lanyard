@@ -13,6 +13,19 @@ public readonly record struct GameFact(DateTime PlayedAtUtc, int DurationSeconds
 // is spread across it and its hours still add up to Shift.PaidHours.
 public readonly record struct WorkSpan(DateTime StartUtc, DateTime EndUtc, decimal Weight = 1m);
 
+// A booked party, reduced to what demand needs: its times, what kind of hire it is, and how many
+// children are coming. Deliberately no strings - no child, contact, allergy or price can reach
+// insights or its export through this.
+public readonly record struct PartyFact(
+    DateTime StartUtc,
+    DateTime EndUtc,
+    DateTime? LaserTagTimeUtc,
+    PrivateHireKind? HireKind,
+    int ExpectedChildren);
+
+// A session people book tickets for, such as open play: its times and how many are booked in online.
+public readonly record struct SessionFact(DateTime StartUtc, DateTime EndUtc, int People);
+
 // The demand-and-staffing sums, kept free of I/O so the service, the export and the tests agree.
 //
 // Every bucket is a venue-local hour (RotaTime). The UK only ever moves its clocks by a whole
@@ -43,14 +56,143 @@ public static class InsightsRules
     // A game's DurationSeconds is its configured length; anything longer is a bad snapshot.
     public static readonly TimeSpan MaxGameLength = TimeSpan.FromHours(2);
 
+    // A party's laser tag is booked for one time, but nothing records which games it played. A
+    // party usually plays two games of about ten minutes with under five minutes between them, so
+    // it is given its first two games: the first starting from a little before its laser tag time
+    // (the group is briefed and suited early) up to half an hour after it (a late start), and the
+    // second starting within 20 minutes of the first.
+    public static readonly TimeSpan PartyLaserLeadIn = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan PartyFirstGameWithin = TimeSpan.FromMinutes(30);
+    public static readonly TimeSpan PartyNextGameWithin = TimeSpan.FromMinutes(20);
+    public const int PartyGamesPerParty = 2;
+
     private readonly record struct SlotKey(DateOnly Date, int Hour);
 
     private sealed class SlotTotals
     {
         public int Games;
+        public int PartyGames;
         public int Players;
         public decimal Clocked;
         public decimal Rota;
+        public int Parties;
+        public int ExpectedChildren;
+        public int BookedPeople;
+    }
+
+    private sealed class DayTotals
+    {
+        public int Parties;
+        public int ExpectedChildren;
+        public int Sessions;
+        public int BookedPeople;
+    }
+
+    // A laser tag hire has the arena for the whole booking, so every game during it is the hire's.
+    public static bool IsLaserHire(PartyFact party) =>
+        party.HireKind is PrivateHireKind.LaserTagOnly or PrivateHireKind.LaserTagAndPlay;
+
+    // When a kids' party is expected to start laser tag: its own time, or else the location's default
+    // "laser tag starts N minutes after arrival" from Party settings (Just Step imports never have a
+    // time of their own). Null for a private hire, and for a party with neither.
+    public static DateTime? LaserTime(PartyFact party, int? laserTagOffsetMinutes)
+    {
+        if (party.HireKind is not null)
+        {
+            return null;
+        }
+
+        if (party.LaserTagTimeUtc is DateTime laser)
+        {
+            return laser;
+        }
+
+        return laserTagOffsetMinutes is int offset ? party.StartUtc.AddMinutes(offset) : null;
+    }
+
+    // A kids' party whose games can't be found: no laser tag time and no default to go on.
+    public static bool IsMissingLaserTime(PartyFact party, int? laserTagOffsetMinutes) =>
+        party.HireKind is null && LaserTime(party, laserTagOffsetMinutes) is null;
+
+    // Which games were played by parties, as flags against game start times sorted oldest first.
+    // Each game goes to one party at most. Laser tag hires claim every game during the booking;
+    // then kids' parties, earliest laser time first, each claim the first unclaimed game starting in
+    // [laser - 10 min, laser + 30 min) and the next unclaimed one within 20 minutes of it. A play-only
+    // hire, or a kids' party with no time to go on, claims nothing.
+    // Known misses, accepted for an aggregate: a third game counts as walk-in; a party that didn't
+    // play takes the walk-in games nearest its laser time; the default offset is applied to kids'
+    // parties that don't play laser tag too; and a location with two arenas mixes both arenas' games.
+    public static bool[] ClaimPartyGames(IReadOnlyList<DateTime> sortedStartsUtc, IEnumerable<PartyFact> parties, int? laserTagOffsetMinutes)
+    {
+        bool[] claimed = new bool[sortedStartsUtc.Count];
+        List<PartyFact> all = [.. parties];
+
+        foreach (PartyFact hire in all.Where(IsLaserHire))
+        {
+            for (int i = FirstAtOrAfter(sortedStartsUtc, hire.StartUtc); i < sortedStartsUtc.Count && sortedStartsUtc[i] < hire.EndUtc; i++)
+            {
+                claimed[i] = true;
+            }
+        }
+
+        foreach ((DateTime laser, PartyFact _) in all
+            .Select(x => (Laser: LaserTime(x, laserTagOffsetMinutes), Party: x))
+            .Where(x => x.Laser is not null)
+            .Select(x => (x.Laser!.Value, x.Party))
+            .OrderBy(x => x.Value)
+            .ThenBy(x => x.Party.StartUtc))
+        {
+            DateTime firstBy = laser + PartyFirstGameWithin;
+            int i = FirstAtOrAfter(sortedStartsUtc, laser - PartyLaserLeadIn);
+
+            while (i < sortedStartsUtc.Count && sortedStartsUtc[i] < firstBy && claimed[i])
+            {
+                i++;
+            }
+
+            if (i >= sortedStartsUtc.Count || sortedStartsUtc[i] >= firstBy)
+            {
+                continue;
+            }
+
+            claimed[i] = true;
+            DateTime previous = sortedStartsUtc[i];
+            int taken = 1;
+
+            for (int j = i + 1; j < sortedStartsUtc.Count && taken < PartyGamesPerParty && sortedStartsUtc[j] < previous + PartyNextGameWithin; j++)
+            {
+                if (!claimed[j])
+                {
+                    claimed[j] = true;
+                    previous = sortedStartsUtc[j];
+                    taken++;
+                }
+            }
+        }
+
+        return claimed;
+    }
+
+    // The index of the first start at or after the given time (Count if there is none).
+    private static int FirstAtOrAfter(IReadOnlyList<DateTime> sorted, DateTime utc)
+    {
+        int low = 0, high = sorted.Count;
+
+        while (low < high)
+        {
+            int mid = (low + high) / 2;
+
+            if (sorted[mid] < utc)
+            {
+                low = mid + 1;
+            }
+            else
+            {
+                high = mid;
+            }
+        }
+
+        return low;
     }
 
     // The venue-local hour a UTC instant falls in.
@@ -127,9 +269,13 @@ public static class InsightsRules
         return sorted.Count % 2 == 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2m;
     }
 
-    // Counts towards the location's typical games per staff-hour.
+    // Counts towards the location's typical games per staff-hour. Party hours never do.
     public static bool IsTypicalRateSample(InsightsCell cell) =>
-        cell.Samples >= MinCellSamples && cell.Games >= MinCellGames && cell.GamesPerStaffHour is not null;
+        cell.RateSamples >= MinCellSamples && cell.RateGames >= MinCellGames && cell.GamesPerStaffHour is not null;
+
+    // Most of this hour's occurrences had a party on, so there's too little normal trade to judge.
+    public static bool IsMostlyParties(InsightsCell cell) =>
+        cell.Samples >= MinCellSamples && cell.PartySamples > 0 && cell.PartySamples * 2 >= cell.Samples;
 
     public static StaffingFlag Flag(InsightsCell cell, decimal? median)
     {
@@ -138,10 +284,21 @@ public static class InsightsRules
             return StaffingFlag.InsufficientData;
         }
 
+        if (IsMostlyParties(cell))
+        {
+            return StaffingFlag.PartyHours;
+        }
+
+        if (cell.RateSamples < MinCellSamples)
+        {
+            return StaffingFlag.InsufficientData;
+        }
+
         if (cell.GamesPerStaffHour is not decimal rate)
         {
-            // Games with nobody (or barely anybody) clocked in.
-            return cell.Games >= MinCellGames ? StaffingFlag.Understaffed : StaffingFlag.None;
+            // Games with nobody (or barely anybody) clocked in. Not called understaffed: it may be a
+            // missed clock-in, and the figures can't tell the two apart.
+            return cell.RateGames >= MinCellGames ? StaffingFlag.NoClockIns : StaffingFlag.None;
         }
 
         if (median is not decimal typical || typical <= 0)
@@ -149,12 +306,12 @@ public static class InsightsRules
             return StaffingFlag.None;
         }
 
-        if (cell.Games >= MinCellGames && rate >= typical * UnderstaffedRatio)
+        if (cell.RateGames >= MinCellGames && rate >= typical * UnderstaffedRatio)
         {
             return StaffingFlag.Understaffed;
         }
 
-        if (rate <= typical * OverstaffedRatio && cell.AverageStaff >= MinAverageStaffToCallOverstaffed)
+        if (rate <= typical * OverstaffedRatio && cell.RateAverageStaff >= MinAverageStaffToCallOverstaffed)
         {
             return StaffingFlag.Overstaffed;
         }
@@ -168,9 +325,16 @@ public static class InsightsRules
         IReadOnlyCollection<GameFact> games,
         IReadOnlyCollection<WorkSpan> clocked,
         IReadOnlyCollection<WorkSpan> rota,
-        IReadOnlyCollection<LocationOpeningHours> openingHours,
-        IReadOnlyCollection<MusicDaypart> dayparts)
+        OpeningCalendar opening,
+        IReadOnlyCollection<MusicDaypart> dayparts,
+        IReadOnlyCollection<PartyFact>? parties = null,
+        int? laserTagOffsetMinutes = null,
+        IReadOnlyCollection<SessionFact>? sessions = null,
+        DateOnly? sessionsSince = null)
     {
+        parties ??= [];
+        sessions ??= [];
+
         DateTime rangeStartUtc = RotaTime.StartOfDayUtc(from);
         DateTime rangeEndUtc = RotaTime.StartOfDayUtc(to.AddDays(1));
 
@@ -190,9 +354,15 @@ public static class InsightsRules
             }
         }
 
-        foreach (GameFact game in games)
+        // Every game, by when it started, so parties can claim theirs in order.
+        List<(DateTime StartUtc, int Players)> started = [.. games
+            .Select(x => (StartUtc: EstimatedStartUtc(x), x.Players))
+            .OrderBy(x => x.StartUtc)];
+        bool[] partyGame = ClaimPartyGames([.. started.Select(x => x.StartUtc)], parties, laserTagOffsetMinutes);
+
+        for (int i = 0; i < started.Count; i++)
         {
-            DateTime start = EstimatedStartUtc(game);
+            DateTime start = started[i].StartUtc;
 
             if (start < rangeStartUtc || start >= rangeEndUtc)
             {
@@ -202,14 +372,83 @@ public static class InsightsRules
             (DateOnly date, int hour) = LocalHour(start);
             SlotTotals slot = totals[new SlotKey(date, hour)];
             slot.Games++;
-            slot.Players += game.Players;
+            slot.Players += started[i].Players;
+
+            if (partyGame[i])
+            {
+                slot.PartyGames++;
+            }
+        }
+
+        // A party or session is on in every hour it overlaps; on the night the clocks go back both real
+        // 01:00 hours are one slot, so it's only counted once in it.
+        IEnumerable<SlotTotals> SlotsDuring(DateTime startUtc, DateTime endUtc) =>
+            SplitIntoHours(startUtc < rangeStartUtc ? rangeStartUtc : startUtc, endUtc > rangeEndUtc ? rangeEndUtc : endUtc)
+                .Select(x => LocalHour(x.HourStartUtc))
+                .Distinct()
+                .Select(x => totals[new SlotKey(x.Date, x.Hour)]);
+
+        // Days and the totals count it once, on the day it starts. Null when that's outside the range.
+        Dictionary<DateOnly, DayTotals> bookedDays = [];
+
+        DayTotals? DayFor(DateTime startUtc)
+        {
+            DateOnly startDay = RotaTime.LocalDate(startUtc);
+
+            if (startDay < from || startDay > to)
+            {
+                return null;
+            }
+
+            if (!bookedDays.TryGetValue(startDay, out DayTotals? day))
+            {
+                bookedDays[startDay] = day = new DayTotals();
+            }
+
+            return day;
+        }
+
+        foreach (SessionFact session in sessions)
+        {
+            foreach (SlotTotals slot in SlotsDuring(session.StartUtc, session.EndUtc))
+            {
+                slot.BookedPeople += Math.Max(0, session.People);
+            }
+
+            if (DayFor(session.StartUtc) is DayTotals day)
+            {
+                day.Sessions++;
+                day.BookedPeople += Math.Max(0, session.People);
+            }
+        }
+
+        int partiesWithoutLaserTime = 0;
+
+        foreach (PartyFact party in parties)
+        {
+            foreach (SlotTotals slot in SlotsDuring(party.StartUtc, party.EndUtc))
+            {
+                slot.Parties++;
+                slot.ExpectedChildren += Math.Max(0, party.ExpectedChildren);
+            }
+
+            if (DayFor(party.StartUtc) is not DayTotals day)
+            {
+                continue;
+            }
+
+            day.Parties++;
+            day.ExpectedChildren += Math.Max(0, party.ExpectedChildren);
+
+            if (IsMissingLaserTime(party, laserTagOffsetMinutes))
+            {
+                partiesWithoutLaserTime++;
+            }
         }
 
         AddSpans(totals, clocked, rangeStartUtc, rangeEndUtc, (slot, hours) => slot.Clocked += hours);
         AddSpans(totals, rota, rangeStartUtc, rangeEndUtc, (slot, hours) => slot.Rota += hours);
 
-        List<LocationOpeningHours> activeHours = [.. openingHours.Where(x => x.IsActive)];
-        bool hasOpeningHours = activeHours.Count > 0;
         List<MusicDaypart> activeDayparts = [.. dayparts.Where(x => x.IsActive)];
 
         List<InsightsSlot> slots = [];
@@ -222,10 +461,15 @@ public static class InsightsRules
             bool hasActivity = t.Games > 0 || t.Clocked > 0 || t.Rota > 0;
 
             // With no opening hours set, any hour something happened in is taken as open.
-            bool isOpen = hasOpeningHours ? OpeningHoursRules.IsOpen(activeHours, local) : hasActivity;
+            // A day marked Closed isn't open, so it stays out of the averages; anything that did
+            // happen on it still counts in the totals.
+            bool isOpen = opening.HasHours
+                ? opening.IsOpen(local)
+                : hasActivity && !opening.IsClosedDay(key.Date);
             string? daypart = activeDayparts.Count > 0 ? MusicDaypartRules.Resolve(activeDayparts, local)?.Daypart.Name : null;
 
-            slots.Add(new InsightsSlot(key.Date, key.Hour, isOpen, daypart, t.Games, t.Players, t.Clocked, t.Rota));
+            slots.Add(new InsightsSlot(key.Date, key.Hour, isOpen, daypart, t.Games, t.Players, t.Clocked, t.Rota,
+                t.PartyGames, t.Parties, t.ExpectedChildren, key.Date >= sessionsSince ? t.BookedPeople : null));
         }
 
         List<InsightsCell> rawCells = [.. slots
@@ -239,7 +483,16 @@ public static class InsightsRules
                 g.Sum(x => x.Players),
                 g.Sum(x => x.ClockedHours),
                 g.Sum(x => x.RotaHours),
-                StaffingFlag.None))
+                StaffingFlag.None,
+                g.Sum(x => x.PartyGames),
+                g.Count(x => x.HasParty),
+                g.Sum(x => x.ExpectedChildren),
+                g.Count(x => !x.HasParty),
+                g.Where(x => !x.HasParty).Sum(x => x.Games),
+                g.Where(x => !x.HasParty).Sum(x => x.ClockedHours),
+                g.Where(x => !x.HasParty).Sum(x => x.RotaHours),
+                g.Sum(x => x.BookedPeople ?? 0),
+                g.Count(x => x.BookedPeople is not null)))
             .OrderBy(x => ((int)x.Day + 6) % 7)
             .ThenBy(x => x.Hour)];
 
@@ -248,15 +501,27 @@ public static class InsightsRules
             slots.Sum(x => x.Players),
             slots.Sum(x => x.ClockedHours),
             slots.Sum(x => x.RotaHours),
-            slots.Where(x => x.IsOpen).Sum(x => x.ClockedHours));
+            slots.Where(x => x.IsOpen).Sum(x => x.ClockedHours),
+            slots.Sum(x => x.PartyGames),
+            bookedDays.Values.Sum(x => x.Parties),
+            bookedDays.Values.Sum(x => x.ExpectedChildren),
+            partiesWithoutLaserTime,
+            bookedDays.Values.Sum(x => x.Sessions),
+            bookedDays.Values.Sum(x => x.BookedPeople));
 
         decimal? median = Median(rawCells.Where(IsTypicalRateSample).Select(x => x.GamesPerStaffHour!.Value));
         int days = to.DayNumber - from.DayNumber + 1;
 
+        // Only games outside party hours say anything about normal trade.
+        bool anyPartyHours = slots.Any(x => x.HasParty);
+        int flagGames = slots.Where(x => !x.HasParty).Sum(x => x.Games);
+
         string? reason = days < MinFlagRangeDays
             ? "Pick at least two weeks to see staffing flags."
-            : summaryTotals.Games < MinFlagGames
-                ? $"Staffing flags need at least {MinFlagGames} games in the range."
+            : flagGames < MinFlagGames
+                ? anyPartyHours
+                    ? $"Staffing flags need at least {MinFlagGames} games outside party hours in the range."
+                    : $"Staffing flags need at least {MinFlagGames} games in the range."
                 : summaryTotals.ClockedHoursWhileOpen <= 0
                     ? "Staffing flags need clocked hours from timesheets."
                     : median is null
@@ -265,9 +530,12 @@ public static class InsightsRules
 
         bool flagsAvailable = reason is null;
 
+        // "Mostly parties" is a fact about the bookings, so it shows even before flags are available.
         List<InsightsCell> cells = [.. rawCells.Select(x => x with
         {
-            Flag = flagsAvailable ? Flag(x, median) : StaffingFlag.InsufficientData
+            Flag = flagsAvailable ? Flag(x, median)
+                : IsMostlyParties(x) ? StaffingFlag.PartyHours
+                : StaffingFlag.InsufficientData
         })];
 
         List<InsightsDay> dayRows = [.. slots
@@ -278,7 +546,12 @@ public static class InsightsRules
                 g.Sum(x => x.Players),
                 g.Sum(x => x.ClockedHours),
                 g.Sum(x => x.RotaHours),
-                g.Count(x => x.IsOpen)))
+                g.Count(x => x.IsOpen),
+                g.Sum(x => x.PartyGames),
+                bookedDays.GetValueOrDefault(g.Key)?.Parties ?? 0,
+                bookedDays.GetValueOrDefault(g.Key)?.ExpectedChildren ?? 0,
+                bookedDays.GetValueOrDefault(g.Key)?.Sessions ?? 0,
+                g.Key >= sessionsSince ? bookedDays.GetValueOrDefault(g.Key)?.BookedPeople ?? 0 : null))
             .OrderBy(x => x.Date)];
 
         List<InsightsDaypartRow> daypartRows = [.. slots

@@ -1,0 +1,1027 @@
+/* Dashboard widgets in the Lanyard UI look (LyWidget.razor).
+   ------------------------------------------------------------------------------------------
+   A file of its own because widgets are drawn where lanyard-ui.css isn't loaded: signed-out kiosk
+   pages, and browsers using the classic look. So it carries the tokens it needs, on the widget
+   itself. They are the values in lanyard-ui.css section 2: change both together
+   (DashboardWidgetStyleTests checks they match).
+
+   These screens are read from under a metre, so text keeps its size however big the tile is: a
+   bigger widget gets more room or more rows, never bigger type. */
+
+@font-face {
+    font-family: 'Inter Variable';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url('../lib/inter/5.3.0/inter-latin-opsz-normal.woff2') format('woff2-variations');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: 'Inter Variable';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url('../lib/inter/5.3.0/inter-latin-ext-opsz-normal.woff2') format('woff2-variations');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+    font-family: 'Outfit Variable';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url('../lib/outfit/5.3.1/outfit-latin-wght-normal.woff2') format('woff2-variations');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+.ly-widget,
+.ly-widget-canvas {
+    --ly-canvas: #f6f6f7;
+    --ly-surface: #ffffff;
+    --ly-hover: rgba(18, 18, 23, 0.045);
+    --ly-pressed: rgba(18, 18, 23, 0.08);
+    --ly-border: #e6e6e9;
+    --ly-border-strong: #d2d2d7;
+    --ly-text: #16161a;
+    --ly-text-2: #4a4a52;
+    --ly-text-3: #5f5f67;
+    --ly-success: #13804b;
+    --ly-warning: #b25e09;
+    --ly-danger: #c9302c;
+    --ly-info: #2a62d6;
+}
+
+body[data-theme="dark"] .ly-widget,
+body[data-theme="dark"] .ly-widget-canvas {
+    --ly-canvas: #0b0b0d;
+    --ly-surface: #131316;
+    --ly-hover: rgba(255, 255, 255, 0.05);
+    --ly-pressed: rgba(255, 255, 255, 0.09);
+    --ly-border: #25252b;
+    --ly-border-strong: #34343c;
+    --ly-text: #ececef;
+    --ly-text-2: #a3a3ab;
+    --ly-text-3: #8f8f98;
+    --ly-success: #3fbf7f;
+    --ly-warning: #e7a23b;
+    --ly-danger: #f0605b;
+    --ly-info: #6b9bff;
+}
+
+/* Controls shared with the rest of the app (the volume slider, the text editor) take their colours
+   from Fluent's. Here they get the widget's, all neutral. */
+.ly-widget {
+    --colorNeutralForeground1: var(--ly-text);
+    --colorNeutralForeground2: var(--ly-text-2);
+    --colorNeutralForeground3: var(--ly-text-3);
+    --colorNeutralBackground1: var(--ly-surface);
+    --colorNeutralBackground1Hover: var(--ly-hover);
+    --colorNeutralBackground3: var(--ly-hover);
+    --colorNeutralBackground3Hover: var(--ly-pressed);
+    --colorNeutralStroke2: var(--ly-border-strong);
+    --colorStrokeFocus2: var(--ly-text-2);
+    --colorBrandBackground: var(--ly-text-2);
+    --colorBrandBackground2: var(--ly-pressed);
+    --colorBrandBackground2Hover: var(--ly-pressed);
+    --colorBrandForeground2: var(--ly-text);
+    --colorCompoundBrandStroke: var(--ly-text);
+    --fontSizeBase200: 13px;
+    --fontFamilyBase: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Behind a kiosk dashboard whose widgets are all in this look (DashboardGrid). */
+.ly-widget-canvas {
+    background: var(--ly-canvas);
+}
+
+/* Frame ------------------------------------------------------------------------------------ */
+
+.ly-widget {
+    /* Width only: containing the height too would stop a widget growing its row to fit. */
+    container-type: inline-size;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--ly-border);
+    border-radius: 12px;
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font-family: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.45;
+    text-align: start;
+    -webkit-font-smoothing: antialiased;
+}
+
+.ly-widget-header {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 22px;
+    padding: 14px 16px 0;
+}
+
+.ly-widget-title {
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ly-widget-aside {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    color: var(--ly-text-3);
+    font-size: 13px;
+}
+
+.ly-widget-body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    padding: 14px 16px;
+}
+
+.ly-widget-header + .ly-widget-body {
+    padding-top: 6px;
+}
+
+@container (max-width: 200px) {
+    .ly-widget-header {
+        flex-wrap: wrap;
+        gap: 0 12px;
+    }
+}
+
+.ly-widget--flush > .ly-widget-body {
+    padding: 0;
+}
+
+/* Text -------------------------------------------------------------------------------------- */
+
+.ly-widget-muted {
+    color: var(--ly-text-3);
+}
+
+.ly-widget-small {
+    font-size: 13px;
+}
+
+/* The one number a widget is about, such as the time. */
+.ly-widget-figure {
+    font-family: 'Outfit Variable', 'Inter Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
+    font-size: 28px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+}
+
+/* A state instead of content: nothing to show, not set up, couldn't load. */
+.ly-widget-message {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 12px;
+    color: var(--ly-text-3);
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+.ly-widget-message.is-error {
+    color: var(--ly-danger);
+}
+
+/* Rows -------------------------------------------------------------------------------------- */
+
+.ly-widget-rows {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.ly-widget-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0;
+    border-top: 1px solid var(--ly-border);
+}
+
+button.ly-widget-row {
+    width: 100%;
+    border-width: 1px 0 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+}
+
+button.ly-widget-row:not(:disabled) {
+    cursor: pointer;
+}
+
+button.ly-widget-row:hover:not(:disabled) {
+    background: var(--ly-hover);
+}
+
+.ly-widget-rows:focus-visible,
+button.ly-widget-row:focus-visible {
+    outline: 2px solid var(--ly-text-2);
+    outline-offset: -2px;
+}
+
+/* A small button inside a widget, such as Save. ---------------------------------------------- */
+
+.ly-widget-action {
+    flex: none;
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--ly-border-strong);
+    border-radius: 8px;
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font: inherit;
+    font-weight: 540;
+    cursor: pointer;
+}
+
+.ly-widget-action:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--ly-surface), var(--ly-text) 5%);
+}
+
+.ly-widget-action:focus-visible {
+    outline: 2px solid var(--ly-text-2);
+    outline-offset: 2px;
+}
+
+.ly-widget-action:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.ly-widget-action--primary {
+    border-color: var(--ly-text);
+    background: var(--ly-text);
+    color: var(--ly-surface);
+}
+
+.ly-widget-action--primary:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--ly-text), var(--ly-surface) 15%);
+}
+
+.ly-widget-action--plain {
+    align-self: flex-start;
+    margin: 4px 0 -6px -12px;
+    border-color: transparent;
+    background: none;
+}
+
+/* LyBadge and LyIcon, whose own rules are in lanyard-ui.css. --------------------------------- */
+
+.ly-widget .ly-badge {
+    --_c: var(--ly-text-2);
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    height: 22px;
+    box-sizing: border-box;
+    padding: 0 8px;
+    border: 1px solid color-mix(in oklab, var(--_c) 18%, var(--ly-surface));
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--_c) 10%, var(--ly-surface));
+    color: color-mix(in oklab, var(--_c) 80%, var(--ly-text));
+    font-size: 12px;
+    font-weight: 540;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.ly-widget .ly-badge--success { --_c: var(--ly-success); }
+.ly-widget .ly-badge--warning { --_c: var(--ly-warning); }
+.ly-widget .ly-badge--danger { --_c: var(--ly-danger); }
+.ly-widget .ly-badge--info { --_c: var(--ly-info); }
+
+.ly-widget .ly-badge-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--_c);
+}
+
+.ly-widget .ly-icon {
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* Clock ------------------------------------------------------------------------------------- */
+
+.ly-widget-clock > .ly-widget-body {
+    justify-content: center;
+}
+
+.ly-widget-clock-time {
+    white-space: nowrap;
+}
+
+@container (min-width: 341px) {
+    .ly-widget-clock-time {
+        font-size: 32px;
+    }
+}
+
+@container (max-width: 240px) {
+    .ly-widget-body:has(> .ly-widget-clock-time) {
+        padding: 10px;
+        font-size: 12px;
+    }
+
+    .ly-widget-clock-time {
+        font-size: clamp(11px, 10.5cqi, 24px);
+    }
+}
+
+/* Button: the whole tile is the button. ------------------------------------------------------ */
+
+.ly-widget-button {
+    /* Needs its height for the stacked layout, and has nothing that should grow its row. */
+    container-type: size;
+    padding: 0;
+    cursor: pointer;
+}
+
+.ly-widget-button:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--ly-surface), var(--ly-text) 5%);
+}
+
+.ly-widget-button:active:not(:disabled) {
+    background: color-mix(in oklab, var(--ly-surface), var(--ly-text) 9%);
+}
+
+.ly-widget-button:focus-visible {
+    outline: 2px solid var(--ly-text-2);
+    outline-offset: -4px;
+}
+
+.ly-widget-button:disabled {
+    cursor: default;
+}
+
+.ly-widget-button:disabled > .ly-widget-button-content {
+    opacity: 0.5;
+}
+
+.ly-widget-button--outline {
+    border-color: var(--ly-border-strong);
+    background: transparent;
+}
+
+.ly-widget-button--plain {
+    border-color: transparent;
+    background: transparent;
+}
+
+.ly-widget-button--still:hover:not(:disabled),
+.ly-widget-button--still:active:not(:disabled) {
+    background: transparent;
+}
+
+/* With no icon there's no circle to show it's the main button, so the tile does. */
+.ly-widget-button--primary:not(:has(.ly-widget-button-icon)) {
+    border-color: var(--ly-border-strong);
+    background: color-mix(in oklab, var(--ly-surface), var(--ly-text) 8%);
+}
+
+.ly-widget-button-content {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    min-width: 0;
+    padding: 0 12px;
+    font-weight: 550;
+}
+
+.ly-widget-button-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+}
+
+.ly-widget-button--primary .ly-widget-button-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: var(--ly-pressed);
+}
+
+/* FluentIcon puts an inline width on its svg, hence !important. */
+.ly-widget-button-icon svg {
+    width: 20px !important;
+    height: 20px;
+}
+
+.ly-widget-button-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@container (max-width: 200px) and (min-height: 90px) {
+    .ly-widget-button-content {
+        flex-direction: column;
+        gap: 8px;
+        font-size: 13px;
+    }
+
+    .ly-widget-button-label {
+        max-width: 100%;
+    }
+}
+
+/* Live capture: the picture fills the tile, always on black. ----------------------------------- */
+
+.ly-widget-camera {
+    background: #050506;
+    color: #ececef;
+}
+
+.ly-widget-camera .ly-widget-message {
+    color: #a3a3ab;
+}
+
+.ly-widget-camera .live-camera {
+    flex: 1 1 auto;
+    border-radius: 0;
+}
+
+.ly-widget-camera .live-camera-overlay {
+    background: #050506;
+    color: #ececef;
+}
+
+.ly-widget-camera .live-camera-overlay fluent-text {
+    color: inherit;
+}
+
+/* What's on today --------------------------------------------------------------------------- */
+
+.ly-widget-parties {
+    margin-top: 10px;
+}
+
+.ly-widget-party-time {
+    flex: none;
+    width: 42px;
+    font-weight: 550;
+    font-variant-numeric: tabular-nums;
+}
+
+.ly-widget-party-text {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.ly-widget-party-text > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ly-widget-party-title {
+    font-weight: 550;
+}
+
+@container (max-width: 340px) {
+    .ly-widget-party-text .ly-widget-wide-only {
+        display: none;
+    }
+
+    /* The badge goes under the party's name instead of taking its space. */
+    .ly-widget-parties .ly-widget-row {
+        flex-wrap: wrap;
+        gap: 4px 12px;
+    }
+
+    .ly-widget-party-text {
+        flex-basis: calc(100% - 54px);
+    }
+
+    .ly-widget-party-text + .ly-badge {
+        margin-left: 54px;
+    }
+}
+
+@container (max-width: 200px) {
+    .ly-widget-party-text {
+        flex-basis: 100%;
+    }
+
+    .ly-widget-party-text + .ly-badge {
+        margin-left: 0;
+    }
+}
+
+/* Laser game -------------------------------------------------------------------------------- */
+
+.ly-widget-laser {
+    --ly-team-red: #cc1b33;
+    --ly-team-green: #13804b;
+    --ly-team-solo: #0f6cbd;
+}
+
+body[data-theme="dark"] .ly-widget-laser {
+    --ly-team-red: #ee5a68;
+    --ly-team-green: #2cc673;
+    --ly-team-solo: #5aa5ea;
+}
+
+.ly-widget-time-left {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 8px;
+}
+
+/* With no length known there's no line under it to make the gap. */
+.ly-widget-time-left:not(:has(+ .ly-widget-bar)) {
+    margin-bottom: 12px;
+}
+
+.ly-widget-next-game {
+    flex: none;
+    margin-bottom: 12px;
+}
+
+.ly-widget-bar {
+    flex: none;
+    height: 4px;
+    margin: 6px 0 12px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: var(--ly-border-strong);
+}
+
+.ly-widget-bar > span {
+    display: block;
+    height: 100%;
+    background: var(--ly-text-2);
+}
+
+.ly-widget-games {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+
+.ly-widget-games th,
+.ly-widget-games td {
+    height: 28px;
+    box-sizing: border-box;
+    padding: 0 0 0 16px;
+    text-align: end;
+    white-space: nowrap;
+}
+
+.ly-widget-games th {
+    position: sticky;
+    top: 0;
+    background: var(--ly-surface);
+    color: var(--ly-text-3);
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.ly-widget-games td {
+    border-top: 1px solid var(--ly-border);
+    color: var(--ly-text-2);
+}
+
+.ly-widget-games td.ly-widget-muted {
+    color: var(--ly-text-3);
+}
+
+.ly-widget-games th:first-child,
+.ly-widget-games td:first-child {
+    padding-left: 0;
+    text-align: start;
+}
+
+.ly-widget-games td.is-winner {
+    color: var(--ly-text);
+    font-weight: 600;
+}
+
+/* Takes whatever width the other columns leave, and is the one to be cut short. */
+.ly-widget-games td.ly-widget-game-winner {
+    width: 100%;
+    max-width: 0;
+    color: var(--ly-text);
+    font-weight: 550;
+    text-align: start;
+}
+
+.ly-widget-game-winner > div {
+    display: flex;
+    align-items: center;
+}
+
+.ly-widget-game-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ly-widget-game-solo {
+    flex: none;
+    margin-left: 8px;
+    color: var(--ly-text-3);
+    font-weight: 400;
+}
+
+/* Who won, by shape as well as colour: square red, round green, diamond for one player. */
+.ly-widget-mark {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    margin-right: 6px;
+}
+
+.ly-widget-mark.is-red { border-radius: 1.5px; background: var(--ly-team-red); }
+.ly-widget-mark.is-green { border-radius: 50%; background: var(--ly-team-green); }
+.ly-widget-mark.is-solo { background: var(--ly-team-solo); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+
+@container (max-width: 480px) {
+    .ly-widget-games .ly-widget-wide-only {
+        display: none;
+    }
+
+    .ly-widget-games th,
+    .ly-widget-games td {
+        padding-left: 12px;
+    }
+}
+
+@container (max-width: 280px) {
+    .ly-widget-games th:nth-child(n + 2),
+    .ly-widget-games td:nth-child(n + 3),
+    .ly-widget-game-solo {
+        display: none;
+    }
+}
+
+/* Now playing -------------------------------------------------------------------------------- */
+
+.ly-widget-music > .ly-widget-body {
+    /* safe: on a tile too short for everything, the rest runs off the bottom and scrolls. */
+    justify-content: safe center;
+    gap: 10px;
+    overflow-y: auto;
+}
+
+.ly-widget-music-row {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.ly-widget-music-buttons {
+    display: flex;
+    flex: none;
+    gap: 4px;
+}
+
+.ly-widget-music-button {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: none;
+    color: var(--ly-text-2);
+    cursor: pointer;
+}
+
+.ly-widget-music-button--play {
+    border-color: var(--ly-border-strong);
+    color: var(--ly-text);
+}
+
+.ly-widget-music-button .ly-icon {
+    fill: currentColor;
+}
+
+.ly-widget-music-button:hover:not(:disabled) {
+    background: var(--ly-hover);
+}
+
+.ly-widget-music-button:focus-visible {
+    outline: 2px solid var(--ly-text-2);
+    outline-offset: 2px;
+}
+
+.ly-widget-music-button:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.ly-widget-music-song {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ly-widget-music-audio {
+    display: flex;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+/* Changed from flat, which should stand out. */
+.ly-widget .music-eq-chip.is-altered {
+    box-shadow: inset 0 0 0 1px var(--ly-text-2);
+}
+
+/* The Music page's own sliders. Doubled up to win over their scoped styles. */
+.ly-widget.ly-widget-music .music-volume {
+    flex: none;
+    width: 200px;
+}
+
+.ly-widget.ly-widget-music .music-volume-range {
+    min-width: 0;
+}
+
+.ly-widget.ly-widget-music .music-progress {
+    flex: none;
+    grid-template-columns: auto 1fr auto;
+}
+
+.ly-widget.ly-widget-music .music-progress-time.is-elapsed {
+    min-width: 32px;
+    text-align: start;
+}
+
+.ly-widget.ly-widget-music .music-progress-range::-webkit-slider-thumb {
+    background: var(--ly-text);
+    box-shadow: none;
+}
+
+@container (max-width: 560px) {
+    .ly-widget.ly-widget-music .music-volume {
+        width: 130px;
+    }
+
+    .ly-widget.ly-widget-music .music-volume-label {
+        display: none;
+    }
+
+}
+
+@container (max-width: 760px) {
+    /* The equaliser button leaves little room for the song, so it gets a line of its own. */
+    .ly-widget-music-row:has(.music-eq-chip) {
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 6px 12px;
+    }
+
+    .ly-widget-music-row:has(.music-eq-chip) .ly-widget-music-song {
+        flex-basis: 100%;
+        order: -1;
+    }
+}
+
+@container (max-width: 400px) {
+    .ly-widget-music-row {
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 6px 12px;
+    }
+
+    .ly-widget-music-song {
+        flex-basis: 100%;
+        order: -1;
+    }
+}
+
+/* Party day: the next thing at each party, or the same parties against the clock. --------------- */
+
+.ly-widget-party .ly-widget-row:first-child {
+    border-top: 0;
+}
+
+.ly-widget-party .ly-widget-row > time {
+    flex: none;
+    width: 44px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.ly-widget-party .ly-widget-row.is-late > time {
+    color: var(--ly-danger);
+}
+
+.ly-widget-party-name {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.ly-widget-party-name > * {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ly-widget-party-name > b {
+    font-weight: 600;
+}
+
+.ly-widget-party-badges {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+}
+
+.ly-widget-party-more {
+    flex: none;
+    padding-top: 6px;
+}
+
+.ly-widget-party-lane {
+    position: relative;
+    flex: 3 1 0;
+    align-self: stretch;
+    min-width: 0;
+    min-height: 36px;
+}
+
+.ly-widget-party-lane > i {
+    position: absolute;
+    top: 50%;
+}
+
+.ly-widget-party-lane > .is-bar {
+    height: 6px;
+    margin-top: -3px;
+    border-radius: 3px;
+    background: var(--ly-border-strong);
+}
+
+.ly-widget-party-lane > .is-dot {
+    box-sizing: border-box;
+    width: 12px;
+    height: 12px;
+    margin: -6px 0 0 -6px;
+    border: 2px solid var(--ly-text-2);
+    border-radius: 50%;
+    background: var(--ly-surface);
+}
+
+.ly-widget-party-lane > .is-done {
+    background: var(--ly-text-2);
+}
+
+.ly-widget-party-lane > .is-late {
+    border-color: var(--ly-danger);
+    background: var(--ly-danger);
+}
+
+/* Joins up from row to row into one line down the widget. */
+.ly-widget-party-lane > .is-now {
+    top: -9px;
+    bottom: -8px;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--ly-info);
+}
+
+/* The badges' room is kept in every row, so the times line up. */
+.ly-widget-party:has(.ly-widget-party-hours) .ly-widget-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) 84px;
+}
+
+.ly-widget-party:has(.ly-widget-party-hours) .ly-widget-party-badges {
+    flex-direction: column;
+    align-items: flex-end;
+}
+
+.ly-widget-party-hours {
+    display: grid;
+    flex: none;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) 84px;
+    gap: 12px;
+    height: 20px;
+    color: var(--ly-text-3);
+    font-size: 12px;
+}
+
+.ly-widget-party-hours > div {
+    position: relative;
+    grid-column: 2;
+}
+
+.ly-widget-party-hours span {
+    position: absolute;
+    transform: translateX(-50%);
+}
+
+@container (max-width: 480px) {
+    .ly-widget-party .ly-widget-party-badges {
+        flex-direction: column;
+        align-items: flex-end;
+    }
+
+    .ly-widget-party-hours,
+    .ly-widget-party:has(.ly-widget-party-hours) .ly-widget-row {
+        grid-template-columns: minmax(92px, 1fr) minmax(0, 1.4fr) 84px;
+        gap: 8px;
+    }
+
+    .ly-widget-party-hours span:nth-child(even) {
+        display: none;
+    }
+}
+
+/* Too narrow for a name and a badge side by side. */
+@container (max-width: 320px) {
+    .ly-widget-party:not(:has(.ly-widget-party-hours)) .ly-widget-row {
+        flex-wrap: wrap;
+        row-gap: 4px;
+    }
+
+    .ly-widget-party:not(:has(.ly-widget-party-hours)) .ly-widget-party-badges {
+        flex: 1 0 100%;
+        flex-direction: row;
+        justify-content: flex-start;
+        padding-inline-start: 56px;
+    }
+
+    /* The timeline's badges go under the name, which leaves the times room to spread out. */
+    .ly-widget-party-hours,
+    .ly-widget-party:has(.ly-widget-party-hours) .ly-widget-row {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+        row-gap: 4px;
+    }
+
+    .ly-widget-party:has(.ly-widget-party-hours) .ly-widget-party-badges {
+        grid-column: 1;
+        align-items: flex-start;
+    }
+
+    .ly-widget-party:has(.ly-widget-party-hours) .ly-widget-party-lane {
+        grid-row: 1 / span 2;
+        grid-column: 2;
+    }
+
+    .ly-widget-party-hours span:not(:nth-child(4n + 1)) {
+        display: none;
+    }
+}

@@ -1,0 +1,42 @@
+@inherits WidgetSettingsBase<MusicSongSearchWidget>
+
+@inject IPlaylistService PlaylistService
+
+<div class="widget-settings">
+    <KioskPicker Value="@W.ClientId" ValueChanged="@(v => SetAsync(() => { W.ClientId = v; }, "Chose a kiosk"))" Label="Kiosk to play on" />
+
+    <FluentSelect TOption="Playlist" TValue="string" Label="Search in" Width="100%"
+                  Items="@_playlists" OptionText="@(p => p?.Name ?? string.Empty)" OptionValue="@(p => p?.Id.ToString())"
+                  Value="@((W.PlaylistId ?? Guid.Empty).ToString())"
+                  ValueChanged="@((string? v) => SetAsync(() => W.PlaylistId = Guid.TryParse(v, out Guid id) && id != Guid.Empty ? id : null, "Changed where it searches"))" />
+
+    <FluentSwitch Value="@W.AllowOnKioskScreens"
+                  ValueChanged="@(v => SetAsync(() => W.AllowOnKioskScreens = v, v ? "Allowed search on kiosk screens" : "Kept search off kiosk screens"))"
+                  Label="Allow on kiosk screens" />
+    <div class="widget-settings-note">
+        Kiosk screens are often where customers can reach them, so search is off there unless you turn this on.
+        On a kiosk with it off, the widget says "Search is staff-only". On a signed-in dashboard it always works.
+    </div>
+</div>
+
+@code {
+    // "The whole library" first, then each playlist.
+    private List<Playlist> _playlists = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        Result<IEnumerable<Playlist>> result = await PlaylistService.GetActivePlaylistSummariesAsync();
+        List<Playlist> playlists = result.IsSuccess && result.Data is not null
+            ? result.Data.OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList()
+            : [];
+
+        // Keep a saved playlist that has since been deleted, so the choice doesn't silently vanish.
+        if (W.PlaylistId is Guid saved && playlists.All(x => x.Id != saved))
+        {
+            playlists.Insert(0, new Playlist { Id = saved, Name = "(deleted playlist)", CreateDate = DateTime.UtcNow });
+        }
+
+        playlists.Insert(0, new Playlist { Id = Guid.Empty, Name = "The whole library", CreateDate = DateTime.UtcNow });
+        _playlists = playlists;
+    }
+}

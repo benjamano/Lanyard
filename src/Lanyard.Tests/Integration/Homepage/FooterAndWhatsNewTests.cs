@@ -44,7 +44,7 @@ public class FooterAndWhatsNewTests
 
         Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, "Anonymous visitors see the page rather than a redirect to login.");
         string html = await response.Content.ReadAsStringAsync();
-        StringAssert.Contains(html, "What's new in Lanyard");
+        StringAssert.Contains(html, "whats-new");
         StringAssert.Contains(html, "v1.4.11");
         StringAssert.Contains(response.Headers.GetValues("X-Robots-Tag").Single(), "noindex");
     }

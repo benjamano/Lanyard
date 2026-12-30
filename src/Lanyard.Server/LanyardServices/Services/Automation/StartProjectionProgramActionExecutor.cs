@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using System.Text.Json;
+using Lanyard.Shared.Projection.Shows;
 
 namespace Lanyard.Application.Services;
 
@@ -26,6 +27,10 @@ public class StartProjectionProgramActionExecutor(
         public Guid TargetClientId { get; init; }
         public Guid ProjectionProgramId { get; init; }
         public int? DisplayIndex { get; init; }
+
+        // Rules saved before these existed have neither, and behave as they always did.
+        public ShowTriggerRepeat? Repeat { get; init; }
+        public ShowTriggerPriority? Priority { get; init; }
     }
 
     public bool CanHandle(string actionType) => actionType == AutomationActionTypes.StartProjectionProgram;
@@ -50,6 +55,8 @@ public class StartProjectionProgramActionExecutor(
             await using ApplicationDbContext ctx = await _contextFactory.CreateDbContextAsync();
             Client? client = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Target kiosk client for a start-projection-program automation action")
+                .TagWithCallSite()
                 .FirstOrDefaultAsync(c => c.Id == parameters.TargetClientId);
 
             if (client == null)
@@ -66,8 +73,12 @@ public class StartProjectionProgramActionExecutor(
             await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
             IProjectionProgramService projectionProgramService = scope.ServiceProvider.GetRequiredService<IProjectionProgramService>();
 
-            Result<bool> result = await projectionProgramService.TriggerProjectionProgramAsync(
-                parameters.ProjectionProgramId, parameters.TargetClientId, parameters.DisplayIndex);
+            Result<bool> result = parameters.Repeat is null && parameters.Priority is null
+                ? await projectionProgramService.TriggerProjectionProgramAsync(
+                    parameters.ProjectionProgramId, parameters.TargetClientId, parameters.DisplayIndex)
+                : await projectionProgramService.TriggerProjectionProgramAsync(
+                    parameters.ProjectionProgramId, parameters.TargetClientId, parameters.DisplayIndex,
+                    parameters.Repeat ?? ShowTriggerRepeat.AsScreenIsSetUp, parameters.Priority ?? ShowTriggerPriority.Normal);
 
             return result.IsSuccess
                 ? (true, null)

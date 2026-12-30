@@ -214,7 +214,7 @@ public static partial class TimesheetExportBuilder
         { Type: TimesheetExportRowType.Day } => "Approved",
         { ExclusionReason: TimesheetExclusionReason.StillClockedIn } => "Still clocked in",
         { ExclusionReason: TimesheetExclusionReason.NeedsReview } => "Needs review",
-        { ExclusionReason: TimesheetExclusionReason.AwaitingApproval } => "Awaiting approval",
+        { ExclusionReason: TimesheetExclusionReason.AwaitingApproval } => "Waiting for approval",
         _ => string.Empty
     };
 

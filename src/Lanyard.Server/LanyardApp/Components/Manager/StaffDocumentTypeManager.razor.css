@@ -48,3 +48,14 @@
     gap: 4px;
     flex-shrink: 0;
 }
+
+/* Preview look ------------------------------------------------------------------------------ */
+
+.doc-row-new { align-items: flex-start; }
+
+.doc-row-new ::deep .doc-icon-new {
+    margin-top: 2px;
+    color: var(--ly-text-3);
+}
+
+.doc-wrap { white-space: normal; overflow-wrap: anywhere; }

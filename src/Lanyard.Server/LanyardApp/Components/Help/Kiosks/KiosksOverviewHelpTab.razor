@@ -1,16 +1,23 @@
 <HelpTab>
     <FluentText>
-        A kiosk (or client) is a venue PC running the Lanyard Client. It plays music, shows projection programs,
-        drives DMX lighting and reads the laser game. <a href="/manage/clients">Clients</a> lists every kiosk and is
+        A kiosk is a venue PC running the Lanyard Client program. It plays music, puts shows on its screens,
+        drives DMX lighting and reads the laser game. <a href="/manage/clients">Kiosks</a> lists every kiosk and is
         Admin-only.
     </FluentText>
 
     <HelpSection Title="The list">
         <ul>
-            <li><strong>Kiosk versions</strong> at the top counts how many PCs are on each version.</li>
-            <li>Each kiosk shows its name, IP address, <strong>Version</strong> (and update ring), <strong>Last Login</strong>,
+            <li>The top of the list counts how many kiosks are online, how many are on each version, and how many
+                signed in with their <strong>own credential</strong> or the old <strong>shared secret</strong>. A kiosk
+                still on the shared secret needs pairing again with <strong>Add kiosk</strong>.</li>
+            <li>Each kiosk shows its name, IP address, <strong>Version</strong> (and update ring), <strong>Last signed in</strong>,
                 <strong>Capabilities</strong> (Projection, DMX), <strong>Health</strong> and, while connected, how long
-                it's been on.</li>
+                it's been on. In the new look each kiosk is one row: the badges sit beside its name, and underneath
+                are the version, IP address and either <strong>Connected for</strong> or <strong>Last signed in</strong>.</li>
+            <li>The list keeps itself up to date while it's open. A kiosk connecting or disconnecting, or a change to
+                its settings or update ring, shows within a second. <strong>Unresponsive</strong> and
+                <strong>Offline</strong> come from missed heartbeats rather than anything the kiosk sends, so they can
+                take up to 30 seconds longer to appear.</li>
         </ul>
     </HelpSection>
 
@@ -18,33 +25,84 @@
         <ul>
             <li><strong>Healthy</strong>: everything is fine.</li>
             <li><strong>Degraded</strong>: it's running, but something needs a look. Hover to see why: low disk space,
-                high CPU or memory, the DMX device not open, the preferred audio device missing, zone scoreboard
+                high CPU or memory, the DMX device not open, the preferred audio device missing, laser tag
                 capture stopped, or offline fallback not ready.</li>
             <li><strong>Unresponsive</strong>: it has stopped sending heartbeats without closing properly (hung, crashed
                 or network down).</li>
             <li><strong>Offline</strong>: unresponsive for long enough to count as down.</li>
             <li><strong>Disconnected</strong>: it closed properly, for example it was shut down.</li>
-            <li><strong>No data</strong>: the client is too old to report health. It updates the next time it restarts.</li>
+            <li><strong>No data</strong>: the kiosk's software is too old to report health. It updates the next time it restarts.</li>
         </ul>
         <FluentText>
             During the location's opening hours, its Managers and the company's Admins are notified when a kiosk
             goes offline, when it's back, and when it stays degraded. People can turn these off under
             Notifications on their account page. The Kiosk Health dashboard widget shows the same thing.
+            Each offline, needs-attention or failed nightly self-test alert is also listed on <a href="/manage/alerts">Operations alerts</a>, where
+            it can be acknowledged and resolved, and clears itself when the kiosk recovers.
         </FluentText>
     </HelpSection>
 
+    <HelpSection Title="Adding a kiosk">
+        <ol>
+            <li>Start the Lanyard Client on the PC. It shows an 8-character pairing code.</li>
+            <li>Select <strong>Add kiosk</strong> on the Kiosks page and enter the code.</li>
+            <li>Give the kiosk a name and choose its location, then approve it. It connects a few seconds later.</li>
+        </ol>
+    </HelpSection>
+
     <HelpSection Title="Actions">
+        <FluentText>
+            In the new look, <strong>Settings</strong> and <strong>Restart</strong> are on each kiosk's row and the rest are
+            under <strong>More</strong> (the three dots). <strong>Restart</strong> and <strong>More</strong> are also at the top of the kiosk's own page. In the classic look each has its own button.
+        </FluentText>
         <ul>
-            <li><strong>Settings</strong>: see the next tab.</li>
-            <li><strong>Restart</strong>: choose <strong>Restart Lanyard Client</strong> (usually back within a few seconds)
+            <li><strong>Settings</strong>: opens the kiosk's own page. See Kiosk settings in the list of topics.</li>
+            <li><strong>Restart</strong>: choose <strong>Restart Lanyard client</strong> (usually back within a few seconds)
                 or <strong>Restart the whole PC</strong> (after a 10-second warning; can take a few minutes).</li>
-            <li><strong>Diagnostics</strong>: fetch the kiosk's recent log for troubleshooting. Passwords and tokens are
-                hidden.</li>
+            <li><strong>Timeline and logs</strong>: what happened to the kiosk, and its log. See
+                Timeline, logs &amp; laser games in the list of topics. The classic look has <strong>Diagnostics</strong> instead,
+                which fetches the kiosk's log since it last started. Passwords and tokens are replaced with [REDACTED].</li>
             <li><strong>Screens</strong>: <strong>Capture screens</strong> to see what each projected screen is showing right now.</li>
+            <li><strong>Self-test</strong>: checks the kiosk's speakers, lights, laser tag network card, screens and cameras. You
+                choose which. See Self-tests in the list of topics, which also covers testing a kiosk every night.</li>
+            <li><strong>Record and replay games</strong>: see the Recording &amp; replay topic.</li>
+            <li><strong>Live camera</strong> (only on kiosks with a camera or capture card
+                plugged in): watch that camera live. See <strong>Live camera</strong> below.</li>
+            <li><strong>Identify displays</strong>: every screen on the kiosk shows its number for 8 seconds.
+                See <strong>Identify displays</strong> under Settings.</li>
         </ul>
         <FluentText>
-            Restart, Diagnostics and Screens only work while the kiosk is connected. Logs and screenshots are kept
-            for 10 minutes and only Admins can see them.
+            Everything except Settings, Timeline and logs, and Record and replay games only works while the kiosk is connected. Screenshots
+            are kept for 10 minutes and only Admins can see them.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Live camera">
+        <FluentText>
+            Use this to check a camera is plugged in, pointing the right way and in focus, without setting up a
+            show for it.
+        </FluentText>
+        <ol>
+            <li>Find the kiosk in the list and select <strong>Live camera</strong> (under <strong>More</strong> in the new look).</li>
+            <li>The picture appears after a few seconds while the kiosk starts its camera.</li>
+            <li>If the kiosk has more than one camera, pick one from <strong>Camera</strong>.</li>
+            <li>Select <strong>Close</strong> when you're done. The camera is released straight away.</li>
+        </ol>
+        <FluentText>
+            It shows video only, with no sound, and nothing is recorded. A kiosk already showing the same camera in a
+            Live Capture step carries on as normal. If the picture doesn't start, select <strong>Try again</strong>.
+            If it says the kiosk couldn't start the camera and it's a capture card, check the device plugged into the
+            card is switched on and sending a picture: most capture cards won't start with nothing coming in.
+            If that fails too, check the camera is plugged in, then restart the Lanyard Client so it reports its cameras again.
+            If it says the picture can't get through the network, the camera works, but your network or the kiosk's is
+            blocking video: try again from the venue's own network.
+        </FluentText>
+        <HelpNote>
+            <strong>Live camera</strong> only appears for kiosks that have reported at least one camera, and only works while the
+            kiosk is connected.
+        </HelpNote>
+        <FluentText>
+            To keep a camera on show, add a <strong>Live capture</strong> widget to a dashboard. See the Dashboards help.
         </FluentText>
     </HelpSection>
 </HelpTab>

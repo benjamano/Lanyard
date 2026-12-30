@@ -1,0 +1,12 @@
+@page "/help/sessions"
+@attribute [Authorize(Roles = "Admin,Manager")]
+@attribute [RequiresFeature(CompanyFeature.Parties)]
+
+@using Microsoft.AspNetCore.Authorization
+@using Lanyard.App.Components.Help.Sessions
+
+<HelpPage AreaKey="@HelpRegistry.Sessions">
+    <LySection Id="help-overview" Label="Booked sessions" Icon="@(new Icons.Regular.Size16.TicketDiagonal())">
+        <SessionsOverviewHelpTab />
+    </LySection>
+</HelpPage>

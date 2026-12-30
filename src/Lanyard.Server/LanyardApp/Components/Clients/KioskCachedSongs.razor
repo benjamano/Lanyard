@@ -1,0 +1,108 @@
+@using Lanyard.Application.SignalR
+@using Lanyard.Shared.DTO
+
+@inject IMusicPlayerService _musicPlayerService
+@inject SignalRProjectionControlHubEvents _hubEvents
+
+@implements IDisposable
+
+@* The songs a kiosk has saved to play without a connection. Asked for with the button: the kiosk
+   answers a moment later. *@
+<LyCard Title="Saved songs" Flush="@(_songs?.Count > 0)">
+    <Actions>
+        <LyButton Size="LySize.Small" Icon="refresh-cw" Loading="@_waiting" Disabled="@(!IsConnected)"
+                  Title="@(IsConnected ? null : "The kiosk is offline")" OnClick="AskAsync">Get list</LyButton>
+    </Actions>
+    <ChildContent>
+        @if (_songs is null)
+        {
+            <p class="saved-songs-none">@(_waiting ? "Asking the kiosk…" : "Not loaded")</p>
+        }
+        else if (_songs.Count == 0)
+        {
+            <p class="saved-songs-none">This kiosk has no saved songs.</p>
+        }
+        else
+        {
+            <ul class="ly-list saved-songs">
+                @foreach (CachedSongDTO song in _songs)
+                {
+                    <li class="ly-list-row" @key="song.Id"><span class="ly-list-main">@(string.IsNullOrEmpty(song.Name) ? "Unknown song" : song.Name)</span></li>
+                }
+            </ul>
+        }
+    </ChildContent>
+</LyCard>
+
+@code {
+    [Parameter, EditorRequired] public Guid ClientId { get; set; }
+    [Parameter] public bool IsConnected { get; set; }
+
+    // The kiosk answers in a second or two, or not at all if it dropped out in the meantime.
+    private static readonly TimeSpan AnswerTimeout = TimeSpan.FromSeconds(10);
+
+    private List<CachedSongDTO>? _songs;
+    private bool _waiting;
+    private bool _disposed;
+
+    private async Task AskAsync()
+    {
+        _waiting = true;
+
+        _hubEvents.OnReceiveCachedSongs += Receive;
+
+        try
+        {
+            Result<bool> asked = await _musicPlayerService.GetCachedSongsAsync(ClientId);
+
+            if (!asked.IsSuccess)
+            {
+                _toastService.ShowError($"Couldn't get the saved songs: {asked.Error}");
+                return;
+            }
+
+            for (DateTime until = DateTime.UtcNow + AnswerTimeout; _waiting && !_disposed && DateTime.UtcNow < until;)
+            {
+                await Task.Delay(200);
+            }
+
+            if (_waiting && !_disposed)
+            {
+                _toastService.ShowError("The kiosk didn't answer. Try again.");
+            }
+        }
+        finally
+        {
+            _hubEvents.OnReceiveCachedSongs -= Receive;
+            _waiting = false;
+        }
+    }
+
+    // Raised on the hub's thread.
+    private void Receive(Guid clientId, Result<IEnumerable<CachedSongDTO>> result) => _ = InvokeAsync(() =>
+    {
+        if (clientId != ClientId || !_waiting || _disposed)
+        {
+            return;
+        }
+
+        _waiting = false;
+
+        if (result.IsSuccess)
+        {
+            _songs = [.. result.Data!.OrderBy(x => x.Name)];
+        }
+        else
+        {
+            _toastService.ShowError($"Couldn't get the saved songs: {result.Error}");
+        }
+
+        StateHasChanged();
+    });
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _hubEvents.OnReceiveCachedSongs -= Receive;
+    }
+}

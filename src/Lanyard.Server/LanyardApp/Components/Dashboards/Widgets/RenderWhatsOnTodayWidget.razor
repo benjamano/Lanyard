@@ -1,0 +1,341 @@
+@using Lanyard.App.Components.WhatsOn
+@using Lanyard.Application.Services.WhatsOn
+@using Lanyard.Infrastructure.DTO.Scheduling
+@using Lanyard.Infrastructure.DTO.WhatsOn
+@implements IAsyncDisposable
+
+@inject IWhatsOnService _whatsOnService
+@inject IJSRuntime JS
+@inject ILogger<RenderWhatsOnTodayWidget> Logger
+
+@* Today at one location: the day's totals and what's still to come. Shown to anyone who can see
+   the dashboard, signed-out kiosk screens included, which only get party type, time and room
+   (see PublicWhatsOn), plus the child's first name on a kiosk where the widget's "show names" is on.
+   Entries only open for an Admin, or a Manager at that location, since the party pages are theirs. *@
+
+@{
+    ListWindow? window = _rendered = _state == State.Ready ? Window : null;
+}
+
+<LyWidget Title="@(Widget.Title ?? "What's on today")" Message="@StateMessage" IsError="@(_state == State.Failed)">
+    <Aside>
+        @if (_state == State.Ready)
+        {
+            @_locationName
+        }
+    </Aside>
+    <ChildContent>
+        @if (_day is WhatsOnDay day && window is not null)
+        {
+            <div class="ly-widget-muted ly-widget-small">
+                @WhatsOnFormat.Plural(day.Totals.Items, "party", "parties"), @WhatsOnFormat.Plural(day.Totals.Children, "child", "children"), @day.StaffCount staff on
+            </div>
+
+            <div class="ly-widget-rows ly-widget-parties" @ref="_listRef">
+                @if (window.Items.Count == 0)
+                {
+                    <div class="ly-widget-message">@(day.Totals.Items == 0 ? "Nothing booked today" : "Nothing else on today")</div>
+                }
+                @foreach (WhatsOnItem item in window.Items)
+                {
+                    string detail = item.WidgetDetail(day.IsPublic);
+
+                    <button type="button" class="ly-widget-row" disabled="@(!CanOpen)" @onclick="@(() => Open(item.Href))"
+                            title="@($"{item.TimeRange()}, {item.Title}{(detail.Length > 0 ? $", {detail}" : string.Empty)}")">
+                        <span class="ly-widget-party-time">@RotaFormat.LocalTime(item.StartUtc)</span>
+                        <span class="ly-widget-party-text">
+                            <span class="ly-widget-party-title">@item.Title</span>
+                            <span class="ly-widget-muted ly-widget-small">
+                                @detail<span class="ly-widget-wide-only">@(detail.Length > 0 ? ", until" : "Until") @RotaFormat.LocalTime(item.EndUtc)</span>
+                            </span>
+                        </span>
+                        @if (item.StartUtc <= window.NowUtc)
+                        {
+                            <LyBadge Tone="LyTone.Success" Dot>On now</LyBadge>
+                        }
+                        @if (item.IsProvisional)
+                        {
+                            <LyBadge Tone="LyTone.Warning">Provisional</LyBadge>
+                        }
+                    </button>
+                }
+                @if (window.Hidden > 0)
+                {
+                    <div class="ly-widget-row ly-widget-muted ly-widget-small">and @window.Hidden more</div>
+                }
+            </div>
+
+            @if (CanOpen)
+            {
+                <button type="button" class="ly-widget-action ly-widget-action--plain" @onclick="@(() => Open(DayHref))">View the day</button>
+            }
+        }
+    </ChildContent>
+</LyWidget>
+
+@code {
+    [Parameter]
+    public required WhatsOnTodayWidget Widget { get; set; }
+
+    [Parameter]
+    public bool AllowTrigger { get; set; } = true;
+
+    // The dashboard's company: kiosk dashboards run signed out, so nothing else scopes the read.
+    [Parameter]
+    public int? CompanyId { get; set; }
+
+    [CascadingParameter]
+    public KioskWidgetAccess? Access { get; set; }
+
+    // Set when the dashboard is shown on a kiosk (see KioskScreen).
+    [CascadingParameter]
+    public KioskScreen? Kiosk { get; set; }
+
+    [CascadingParameter]
+    public SignedOutPreview? Preview { get; set; }
+
+    // Keeps "still to come" honest on a screen left open all day.
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromMinutes(5);
+
+    private enum State { Loading, Failed, NoLocation, Ready }
+
+    private State _state = State.Loading;
+    private WhatsOnDay? _day;
+    private int? _locationId;
+    private string? _locationName;
+    private (int? LocationId, int? CompanyId, bool? ShowNames)? _loadedFor;
+    private bool _viewerManagesLocation;
+    private PeriodicTimer? _refreshTimer;
+    private CancellationTokenSource? _refreshCancellation;
+
+    private ElementReference _listRef;
+    private IJSObjectReference? _scrollModule;
+
+    // The list as last rendered, so the scroll matches the rows actually on screen.
+    private ListWindow? _rendered;
+
+    // The entry (and its row) the list was last scrolled to, so a re-render doesn't undo someone's
+    // own scrolling, and the list the scroll watcher is attached to.
+    private (Guid Id, int Index)? _scrolledTo;
+    private ElementReference? _watchedList;
+
+    private string? StateMessage => _state switch
+    {
+        State.Loading => "Loading…",
+        State.Failed => "Couldn't load what's on",
+        State.NoLocation => "Pick a location in the widget settings",
+        _ => null
+    };
+
+    private int MaxItems => Math.Clamp(Widget.MaxItems, 1, WhatsOnTodayWidget.MaxSupportedItems);
+
+    private ListWindow Window => _day is null
+        ? new ListWindow([], 0, null, DateTime.UtcNow)
+        : PickWindow(_day.Items, DateTime.UtcNow, MaxItems);
+
+    public sealed record ListWindow(List<WhatsOnItem> Items, int Hidden, Guid? AnchorId, DateTime NowUtc);
+
+    // Entries not finished yet and not cancelled, earliest first. The anchor is the party that
+    // started most recently (or, before anything has started, the next one): the list scrolls to
+    // it, with any earlier parties still running above it. MaxItems counts from the anchor down,
+    // so a long afternoon of overlapping parties can't push what's next out of the list.
+    public static ListWindow PickWindow(IEnumerable<WhatsOnItem> items, DateTime nowUtc, int maxItems)
+    {
+        List<WhatsOnItem> upcoming = items
+            .Where(x => !x.IsCancelled && x.EndUtc > nowUtc)
+            .OrderBy(x => x.StartUtc)
+            .ToList();
+
+        if (upcoming.Count == 0)
+        {
+            return new ListWindow([], 0, null, nowUtc);
+        }
+
+        // Parties that started at the same moment are equally "on now", so anchor on the first.
+        int latest = upcoming.FindLastIndex(x => x.StartUtc <= nowUtc);
+        int anchor = latest < 0 ? 0 : upcoming.FindIndex(x => x.StartUtc == upcoming[latest].StartUtc);
+        List<WhatsOnItem> shown = upcoming.Take(anchor + Math.Max(1, maxItems)).ToList();
+
+        return new ListWindow(shown, upcoming.Count - shown.Count, upcoming[anchor].Id, nowUtc);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_state != State.Ready || _rendered is null)
+        {
+            // The list is gone; when it comes back it's a new element that needs scrolling again.
+            _scrolledTo = null;
+            await StopWatchingAsync();
+            return;
+        }
+
+        if (_rendered.AnchorId is not Guid anchorId)
+        {
+            return;
+        }
+
+        int index = _rendered.Items.FindIndex(x => x.Id == anchorId);
+
+        if (_scrolledTo == (anchorId, index))
+        {
+            return;
+        }
+
+        // A new party on now scrolls to it even after someone has scrolled; the same party moving
+        // up a row (one above it finished) only updates the row, unless they've scrolled.
+        bool newAnchor = _scrolledTo?.Id != anchorId;
+        _scrolledTo = (anchorId, index);
+
+        await CallScrollModuleAsync("scrollToRow", _listRef, index, newAnchor);
+        _watchedList = _listRef;
+    }
+
+    private async Task StopWatchingAsync()
+    {
+        if (_watchedList is ElementReference list)
+        {
+            _watchedList = null;
+            await CallScrollModuleAsync("dispose", list);
+        }
+    }
+
+    // The scroll is a nicety: a failed import or a gone circuit must never break the widget.
+    private async Task CallScrollModuleAsync(string identifier, params object?[] args)
+    {
+        try
+        {
+            _scrollModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/whatsOnWidget.js");
+            await _scrollModule.InvokeVoidAsync(identifier, args);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException or ObjectDisposedException)
+        {
+        }
+    }
+
+    // Clicking through needs a live dashboard and a viewer who can open the party pages.
+    private bool CanOpen => AllowTrigger && _viewerManagesLocation;
+
+    private string DayHref => _locationId is int id ? $"/manage/whats-on?location={id}" : "/manage/whats-on";
+
+    protected override void OnInitialized() => StartRefreshTimer();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_state != State.Loading && _loadedFor == (Widget.LocationId, CompanyId, Widget.ShowNames))
+        {
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loadedFor = (Widget.LocationId, CompanyId, Widget.ShowNames);
+
+        // Signed out (a kiosk screen) there's no scope; the dashboard's company stands in for it. On a screen
+        // staff sign in on, names go by who is signed in there, never by a Lanyard login in its browser.
+        Result<LocationScope> scope = await _currentLocationContext.GetScopeAsync();
+        LocationScope? viewer = Access is null && scope.IsSuccess ? scope.Data : null;
+
+        int? companyId = CompanyId ?? viewer?.CompanyId;
+
+        if (companyId is not int dashboardCompanyId)
+        {
+            _state = State.NoLocation;
+            return;
+        }
+
+        Result<List<Location>> locations = await _companyLocationService.GetLocationsAsync(dashboardCompanyId);
+        List<Location> companyLocations = locations.Data ?? [];
+
+        // Whose location it falls back to: nobody's when it's previewed as a signed-out screen.
+        LocationScope? shownTo = Preview is null ? viewer : null;
+
+        // A Manager always sees where they signed in; everyone else the widget's location, then
+        // their own. A company with one location gets no picker, so a kiosk falls back to it.
+        bool isManagerOnly = shownTo is { IsAdmin: false, IsManager: true };
+        _locationId = (isManagerOnly ? shownTo!.LocationId : null)
+            ?? Widget.LocationId
+            ?? shownTo?.LocationId
+            ?? (companyLocations.Count == 1 ? companyLocations[0].Id : null);
+
+        if (_locationId is not int locationId)
+        {
+            _state = State.NoLocation;
+            return;
+        }
+
+        _viewerManagesLocation = viewer is not null && (viewer.IsAdmin || (viewer.IsManager && viewer.LocationId == locationId));
+
+        DateOnly today = RotaTime.Today(DateTime.UtcNow);
+        Result<WhatsOnDay> result = viewer is null && Kiosk is not null
+            ? await _whatsOnService.GetKioskDayAsync(new WhatsOnScreen(Widget.Id, Kiosk.ClientId, Kiosk.ViewerToken, await Access.StaffMaySeeAsync()), dashboardCompanyId, locationId, today)
+            : await _whatsOnService.GetDashboardDayAsync(viewer, dashboardCompanyId, locationId, today);
+
+        if (!result.IsSuccess || result.Data is not WhatsOnDay day)
+        {
+            Logger.LogWarning("Failed to load What's on today for location {LocationId}: {Error}", locationId, result.Error);
+            _state = State.Failed;
+            return;
+        }
+
+        _day = Preview is not null && !day.IsPublic ? PublicWhatsOn.For(day, Widget.ShowNames == true && !Preview.BeforeSignIn) : day;
+        _locationName = companyLocations.FirstOrDefault(x => x.Id == locationId)?.Name;
+
+        _state = State.Ready;
+    }
+
+    private void Open(string? href)
+    {
+        if (CanOpen && href is not null)
+        {
+            _navigationManager.NavigateTo(href);
+        }
+    }
+
+    private void StartRefreshTimer()
+    {
+        _refreshCancellation = new CancellationTokenSource();
+        _refreshTimer = new PeriodicTimer(RefreshInterval);
+        CancellationToken token = _refreshCancellation.Token;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                while (await _refreshTimer.WaitForNextTickAsync(token))
+                {
+                    await InvokeAsync(async () =>
+                    {
+                        await LoadAsync();
+                        StateHasChanged();
+                    });
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        });
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _refreshCancellation?.Cancel();
+        _refreshTimer?.Dispose();
+        _refreshCancellation?.Dispose();
+
+        if (_scrollModule is not null)
+        {
+            await StopWatchingAsync();
+
+            try
+            {
+                await _scrollModule.DisposeAsync();
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+            {
+            }
+        }
+    }
+}

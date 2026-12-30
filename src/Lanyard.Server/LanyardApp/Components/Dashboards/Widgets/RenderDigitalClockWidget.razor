@@ -1,0 +1,20 @@
+@using Lanyard.App.Components.Home
+
+@* The clock itself is shared with the classic home page; this gives it the widget's settings and look. *@
+<DigitalClock ShowMilliseconds="Widget.ShowMilliSeconds"
+              Is24HourFormat="Widget.Is24HourFormat">
+    <Face>
+        <LyWidget Class="ly-widget-clock" AriaLabel="Clock">
+            <div class="ly-widget-figure ly-widget-clock-time">@context.Time</div>
+            @if (Widget.ShowDate == true)
+            {
+                <div class="ly-widget-muted">@context.Date</div>
+            }
+        </LyWidget>
+    </Face>
+</DigitalClock>
+
+@code {
+    [Parameter]
+    public required DigitalClockWidget Widget { get; set; }
+}

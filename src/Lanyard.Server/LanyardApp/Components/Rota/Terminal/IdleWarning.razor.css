@@ -1,0 +1,99 @@
+.idle-warning {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    z-index: 40;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    width: min(620px, calc(100% - 32px));
+    padding: 16px 20px;
+    border-radius: 14px;
+    border-left: 8px solid #c19c00;
+    background: var(--colorNeutralBackground1);
+    color: var(--colorNeutralForeground1);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+
+.idle-text {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 1.1rem;
+}
+
+.idle-title {
+    font-weight: 700;
+    font-size: 1.25rem;
+}
+
+/* Spoken instead of the ticking number. */
+.idle-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+}
+
+.idle-keep {
+    flex-shrink: 0;
+    min-height: 56px;
+    padding: 0 24px;
+    border: none;
+    border-radius: 10px;
+    background: var(--colorBrandBackground);
+    color: var(--colorNeutralForegroundOnBrand);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.idle-keep:focus-visible {
+    outline: 3px solid var(--colorStrokeFocus2);
+    outline-offset: 2px;
+}
+
+/* Preview look: no coloured edge; the seconds carry the warning colour instead. */
+html[data-look="new"] .idle-warning {
+    padding: 16px 16px 16px 22px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-xl);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    box-shadow: var(--ly-shadow-lg);
+    font-family: var(--ly-font);
+}
+
+html[data-look="new"] .idle-title {
+    font-family: var(--ly-font-display);
+    font-weight: 600;
+}
+
+html[data-look="new"] .idle-text > span:last-child {
+    color: var(--ly-text-2);
+}
+
+html[data-look="new"] .idle-text [aria-hidden="true"] {
+    color: var(--ly-warning);
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+}
+
+html[data-look="new"] .idle-keep {
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
+    font-weight: 600;
+}
+
+html[data-look="new"] .idle-keep:focus-visible {
+    /* Transparent rather than none, so forced-colours mode still draws a focus outline. */
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    box-shadow: var(--ly-focus);
+}

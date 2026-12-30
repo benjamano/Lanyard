@@ -15,6 +15,10 @@
                 <span class="day-strip-name">@day.ToString("ddd", RotaDisplayExtensions.Uk)</span>
                 <span class="day-strip-number">@day.Day</span>
                 <span class="day-strip-count">@(count > 0 ? count.ToString() : "–")</span>
+                @if (!View.HolidayOn(day).IsOrdinary)
+                {
+                    <span class="day-strip-holiday @(View.HolidayOn(day).IsClosed ? "is-closed" : string.Empty)" aria-label="Holiday"></span>
+                }
             </button>
         }
     </div>
@@ -29,12 +33,20 @@
         </FluentButton>
     </div>
 
+    @if (RotaHolidayRules.Describe(View.HolidayOn(selectedDate)) is string holiday)
+    {
+        <div class="day-list-holiday @(View.HolidayOn(selectedDate).IsClosed ? "is-closed" : string.Empty)">
+            <FluentIcon Value="@(new Icons.Regular.Size16.CalendarStar())" />
+            <span>@holiday</span>
+        </div>
+    }
+
     @if (WeekWarnings.Count > 0)
     {
         <details class="day-list-warnings">
             <summary>
                 <FluentIcon Value="@(new Icons.Filled.Size16.Warning())" Color="Color.Warning" />
-                @WeekWarnings.Count contract @(WeekWarnings.Count == 1 ? "warning" : "warnings") this week
+                @WeekWarnings.Count rota @(WeekWarnings.Count == 1 ? "warning" : "warnings") this week
             </summary>
             <ul>
                 @foreach ((RotaStaffRow row, ContractWarning warning) in WeekWarnings)
@@ -51,7 +63,6 @@
             <div class="day-list-row day-list-open">
                 <div class="day-list-name">
                     <span>Open shifts</span>
-                    <span class="day-list-position">Anyone who could work them can ask</span>
                 </div>
                 <div class="day-list-shifts">
                     @foreach (Shift shift in OpenOnDay)
@@ -74,7 +85,7 @@
             {
                 <div class="day-list-row">
                     <div class="day-list-name">
-                        <span>@row.DisplayName</span>
+                        <span>@row.DisplayName @if (row.IsYoungWorker) { <YoungWorkerChip /> }</span>
                         @if (row.PrimaryPosition?.StaffPosition is StaffPosition position)
                         {
                             <span class="day-list-position">@position.Name</span>

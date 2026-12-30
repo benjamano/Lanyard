@@ -38,6 +38,9 @@
     [Parameter]
     public bool AllowResume { get; set; } = true;
 
+    [CascadingParameter]
+    public KioskWidgetAccess? Access { get; set; }
+
     private MusicScheduleKioskStatus? status;
     private Guid? loadedClientId;
     private bool isResuming;
@@ -113,7 +116,7 @@
 
     private async Task ResumeAsync()
     {
-        if (ClientId is not Guid clientId)
+        if (ClientId is not Guid clientId || !await Access.AllowsAsync())
         {
             return;
         }
@@ -128,6 +131,8 @@
             return;
         }
 
+        await Access.DidAsync("Resumed the music schedule");
+
         await LoadAsync();
     }
 
@@ -135,7 +140,7 @@
     {
         if (s.OverrideUntilUtc is DateTime resumes)
         {
-            return $"Changed by hand · schedule takes over again {When(resumes, "at")}";
+            return $"Changed by hand, schedule takes over again {When(resumes, "at")}";
         }
 
         string until = s.NextChangeUtc is DateTime next ? $" until {When(next, null)}" : "";

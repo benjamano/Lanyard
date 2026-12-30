@@ -22,28 +22,55 @@
     }
     else
     {
-    <div class="course-picker-host">
-        <FluentSelect TOption="Course" TValue="Guid" Items="@courses.OrderBy(x => x.Name)"
-                      OptionText="@(i => i?.Name ?? string.Empty)" OptionValue="@(i => i!.Id)" Placeholder="Select a course..."
-                      Label="Course" Value="@selectedCourseId" ValueChanged="@((Guid v) => OnCourseSelectedAsync(v))"
-                      Width="100%">
-        </FluentSelect>
-    </div>
+    @if (coursesFailed)
+    {
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Class="my-4">
+            <FluentMessageBar Intent="MessageBarIntent.Error">Couldn't load the courses.</FluentMessageBar>
+            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.ArrowClockwise())"
+                          OnClick="LoadCoursesAsync">
+                Reload
+            </FluentButton>
+        </FluentStack>
+    }
+    else if (coursesLoaded && courses.Count == 0)
+    {
+        <FluentText>No courses yet. <a href="/manage/training/courses">Add a course</a></FluentText>
+    }
+    else
+    {
+    <TrainingCoursePicker Courses="@courses" Value="@selectedCourseId" ValueChanged="@OnCourseSelectedAsync" />
+    }
 
     @if (selectedCourseId != Guid.Empty)
     {
+        @if (Dashboard is null)
+        {
         <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.End" Class="mt-2 mb-2">
             <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.PersonAdd())"
                           OnClick="OpenBulkAssignDialogAsync">
-                Bulk assign…
+                Bulk assign
             </FluentButton>
         </FluentStack>
+        }
 
         @if (isLoadingAssignments)
         {
-            <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
-                <FluentSpinner />
-            </FluentStack>
+            <LyLoading Shape="LySkeletonShape.Table" Count="6" Card="true">
+                <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
+                    <FluentSpinner />
+                </FluentStack>
+            </LyLoading>
+        }
+        else if (Dashboard is not null)
+        {
+            <TrainingAssignmentList Groups="@groupedAssignments" People="true" EmptyText="Nobody is assigned to this course yet">
+                <Buttons Context="assignment">
+                    <LyButton Icon="copy" OnClick="@(() => CopyLinkAsync(assignment))">Copy link</LyButton>
+                    <LyButton Icon="calendar-days" OnClick="@(() => OpenEditDueDateDialogAsync(assignment))">Due date</LyButton>
+                    <LyButton Icon="timer" OnClick="@(() => OpenTimingDialogAsync(assignment))">Timing</LyButton>
+                    <LyButton Icon="x" OnClick="@(() => UnassignAsync(assignment))">Unassign</LyButton>
+                </Buttons>
+            </TrainingAssignmentList>
         }
         else
         {
@@ -61,10 +88,10 @@
                         <FluentBadge Content="@context.Primary.GetStatusLabel()" Color="@context.Primary.GetStatusColor()"
                                      Appearance="BadgeAppearance.Filled" />
                     </TemplateColumn>
-                    <TemplateColumn Title="Latest Score">
+                    <TemplateColumn Title="Latest score">
                         @GetLatestScore(context.Primary)
                     </TemplateColumn>
-                    <TemplateColumn Title="Due Date">
+                    <TemplateColumn Title="Due date">
                         @(context.Primary.DueDate?.ToString("d MMM yyyy") ?? "-")
                     </TemplateColumn>
                     <TemplateColumn Title="">
@@ -121,10 +148,14 @@
 </div>
 
 @code {
+    [CascadingParameter] private TrainingDashboardView? Dashboard { get; set; }
+
     private List<Course> courses = [];
     private List<CourseAssignment> assignments = [];
     private Dictionary<string, string> userNamesById = [];
     private Guid selectedCourseId = Guid.Empty;
+    private bool coursesLoaded;
+    private bool coursesFailed;
     private bool isLoadingAssignments;
     private bool scopeFailed;
     private LocationScope? currentScope;
@@ -136,7 +167,17 @@
         groupedAssignments = TrainingAssignmentGroup.BuildGroups(assignments, a => a.UserId, g => GetUserName(g.Key));
     }
 
-    protected override Task OnInitializedAsync() => LoadCoursesAsync();
+    protected override Task OnInitializedAsync()
+    {
+        if (Dashboard is not null)
+        {
+            // Through a callback of this component's own, so the list is drawn again afterwards: the button
+            // is in the page's toolbar, and pressing it only draws the page.
+            Dashboard.BulkAssign = () => EventCallback.Factory.Create(this, OpenBulkAssignDialogAsync).InvokeAsync();
+        }
+
+        return LoadCoursesAsync();
+    }
 
     private async Task LoadCoursesAsync()
     {
@@ -156,17 +197,27 @@
 
             if (!coursesResult.IsSuccess || coursesResult.Data is null)
             {
-                _toastService.ShowError($"Failed to load courses: {coursesResult.Error}");
+                _toastService.ShowError($"Couldn't load courses: {coursesResult.Error}");
                 courses = [];
+                coursesFailed = true;
             }
             else
             {
                 courses = coursesResult.Data;
+                coursesFailed = false;
             }
         }
 
         IEnumerable<UserProfile> allUsers = await _securityService.GetAllUsersAsync();
         userNamesById = allUsers.ToDictionary(x => x.Id, x => x.GetName());
+        coursesLoaded = scope is not null;
+
+        // Start on the first course in the list, so the tab opens on people rather than an empty box.
+        if (selectedCourseId == Guid.Empty && courses.Count > 0)
+        {
+            Guid chosen = Dashboard?.CourseId ?? Guid.Empty;
+            await OnCourseSelectedAsync(courses.Any(x => x.Id == chosen) ? chosen : courses.OrderBy(x => x.Name).First().Id);
+        }
     }
 
     private async Task<LocationScope?> ResolveScopeAsync()
@@ -190,10 +241,20 @@
     private async Task OnCourseSelectedAsync(Guid value)
     {
         selectedCourseId = value;
+
+        if (Dashboard is not null)
+        {
+            Dashboard.CourseId = value;
+        }
+
         await LoadAssignmentsAsync();
     }
 
-    private async Task LoadAssignmentsAsync()
+    private Task LoadAssignmentsAsync() => LoadAssignmentsAsync(showLoading: true);
+
+    // showLoading is off when someone comes back after Undo: the grid changes in place instead of
+    // giving way to a spinner.
+    private async Task LoadAssignmentsAsync(bool showLoading)
     {
         if (selectedCourseId == Guid.Empty)
         {
@@ -202,7 +263,7 @@
             return;
         }
 
-        isLoadingAssignments = true;
+        isLoadingAssignments = showLoading;
 
         LocationScope? scope = await ResolveScopeAsync();
 
@@ -214,16 +275,24 @@
             return;
         }
 
-        Result<List<CourseAssignment>> result = await _courseAssignmentService.GetAssignmentsForCourseAsync(selectedCourseId, scope);
+        Guid asked = selectedCourseId;
+        Result<List<CourseAssignment>> result = await _courseAssignmentService.GetAssignmentsForCourseAsync(asked, scope);
+
+        // Another course was chosen meanwhile.
+        if (asked != selectedCourseId)
+        {
+            return;
+        }
 
         if (!result.IsSuccess || result.Data is null)
         {
-            _toastService.ShowError($"Failed to load assignments: {result.Error}");
+            _toastService.ShowError($"Couldn't load assignments: {result.Error}");
             assignments = [];
         }
         else
         {
-            assignments = result.Data;
+            // Someone waiting out their Undo toast is as good as unassigned.
+            assignments = result.Data.Where(x => !_undoService.IsHeld(UndoKey.For<CourseAssignment>(x.Id))).ToList();
         }
 
         RebuildGroupedAssignments();
@@ -245,19 +314,29 @@
 
         if (success)
         {
-            _toastService.ShowSuccess("Link copied to clipboard.");
+            _toastService.ShowSuccess("Link copied.");
         }
         else
         {
-            _toastService.ShowError("Could not copy the link. Your browser may be blocking clipboard access.");
+            _toastService.ShowError("Couldn't copy the link. Your browser may be blocking clipboard access.");
         }
     }
 
     private async Task OpenBulkAssignDialogAsync()
     {
+        // The new look's button is in the toolbar, there before any course is.
+        if (selectedCourseId == Guid.Empty)
+        {
+            _toastService.ShowWarning("Choose a course first.");
+            return;
+        }
+
+        // Someone who's on their way off the course would still count as assigned.
+        await _undoService.FlushAsync();
+
         DialogResult result = await _dialogService.ShowDialogAsync<BulkAssignDialog>(options =>
         {
-            options.Header.Title = "Bulk Assign Course";
+            options.Header.Title = "Bulk assign";
             options.Width = "min(500px, 95vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(BulkAssignDialog.CourseId), selectedCourseId);
@@ -273,7 +352,7 @@
     {
         DialogResult result = await _dialogService.ShowDialogAsync<EditDueDateDialog>(options =>
         {
-            options.Header.Title = "Edit Due Date";
+            options.Header.Title = "Edit due date";
             options.Width = "min(400px, 95vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(EditDueDateDialog.AssignmentId), assignment.Id);
@@ -290,7 +369,7 @@
     {
         await _dialogService.ShowDialogAsync<AssignmentTimingDialog>(options =>
         {
-            options.Header.Title = "Training Timing";
+            options.Header.Title = "Training timing";
             options.Width = "min(500px, 95vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(AssignmentTimingDialog.AssignmentId), assignment.Id);
@@ -303,13 +382,34 @@
 
     private async Task UnassignAsync(CourseAssignment assignment)
     {
+        // The preview look doesn't ask first: they leave the grid at once, and lose the course when
+        // the Undo toast goes.
+        if (_undoService.IsAvailable)
+        {
+            string person = GetUserName(assignment.UserId);
+
+            if (!_undoService.Hold(
+                $"Unassigned {person}",
+                UndoKey.For<CourseAssignment>(assignment.Id),
+                () => _courseAssignmentService.UnassignAsync(assignment.Id),
+                $"Couldn't unassign {person}",
+                EventCallback.Factory.Create(this, () => LoadAssignmentsAsync(showLoading: false))))
+            {
+                return;
+            }
+
+            assignments.Remove(assignment);
+            RebuildGroupedAssignments();
+            return;
+        }
+
         DialogResult confirmResult = await _dialogService.ShowDialogAsync<ConfirmDeleteUserDialog>(options =>
         {
-            options.Header.Title = "Unassign course?";
+            options.Header.Title = "Unassign course";
             options.Width = "min(500px, 95vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmDeleteUserDialog.Message),
-                $"Unassign this course from {GetUserName(assignment.UserId)}? They will lose access, but you can re-assign it at any time.");
+                $"Unassign this course from {GetUserName(assignment.UserId)}? They lose access to it until it's assigned again.");
             options.Parameters.Add(nameof(ConfirmDeleteUserDialog.ConfirmLabel), "Unassign");
         });
 
@@ -322,7 +422,7 @@
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to unassign: {result.Error}");
+            _toastService.ShowError($"Couldn't unassign: {result.Error}");
             return;
         }
 

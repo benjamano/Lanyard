@@ -1,9 +1,12 @@
+using Lanyard.Application.Services.Features;
+using Lanyard.Application.Services.Locations;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -26,6 +29,7 @@ public sealed class DemoResetService(
     IDemoDirectory demoDirectory,
     IHallOfFameCache hallOfFameCache,
     TimeProvider timeProvider,
+    IMemoryCache cache,
     ILogger<DemoResetService> logger) : IDemoResetService
 {
     internal const string LastResetKey = "Demo.LastResetUtc";
@@ -42,6 +46,8 @@ public sealed class DemoResetService(
 
         await ResetLock.WaitAsync(ct);
 
+        int? wipedCompanyId = null;
+
         try
         {
             using IServiceScope scope = scopeFactory.CreateScope();
@@ -54,6 +60,7 @@ public sealed class DemoResetService(
 
             // Not one transaction: the account steps go through Identity's own context. Every
             // step is safe to repeat, so a reset that fails part-way is fixed by the next one.
+            wipedCompanyId = companyId;
             await DemoDataWiper.WipeAsync(dbOptions, companyId, ct);
             await seeder.ResetPeopleAndPlacesAsync(companyId, ct);
             await seeder.SeedDataAsync(companyId, ct);
@@ -69,12 +76,24 @@ public sealed class DemoResetService(
                     CreateDate = timeProvider.GetUtcNow().UtcDateTime,
                 });
                 await ctx.SaveChangesAsync(ct);
+
+                // The seeder writes the company's branding and deletes its feature settings
+                // directly, not through CompanyLocationService/CompanyFeatureService, so their
+                // caches are cleared here. Visitors' accounts are deleted rather than moved, so the
+                // short-lived user->company entries can't point anywhere wrong; they just expire.
+                List<int> locationIds = await ctx.Locations
+                    .AsNoTracking()
+                    .TagWith("Location ids of the demo company, to clear their cached branding after a reset")
+                    .TagWithCallSite()
+                    .Where(x => x.CompanyId == companyId)
+                    .Select(x => x.Id)
+                    .ToListAsync(ct);
+
+                BrandingCache.EvictCompany(cache, companyId, locationIds);
+                CompanyFeatureService.Evict(cache, companyId);
             }
 
             demoDirectory.Invalidate();
-
-            // The wipe and reseed replace every demo game behind GameResultService's back.
-            hallOfFameCache.Invalidate(companyId);
 
             logger.LogInformation("Demo company {CompanyId} reset", companyId);
 
@@ -87,6 +106,13 @@ public sealed class DemoResetService(
         }
         finally
         {
+            // The wipe and reseed change every demo game directly, not through GameResultService, and a
+            // reset that failed part-way has done so too.
+            if (wipedCompanyId is int wiped)
+            {
+                hallOfFameCache.Invalidate(wiped);
+            }
+
             ResetLock.Release();
         }
     }
@@ -97,6 +123,7 @@ public sealed class DemoResetService(
 
         string? value = await ctx.AppSettings
             .AsNoTracking()
+            .TagWith("When the demo company was last reset")
             .TagWithCallSite()
             .Where(x => x.Key == LastResetKey && ctx.Companies.Any(c => c.Id == x.CompanyId && c.IsDemo))
             .OrderByDescending(x => x.CreateDate)

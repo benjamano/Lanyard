@@ -1,0 +1,463 @@
+/* Seasonal decorations. Loaded on demand by js/seasonalThemes.js and keyed off body[data-season],
+   which is set only inside MainLayout (never kiosk, video publisher, rota terminal or login).
+   Global on purpose: scoped .razor.css can't reach Fluent component roots or body attributes. */
+
+#lanyard-season {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    /* Just above the page content, under the header, menus, dialog backdrops, popovers and toasts,
+       so a dialog never has snow falling across it. */
+    z-index: 1;
+    overflow: hidden;
+}
+
+/* --- Christmas ---------------------------------------------------------------------------------- */
+
+/* The falling snow, drawn by js/seasonalThemes.js. The classic look has it over the page, in
+   #lanyard-season; the new look has it behind, in .season-back. */
+.season-snow {
+    position: absolute;
+    inset: 0;
+}
+
+/* The new look only, from here to Halloween: what SeasonPage and SeasonScene put on the page.
+   They start hidden inline, so nothing shows before this file has loaded, hence the !important. */
+
+/* Snow behind the page. The page keeps its own background colour, but on this layer, underneath
+   everything, so cards, the top bar and the menu cover the snow. A z-index on .ly-main would do it
+   too, but then nothing in a page could ever open over the menu or the phone tab bar. */
+body:has(.season-back),
+.ly-shell:has(.season-back),
+.ly-main:has(> .season-back) {
+    background: transparent;
+}
+
+.season-back {
+    display: block !important;
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--ly-surface);
+    pointer-events: none;
+}
+
+/* The scene, a winter forest or a town, in shades of the company's colour moved away from the text on it: darker under
+   white text, paler under dark. */
+.season-scene {
+    --season-away: #000;
+    --season-deep: color-mix(in oklab, var(--ly-accent) 84%, var(--season-away));
+    --season-deeper: color-mix(in oklab, var(--ly-accent) 70%, var(--season-away));
+    --season-deepest: color-mix(in oklab, var(--ly-accent) 56%, var(--season-away));
+    --season-lit: color-mix(in oklab, #ffd98a 78%, var(--ly-accent));
+    --season-spark: color-mix(in oklab, var(--ly-on-accent) 62%, var(--ly-accent));
+    --season-gold: color-mix(in oklab, #ffcf5c 80%, var(--ly-accent));
+    display: block !important;
+    container-type: inline-size;
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+@supports (color: rgb(from white calc(255 - r) g b)) {
+    .season-scene {
+        --season-away: rgb(from var(--ly-on-accent) calc(255 - r) calc(255 - g) calc(255 - b));
+    }
+}
+
+.season-scene > * {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+}
+
+.season-hill {
+    width: 100%;
+    height: 90px;
+}
+
+/* The New Year street is one flat colour behind the hours on Home's day board, which are the same
+   size however wide it is, so nothing in the town is ever behind them. */
+.season-street {
+    width: 100%;
+    height: 38px;
+}
+
+.season-trees {
+    width: 460px;
+    height: 190px;
+    overflow: visible;
+}
+
+.season-flakes {
+    top: 0;
+    width: 460px;
+    height: 100px;
+}
+
+.season-fall {
+    top: 0;
+    width: 460px;
+    overflow: hidden;
+}
+
+.season-fall svg {
+    display: block;
+    width: 460px;
+    height: 600px;
+    animation: season-fall 22s linear infinite;
+}
+
+@keyframes season-fall {
+    from { transform: translateY(-200px); }
+    to { transform: none; }
+}
+
+/* A narrower band has the trees along the bottom (the Home components make room for them), and one
+   snowflake up in the corner. */
+@container (max-width: 1039.98px) {
+    .season-hill { height: 54px; }
+    .season-street { height: 16px; }
+
+    .season-trees {
+        width: 196px;
+        height: 81px;
+    }
+
+    .season-fall { display: none; }
+
+    .season-flakes {
+        width: 276px;
+        height: 60px;
+        clip-path: inset(0 0 0 76%);
+    }
+}
+
+.season-scene .season-menu-trees {
+    width: 130px;
+    height: 60px;
+    overflow: visible;
+}
+
+/* Holly and the robin. They scroll with the page, above its cards but below anything that opens or
+   sticks. js/seasonalThemes.js finds them a spot with no text or buttons under it, or none. */
+.season-over {
+    display: block !important;
+    position: relative;
+    z-index: 1;
+    height: 0;
+    pointer-events: none;
+}
+
+.season-over > * {
+    position: absolute;
+    top: 0;
+    left: 0;
+    visibility: hidden;
+}
+
+.season-over > .is-placed {
+    visibility: visible;
+}
+
+/* Not on top of the cover while the app starts (js/bootCloak.js). */
+html[data-app-booting] .season-over > .is-placed { visibility: hidden; }
+
+.season-over svg {
+    display: block;
+    width: 100%;
+    overflow: visible;
+}
+
+.season-holly {
+    width: 46px;
+    rotate: -20deg;
+}
+
+.season-popper { width: 40px; }
+
+.season-robin { width: 34px; }
+
+/* These do something when they're clicked, but only on the drawing itself: the space around it can be
+   over the edge of a card that's a link. Not with reduced motion, as all they do is move. */
+@media (prefers-reduced-motion: no-preference) {
+    .season-over > .is-placed:not(.is-flying) :is(path, circle) {
+        pointer-events: auto;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+    }
+}
+
+/* Each part turns about where it joins the body, in the drawing's own units. */
+.season-robin :is(.robin-tail, .robin-wing, .robin-eye) { transform-box: view-box; }
+.season-robin .robin-tail { transform-origin: 14px 30px; }
+.season-robin .robin-wing { transform-origin: 31px 27px; }
+.season-robin .robin-eye { transform-origin: 46px 15.5px; }
+
+/* The forest at the end of the page, edge to edge. The script sets data-fit once it knows there's
+   room, the size that fits, and the margins that cancel the page's padding. */
+.season-ground {
+    --season-far: color-mix(in oklab, var(--ly-accent) 10%, var(--ly-surface));
+    --season-mid: color-mix(in oklab, var(--ly-accent) 19%, var(--ly-surface));
+    --season-near: color-mix(in oklab, var(--ly-accent) 32%, var(--ly-surface));
+    --season-cap: #fff;
+    height: 150px;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.season-ground[data-fit] { display: block !important; }
+
+body[data-theme="dark"] .season-ground { --season-cap: #cfd3dc; }
+
+.season-ground svg {
+    display: block;
+    width: 100%;
+    height: 150px;
+}
+
+.season-ground[data-size="small"] { height: 96px; }
+
+.season-ground[data-size="small"] svg {
+    width: 156.25%;
+    transform: scale(0.64);
+    transform-origin: 0 0;
+}
+
+@media (max-width: 767.98px) {
+    .season-robin { width: 28px; }
+}
+
+/* New Year. */
+/* The day board on a tablet has the small town and the hours, so the street keeps its height and the
+   town stands on it. */
+@container (min-width: 640px) and (max-width: 1039.98px) {
+    .hb-band:not(.hb-band--solo) .season-street { height: 38px; }
+    .hb-band:not(.hb-band--solo) .season-scene--town .season-trees { bottom: 22px; }
+}
+
+.season-lit { fill: var(--season-lit); }
+.is-behind { visibility: hidden; }
+
+.season-ground--town {
+    --season-lit: color-mix(in oklab, var(--ly-accent) 7%, var(--ly-surface));
+    --season-spark: var(--season-near);
+    --season-gold: color-mix(in oklab, #e0a526 45%, var(--ly-surface));
+    position: relative;
+}
+
+body[data-theme="dark"] .season-ground--town { --season-lit: color-mix(in oklab, #ffd98a 50%, var(--ly-surface)); }
+
+/* Fireworks go up here, behind the roofs. js/seasonalThemes.js draws them. */
+.season-sky {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    color: var(--season-spark);
+}
+
+/* In front of the sky, which is positioned. */
+.season-ground--town > svg { position: relative; }
+
+.season-firework,
+.season-rocket { position: absolute; }
+
+.season-firework--gold { color: var(--season-gold); }
+
+.season-ground .season-firework svg,
+.season-firework svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    transform: none;
+    fill: currentColor;
+}
+
+.season-rocket {
+    width: 3px;
+    height: 3px;
+    margin: -1.5px;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+/* Snow from a ticked box: drawn by the script, gone in under a second. */
+.season-puff {
+    position: absolute;
+    width: 0;
+    height: 0;
+    color: #7f9fc8;
+}
+
+body[data-theme="dark"] .season-puff { color: #dfe6f2; }
+
+.season-puff > * {
+    position: absolute;
+    border-radius: 50%;
+}
+
+.season-puff .season-berry { background: #c8262b; }
+
+.season-puff .season-paper { border-radius: 1px; }
+.season-paper--0 { background: #c8262b; }
+.season-paper--1 { background: #e0a526; }
+.season-paper--2 { background: #1f7a4d; }
+.season-paper--3 { background: #2f6fb2; }
+
+.season-puff svg {
+    display: block;
+    width: 100%;
+    fill: currentColor;
+}
+
+@media print {
+    #lanyard-season,
+    .season-back,
+    .season-scene,
+    .season-over,
+    .season-ground,
+    .season-ground[data-fit] {
+        display: none !important;
+    }
+}
+
+/* --- Halloween ---------------------------------------------------------------------------------- */
+
+/* Two jack-o'-lanterns in the bottom-right corner, lifted clear of the footer (desktop) and the
+   bottom tab bar (phone). */
+.season-pumpkins {
+    position: absolute;
+    right: 18px;
+    bottom: 72px;
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+}
+
+.season-pumpkin {
+    display: block;
+    width: 76px;
+    filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.25));
+}
+
+.season-pumpkin-small {
+    width: 52px;
+}
+
+.season-pumpkin svg {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.season-pumpkin-face {
+    fill: #ffd34d;
+    animation: season-flicker 2.6s infinite;
+}
+
+.season-pumpkin-small .season-pumpkin-face {
+    animation-delay: -1.1s;
+}
+
+@keyframes season-flicker {
+    0%, 100% { fill: #ffd34d; filter: drop-shadow(0 0 4px #ffb300); }
+    20% { fill: #ffe680; filter: drop-shadow(0 0 7px #ffc400); }
+    35% { fill: #f7b733; filter: drop-shadow(0 0 2px #ff9800); }
+    60% { fill: #ffdb5c; filter: drop-shadow(0 0 6px #ffb300); }
+    80% { fill: #f9c240; filter: drop-shadow(0 0 3px #ff9800); }
+}
+
+@media (max-width: 768px) {
+    /* Small, and sat right on the bottom tab bar, so they cover as little text as possible. */
+    .season-pumpkins {
+        right: 6px;
+        bottom: 60px;
+    }
+
+    .season-pumpkin { width: 40px; }
+    .season-pumpkin-small { width: 28px; }
+}
+
+/* A bat crossing the top of the screen every so often. */
+.season-bat {
+    position: absolute;
+    left: 0;
+    width: 46px;
+    fill: #2b2233;
+    animation: season-bat-fly 8s linear forwards;
+}
+
+.season-bat svg {
+    display: block;
+    width: 100%;
+    animation: season-bat-flap 0.28s ease-in-out infinite alternate;
+    transform-origin: 50% 40%;
+}
+
+body[data-theme="dark"] .season-bat {
+    fill: #b9a9cc;
+}
+
+.season-bat-reverse {
+    animation-name: season-bat-fly-reverse;
+}
+
+@keyframes season-bat-fly {
+    0% { transform: translate(-60px, 0); }
+    25% { transform: translate(25vw, 30px); }
+    50% { transform: translate(50vw, -10px); }
+    75% { transform: translate(75vw, 25px); }
+    100% { transform: translate(calc(100vw + 60px), 0); }
+}
+
+@keyframes season-bat-fly-reverse {
+    0% { transform: translate(calc(100vw + 60px), 0) scaleX(-1); }
+    25% { transform: translate(75vw, 25px) scaleX(-1); }
+    50% { transform: translate(50vw, -10px) scaleX(-1); }
+    75% { transform: translate(25vw, 30px) scaleX(-1); }
+    100% { transform: translate(-60px, 0) scaleX(-1); }
+}
+
+@keyframes season-bat-flap {
+    from { transform: scaleY(1); }
+    to { transform: scaleY(0.55); }
+}
+
+/* A small cobweb in the top-right corner of each card in the page content. */
+body[data-season="halloween"] .fluent-layout-item[area="content"] .fluent-card {
+    position: relative;
+}
+
+body[data-season="halloween"] .fluent-layout-item[area="content"] .fluent-card::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 44px;
+    height: 44px;
+    pointer-events: none;
+    z-index: 2;
+    opacity: 0.55;
+    border-top-right-radius: inherit;
+    background: no-repeat top right / 100% 100%
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44' fill='none' stroke='%23707070' stroke-width='0.9'%3E%3Cpath d='M44 0 L6 6 M44 0 L14 20 M44 0 L28 32 M44 0 L38 38'/%3E%3Cpath d='M34 0 Q36 6 39 5 Q40 8 44 10'/%3E%3Cpath d='M22 0 Q26 10 33 10 Q34 17 44 21'/%3E%3Cpath d='M11 0 Q16 13 27 15 Q28 26 44 31'/%3E%3C/svg%3E");
+}
+
+body[data-season="halloween"][data-theme="dark"] .fluent-layout-item[area="content"] .fluent-card::after {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44' fill='none' stroke='%23c8c8c8' stroke-width='0.9'%3E%3Cpath d='M44 0 L6 6 M44 0 L14 20 M44 0 L28 32 M44 0 L38 38'/%3E%3Cpath d='M34 0 Q36 6 39 5 Q40 8 44 10'/%3E%3Cpath d='M22 0 Q26 10 33 10 Q34 17 44 21'/%3E%3Cpath d='M11 0 Q16 13 27 15 Q28 26 44 31'/%3E%3C/svg%3E");
+}
+
+body[data-season="halloween"] .fluent-layout-item[area="content"] .fluent-card .fluent-card::after {
+    content: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .season-fall svg,
+    .season-pumpkin-face,
+    .season-bat,
+    .season-bat svg {
+        animation: none;
+    }
+}

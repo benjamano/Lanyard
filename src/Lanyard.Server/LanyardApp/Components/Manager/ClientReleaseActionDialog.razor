@@ -11,18 +11,18 @@
             {
                 <FluentTextArea @bind-Value="_reason" Immediate="true" Rows="3" Maxlength="@ClientReleaseAdminService.MaxWithdrawReasonLength"
                                 Label="Why is it being withdrawn?" Placeholder="For example: projector windows don't open after updating"
+                                Message="@(_checked && string.IsNullOrWhiteSpace(_reason) ? "Say why it is being withdrawn." : null)"
+                                MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                                MessageState="MessageState.Error"
                                 Class="w-100" />
             }
         </FluentStack>
     </ChildContent>
     <ActionTemplate>
-        <FluentStack HorizontalGap="8px" HorizontalAlignment="HorizontalAlignment.End">
-            <FluentButton Appearance="ButtonAppearance.Primary" OnClick="@ConfirmAsync"
-                          Disabled="@(Action == ClientReleaseAction.Withdraw && string.IsNullOrWhiteSpace(_reason))">
-                @ConfirmLabel()
-            </FluentButton>
-            <FluentButton OnClick="@CancelAsync">Cancel</FluentButton>
-        </FluentStack>
+        <FluentButton Appearance="ButtonAppearance.Primary" Class="@(Action == ClientReleaseAction.Withdraw ? "danger-button" : null)" OnClick="@ConfirmAsync">
+            @ConfirmLabel()
+        </FluentButton>
+        <FluentButton OnClick="@CancelAsync">Cancel</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 
@@ -44,23 +44,30 @@
     public string Version { get; set; } = string.Empty;
 
     private string? _reason;
+    private bool _checked;
 
     private string Explanation() => Action switch
     {
-        ClientReleaseAction.Promote => $"Every PC set to Stable, at every company, moves to v{Version} the next time it restarts. Only do this once it has run well on your canary PCs.",
-        ClientReleaseAction.Withdraw => $"No PC will be sent v{Version} again. PCs already on it move back to the newest release still allowed for them the next time they restart. PCs pinned to it stay where they are until someone picks another version.",
-        _ => $"v{Version} can be sent to PCs again, as it was before it was withdrawn."
+        ClientReleaseAction.Promote => $"Every kiosk set to Stable, at every company, moves to v{Version} the next time it restarts. Only do this once it has run well on your canary kiosks.",
+        ClientReleaseAction.Withdraw => $"No kiosk will be sent v{Version} again. Kiosks already on it move back to the newest release still allowed for them the next time they restart. Kiosks pinned to it stay where they are until someone picks another version.",
+        _ => $"v{Version} can be sent to kiosks again, as it was before it was withdrawn."
     };
 
     private string ConfirmLabel() => Action switch
     {
-        ClientReleaseAction.Promote => "Promote to stable",
-        ClientReleaseAction.Withdraw => "Withdraw release",
-        _ => "Restore release"
+        ClientReleaseAction.Promote => "Promote",
+        ClientReleaseAction.Withdraw => "Withdraw",
+        _ => "Restore"
     };
 
     private async Task ConfirmAsync()
     {
+        if (Action == ClientReleaseAction.Withdraw && string.IsNullOrWhiteSpace(_reason))
+        {
+            _checked = true;
+            return;
+        }
+
         await Dialog.CloseAsync(_reason?.Trim() ?? string.Empty);
     }
 

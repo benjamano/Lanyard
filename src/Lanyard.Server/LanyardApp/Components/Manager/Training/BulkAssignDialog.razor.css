@@ -1,0 +1,63 @@
+.bulk-assign {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: 100%;
+    min-width: 0;
+}
+
+/* The fields sit in a column with its own gap, so they bring no margins of their own. */
+.bulk-assign ::deep fluent-field {
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
+.bulk-people-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.bulk-people-label {
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.bulk-people {
+    max-height: 266px;
+    overflow-y: auto;
+    border: 1px solid var(--colorNeutralStroke1);
+    border-radius: 6px;
+}
+
+.bulk-person {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 12px;
+}
+
+.bulk-person + .bulk-person {
+    border-top: 1px solid var(--colorNeutralStroke2);
+}
+
+/* The whole row ticks the box, not just the words. */
+.bulk-person ::deep fluent-field {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 44px;
+    align-items: center;
+}
+
+.bulk-people-empty {
+    margin: 0;
+    padding: 12px;
+    color: var(--colorNeutralForeground3);
+}
+
+.bulk-error {
+    margin: -6px 0 0;
+    font-size: 0.875rem;
+    color: var(--colorStatusDangerForeground1, var(--colorPaletteRedForeground1));
+}

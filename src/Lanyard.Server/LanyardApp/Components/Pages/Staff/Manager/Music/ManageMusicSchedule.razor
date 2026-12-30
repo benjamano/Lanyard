@@ -8,106 +8,187 @@
 @inject IMusicScheduleService _musicScheduleService
 @inject IPlaylistService _playlistService
 
-<PageTitle>Music Schedule</PageTitle>
+<PageTitle>Music schedule</PageTitle>
 
-<div class="music-schedule">
-    <FluentCard Height="auto">
-        <div class="music-schedule-body">
-            <div class="music-schedule-heading">
-                <div>
-                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Music schedule</FluentText>
-                    <FluentText Class="music-schedule-muted">
-                        Choose what plays, and how loud, at each time of day. The kiosks at this location switch on their own,
-                        at the end of the song that's playing. Times are UK time.
-                    </FluentText>
-                </div>
-                <div class="d-flex flex-wrap gap-2">
-                    <HelpButton AreaKey="@HelpRegistry.Music" Topic="schedule" />
-                    @if (schedule is not null)
-                    {
-                        <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Add())"
-                                      OnClick="@AddDaypartAsync">
-                            Add part of the day
-                        </FluentButton>
-                    }
-                </div>
-            </div>
-
+@if (Look.IsNew)
+{
+    <LyPageHeader>
+        <Title>Music schedule</Title>
+        <Actions>
+            <HelpButton AreaKey="@HelpRegistry.Music" Topic="schedule" />
             @if (locationOptions.Count > 1)
             {
-                <FluentSelect TOption="Location" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
-                              OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChangedAsync"
-                              Label="Location" Width="320px" />
+                <div class="ms-location">
+                    <LySelect TItem="Location" Items="@locationOptions" OptionText="@(x => x.Name)" OptionValue="@(x => x.Id.ToString())"
+                              SelectedValue="@locationId?.ToString()" SelectedValueChanged="@OnLocationChangedAsync" aria-label="Location" />
+                </div>
+            }
+            @* While there's nothing yet, the button in the empty message below is the only one. *@
+            @if (schedule is { Dayparts.Count: > 0 })
+            {
+                <LyButton Variant="LyVariant.Primary" Icon="plus" OnClick="@AddDaypartAsync">Add part of the day</LyButton>
+            }
+        </Actions>
+    </LyPageHeader>
+
+    <div class="ms-new">
+        @if (loadError is not null)
+        {
+            <LyAlert Tone="LyTone.Danger">@loadError</LyAlert>
+        }
+        else if (schedule is null)
+        {
+            <div class="ms-loading" aria-busy="true" aria-label="Loading the music schedule"></div>
+        }
+        else
+        {
+            <LyCard>
+                <div class="ms-status">
+                    <LyCheckbox Switch="true" Value="@schedule.IsEnabled" ValueChanged="@SetEnabledAsync">Use this schedule</LyCheckbox>
+                </div>
+                @if (kiosks.Count > 0)
+                {
+                    <p class="ms-kiosks"><LyIcon Name="speaker" Size="14" /> Plays on @string.Join(", ", kiosks.Select(x => x.Name))</p>
+                }
+            </LyCard>
+
+            @if (kiosks.Count == 0)
+            {
+                <LyAlert Tone="LyTone.Warning" Title="No kiosks here yet">
+                    The schedule has nothing to control until a kiosk is set to this location.
+                    @(isAdmin ? "Set a kiosk's location in Kiosks, under Settings > General." : "Ask an admin to set the kiosks' location in Kiosks.")
+                </LyAlert>
             }
 
-            @if (loadError is not null)
+            @if (conflictingRules.Count > 0)
             {
-                <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@loadError</FluentMessageBar>
+                <LyAlert Tone="LyTone.Info">
+                    @(conflictingRules.Count == 1 ? "The automation rule" : "The automation rules")
+                    @string.Join(", ", conflictingRules.Select(x => $"“{x}”")) also
+                    @(conflictingRules.Count == 1 ? "changes" : "change") the music on a kiosk here. When one runs, it counts as a change by hand.
+                </LyAlert>
             }
-            else if (schedule is null)
+
+            @if (schedule.Dayparts.Count == 0)
             {
-                <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
-                    <FluentSpinner />
-                    <FluentText>Loading...</FluentText>
-                </FluentStack>
+                <LyCard>
+                    <LyEmptyState Icon="calendar-clock" Title="No parts of the day yet">
+                        <Actions><LyButton Variant="LyVariant.Primary" Icon="plus" OnClick="@AddDaypartAsync">Add part of the day</LyButton></Actions>
+                    </LyEmptyState>
+                </LyCard>
             }
             else
             {
-                <div class="music-schedule-setting">
-                    <FluentSwitch Value="@schedule.IsEnabled" ValueChanged="@SetEnabledAsync" Label="Use this schedule" />
-                    <FluentText Class="music-schedule-muted">
-                        @(schedule.IsEnabled
-                            ? "The kiosks below follow the schedule. Changing the music by hand lasts until the next part of the day starts."
-                            : "Off: nothing changes the music on its own. Turn it on when the schedule is ready.")
-                    </FluentText>
-                </div>
-
-                @if (kiosks.Count == 0)
-                {
-                    <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
-                        No kiosks are set to this location yet, so the schedule has nothing to control.
-                        @(isAdmin ? "Set a kiosk's location in Clients, under Settings > General." : "Ask an admin to set the kiosks' location in Clients.")
-                    </FluentMessageBar>
-                }
-                else
-                {
-                    <FluentText Class="music-schedule-muted">
-                        Plays on: @string.Join(", ", kiosks.Select(x => x.Name))
-                    </FluentText>
-                }
-
-                @if (conflictingRules.Count > 0)
-                {
-                    <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
-                        @(conflictingRules.Count == 1 ? "The automation rule" : "The automation rules")
-                        @string.Join(", ", conflictingRules.Select(x => $"\"{x}\"")) also
-                        @(conflictingRules.Count == 1 ? "changes" : "change") the music on a kiosk here. When one runs, it counts as a change by hand.
-                    </FluentMessageBar>
-                }
-
-                @if (schedule.Dayparts.Count == 0)
-                {
-                    <div class="music-schedule-empty">
-                        <FluentIcon Value="@(new Icons.Regular.Size24.MusicNote2())" Color="Color.Disabled" />
-                        <FluentText Weight="TextWeight.Semibold">No parts of the day yet</FluentText>
+                <LyCard Title="The week">
+                    <MusicScheduleWeek Dayparts="@schedule.Dayparts" OnEdit="@EditDaypartAsync" />
+                </LyCard>
+            }
+        }
+    </div>
+}
+else
+{
+    <div class="music-schedule">
+        <FluentCard Height="auto">
+            <div class="music-schedule-body">
+                <div class="music-schedule-heading">
+                    <div>
+                        <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">Music schedule</FluentText>
                         <FluentText Class="music-schedule-muted">
-                            Add one, such as a quieter playlist before opening or music off after closing.
+                            Choose what plays, and how loud, at each time of day. The kiosks at this location switch on their own,
+                            at the end of the song that's playing. Times are UK time.
                         </FluentText>
                     </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <HelpButton AreaKey="@HelpRegistry.Music" Topic="schedule" />
+                        @if (schedule is not null)
+                        {
+                            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Add())"
+                                          OnClick="@AddDaypartAsync">
+                                Add part of the day
+                            </FluentButton>
+                        }
+                    </div>
+                </div>
+
+                @if (locationOptions.Count > 1)
+                {
+                    <FluentSelect TOption="Location" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
+                                  OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChangedAsync"
+                                  Label="Location" Width="320px" />
+                }
+
+                @if (loadError is not null)
+                {
+                    <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@loadError</FluentMessageBar>
+                }
+                else if (schedule is null)
+                {
+                    <FluentStack HorizontalAlignment="HorizontalAlignment.Center">
+                        <FluentSpinner />
+                        <FluentText>Loading...</FluentText>
+                    </FluentStack>
                 }
                 else
                 {
-                    <FluentText Class="music-schedule-muted">
-                        Times with nothing scheduled leave the music as it is.
-                    </FluentText>
-                    <MusicScheduleWeek Dayparts="@schedule.Dayparts" OnEdit="@EditDaypartAsync" />
+                    <div class="music-schedule-setting">
+                        <FluentSwitch Value="@schedule.IsEnabled" ValueChanged="@SetEnabledAsync" Label="Use this schedule" />
+                        <FluentText Class="music-schedule-muted">
+                            @(schedule.IsEnabled
+                                ? "The kiosks below follow the schedule. Changing the music by hand lasts until the next part of the day starts."
+                                : "Off: nothing changes the music on its own. Turn it on when the schedule is ready.")
+                        </FluentText>
+                    </div>
+
+                    @if (kiosks.Count == 0)
+                    {
+                        <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
+                            No kiosks are set to this location yet, so the schedule has nothing to control.
+                            @(isAdmin ? "Set a kiosk's location in Kiosks, under Settings > General." : "Ask an admin to set the kiosks' location in Kiosks.")
+                        </FluentMessageBar>
+                    }
+                    else
+                    {
+                        <FluentText Class="music-schedule-muted">
+                            Plays on: @string.Join(", ", kiosks.Select(x => x.Name))
+                        </FluentText>
+                    }
+
+                    @if (conflictingRules.Count > 0)
+                    {
+                        <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
+                            @(conflictingRules.Count == 1 ? "The automation rule" : "The automation rules")
+                            @string.Join(", ", conflictingRules.Select(x => $"“{x}”")) also
+                            @(conflictingRules.Count == 1 ? "changes" : "change") the music on a kiosk here. When one runs, it counts as a change by hand.
+                        </FluentMessageBar>
+                    }
+
+                    @if (schedule.Dayparts.Count == 0)
+                    {
+                        <div class="music-schedule-empty">
+                            <FluentIcon Value="@(new Icons.Regular.Size24.MusicNote2())" Color="Color.Disabled" />
+                            <FluentText Weight="TextWeight.Semibold">No parts of the day yet</FluentText>
+                            <FluentText Class="music-schedule-muted">
+                                Add one, such as a quieter playlist before opening or music off after closing.
+                            </FluentText>
+                        </div>
+                    }
+                    else
+                    {
+                        <FluentText Class="music-schedule-muted">
+                            Times with nothing scheduled leave the music as it is.
+                        </FluentText>
+                        <MusicScheduleWeek Dayparts="@schedule.Dayparts" OnEdit="@EditDaypartAsync" />
+                    }
                 }
-            }
-        </div>
-    </FluentCard>
-</div>
+            </div>
+        </FluentCard>
+    </div>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     private LocationScope? scope;
     private string? currentUserId;
     private bool isAdmin;
@@ -198,6 +279,9 @@
         conflictingRules = ruleResult.IsSuccess ? ruleResult.Data ?? [] : [];
 
         schedule = scheduleResult.Data;
+
+        // A part of the day waiting out its Undo toast is as good as deleted.
+        schedule.Dayparts.RemoveAll(x => _undoService.IsHeld(UndoKey.For<MusicDaypart>(x.Id)));
     }
 
     private async Task SetEnabledAsync(bool isEnabled)
@@ -230,6 +314,9 @@
             return;
         }
 
+        // A part of the day that's on its way out would still clash with the times about to be saved.
+        await _undoService.FlushAsync();
+
         DialogResult result = await _dialogService.ShowDialogAsync<AddEditMusicDaypartDialog>(options =>
         {
             options.Width = "520px";
@@ -257,13 +344,35 @@
             return;
         }
 
+        // The preview look doesn't ask first: it leaves the week at once, and is deleted when the
+        // Undo toast goes. The kiosks keep to it until then.
+        if (_undoService.IsAvailable)
+        {
+            LocationScope deleteScope = scope;
+            string deletedBy = currentUserId;
+
+            if (!_undoService.Hold(
+                $"Deleted “{daypart.Name}”",
+                UndoKey.For<MusicDaypart>(daypart.Id),
+                () => _musicScheduleService.DeleteDaypartAsync(deleteScope, location, daypart.Id, deletedBy),
+                $"Couldn't delete “{daypart.Name}”",
+                EventCallback.Factory.Create(this, LoadAsync)))
+            {
+                return;
+            }
+
+            schedule?.Dayparts.RemoveAll(x => x.Id == daypart.Id);
+            return;
+        }
+
         DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {
             options.Header.Title = "Delete part of the day";
             options.Width = "450px";
             options.Modal = true;
-            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Delete \"{daypart.Name}\" from the schedule? Its times will leave the music as it is.");
+            options.Parameters.Add(nameof(ConfirmationDialog.Message), $"Delete “{daypart.Name}” from the schedule? Its times will leave the music as it is.");
             options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Delete");
+            options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
         });
 
         if (confirm.Value is not true)
@@ -279,7 +388,7 @@
             return;
         }
 
-        _toastService.ShowSuccess($"Deleted \"{daypart.Name}\".");
+        _toastService.ShowSuccess($"Deleted “{daypart.Name}”.");
         await LoadAsync();
     }
 }

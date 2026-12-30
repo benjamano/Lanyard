@@ -1,0 +1,21 @@
+@page "/help/manage-checklists"
+@attribute [Authorize(Roles = "Admin,Manager")]
+@attribute [RequiresFeature(CompanyFeature.Checklists)]
+
+@using Microsoft.AspNetCore.Authorization
+@using Lanyard.App.Components.Help.Checklists
+
+<HelpPage AreaKey="@HelpRegistry.ManageChecklists">
+    <LySection Id="help-overview" Label="Overview" Icon="@(new Icons.Regular.Size16.CheckmarkCircle())">
+        <ChecklistsOverviewHelpTab />
+    </LySection>
+    <LySection Id="help-setup" Label="Setting up" Icon="@(new Icons.Regular.Size16.Settings())" Deferred="true">
+        <ChecklistsSetupHelpTab />
+    </LySection>
+    <LySection Id="help-today" Label="Today &amp; history" Icon="@(new Icons.Regular.Size16.CheckmarkCircle())" Deferred="true">
+        <ChecklistsTodayHelpTab />
+    </LySection>
+    <LySection Id="help-readings" Label="Readings history" Icon="@(new Icons.Regular.Size16.DataTrending())" Deferred="true">
+        <ChecklistsReadingsHelpTab />
+    </LySection>
+</HelpPage>

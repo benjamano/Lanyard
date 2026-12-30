@@ -75,8 +75,16 @@ public class GameResultServiceTests
         return client.Id;
     }
 
-    private static async Task SeedCompanyGameAsync(DbContextOptions<ApplicationDbContext> options, int companyId, int gunId, int score, Team team)
+    private static async Task SeedCompanyGameAsync(DbContextOptions<ApplicationDbContext> options, int companyId, int gunId, int score, Team team, bool withOpponent = false)
     {
+        // Team totals only count games with two teams in them, so team-total tests add a scoreless
+        // opponent on the other team.
+        List<GameResultPlayerScore> scores = [new GameResultPlayerScore { Id = Guid.NewGuid(), GunId = gunId, Score = score, Accuracy = 50, Team = team }];
+        if (withOpponent)
+        {
+            scores.Add(new GameResultPlayerScore { Id = Guid.NewGuid(), GunId = gunId + 100, Score = 0, Accuracy = 0, Team = team == Team.Red ? Team.Green : Team.Red });
+        }
+
         await using ApplicationDbContext ctx = new(options);
 
         ctx.GameResults.Add(new GameResult
@@ -86,7 +94,7 @@ public class GameResultServiceTests
             ClientId = Guid.NewGuid(),
             PlayedAtUtc = DateTime.UtcNow,
             DurationSeconds = 600,
-            PlayerScores = [new GameResultPlayerScore { Id = Guid.NewGuid(), GunId = gunId, Score = score, Accuracy = 50, Team = team }]
+            PlayerScores = scores
         });
 
         await ctx.SaveChangesAsync();
@@ -143,11 +151,11 @@ public class GameResultServiceTests
         GameResultService service = GetService(options);
         Guid clientId = await SeedClientAsync(options, Play2DayCompanyId);
 
-        Result<bool> result = await service.RecordCompletedGameAsync(
+        Result<Guid?> result = await service.RecordCompletedGameAsync(
             clientId, BuildFinishedGame((3, 1200, 42, Team.Red), (4, 900, 30, Team.Green)));
 
         Assert.IsTrue(result.Success, result.Error);
-        Assert.IsTrue(result.Data);
+        Assert.IsNotNull(result.Data);
 
         await using ApplicationDbContext ctx = new(options);
 
@@ -175,10 +183,10 @@ public class GameResultServiceTests
 
         // No Client row either: an empty game is skipped before the client is looked up, so it
         // is Ok(false) rather than an unknown-client failure.
-        Result<bool> result = await service.RecordCompletedGameAsync(Guid.NewGuid(), BuildFinishedGame());
+        Result<Guid?> result = await service.RecordCompletedGameAsync(Guid.NewGuid(), BuildFinishedGame());
 
         Assert.IsTrue(result.Success, result.Error);
-        Assert.IsFalse(result.Data, "A game with no players should not be recorded.");
+        Assert.IsNull(result.Data, "A game with no players should not be recorded.");
 
         await using ApplicationDbContext ctx = new(options);
         Assert.AreEqual(0, await ctx.GameResults.CountAsync());
@@ -191,10 +199,10 @@ public class GameResultServiceTests
         GameResultService service = GetService(options);
         Guid clientId = await SeedClientAsync(options, OtherCompanyId);
 
-        Result<bool> result = await service.RecordCompletedGameAsync(clientId, BuildFinishedGame((1, 500, 40, Team.Red)));
+        Result<Guid?> result = await service.RecordCompletedGameAsync(clientId, BuildFinishedGame((1, 500, 40, Team.Red)));
 
         Assert.IsTrue(result.Success, result.Error);
-        Assert.IsTrue(result.Data);
+        Assert.IsNotNull(result.Data);
 
         await using ApplicationDbContext ctx = new(options);
         GameResult game = await ctx.GameResults.SingleAsync();
@@ -210,7 +218,7 @@ public class GameResultServiceTests
         GameResultService service = GetService(options);
         Guid clientId = await SeedClientAsync(options, Play2DayCompanyId);
 
-        Result<bool> result = await service.RecordCompletedGameAsync(clientId, BuildFinishedGame((1, 500, 40, Team.Red)));
+        Result<Guid?> result = await service.RecordCompletedGameAsync(clientId, BuildFinishedGame((1, 500, 40, Team.Red)));
 
         Assert.IsTrue(result.Success, result.Error);
 
@@ -224,7 +232,7 @@ public class GameResultServiceTests
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
         GameResultService service = GetService(options);
 
-        Result<bool> result = await service.RecordCompletedGameAsync(Guid.NewGuid(), BuildFinishedGame((1, 500, 40, Team.Red)));
+        Result<Guid?> result = await service.RecordCompletedGameAsync(Guid.NewGuid(), BuildFinishedGame((1, 500, 40, Team.Red)));
 
         Assert.IsFalse(result.Success);
         StringAssert.Contains(result.Error, "client was not found");
@@ -240,7 +248,7 @@ public class GameResultServiceTests
         Guid otherCompanysClientId = await SeedClientAsync(options, OtherCompanyId);
         GameResultService service = GetSignedInService(options, Play2DayCompanyId);
 
-        Result<bool> result = await service.RecordCompletedGameAsync(otherCompanysClientId, BuildFinishedGame((1, 500, 40, Team.Red)));
+        Result<Guid?> result = await service.RecordCompletedGameAsync(otherCompanysClientId, BuildFinishedGame((1, 500, 40, Team.Red)));
 
         Assert.IsFalse(result.Success, "The company filter hides the other company's client, so the game must not be written.");
 
@@ -284,14 +292,14 @@ public class GameResultServiceTests
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
         GameResultService service = GetService(options);
 
-        await SeedCompanyGameAsync(options, Play2DayCompanyId, gunId: 1, score: 9000, Team.Red);
-        await SeedCompanyGameAsync(options, OtherCompanyId, gunId: 2, score: 500, Team.Red);
+        await SeedCompanyGameAsync(options, Play2DayCompanyId, gunId: 1, score: 9000, Team.Red, withOpponent: true);
+        await SeedCompanyGameAsync(options, OtherCompanyId, gunId: 2, score: 500, Team.Red, withOpponent: true);
 
         Result<IReadOnlyList<HallOfFameTeamTotalDTO>> result =
             await service.GetTopTeamTotalsAsync(HallOfFamePeriod.AllTime, null, OtherCompanyId);
 
         Assert.IsTrue(result.Success, result.Error);
-        Assert.AreEqual(1, result.Data!.Count);
+        Assert.AreEqual(2, result.Data!.Count);
         Assert.AreEqual(500, result.Data[0].TotalScore);
         Assert.AreEqual(1, result.Data[0].GameCount);
     }
@@ -384,8 +392,8 @@ public class GameResultServiceTests
         GameResultService service = GetService(options);
         Guid clientId = Guid.NewGuid();
 
-        // Local-midnight boundary, expressed in UTC the same way the service resolves it.
-        DateTime todayStartUtc = HallOfFamePeriod.Today.ToUtcLowerBound(DateTime.Now)!.Value;
+        // The venue's midnight, resolved the way the service does it.
+        DateTime todayStartUtc = HallOfFamePeriod.Today.ToUtcLowerBound(DateTime.UtcNow)!.Value;
 
         await SeedGameAsync(options, clientId, todayStartUtc.AddMinutes(-1), (1, 9999, 99, Team.Red));
         await SeedGameAsync(options, clientId, todayStartUtc.AddMinutes(1), (2, 100, 10, Team.Green));
@@ -436,13 +444,59 @@ public class GameResultServiceTests
         GameResultService service = GetService(options);
         Guid clientId = Guid.NewGuid();
 
-        await SeedGameAsync(options, clientId, DateTime.UtcNow, (1, 100, 10, Team.Red), (2, 999, 10, null));
+        await SeedGameAsync(options, clientId, DateTime.UtcNow, (1, 100, 10, Team.Red), (2, 999, 10, null), (3, 40, 10, Team.Green));
 
         Result<IReadOnlyList<HallOfFameTeamTotalDTO>> result =
             await service.GetTopTeamTotalsAsync(HallOfFamePeriod.AllTime, null, null);
 
         Assert.IsTrue(result.Success, result.Error);
-        Assert.AreEqual(1, result.Data!.Count);
-        Assert.AreEqual(100, result.Data[0].TotalScore);
+        Assert.AreEqual(2, result.Data!.Count);
+        Assert.AreEqual(100, result.Data.Single(x => x.Team == Team.Red).TotalScore);
+    }
+
+    [TestMethod]
+    public async Task GameResultService_GetTopTeamTotals_LeavesOutSoloGames()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        GameResultService service = GetService(options);
+        Guid clientId = Guid.NewGuid();
+
+        await SeedGameAsync(options, clientId, DateTime.UtcNow, (1, 100, 10, Team.Red), (2, 50, 10, Team.Green));
+        await SeedGameAsync(options, clientId, DateTime.UtcNow, (1, 5000, 10, Team.Red), (2, 4000, 10, Team.Red));
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            GameResult solo = await ctx.GameResults.SingleAsync(x => x.PlayerScores.Any(p => p.Score == 5000));
+            solo.GameMode = GameMode.StandardSolo;
+            await ctx.SaveChangesAsync();
+        }
+
+        Result<IReadOnlyList<HallOfFameTeamTotalDTO>> result =
+            await service.GetTopTeamTotalsAsync(HallOfFamePeriod.AllTime, null, null);
+
+        Assert.IsTrue(result.Success, result.Error);
+        HallOfFameTeamTotalDTO red = result.Data!.Single(x => x.Team == Team.Red);
+        Assert.AreEqual(100, red.TotalScore);
+        Assert.AreEqual(1, red.GameCount);
+    }
+
+    [TestMethod]
+    public async Task GameResultService_GetTopTeamTotals_LeavesOutGamesWithOnlyOneTeam()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        GameResultService service = GetService(options);
+        Guid clientId = Guid.NewGuid();
+
+        // Saved without a mode, everyone on Red: an older solo game.
+        await SeedGameAsync(options, clientId, DateTime.UtcNow, (1, 5000, 10, Team.Red), (2, 4000, 10, Team.Red));
+        await SeedGameAsync(options, clientId, DateTime.UtcNow, (1, 100, 10, Team.Red), (2, 50, 10, Team.Green));
+
+        Result<IReadOnlyList<HallOfFameTeamTotalDTO>> result =
+            await service.GetTopTeamTotalsAsync(HallOfFamePeriod.AllTime, null, null);
+
+        Assert.IsTrue(result.Success, result.Error);
+        HallOfFameTeamTotalDTO red = result.Data!.Single(x => x.Team == Team.Red);
+        Assert.AreEqual(100, red.TotalScore);
+        Assert.AreEqual(1, red.GameCount);
     }
 }

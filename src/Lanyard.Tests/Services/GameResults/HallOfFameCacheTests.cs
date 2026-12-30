@@ -27,13 +27,16 @@ public class HallOfFameCacheTests
     private const int CompanyA = ApplicationDbContext.SeedPlay2DayCompanyId;
     private const int CompanyB = 2;
 
-    private sealed class Harness(GameResultService service, Mock<ISystemDbContextFactory> systemFactory, HallOfFameCache cache)
+    // The boards and the team totals are loaded (and cached) apart; a widget shows both.
+    private const int LoadsPerWidget = 2;
+
+    private sealed class Harness(GameResultService service, Mock<IDbContextFactory<ApplicationDbContext>> factory, Mock<ISystemDbContextFactory> systemFactory, HallOfFameCache cache)
     {
         public GameResultService Service { get; } = service;
         public HallOfFameCache Cache { get; } = cache;
 
-        // Every snapshot load opens exactly one system context, so this counts real loads.
-        public int Loads => systemFactory.Invocations.Count(x => x.Method.Name == nameof(ISystemDbContextFactory.CreateDbContextAsync));
+        // Every load opens exactly one context, whichever factory it uses.
+        public int Loads => factory.Invocations.Count + systemFactory.Invocations.Count;
     }
 
     private static DbContextOptions<ApplicationDbContext> GetInMemoryOptions()
@@ -79,7 +82,7 @@ public class HallOfFameCacheTests
 
         GameResultService service = new(factory.Object, systemFactory.Object, cache, clock ?? TimeProvider.System, NullLogger<GameResultService>.Instance, tenant);
 
-        return new Harness(service, systemFactory, cache);
+        return new Harness(service, factory, systemFactory, cache);
     }
 
     private static async Task<Guid> SeedClientAsync(DbContextOptions<ApplicationDbContext> options, int companyId)
@@ -132,33 +135,10 @@ public class HallOfFameCacheTests
         Result<HallOfFameSnapshotDTO> first = await harness.Service.GetHallOfFameAsync(HallOfFamePeriod.AllTime, 3, null, CompanyA);
         Result<HallOfFameSnapshotDTO> second = await harness.Service.GetHallOfFameAsync(HallOfFamePeriod.AllTime, 3, null, CompanyA);
 
-        Assert.IsTrue(first.Success, first.Error);
-        Assert.IsTrue(second.Success, second.Error);
-        Assert.AreEqual(1, harness.Loads, "The second read should come from the cache.");
+        Assert.IsTrue(first.IsSuccess, first.Error);
+        Assert.IsTrue(second.IsSuccess, second.Error);
+        Assert.AreEqual(LoadsPerWidget, harness.Loads, "The second read should come from the cache.");
         Assert.AreEqual(900, second.Data!.TopScores[0].Score);
-    }
-
-    [TestMethod]
-    public async Task HallOfFame_Snapshot_MatchesTheIndividualQueries()
-    {
-        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
-        Harness harness = GetHarness(options);
-        Guid clientId = Guid.NewGuid();
-
-        await SeedGameAsync(options, CompanyA, clientId, DateTime.UtcNow, 1, 500, 90, Team.Red);
-        await SeedGameAsync(options, CompanyA, clientId, DateTime.UtcNow, 2, 1500, 20, Team.Green);
-        await SeedGameAsync(options, CompanyA, clientId, DateTime.UtcNow, 3, 1000, 55, Team.Red);
-        await SeedGameAsync(options, CompanyA, clientId, DateTime.UtcNow, 4, 700, 55, Team.Green);
-
-        HallOfFameSnapshotDTO snapshot = (await harness.Service.GetHallOfFameAsync(HallOfFamePeriod.AllTime, 3, null, CompanyA)).Data!;
-
-        IReadOnlyList<HallOfFameEntryDTO> scores = (await harness.Service.GetTopScoresAsync(HallOfFamePeriod.AllTime, 3, null, CompanyA)).Data!;
-        IReadOnlyList<HallOfFameEntryDTO> accuracy = (await harness.Service.GetTopAccuracyAsync(HallOfFamePeriod.AllTime, 3, null, CompanyA)).Data!;
-        IReadOnlyList<HallOfFameTeamTotalDTO> teams = (await harness.Service.GetTopTeamTotalsAsync(HallOfFamePeriod.AllTime, null, CompanyA)).Data!;
-
-        CollectionAssert.AreEqual(scores.Select(x => x.GunId).ToList(), snapshot.TopScores.Select(x => x.GunId).ToList());
-        CollectionAssert.AreEqual(accuracy.Select(x => x.GunId).ToList(), snapshot.TopAccuracy.Select(x => x.GunId).ToList());
-        CollectionAssert.AreEqual(teams.Select(x => (x.Team, x.TotalScore, x.GameCount)).ToList(), snapshot.TeamTotals.Select(x => (x.Team, x.TotalScore, x.GameCount)).ToList());
     }
 
     [TestMethod]
@@ -181,9 +161,9 @@ public class HallOfFameCacheTests
             scoreSeenFromHandler = harness.Service.GetHallOfFameAsync(HallOfFamePeriod.AllTime, 3, null, CompanyB).Result.Data!.TopScores.FirstOrDefault()?.Score;
         };
 
-        Result<bool> recorded = await harness.Service.RecordCompletedGameAsync(clientId, BuildFinishedGame(gunId: 7, score: 4321));
+        Result<Guid?> recorded = await harness.Service.RecordCompletedGameAsync(clientId, BuildFinishedGame(gunId: 7, score: 4321));
 
-        Assert.IsTrue(recorded.Success, recorded.Error);
+        Assert.IsTrue(recorded.IsSuccess, recorded.Error);
         CollectionAssert.AreEqual(new List<int> { CompanyB }, changed);
         Assert.AreEqual(4321, scoreSeenFromHandler, "The handler's reload should see the new game, not the cached empty board.");
 
@@ -215,18 +195,18 @@ public class HallOfFameCacheTests
 
         await harness.Service.GetHallOfFameAsync(HallOfFamePeriod.AllTime, 3, null, CompanyA);
         await harness.Service.GetHallOfFameAsync(HallOfFamePeriod.AllTime, 3, null, CompanyB);
-        Assert.AreEqual(2, harness.Loads);
+        Assert.AreEqual(2 * LoadsPerWidget, harness.Loads);
 
         harness.Cache.Invalidate(CompanyA);
 
         await harness.Service.GetHallOfFameAsync(HallOfFamePeriod.AllTime, 3, null, CompanyA);
         await harness.Service.GetHallOfFameAsync(HallOfFamePeriod.AllTime, 3, null, CompanyB);
 
-        Assert.AreEqual(3, harness.Loads, "Only company A should have been reloaded.");
+        Assert.AreEqual(3 * LoadsPerWidget, harness.Loads, "Only company A should have been reloaded.");
     }
 
     [TestMethod]
-    public async Task HallOfFame_DifferentClientPeriodOrSize_AreCachedSeparately()
+    public async Task HallOfFame_DifferentClientsAndPeriods_AreCachedSeparately()
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
         Harness harness = GetHarness(options);
@@ -235,9 +215,46 @@ public class HallOfFameCacheTests
         await harness.Service.GetHallOfFameAsync(HallOfFamePeriod.AllTime, 3, null, CompanyA);
         await harness.Service.GetHallOfFameAsync(HallOfFamePeriod.AllTime, 3, clientId, CompanyA);
         await harness.Service.GetHallOfFameAsync(HallOfFamePeriod.ThisMonth, 3, null, CompanyA);
-        await harness.Service.GetHallOfFameAsync(HallOfFamePeriod.AllTime, 5, null, CompanyA);
 
-        Assert.AreEqual(4, harness.Loads);
+        Assert.AreEqual(3 * LoadsPerWidget, harness.Loads);
+    }
+
+    // The Hall of Fame widget shows 3, the Arena screen 8 and an agent up to 20.
+    [TestMethod]
+    public async Task HallOfFame_EveryScreenOfAKiosk_SharesOneLoad_WhateverItShows()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        Harness harness = GetHarness(options);
+        Guid clientId = Guid.NewGuid();
+
+        for (int gun = 1; gun <= 10; gun++)
+        {
+            await SeedGameAsync(options, CompanyA, clientId, DateTime.UtcNow, gun, gun * 100, gun, Team.Red);
+        }
+
+        Assert.HasCount(3, (await harness.Service.GetHallOfFameAsync(HallOfFamePeriod.AllTime, 3, clientId, CompanyA)).Data!.TopScores);
+        Assert.HasCount(8, (await harness.Service.GetTopScoresAsync(HallOfFamePeriod.AllTime, 8, clientId, CompanyA)).Data!);
+        Assert.HasCount(8, (await harness.Service.GetTopAccuracyAsync(HallOfFamePeriod.AllTime, 8, clientId, CompanyA)).Data!);
+        Assert.HasCount(10, (await harness.Service.GetTopScoresAsync(HallOfFamePeriod.AllTime, 20, clientId, CompanyA)).Data!);
+        await harness.Service.GetTopTeamTotalsAsync(HallOfFamePeriod.AllTime, clientId, CompanyA);
+
+        Assert.AreEqual(LoadsPerWidget, harness.Loads);
+    }
+
+    // Team totals are the slowest of the queries, and the Arena screen never shows them.
+    [TestMethod]
+    public async Task HallOfFame_ArenaScreensBoards_ShareOneLoad_AndNeverLoadTeamTotals()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        Harness harness = GetHarness(options);
+        Guid clientId = Guid.NewGuid();
+
+        await harness.Service.GetTopScoresAsync(HallOfFamePeriod.ThisMonth, 8, clientId, CompanyA);
+        await harness.Service.GetTopAccuracyAsync(HallOfFamePeriod.ThisMonth, 8, clientId, CompanyA);
+        Assert.AreEqual(1, harness.Loads);
+
+        await harness.Service.GetTopTeamTotalsAsync(HallOfFamePeriod.ThisMonth, clientId, CompanyA);
+        Assert.AreEqual(2, harness.Loads, "Asking for the totals is what loads them.");
     }
 
     [TestMethod]
@@ -256,7 +273,7 @@ public class HallOfFameCacheTests
         Harness companyAUser = GetHarness(options, sharedCache, signedInCompanyId: CompanyA);
         Result<HallOfFameSnapshotDTO> crossTenant = await companyAUser.Service.GetHallOfFameAsync(HallOfFamePeriod.AllTime, 3, null, CompanyB);
 
-        Assert.IsTrue(crossTenant.Success, crossTenant.Error);
+        Assert.IsTrue(crossTenant.IsSuccess, crossTenant.Error);
         Assert.AreEqual(0, crossTenant.Data!.TopScores.Count);
         Assert.AreEqual(0, crossTenant.Data.TeamTotals.Count);
         Assert.AreEqual(0, companyAUser.Loads, "A mismatched company must not touch the cache or the database.");
@@ -279,7 +296,7 @@ public class HallOfFameCacheTests
         Result<HallOfFameSnapshotDTO> kioskView = await kiosk.Service.GetHallOfFameAsync(HallOfFamePeriod.AllTime, 3, null, CompanyA);
         Result<HallOfFameSnapshotDTO> editorView = await editor.Service.GetHallOfFameAsync(HallOfFamePeriod.AllTime, 3, null, null);
 
-        Assert.AreEqual(1, kiosk.Loads);
+        Assert.AreEqual(LoadsPerWidget, kiosk.Loads);
         Assert.AreEqual(0, editor.Loads, "The editor's read should hit the kiosk's entry.");
         Assert.AreEqual(kioskView.Data!.TopScores[0].Score, editorView.Data!.TopScores[0].Score);
     }
@@ -294,7 +311,7 @@ public class HallOfFameCacheTests
 
         Result<HallOfFameSnapshotDTO> result = await harness.Service.GetHallOfFameAsync(HallOfFamePeriod.AllTime, 3, null, CompanyA);
 
-        Assert.IsTrue(result.Success, result.Error);
+        Assert.IsTrue(result.IsSuccess, result.Error);
         Assert.AreEqual(0, result.Data!.TopScores.Count);
         Assert.AreEqual(0, harness.Loads);
     }
@@ -311,26 +328,41 @@ public class HallOfFameCacheTests
         await harness.Service.GetHallOfFameAsync(HallOfFamePeriod.AllTime, 3, null, null);
 
         Assert.AreEqual(2, first.Data!.TopScores.Count);
-        Assert.AreEqual(2, harness.Loads);
+        Assert.AreEqual(2 * LoadsPerWidget, harness.Loads);
     }
 
     [TestMethod]
     public async Task HallOfFame_TodayRollsOverAtMidnightWithoutAGameBeingRecorded()
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
-        DateTime localNoonUtc = DateTime.SpecifyKind(DateTime.Today.AddHours(12), DateTimeKind.Local).ToUniversalTime();
-        TestClock clock = new(localNoonUtc);
+        // A minute before midnight in July, which is 23:00 UTC. The live server's own clock is on UTC.
+        DateTime lateUtc = new(2026, 7, 14, 22, 59, 0, DateTimeKind.Utc);
+        TestClock clock = new(lateUtc);
         Harness harness = GetHarness(options, clock: clock);
 
-        await SeedGameAsync(options, CompanyA, Guid.NewGuid(), localNoonUtc.AddHours(-1), 1, 800, 40, Team.Red);
+        await SeedGameAsync(options, CompanyA, Guid.NewGuid(), lateUtc.AddHours(-1), 1, 800, 40, Team.Red);
 
         Result<HallOfFameSnapshotDTO> today = await harness.Service.GetHallOfFameAsync(HallOfFamePeriod.Today, 3, null, CompanyA);
         Assert.AreEqual(1, today.Data!.TopScores.Count);
 
-        clock.Advance(TimeSpan.FromDays(1));
+        clock.Advance(TimeSpan.FromMinutes(1));
 
         Result<HallOfFameSnapshotDTO> tomorrow = await harness.Service.GetHallOfFameAsync(HallOfFamePeriod.Today, 3, null, CompanyA);
         Assert.AreEqual(0, tomorrow.Data!.TopScores.Count, "Yesterday's cached board must not be served as today's.");
+    }
+
+    // The game is saved by then: one broken screen mustn't make it look unsaved, or hold up the others.
+    [TestMethod]
+    public void HallOfFameCache_AScreenThatFails_DoesNotStopTheRest()
+    {
+        HallOfFameCache cache = NewCache();
+        List<int> told = [];
+        cache.Changed += _ => throw new ObjectDisposedException("a closed page");
+        cache.Changed += told.Add;
+
+        cache.Invalidate(CompanyA);
+
+        CollectionAssert.AreEqual(new[] { CompanyA }, told);
     }
 
     [TestMethod]
@@ -347,9 +379,9 @@ public class HallOfFameCacheTests
                 : Task.FromResult(new HallOfFameSnapshotDTO());
         }
 
-        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => cache.GetOrLoadAsync(CompanyA, null, null, 3, Load));
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => cache.GetOrLoadAsync(CompanyA, null, null, Load));
 
-        HallOfFameSnapshotDTO result = await cache.GetOrLoadAsync(CompanyA, null, null, 3, Load);
+        HallOfFameSnapshotDTO result = await cache.GetOrLoadAsync(CompanyA, null, null, Load);
 
         Assert.IsNotNull(result);
         Assert.AreEqual(2, calls, "The retry should run a fresh load.");
@@ -370,7 +402,7 @@ public class HallOfFameCacheTests
 
         // Ten widgets reloading together after a game ends.
         Task<HallOfFameSnapshotDTO>[] readers = Enumerable.Range(0, 10)
-            .Select(_ => Task.Run(() => cache.GetOrLoadAsync(CompanyA, null, null, 3, Load)))
+            .Select(_ => Task.Run(() => cache.GetOrLoadAsync(CompanyA, null, null, Load)))
             .ToArray();
 
         await Task.Delay(50);
@@ -395,14 +427,14 @@ public class HallOfFameCacheTests
         }
 
         // A load that read the database before the game was saved...
-        Task<HallOfFameSnapshotDTO> inFlight = cache.GetOrLoadAsync(CompanyA, null, null, 3, Load);
+        Task<HallOfFameSnapshotDTO> inFlight = cache.GetOrLoadAsync(CompanyA, null, null, Load);
 
         // ...then the game is recorded while it's still running.
         cache.Invalidate(CompanyA);
         stale.SetResult(new HallOfFameSnapshotDTO());
         await inFlight;
 
-        await cache.GetOrLoadAsync(CompanyA, null, null, 3, Load);
+        await cache.GetOrLoadAsync(CompanyA, null, null, Load);
 
         Assert.AreEqual(2, calls, "The pre-invalidation result must not be served afterwards.");
     }

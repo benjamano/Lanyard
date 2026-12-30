@@ -1,0 +1,125 @@
+@using System.Globalization
+@using Lanyard.Application.Services.Parties
+@using Lanyard.Infrastructure.DTO.Parties
+
+@inject IPartyTemplateService _partyTemplateService
+
+@* The three printouts as cards, each a small drawing of what comes out of the printer. Edit opens one
+   on its own. The drawing is SVG so everything is placed with attributes, not styles. *@
+<div class="poc">
+    @foreach (Printout printout in Printouts)
+    {
+        <section class="poc-card">
+            @if (_errors.GetValueOrDefault(printout.Document) is string error)
+            {
+                <h2>@printout.Name</h2>
+                <LyAlert Tone="LyTone.Danger">@error</LyAlert>
+                <LyButton Size="LySize.Small" OnClick="@(() => LoadAsync(printout))">Try again</LyButton>
+            }
+            else if (_templates.GetValueOrDefault(printout.Document) is not PartyDocumentTemplate template)
+            {
+                <LySkeleton Shape="LySkeletonShape.Lines" Count="5" />
+            }
+            else
+            {
+                (decimal width, decimal height) = Size(template);
+                string middle = Mm(width / 2);
+
+                <div class="poc-paper">
+                    <svg viewBox="0 0 @Mm(width) @Mm(height)" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+                        <rect x="0" y="0" width="@Mm(width)" height="@Mm(height)" class="poc-sheet" />
+                        @if (template.ArtworkFileId is Guid artwork)
+                        {
+                            <image href="@($"/api/files/download/{artwork}")" x="0" y="0" width="@Mm(width)" height="@Mm(height)" preserveAspectRatio="xMidYMid meet" />
+                        }
+                        else
+                        {
+                            <g>
+                                <text x="@middle" y="@Mm(height * 0.42m)" font-size="9" text-anchor="middle" class="poc-small">@printout.Above</text>
+                                <text x="@middle" y="@Mm(height * 0.42m + 18)" font-size="18" text-anchor="middle" class="poc-big">@printout.Large</text>
+                                <text x="@middle" y="@Mm(height * 0.42m + 33)" font-size="9" text-anchor="middle" class="poc-small">@printout.Below</text>
+                            </g>
+                        }
+                    </svg>
+                </div>
+                <h2>@printout.Name</h2>
+                <p>@Paper(printout, template)</p>
+                <p>@(template.ArtworkFileId is null ? "Standard design" : "Your artwork")</p>
+                <div class="poc-actions">
+                    <LyButton Href="@($"/manage/parties/printouts?edit={printout.Key}")" AriaLabel="@($"Edit {printout.Name}")">Edit</LyButton>
+                    <LyButton Variant="LyVariant.Ghost" Href="@($"/api/parties/printouts/{printout.Key}/preview")" target="_blank" AriaLabel="@($"Preview {printout.Name}")">Preview</LyButton>
+                </div>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    /// <summary>One printout. Key is its name in the address and in the preview's.</summary>
+    public record Printout(PartyArtworkDocument Document, string Key, string Name, string Above, string Large, string Below);
+
+    public static readonly IReadOnlyList<Printout> Printouts =
+    [
+        new(PartyArtworkDocument.ReservedCard, "reserved-card", "Reserved table card", "Reserved for", "NOAH", "12:00, Party room 1"),
+        new(PartyArtworkDocument.Voucher, "voucher", "Free return voucher", "Presented to", "Noah", "Free return visit"),
+        new(PartyArtworkDocument.FeedbackForm, "feedback-form", "Feedback form", "Tell us", "Your party", "Noah, hosted by Tom")
+    ];
+
+    [Parameter, EditorRequired] public LocationScope Scope { get; set; } = default!;
+    [Parameter, EditorRequired] public int CompanyId { get; set; }
+
+    private readonly Dictionary<PartyArtworkDocument, PartyDocumentTemplate> _templates = [];
+    private readonly Dictionary<PartyArtworkDocument, string> _errors = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        foreach (Printout printout in Printouts)
+        {
+            await LoadAsync(printout);
+        }
+    }
+
+    private async Task LoadAsync(Printout printout)
+    {
+        Result<PartyDocumentTemplate> result = await _partyTemplateService.GetTemplateAsync(Scope, CompanyId, printout.Document);
+
+        _errors.Remove(printout.Document);
+
+        if (result.Data is not null)
+        {
+            _templates[printout.Document] = result.Data;
+        }
+        else
+        {
+            _errors[printout.Document] = result.Error ?? "Couldn't load this printout.";
+        }
+
+        StateHasChanged();
+    }
+
+    private static string Mm(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    // The size on the template is its artwork's; without any, the standard design has its own.
+    private (decimal Width, decimal Height) Size(PartyDocumentTemplate template)
+    {
+        PartyDocumentTemplate sized = template.ArtworkFileId is null ? PartyTemplateFields.Default(template.Document, CompanyId) : template;
+
+        return (sized.WidthMm, sized.HeightMm);
+    }
+
+    private string Paper(Printout printout, PartyDocumentTemplate template)
+    {
+        string paper = Size(template) switch
+        {
+            (148, 210) => "A5 portrait",
+            (210, 148) => "A5 landscape",
+            (210, 297) => "A4 portrait",
+            (297, 210) => "A4 landscape",
+            (decimal width, decimal height) => $"{Mm(width)} × {Mm(height)} mm"
+        };
+
+        return printout.Document == PartyArtworkDocument.Voucher
+            ? $"{paper}, valid {template.VoucherValidityMonths} {(template.VoucherValidityMonths == 1 ? "month" : "months")}"
+            : paper;
+    }
+}

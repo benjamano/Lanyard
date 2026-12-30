@@ -10,6 +10,13 @@ namespace Lanyard.Application.Services.VideoStreaming;
 public interface IVideoPublisherHandle
 {
     Guid ClientId { get; }
+
+    /// <summary>
+    /// The page's browser has been away too long to be coming back, as when its kiosk loses power.
+    /// Calls to it hang for a minute before they fail, and the page is kept for longer than that.
+    /// </summary>
+    bool HasGone => false;
+
     Task StartSessionAsync(Guid sessionId, string deviceName, bool enableAudio, int idealWidth, int idealHeight);
     Task ReceiveAnswerAsync(Guid sessionId, string sdpAnswer);
     Task ReceiveIceCandidateAsync(Guid sessionId, string candidateJson);
@@ -25,6 +32,12 @@ public interface IVideoViewerHandle
     Task ReceiveOfferAsync(Guid sessionId, string sdpOffer);
     Task ReceiveIceCandidateAsync(Guid sessionId, string candidateJson);
     Task SessionEndedAsync(Guid sessionId, string? error);
+
+    /// <summary>
+    /// What the camera's first real frame was, in the publisher page's words ("first frame 1920x1080…").
+    /// Can come before the call that created the session returns.
+    /// </summary>
+    Task FirstFrameAsync(Guid sessionId, string detail) => Task.CompletedTask;
 }
 
 /// <summary>
@@ -39,12 +52,22 @@ public interface IVideoStreamSignalingService
     Task PublisherSendOfferAsync(Guid sessionId, string sdpOffer);
     Task PublisherSendIceCandidateAsync(Guid sessionId, string candidateJson);
     Task PublisherReportSessionErrorAsync(Guid sessionId, string error);
+    void PublisherReportFirstFrame(Guid sessionId, string detail);
     int GetActiveSessionCount(Guid clientId);
 
     // Viewer circuit
     Task<Result<Guid>> CreateSessionAsync(Guid sourceClientId, Guid viewingClientId, string? viewerToken,
         string deviceName, bool enableAudio, int idealWidth, int idealHeight, IVideoViewerHandle viewer,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Opens a preview session for a staff member watching a capture source (Clients page
+    /// "Live camera"). There is no viewer token: call this only from a circuit that has already
+    /// passed the Admin route check and confirmed the source client belongs to the caller's
+    /// company. Blazor Server exposes no client-callable endpoint for it.
+    /// </summary>
+    Task<Result<Guid>> CreateStaffSessionAsync(Guid sourceClientId, string deviceName, bool enableAudio,
+        int idealWidth, int idealHeight, IVideoViewerHandle viewer, CancellationToken cancellationToken);
     Task ViewerSendAnswerAsync(Guid sessionId, string sdpAnswer);
     Task ViewerSendIceCandidateAsync(Guid sessionId, string candidateJson);
     Task EndSessionAsync(Guid sessionId);

@@ -1,0 +1,76 @@
+/* Takes its colour from the classic header around it: white on the brand colour. */
+.preview-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 6px 0 0;
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.preview-switch-short {
+    display: none;
+}
+
+.preview-switch input {
+    appearance: none;
+    position: relative;
+    flex: none;
+    width: 34px;
+    height: 20px;
+    margin: 0;
+    border: 1.5px solid currentColor;
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    transition: background-color 120ms ease;
+}
+
+.preview-switch input::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 3px;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: currentColor;
+    transform: translateY(-50%);
+    transition: left 120ms ease;
+}
+
+/* On is how it is seen, since it is only in the classic header, which is the brand colour: a filled
+   track in the text colour with the knob in the brand colour, so the switch reads as on there. */
+.preview-switch input:checked {
+    border-color: currentColor;
+    background: currentColor;
+}
+
+.preview-switch input:checked::after {
+    left: 17px;
+    background: var(--colorBrandBackground);
+}
+
+.preview-switch input:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+@media (max-width: 767.98px) {
+    .preview-switch {
+        gap: 5px;
+        margin-right: 2px;
+        font-size: 11px;
+    }
+
+    .preview-switch-long {
+        display: none;
+    }
+
+    .preview-switch-short {
+        display: inline;
+    }
+}

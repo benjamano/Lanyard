@@ -8,7 +8,7 @@
    wider than a phone. */
 .feedback-panel {
     position: fixed;
-    top: 52px;
+    top: calc(52px + var(--lanyard-safe-top, 0px)); /* the iPhone app's header is taller by the status bar */
     right: 12px;
     z-index: 1001;
     display: flex;
@@ -53,10 +53,6 @@
     .feedback-thumbs ::deep .feedback-thumb {
         flex: 1 1 0;
     }
-
-::deep .feedback-hint {
-    color: var(--colorNeutralForeground3);
-}
 
 .feedback-actions {
     display: flex;

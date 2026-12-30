@@ -5,8 +5,28 @@ namespace Lanyard.Application.Services.Projection.Bindings;
 /// <summary>
 /// Who a binding is resolved for. CompanyId is the program's company, which the runner has already
 /// checked matches the kiosk's; LocationId is the kiosk's location, null when none is assigned.
+/// PartyRoom is the kiosk's party room (Client.PartyRoom), read when the program starts; null =
+/// the whole location.
 /// </summary>
-public sealed record ProjectionBindingContext(int CompanyId, int? LocationId, Guid ClientId, DateTime NowUtc);
+/// <param name="Purpose">On a screen, or spoken aloud: names have a separate switch for each.</param>
+/// <param name="GameClientId">
+/// The kiosk whose laser game the game.* live parts describe, when that isn't the kiosk itself
+/// (an automation rule's trigger kiosk, for an announcement on the arena speakers).
+/// </param>
+public sealed record ProjectionBindingContext(
+    int CompanyId,
+    int? LocationId,
+    Guid ClientId,
+    DateTime NowUtc,
+    string? PartyRoom = null,
+    BindingPurpose Purpose = BindingPurpose.Screen,
+    Guid? GameClientId = null);
+
+public enum BindingPurpose
+{
+    Screen,
+    Speech
+}
 
 /// <summary>
 /// One live data source a projection parameter can be bound to. Sources are singletons and run

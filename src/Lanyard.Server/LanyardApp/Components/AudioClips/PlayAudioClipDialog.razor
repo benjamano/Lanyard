@@ -7,17 +7,14 @@
     <TitleTemplate>
         <FluentStack VerticalAlignment="VerticalAlignment.Center">
             <FluentIcon Margin="@Margin.End2" Value="@(new Icons.Regular.Size24.Play())" />
-            <FluentText As="@TextTag.H3">Play "@Clip.Name"</FluentText>
+            <FluentText As="@TextTag.H3">Play “@Clip.Name”</FluentText>
         </FluentStack>
     </TitleTemplate>
     <ChildContent>
         <div class="play-dialog">
             @if (outcomes is null)
             {
-                <FluentText Class="play-hint">
-                    @AddEditAudioClipDialog.FormatDuration(Clip.DurationSeconds) long. The music dips while it plays and comes back afterwards.
-                    A clip already playing on a kiosk is cut off.
-                </FluentText>
+                <FluentText Class="play-hint">A clip already playing on a kiosk is cut off.</FluentText>
 
                 @if (Groups.Count == 0)
                 {
@@ -79,25 +76,19 @@
             {
                 <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@errorMessage</FluentMessageBar>
             }
-
-            <div class="play-actions">
-                @if (outcomes is null)
-                {
-                    <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Play())"
-                                  OnClick="@PlayAsync" Disabled="@(isPlaying || selected.Count == 0)">
-                        @(isPlaying ? "Sending..." : selected.Count <= 1 ? "Play now" : $"Play on {selected.Count} kiosks")
-                    </FluentButton>
-                    <FluentButton Appearance="ButtonAppearance.Default" OnClick="@CancelAsync" Disabled="@isPlaying">
-                        Cancel
-                    </FluentButton>
-                }
-                else
-                {
-                    <FluentButton Appearance="ButtonAppearance.Primary" OnClick="@CloseAsync">Done</FluentButton>
-                }
-            </div>
         </div>
     </ChildContent>
+    <ActionTemplate>
+        @if (outcomes is null)
+        {
+            <FluentButton Appearance="ButtonAppearance.Primary" OnClick="@PlayAsync" Disabled="@isPlaying">@(isPlaying ? "Sending..." : "Play")</FluentButton>
+            <FluentButton OnClick="@CancelAsync" Disabled="@isPlaying">Cancel</FluentButton>
+        }
+        else
+        {
+            <FluentButton OnClick="@CloseAsync">Close</FluentButton>
+        }
+    </ActionTemplate>
 </FluentDialogBody>
 
 @code {
@@ -163,7 +154,12 @@
 
     private async Task PlayAsync()
     {
-        errorMessage = null;
+        errorMessage = selected.Count == 0 ? "Choose at least one kiosk." : null;
+
+        if (errorMessage is not null)
+        {
+            return;
+        }
 
         Result<string> userResult = await _securityService.GetCurrentUserIdAsync();
         if (!userResult.IsSuccess || userResult.Data is null)

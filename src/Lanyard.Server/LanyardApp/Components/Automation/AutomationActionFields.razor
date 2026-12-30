@@ -1,0 +1,309 @@
+@using Lanyard.App.Components.Manager
+@using Lanyard.App.Components.ProjectionPrograms
+@using Lanyard.Infrastructure.DTO.Dmx
+@using Lanyard.Shared.Enum
+@using Lanyard.Shared.Kiosk
+@using Lanyard.Shared.Projection.Shows
+
+@* One action's fields: its type, its kiosk, then whatever that type needs. One column on a phone, two
+   where there's room. Shared by the rule page and the classic rule window. *@
+<div class="action-fields">
+    <div>
+        <FluentSelect TOption="string"
+            TValue="string"
+            Label="Action"
+            Value="@Row.ActionType"
+            ValueChanged="@((string? type) => OnTypeChange.InvokeAsync(type))"
+            Width="100%">
+            <FluentOption Value="@AutomationActionTypes.MusicControl">Music control</FluentOption>
+            <FluentOption Value="@AutomationActionTypes.StartProjectionProgram">Start show</FluentOption>
+            <FluentOption Value="@AutomationActionTypes.StopProjectionProgram">Stop show</FluentOption>
+            <FluentOption Value="@AutomationActionTypes.DmxSceneControl">DMX scene control</FluentOption>
+            <FluentOption Value="@AutomationActionTypes.ProjectionProgramControl">Show control</FluentOption>
+            @if (Options.AudioClipsEnabled || Row.ActionType == AutomationActionTypes.PlayAudioClip)
+            {
+                <FluentOption Value="@AutomationActionTypes.PlayAudioClip">Play audio clip</FluentOption>
+            }
+        </FluentSelect>
+    </div>
+    <div>
+        <FluentSelect TOption="ClientConnectedDTO"
+            TValue="string"
+            Label="Kiosk"
+            Message="@(Checked ? Row.KioskError : null)"
+            MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+            MessageState="MessageState.Error"
+            Items="@Options.Clients"
+            OptionText="@(c => c?.Name ?? string.Empty)"
+            OptionValue="@(c => c?.Id.ToString())"
+            Value="@Row.TargetClientIdString"
+            ValueChanged="@((string? id) => OnKioskChange.InvokeAsync(id))"
+            Width="100%" />
+    </div>
+    @if (Row.ActionType == AutomationActionTypes.StopProjectionProgram)
+    {
+        @* No show picker: stopping targets whatever is on the display. *@
+        @ScreenPicker
+    }
+    else if (Row.ActionType == AutomationActionTypes.StartProjectionProgram)
+    {
+        <div>
+            <FluentSelect TOption="ProjectionProgram"
+                TValue="string"
+                Label="Show"
+                Message="@(Checked ? Row.ShowError : null)"
+                MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                MessageState="MessageState.Error"
+                Placeholder="Select show"
+                Items="@Options.Programs"
+                OptionText="@(p => p?.Name ?? string.Empty)"
+                OptionValue="@(p => p?.Id.ToString())"
+                Value="@Row.ProjectionProgramIdString"
+                ValueChanged="@((string? id) => SetAsync(() => Row.ProjectionProgramIdString = id ?? string.Empty))"
+                Width="100%" />
+        </div>
+        <div>
+            <FluentSelect TOption="string" TValue="string" Label="Plays"
+                Value="@Row.ShowRepeat"
+                ValueChanged="@((string? v) => SetAsync(() => Row.ShowRepeat = v ?? nameof(ShowTriggerRepeat.AsScreenIsSetUp)))"
+                Width="100%">
+                <FluentOption Value="@nameof(ShowTriggerRepeat.AsScreenIsSetUp)">As the screen is set up</FluentOption>
+                <FluentOption Value="@nameof(ShowTriggerRepeat.Once)">Once, then hand back</FluentOption>
+                <FluentOption Value="@nameof(ShowTriggerRepeat.LoopUntilStopped)">Until it's stopped</FluentOption>
+            </FluentSelect>
+        </div>
+        <div>
+            <FluentSelect TOption="string" TValue="string" Label="Priority"
+                Value="@Row.ShowPriority"
+                ValueChanged="@((string? v) => SetAsync(() => Row.ShowPriority = v ?? nameof(ShowTriggerPriority.Normal)))"
+                Width="100%">
+                <FluentOption Value="@nameof(ShowTriggerPriority.Normal)">Normal</FluentOption>
+                <FluentOption Value="@nameof(ShowTriggerPriority.High)">High: nothing cuts in</FluentOption>
+            </FluentSelect>
+        </div>
+        @ScreenPicker
+    }
+    else if (Row.ActionType == AutomationActionTypes.ProjectionProgramControl)
+    {
+        <div>
+            <FluentSelect TOption="string"
+                TValue="string"
+                Label="Operation"
+                Value="@Row.ProjectionControlOperation"
+                ValueChanged="@((string? op) => SetAsync(() => Row.ProjectionControlOperation = op ?? ProjectionProgramControlActionExecutor.Start))"
+                Width="100%">
+                <FluentOption Value="@ProjectionProgramControlActionExecutor.Start">Start</FluentOption>
+                <FluentOption Value="@ProjectionProgramControlActionExecutor.Stop">Stop</FluentOption>
+                <FluentOption Value="@ProjectionProgramControlActionExecutor.Pause">Pause</FluentOption>
+                <FluentOption Value="@ProjectionProgramControlActionExecutor.Resume">Resume</FluentOption>
+                <FluentOption Value="@ProjectionProgramControlActionExecutor.SkipToNext">Skip to next step</FluentOption>
+                <FluentOption Value="@ProjectionProgramControlActionExecutor.SkipToPrevious">Skip to previous step</FluentOption>
+            </FluentSelect>
+        </div>
+        @if (Row.ProjectionControlOperation == ProjectionProgramControlActionExecutor.Start)
+        {
+            <div>
+                <FluentSelect TOption="ProjectionProgram"
+                    TValue="string"
+                    Label="Show"
+                    Message="@(Checked ? Row.ShowError : null)"
+                    MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                    MessageState="MessageState.Error"
+                    Placeholder="Select show"
+                    Items="@Options.Programs"
+                    OptionText="@(p => p?.Name ?? string.Empty)"
+                    OptionValue="@(p => p?.Id.ToString())"
+                    Value="@Row.ProjectionProgramIdString"
+                    ValueChanged="@((string? id) => SetAsync(() => Row.ProjectionProgramIdString = id ?? string.Empty))"
+                    Width="100%" />
+            </div>
+        }
+        @ScreenPicker
+    }
+    else if (Row.ActionType == AutomationActionTypes.DmxSceneControl)
+    {
+        <div>
+            <FluentSelect TOption="string"
+                TValue="string"
+                Label="Operation"
+                Value="@Row.DmxOperation"
+                ValueChanged="@((string? op) => SetAsync(() => Row.DmxOperation = op ?? DmxSceneControlActionExecutor.StartScene))"
+                Width="100%">
+                <FluentOption Value="@DmxSceneControlActionExecutor.StartScene">Start scene</FluentOption>
+                <FluentOption Value="@DmxSceneControlActionExecutor.StopScene">Stop scene</FluentOption>
+                <FluentOption Value="@DmxSceneControlActionExecutor.StopAllScenes">Stop all scenes</FluentOption>
+            </FluentSelect>
+        </div>
+        @if (Row.DmxOperation != DmxSceneControlActionExecutor.StopAllScenes)
+        {
+            <div>
+                <FluentSelect TOption="DmxSceneDTO"
+                    TValue="string"
+                    Label="Scene"
+                    Message="@(Checked ? Row.SceneError : null)"
+                    MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                    MessageState="MessageState.Error"
+                    Placeholder="Select scene"
+                    Items="@Row.Scenes"
+                    OptionText="@(s => s?.Name ?? string.Empty)"
+                    OptionValue="@(s => s?.Id.ToString())"
+                    Value="@Row.SceneIdString"
+                    ValueChanged="@((string? id) => SetAsync(() => Row.SceneIdString = id ?? string.Empty))"
+                    Width="100%" />
+            </div>
+        }
+        @if (Row.DmxOperation == DmxSceneControlActionExecutor.StartScene)
+        {
+            <div>
+                <FluentNumberInput TValue="double?"
+                    Label="Hold for (seconds)"
+                    Placeholder="Runs until stopped"
+                    Min="0"
+                    Step="0.1"
+                    Value="@Row.HoldSeconds"
+                    ValueChanged="@((double? seconds) => SetAsync(() => Row.HoldSeconds = seconds))"
+                    Width="100%" />
+            </div>
+        }
+    }
+    else if (Row.ActionType == AutomationActionTypes.PlayAudioClip)
+    {
+        @* Its own branch: the music editor below is the fallback for any type not
+           listed, so without this a clip action would show music controls. *@
+        <div class="automation-audio-clip">
+            <FluentSelect TOption="AudioClip"
+                TValue="string"
+                Label="Audio clip"
+                Message="@(Checked ? Row.ClipError : null)"
+                MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))"
+                MessageState="MessageState.Error"
+                Placeholder="Select a clip"
+                Width="100%"
+                Items="@Options.AudioClips"
+                OptionText="@(c => c?.Name ?? string.Empty)"
+                OptionValue="@(c => c?.Id.ToString())"
+                Value="@Row.AudioClipIdString"
+                ValueChanged="@((string? id) => SetAsync(() => Row.AudioClipIdString = id ?? string.Empty))" />
+            @if (Options.CanAddClips)
+            {
+                <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.Megaphone())"
+                              OnClick="@(() => OnNewAnnouncement.InvokeAsync())">
+                    New announcement…
+                </FluentButton>
+            }
+        </div>
+    }
+    else
+    {
+        <div>
+            <FluentSelect TOption="string"
+                TValue="string"
+                Label="Operation"
+                Value="@Row.Operation"
+                ValueChanged="@((string? op) => SetAsync(() => Row.Operation = op ?? "Play"))"
+                Width="100%">
+                <FluentOption Value="@("Play")">Play</FluentOption>
+                <FluentOption Value="@("Pause")">Pause</FluentOption>
+            </FluentSelect>
+        </div>
+        @if (Row.Operation == "Play")
+        {
+            <div>
+                <FluentSelect TOption="Playlist"
+                    TValue="string"
+                    Label="Playlist"
+                    Placeholder="Select playlist"
+                    Items="@Options.Playlists"
+                    OptionText="@(p => p?.Name ?? string.Empty)"
+                    OptionValue="@(p => p?.Id.ToString())"
+                    Value="@(Row.PlaylistId?.ToString() ?? string.Empty)"
+                    ValueChanged="@((string? id) => SetAsync(() => Row.PlaylistId = Guid.TryParse(id, out Guid playlistId) ? playlistId : (Guid?)null))"
+                    Width="100%" />
+            </div>
+            <div>
+                <FluentSelect TOption="string"
+                    TValue="string"
+                    Label="Shuffle"
+                    Value="@Row.Shuffle"
+                    ValueChanged="@((string? value) => SetAsync(() => Row.Shuffle = value ?? string.Empty))"
+                    Width="100%">
+                    <FluentOption TValue="string" Value="@string.Empty">Leave as it is</FluentOption>
+                    <FluentOption TValue="string" Value="@MusicControlActionExecutor.On">On</FluentOption>
+                    <FluentOption TValue="string" Value="@MusicControlActionExecutor.Off">Off</FluentOption>
+                </FluentSelect>
+            </div>
+            <div>
+                <FluentSelect TOption="string"
+                    TValue="string"
+                    Label="Repeat"
+                    Value="@Row.Repeat"
+                    ValueChanged="@((string? value) => SetAsync(() => Row.Repeat = value ?? string.Empty))"
+                    Width="100%">
+                    <FluentOption TValue="string" Value="@string.Empty">Leave as it is</FluentOption>
+                    <FluentOption TValue="string" Value="@nameof(RepeatMode.Off)">Off</FluentOption>
+                    <FluentOption TValue="string" Value="@nameof(RepeatMode.All)">Repeat playlist</FluentOption>
+                    <FluentOption TValue="string" Value="@nameof(RepeatMode.One)">Repeat song</FluentOption>
+                </FluentSelect>
+            </div>
+            @if (Row.PlaylistId is not null)
+            {
+                <div class="automation-music-resume">
+                    <FluentCheckbox Value="@Row.ResumeIfLoaded"
+                                    ValueChanged="@((bool ticked) => SetAsync(() => Row.ResumeIfLoaded = ticked))"
+                                    Label="If this playlist is already playing or paused, carry on where it left off" />
+                </div>
+            }
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public required AutomationActionRow Row { get; set; }
+
+    [Parameter, EditorRequired]
+    public required AutomationRuleOptions Options { get; set; }
+
+    // Set once Save has been pressed, so nothing is marked wrong before there's been a chance to
+    // fill it in.
+    [Parameter]
+    public bool Checked { get; set; }
+
+    // The parent changes these two, since each may need the kiosk's screens or scenes loading.
+    [Parameter]
+    public EventCallback<string?> OnTypeChange { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> OnKioskChange { get; set; }
+
+    [Parameter]
+    public EventCallback OnNewAnnouncement { get; set; }
+
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
+    // The kiosk the action runs on, for the Identify displays button.
+    private ClientConnectedDTO? Kiosk => Options.Client(Row.TargetClientIdString);
+
+    private RenderFragment ScreenPicker =>
+        @<DisplayPickerRow ClientId="@Kiosk?.Id" ClientName="@Kiosk?.Name" IsConnected="@(Kiosk?.IsCurrentlyConnected ?? false)">
+            <FluentSelect TOption="string"
+                TValue="string"
+                Label="Screen"
+                Value="@Row.DisplayIndexString"
+                ValueChanged="@((string? screen) => SetAsync(() => Row.DisplayIndexString = screen ?? "default"))"
+                Width="100%">
+                <FluentOption TValue="string" Value="@("default")">Kiosk default</FluentOption>
+                @foreach (ClientAvailableScreen screen in Row.Screens)
+                {
+                    <FluentOption TValue="string" Value="@screen.Index.ToString()">@DisplayIdentifyRules.PickerLabel(screen.Index, screen.Name, screen.Width, screen.Height)</FluentOption>
+                }
+            </FluentSelect>
+        </DisplayPickerRow>;
+
+    private Task SetAsync(Action change)
+    {
+        change();
+        return OnChanged.InvokeAsync();
+    }
+}

@@ -8,6 +8,6 @@ public record Result<T>
     public string? Error { get; init; }
 
     public static Result<T> Ok(T data) => new() { IsSuccess = true, Data = data };
-    
+
     public static Result<T> Fail(string error) => new() { IsSuccess = false, Error = error };
 }

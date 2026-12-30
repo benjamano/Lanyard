@@ -42,10 +42,10 @@ public class IdentityAuthenticationStateProvider : RevalidatingServerAuthenticat
             // Get the user manager from the service provider
             using IServiceScope scope = _serviceProvider.CreateScope();
             UserManager<UserProfile> userManager = scope.ServiceProvider.GetRequiredService<UserManager<UserProfile>>();
-            
+
             // Get the user ID from claims
             string? userId = authenticationState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            
+
             if (string.IsNullOrEmpty(userId))
             {
                 return false;

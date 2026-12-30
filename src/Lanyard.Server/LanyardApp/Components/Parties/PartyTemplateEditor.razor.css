@@ -1,0 +1,262 @@
+.tpl-card {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 16px;
+    border: 1px solid var(--colorNeutralStroke2);
+    border-radius: 8px;
+    background: var(--colorNeutralBackground1);
+    min-width: 0;
+}
+
+.tpl-heading h2 {
+    margin: 0 0 4px;
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+
+.tpl-heading p {
+    margin: 0;
+    color: var(--colorNeutralForeground3);
+    font-size: 0.9rem;
+}
+
+.tpl-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 20px;
+    align-items: start;
+}
+
+.tpl-drawing {
+    position: sticky;
+    top: 8px;
+    display: flex;
+    justify-content: center;
+    padding: 12px;
+    border-radius: 8px;
+    background: var(--colorNeutralBackground3);
+}
+
+.tpl-svg {
+    width: 100%;
+    max-height: 620px;
+}
+
+.tpl-paper {
+    fill: #ffffff;
+    stroke: var(--colorNeutralStroke1);
+    stroke-width: 0.4;
+}
+
+/* With no artwork the paper is blank, so it doesn't need the height. */
+.tpl-drawing-blank { position: relative; }
+
+.tpl-drawing-blank .tpl-svg { max-height: 320px; }
+
+/* The paper is white in both themes, so the text is a fixed grey that reads on it. */
+.tpl-placeholder {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 13px;
+    white-space: nowrap;
+    color: #5f5f5f;
+}
+
+.tpl-box {
+    cursor: pointer;
+}
+
+.tpl-box rect {
+    fill: rgba(0, 120, 212, 0.18);
+    stroke: #0078d4;
+    stroke-width: 0.4;
+    stroke-dasharray: 1.2 0.8;
+}
+
+.tpl-box text {
+    fill: #004578;
+    font-family: sans-serif;
+    font-weight: 600;
+    pointer-events: none;
+}
+
+.tpl-box-selected rect {
+    fill: rgba(232, 17, 35, 0.2);
+    stroke: #c50f1f;
+    stroke-width: 0.6;
+    stroke-dasharray: none;
+}
+
+.tpl-box-selected text {
+    fill: #a4262c;
+}
+
+.tpl-settings {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+}
+
+.tpl-settings ::deep fluent-field {
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
+.tpl-settings ::deep .tpl-full,
+.tpl-settings ::deep .tpl-full fluent-text-input {
+    width: 100%;
+    max-width: none;
+}
+
+.tpl-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.tpl-label {
+    font-weight: 600;
+}
+
+.tpl-hint {
+    color: var(--colorNeutralForeground3);
+    font-size: 0.85rem;
+}
+
+.tpl-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.tpl-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+.tpl-quad {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.tpl-field {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--colorNeutralStroke2);
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.tpl-field:hover {
+    border-color: var(--colorBrandStroke1);
+}
+
+.tpl-field-open {
+    gap: 10px;
+    cursor: default;
+    border-color: var(--colorBrandStroke1);
+}
+
+.tpl-field-top {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    width: 100%;
+}
+
+.tpl-field-name {
+    font-weight: 600;
+}
+
+.tpl-field-meta {
+    color: var(--colorNeutralForeground3);
+    font-size: 0.85rem;
+}
+
+.tpl-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+@media (max-width: 900px) {
+    .tpl-body {
+        grid-template-columns: 1fr;
+    }
+
+    .tpl-drawing:not(.tpl-drawing-blank) {
+        position: static;
+    }
+
+    .tpl-svg {
+        max-height: 420px;
+    }
+
+    .tpl-drawing-blank .tpl-svg {
+        max-height: 240px;
+    }
+
+    .tpl-quad {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+/* Preview look: Lanyard surfaces, one title style, and boxes in the company colour
+   in place of Fluent blue. The selected box keeps a solid outline so it never relies on colour. */
+.tpl-new {
+    padding: 20px;
+    border-color: var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+}
+
+.tpl-new .tpl-heading h2 {
+    margin: 0;
+    font-size: var(--ly-text-md);
+    line-height: 1.45;
+    letter-spacing: -0.01em;
+    color: var(--ly-text);
+}
+
+.tpl-new .tpl-drawing {
+    background: var(--ly-surface-sunken);
+    border-radius: var(--ly-r-md);
+}
+
+.tpl-new .tpl-paper {
+    stroke: var(--ly-border-strong);
+}
+
+/* The paper is white in both themes, so the boxes use the accent as it reads on a light surface. */
+.tpl-new {
+    --tpl-ink: var(--ly-accent-on-light, color-mix(in oklab, var(--ly-accent) 92%, black));
+}
+
+.tpl-new .tpl-box rect {
+    fill: color-mix(in oklab, var(--tpl-ink) 14%, transparent);
+    stroke: var(--tpl-ink);
+}
+
+.tpl-new .tpl-box text {
+    fill: var(--tpl-ink);
+}
+
+.tpl-new .tpl-box-selected rect {
+    fill: color-mix(in oklab, var(--tpl-ink) 30%, transparent);
+    stroke: var(--tpl-ink);
+    stroke-width: 0.9;
+}

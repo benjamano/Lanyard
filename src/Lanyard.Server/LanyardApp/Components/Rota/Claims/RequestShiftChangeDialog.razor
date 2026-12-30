@@ -5,7 +5,7 @@
     <TitleTemplate>
         <FluentStack VerticalAlignment="VerticalAlignment.Center">
             <FluentIcon Margin="@Margin.End2" Value="@(IsDrop ? (Icon)new Icons.Regular.Size24.CalendarCancel() : new Icons.Regular.Size24.ArrowSwap())" />
-            <FluentText As="@TextTag.H3">@(IsDrop ? "Can't make this shift" : "Ask to swap this shift")</FluentText>
+            <FluentText As="@TextTag.H3">@(IsDrop ? "Can't work this shift" : "Ask to swap this shift")</FluentText>
         </FluentStack>
     </TitleTemplate>
     <ChildContent>
@@ -15,19 +15,14 @@
                 <div class="decide-muted">@Shift.Location?.Name</div>
             </div>
 
-            <FluentText Style="color: var(--colorNeutralForeground3);">
-                @if (IsDrop)
-                {
-                    <text>Your manager decides. Until they do, you're still on this shift - if it's urgent, call them too.</text>
-                }
-                else
-                {
-                    <text>Colleagues who could work it are told. When someone offers one of their shifts in return, you choose which to take@(NeedsApproval ? ", and a manager approves the swap" : string.Empty).</text>
-                }
-            </FluentText>
+            @if (IsDrop)
+            {
+                <div>You're still on this shift until your manager approves.</div>
+            }
 
-            <FluentTextArea @bind-Value="note" Rows="3" Maxlength="500" Style="width: 100%;"
-                            Label="@(IsDrop ? "Why can't you make it?" : "Note for colleagues (optional)")"
+            <FluentTextArea @bind-Value="note" Rows="3" Maxlength="500" Width="100%"
+                            Message="@noteError" MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error"
+                            Label="@(IsDrop ? "Why can't you work it?" : "Note for colleagues (optional)")"
                             Placeholder="@(IsDrop ? "e.g. Family emergency" : "e.g. Happy to take any weekday late instead")" />
 
             @if (errorMessage is not null)
@@ -38,7 +33,7 @@
     </ChildContent>
     <ActionTemplate>
         <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@isBusy" OnClick="@SendAsync">
-            @(isBusy ? "Sending..." : IsDrop ? "Tell my manager" : "Ask for swaps")
+            @(isBusy ? "Sending..." : "Send request")
         </FluentButton>
         <FluentButton Disabled="@isBusy" OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
     </ActionTemplate>
@@ -63,16 +58,18 @@
     private bool IsDrop => Kind == ShiftClaimKind.Drop;
 
     private string? note;
+    private string? noteError;
     private string? errorMessage;
     private bool isBusy;
 
     private async Task SendAsync()
     {
         errorMessage = null;
+        noteError = null;
 
         if (IsDrop && string.IsNullOrWhiteSpace(note))
         {
-            errorMessage = "Say why you can't make it, so your manager can find cover.";
+            noteError = "Enter why you can't work it.";
             return;
         }
 

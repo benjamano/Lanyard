@@ -1,4 +1,5 @@
 ﻿using Lanyard.Infrastructure.DTO;
+using Lanyard.Infrastructure.DTO.Clients;
 using Lanyard.Infrastructure.DTO.Dmx;
 using Lanyard.Infrastructure.DTO.VideoDevices;
 using Lanyard.Infrastructure.Models;
@@ -42,14 +43,31 @@ public interface IClientService
     // Puts a kiosk in one of its company's active locations (or none, with null) so it follows
     // that location's music schedule. UpdateClientAsync never writes the location.
     Task<Result<bool>> SetClientLocationAsync(Guid clientId, int? locationId);
+
+    // The party room this kiosk's screen is in, for party live text. Tidied; blank clears it. A
+    // running projection program picks it up the next time it starts.
+    Task<Result<bool>> SetClientPartyRoomAsync(Guid clientId, string? partyRoom);
+
+    // Whether staff sign in on this kiosk, and what each of its screens shows before they do. A
+    // screen not in the list isn't changed. UpdateClientAsync never writes any of it.
+    Task<Result<bool>> SetClientSignInAsync(Guid clientId, KioskSignInChoices options);
+
     Task<Result<bool>> TriggerProjectionProgramOnClientAsync(Guid clientId, Guid projectionProgramId, int? displayIndex = null);
     Task<Result<bool>> CloseTemporaryProjectionWindowOnClientAsync(Guid clientId, int displayIndex);
+
+    // Only for a temporary show's own page, when sign-in was switched on for its screen while it was
+    // open. Anybody else asking is refused there, as the sign-in page is what would close.
+    Task<Result<bool>> CloseTemporaryWindowBehindSignInAsync(Guid clientId, int displayIndex);
     Task SetClientAvailableDmxDevicesAsync(Guid clientId, IEnumerable<string> dmxDevices);
     Task<Result<bool>> SetClientAvailableVideoDevicesAsync(Guid clientId, IEnumerable<ClientAvailableVideoDeviceDTO> devices);
     Task<Result<IEnumerable<ClientAvailableVideoDevice>>> GetClientAvailableVideoDevicesAsync(Guid clientId);
     Task<Result<bool>> SetClientAvailableAudioDevicesAsync(Guid clientId, IEnumerable<ClientAvailableAudioDeviceDTO> devices);
     Task<Result<IEnumerable<ClientAvailableAudioDevice>>> GetClientAvailableAudioDevicesAsync(Guid clientId);
     Task<Result<bool>> SetClientPreferredAudioDeviceAsync(Guid clientId, string? deviceId, string? deviceName);
+
+    // The kiosk's music equaliser. Set saves it and pushes it live when the kiosk can take it.
+    Task<Result<ClientEqualiserStateDTO>> GetClientEqualiserAsync(Guid clientId);
+    Task<Result<ClientEqualiserStateDTO>> SetClientEqualiserAsync(Guid clientId, Lanyard.Shared.Audio.MusicEqualiserSettings settings);
     Task<Result<IEnumerable<string>>> GetAllActiveVideoDeviceNamesAsync();
     Task<Result<IEnumerable<ActiveVideoDeviceInfoDTO>>> GetAllActiveVideoDevicesWithClientNamesAsync();
     Task<Result<bool>> StartVideoPublisherOnClientAsync(Guid clientId, string publisherToken);

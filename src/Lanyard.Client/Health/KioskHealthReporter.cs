@@ -1,4 +1,5 @@
 using Lanyard.Client.AudioDevices;
+using Lanyard.Client.Diagnostics;
 using Lanyard.Client.PacketSniffing;
 using Lanyard.Client.ProjectionPrograms;
 using Lanyard.Client.ProjectionPrograms.Offline;
@@ -29,6 +30,8 @@ public class KioskHealthReporter(
 {
     // The server's Kiosks:Health:HeartbeatIntervalSeconds must match this.
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(30);
+
+    private static readonly TimeSpan ConnectionCheckInterval = TimeSpan.FromSeconds(2);
 
     private readonly ILogger<KioskHealthReporter> _logger = logger;
     private readonly ISignalRClient _signalRClient = signalRClient;
@@ -63,6 +66,12 @@ public class KioskHealthReporter(
 
     private async Task RunAsync()
     {
+        // As soon as it's connected, so a kiosk that keeps crashing still gets to say so.
+        while (!_signalRClient.IsConnected)
+        {
+            await Task.Delay(ConnectionCheckInterval);
+        }
+
         using PeriodicTimer timer = new(Interval);
 
         do
@@ -126,6 +135,7 @@ public class KioskHealthReporter(
             OfflineCacheSyncedUtc = manifest?.GeneratedUtc,
             LastOfflineStartedUtc = _connectivityMonitor.LastOfflineStartedUtc,
             LastOfflineEndedUtc = _connectivityMonitor.LastOfflineEndedUtc,
+            LastExit = KioskLog.LastExit,
         };
     }
 
@@ -133,7 +143,7 @@ public class KioskHealthReporter(
     // programs are assigned, or the kiosk hasn't synced a copy yet.
     private bool? OfflineFallbackReady(KioskOfflineManifestDTO? manifest)
     {
-        if (manifest is not { OfflineFallbackEnabled: true } || manifest.Displays.Count == 0)
+        if (manifest is not { OfflineFallbackEnabled: true, HasScreens: true })
         {
             return null;
         }

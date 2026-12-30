@@ -17,6 +17,7 @@ internal static class ChatRules
     public static IQueryable<string> CompanyMemberIds(ApplicationDbContext ctx, int companyId) =>
         ctx.UserLocationMemberships
             .AsNoTracking()
+            .TagWith("Ids of everyone with a membership at an active location of the company, for chat")
             .TagWithCallSite()
             .Where(x => x.Location!.CompanyId == companyId && x.Location.IsActive
                 && x.UserId != ApplicationDbContext.SystemDeletedUserPlaceholderId)
@@ -45,7 +46,7 @@ internal static class ChatRules
         conversation.CreatedByUserId == userId || await SchedulingRecipients.IsManagerOrAdminAsync(ctx, userId);
 
     public static Task<bool> BlockedEitherWayAsync(ApplicationDbContext ctx, string a, string b) =>
-        ctx.ChatBlocks.AsNoTracking().TagWithCallSite().AnyAsync(x =>
+        ctx.ChatBlocks.AsNoTracking().TagWith("Whether either of two people has blocked the other in chat").TagWithCallSite().AnyAsync(x =>
             (x.BlockerUserId == a && x.BlockedUserId == b) || (x.BlockerUserId == b && x.BlockedUserId == a));
 
     // Why the person can't post (a suspension in force), or null.
@@ -53,6 +54,7 @@ internal static class ChatRules
     {
         ChatSuspension? suspension = await ctx.ChatSuspensions
             .AsNoTracking()
+            .TagWith("Chat suspension currently in force for a user in a company, to stop them posting")
             .TagWithCallSite()
             .Where(x => x.UserId == userId && x.CompanyId == companyId && x.LiftedUtc == null && (x.UntilUtc == null || x.UntilUtc > nowUtc))
             .OrderByDescending(x => x.UntilUtc == null)

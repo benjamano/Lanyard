@@ -35,7 +35,7 @@ public class OfflineCachePlannerTests
     {
         OfflineCachePlanner.CachePlan plan = OfflineCachePlanner.Plan(Manifest(), new Dictionary<Guid, long>(), 10_000 * Mb);
 
-        CollectionAssert.AreEqual(new[] { VideoA, VideoB, VideoC }, plan.ToDownload.Select(x => x.VideoFileId!.Value).ToArray());
+        CollectionAssert.AreEqual(new[] { VideoA, VideoB, VideoC }, plan.ToDownload.Select(x => x.FileId).ToArray());
         Assert.AreEqual(600 * Mb, plan.KeptBytes);
         Assert.AreEqual(0, plan.DoesNotFit.Count);
     }
@@ -47,7 +47,7 @@ public class OfflineCachePlannerTests
 
         OfflineCachePlanner.CachePlan plan = OfflineCachePlanner.Plan(Manifest(), cached, 10_000 * Mb);
 
-        CollectionAssert.AreEqual(new[] { VideoB, VideoC }, plan.ToDownload.Select(x => x.VideoFileId!.Value).ToArray());
+        CollectionAssert.AreEqual(new[] { VideoB, VideoC }, plan.ToDownload.Select(x => x.FileId).ToArray());
         Assert.AreEqual(0, plan.ToDelete.Count);
     }
 

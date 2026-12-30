@@ -1,0 +1,5 @@
+/* A floor so the chart reads as a chart on a phone, without stretching past its card. */
+.readings-area-chart {
+    min-height: 260px;
+    height: 300px;
+}

@@ -20,27 +20,40 @@
     }
     else
     {
-    <div class="course-picker-host">
-        <FluentSelect TOption="Course" TValue="Guid" Items="@courses.OrderBy(x => x.Name)"
-                      OptionText="@(i => i?.Name ?? string.Empty)" OptionValue="@(i => i!.Id)" Placeholder="Select a course..."
-                      Label="Course" Value="@selectedCourseId" ValueChanged="@((Guid v) => OnCourseSelectedAsync(v))"
-                      Width="100%">
-        </FluentSelect>
-    </div>
+    @if (coursesFailed)
+    {
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px" Class="my-4">
+            <FluentMessageBar Intent="MessageBarIntent.Error">Couldn't load the courses.</FluentMessageBar>
+            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.ArrowClockwise())"
+                          OnClick="LoadCoursesAsync">
+                Reload
+            </FluentButton>
+        </FluentStack>
+    }
+    else if (coursesLoaded && courses.Count == 0)
+    {
+        <FluentText>No courses yet. <a href="/manage/training/courses">Add a course</a></FluentText>
+    }
+    else
+    {
+    <TrainingCoursePicker Courses="@courses" Value="@selectedCourseId" ValueChanged="@OnCourseSelectedAsync" />
+    }
 
     @if (selectedCourseId != Guid.Empty)
     {
         @if (isLoading)
         {
-            <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
-                <FluentSpinner />
-            </FluentStack>
+            <LyLoading Shape="LySkeletonShape.Table" Count="6" Card="true">
+                <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" Class="my-4">
+                    <FluentSpinner />
+                </FluentStack>
+            </LyLoading>
         }
         else if (summary is not null)
         {
             <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="24px" Class="mt-2 mb-2" Wrap="true">
                 <FluentText>
-                    Average total time: <strong>@(summary.AverageTotalMinutes.HasValue ? FormatMinutes(summary.AverageTotalMinutes.Value) : "-")</strong>
+                    Average time in sections: <strong>@(summary.AverageTotalMinutes.HasValue ? TrainingDuration.Format(summary.AverageTotalMinutes.Value) : "-")</strong>
                 </FluentText>
                 <FluentText>
                     Completions: <strong>@summary.CompletedCount</strong>
@@ -49,7 +62,7 @@
 
             @if (summary.Sections.Count == 0)
             {
-                <FluentText>No section timing data recorded yet.</FluentText>
+                <FluentText>No section times recorded yet.</FluentText>
             }
             else
             {
@@ -58,8 +71,8 @@
                         <TemplateColumn Title="Section">
                             @context.SectionTitle
                         </TemplateColumn>
-                        <TemplateColumn Title="Avg. Time">
-                            @FormatMinutes(context.AverageMinutes)
+                        <TemplateColumn Title="Average time">
+                            @TrainingDuration.Format(context.AverageMinutes)
                         </TemplateColumn>
                         <TemplateColumn Title="Samples">
                             @context.SampleCount
@@ -73,9 +86,13 @@
 </div>
 
 @code {
+    [CascadingParameter] private TrainingDashboardView? Dashboard { get; set; }
+
     private List<Course> courses = [];
     private CourseTimingSummary? summary;
     private Guid selectedCourseId = Guid.Empty;
+    private bool coursesLoaded;
+    private bool coursesFailed;
     private bool isLoading;
     private bool scopeFailed;
     private LocationScope? currentScope;
@@ -100,12 +117,23 @@
 
         if (!coursesResult.IsSuccess || coursesResult.Data is null)
         {
-            _toastService.ShowError($"Failed to load courses: {coursesResult.Error}");
+            _toastService.ShowError($"Couldn't load courses: {coursesResult.Error}");
             courses = [];
+            coursesFailed = true;
         }
         else
         {
             courses = coursesResult.Data;
+            coursesFailed = false;
+        }
+
+        coursesLoaded = true;
+
+        // Start on the first course in the list, so the tab opens on its figures rather than an empty box.
+        if (selectedCourseId == Guid.Empty && courses.Count > 0)
+        {
+            Guid chosen = Dashboard?.CourseId ?? Guid.Empty;
+            await OnCourseSelectedAsync(courses.Any(x => x.Id == chosen) ? chosen : courses.OrderBy(x => x.Name).First().Id);
         }
     }
 
@@ -130,6 +158,12 @@
     private async Task OnCourseSelectedAsync(Guid value)
     {
         selectedCourseId = value;
+
+        if (Dashboard is not null)
+        {
+            Dashboard.CourseId = value;
+        }
+
         await LoadSummaryAsync();
     }
 
@@ -152,11 +186,18 @@
             return;
         }
 
-        Result<CourseTimingSummary> result = await _courseAssignmentService.GetCourseTimingSummaryAsync(selectedCourseId, scope);
+        Guid asked = selectedCourseId;
+        Result<CourseTimingSummary> result = await _courseAssignmentService.GetCourseTimingSummaryAsync(asked, scope);
+
+        // Another course was chosen meanwhile.
+        if (asked != selectedCourseId)
+        {
+            return;
+        }
 
         if (!result.IsSuccess || result.Data is null)
         {
-            _toastService.ShowError($"Failed to load timing summary: {result.Error}");
+            _toastService.ShowError($"Couldn't load timing summary: {result.Error}");
             summary = null;
         }
         else
@@ -166,7 +207,4 @@
 
         isLoading = false;
     }
-
-    private static string FormatMinutes(double minutes) =>
-        minutes < 1 ? $"{Math.Round(minutes * 60)} sec" : $"{Math.Round(minutes)} min";
 }

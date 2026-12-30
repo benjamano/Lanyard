@@ -1,28 +1,51 @@
 @* Shell for every help page: title, a link back to the hub, and the topic tabs. The page supplies
-   one FluentTab per topic in its HelpRegistry entry, with Id="@area.Topics[n].TabId". *@
+   one LySection per topic in its HelpRegistry entry, with Id="@area.Topics[n].TabId". *@
 
-<PageTitle>@Area.Title Help</PageTitle>
+<PageTitle>@Area.Title help</PageTitle>
 
-<FluentCard Height="auto">
-    <FluentStack VerticalAlignment="VerticalAlignment.Center" HorizontalGap="12" Wrap="true">
-        <FluentText As="TextTag.H4" Size="TextSize.Size500">@Area.Title Help</FluentText>
-        <FluentSpacer />
-        <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.ArrowLeft())"
-                      OnClick="@(() => _navigationManager.NavigateTo("/help"))">
-            All help
-        </FluentButton>
-    </FluentStack>
+@if (Look.IsNew)
+{
+    <div class="ly-container help-new">
+        <LyPageHeader>
+            <Title>@Area.Title</Title>
+            <Actions>
+                <LyButton Href="/help" Icon="arrow-left">All help</LyButton>
+            </Actions>
+        </LyPageHeader>
 
-    <div class="help-summary"><FluentText>@Area.Summary</FluentText></div>
-
-    <div class="help-tabs-host">
-        <FluentTabs @bind-ActiveTabId="activeTabId" Orientation="Orientation.Horizontal" Size="TabsSize.Medium">
-            @ChildContent
-        </FluentTabs>
+        <div class="help-tabs-host" @ref="_tabsHost">
+            <LySections Query="topic" IdPrefix="help-" AriaLabel="Help topics">
+                @ChildContent
+            </LySections>
+        </div>
     </div>
-</FluentCard>
+}
+else
+{
+    <FluentCard Height="auto">
+        <FluentStack VerticalAlignment="VerticalAlignment.Center" HorizontalGap="12" Wrap="true">
+            <FluentText As="TextTag.H4" Size="TextSize.Size500" Class="ly-display">@Area.Title help</FluentText>
+            <FluentSpacer />
+            <FluentButton Appearance="ButtonAppearance.Subtle" IconStart="@(new Icons.Regular.Size20.ArrowLeft())"
+                          OnClick="@(() => _navigationManager.NavigateTo("/help"))">
+                All help
+            </FluentButton>
+        </FluentStack>
+
+        <div class="help-summary"><FluentText>@Area.Summary</FluentText></div>
+
+        <div class="help-tabs-host" @ref="_tabsHost">
+            <LySections Query="topic" IdPrefix="help-" AriaLabel="Help topics">
+                @ChildContent
+            </LySections>
+        </div>
+    </FluentCard>
+}
 
 @code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+
     [Parameter, EditorRequired] public string AreaKey { get; set; } = string.Empty;
 
     [Parameter] public RenderFragment? ChildContent { get; set; }
@@ -32,12 +55,25 @@
 
     private HelpArea Area => HelpRegistry.Get(AreaKey);
 
-    private string? activeTabId;
+    private ElementReference _tabsHost;
 
-    protected override void OnParametersSet()
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        // Only seed from the query string once - after that, tab clicks own this field via
-        // @bind-ActiveTabId, and re-applying Topic on every render would snap the tab back.
-        activeTabId ??= (Area.Topics.FirstOrDefault(t => t.Key == Topic) ?? Area.Topics[0]).TabId;
+        if (!firstRender || Look.IsNew || Topic is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await using IJSObjectReference module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/helpTabs.js");
+            await module.InvokeVoidAsync("reveal", _tabsHost, $"help-{Topic}");
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+        {
+            // Prerender, or the tab was closed: the page still works, just without the scroll.
+        }
     }
 }

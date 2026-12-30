@@ -1,0 +1,169 @@
+@using Lanyard.Shared.Kiosk
+
+@inject IDisplayIdentifyService _displayIdentifyService
+
+@*
+    "Identify displays": every screen on the kiosk shows its number, device name, resolution and
+    program for a few seconds. Icon-only by default (the Clients page's action buttons); ShowLabel
+    gives it text and ShowResults lists what came back underneath, for roomier places.
+*@
+<div class="identify-displays @(ShowResults ? "identify-displays--with-results" : null)">
+    @* Two branches, not one with an @if inside: any child content, even empty, makes Fluent size
+       the button for text, so the icon-only one would be three times as wide as its neighbours. *@
+    @if (ShowLabel)
+    {
+        <FluentButton Appearance="ButtonAppearance.Default"
+                      Title="@ButtonTitle"
+                      aria-label="@AriaLabel"
+                      IconStart="@(new Icons.Regular.Size20.NumberSymbolSquare())"
+                      Disabled="@(!CanIdentify)"
+                      Loading="@_busy"
+                      OnClick="IdentifyAsync">@(_busy ? "Identifying…" : "Identify displays")</FluentButton>
+    }
+    else
+    {
+        <FluentButton Appearance="ButtonAppearance.Transparent"
+                      Title="@ButtonTitle"
+                      aria-label="@AriaLabel"
+                      IconStart="@(new Icons.Regular.Size20.NumberSymbolSquare())"
+                      Disabled="@(!CanIdentify)"
+                      Loading="@_busy"
+                      OnClick="IdentifyAsync" />
+    }
+
+    <div class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">@_announcement</div>
+
+    @if (ShowResults && _error != null)
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@_error</FluentMessageBar>
+    }
+
+    @if (ShowResults && _result != null)
+    {
+        <IdentifiedDisplays View="@_result" ClientName="@ClientName" />
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid? ClientId { get; set; }
+
+    [Parameter]
+    public string? ClientName { get; set; }
+
+    /// <summary>False disables the button: an offline kiosk can't show anything.</summary>
+    [Parameter]
+    public bool IsConnected { get; set; } = true;
+
+    [Parameter]
+    public bool ShowLabel { get; set; }
+
+    [Parameter]
+    public bool ShowResults { get; set; }
+
+    /// <summary>For a page that lists the displays somewhere else, with IdentifiedDisplays. Null when it failed.</summary>
+    [Parameter]
+    public EventCallback<DisplayIdentifyView?> OnResult { get; set; }
+
+    private bool _busy;
+    private string? _announcement;
+    private string? _error;
+    private DisplayIdentifyView? _result;
+    private Guid? _resultFor;
+
+    private bool CanIdentify => ClientId != null && IsConnected && !_busy;
+
+    private string ButtonTitle => ClientId == null
+        ? "Identify displays (choose a kiosk first)"
+        : IsConnected ? "Identify displays" : "Identify displays (kiosk is offline)";
+
+    private string AriaLabel => string.IsNullOrWhiteSpace(ClientName)
+        ? ButtonTitle
+        : $"{ButtonTitle} on {ClientName}";
+
+    protected override void OnParametersSet()
+    {
+        // A picker can switch kiosks under the button: don't leave the last kiosk's screens showing.
+        if (_resultFor != ClientId)
+        {
+            _result = null;
+            _error = null;
+            _resultFor = ClientId;
+        }
+    }
+
+    private async Task IdentifyAsync()
+    {
+        if (!CanIdentify)
+        {
+            return;
+        }
+
+        Guid clientId = ClientId!.Value;
+
+        _busy = true;
+        _error = null;
+        _announcement = "Identifying displays…";
+
+        try
+        {
+            Result<DisplayIdentifyView> result = await _displayIdentifyService.IdentifyAsync(clientId);
+
+            if (ClientId != clientId)
+            {
+                return;
+            }
+
+            if (!result.IsSuccess)
+            {
+                _result = null;
+                _error = result.Error;
+                _announcement = $"Couldn't identify the displays. {result.Error}";
+                await OnResult.InvokeAsync(null);
+
+                if (!ShowResults)
+                {
+                    _toastService.ShowError(result.Error ?? "Couldn't identify the displays.");
+                }
+
+                return;
+            }
+
+            _result = result.Data!;
+            _announcement = Summary(_result);
+
+            await OnResult.InvokeAsync(_result);
+
+            if (!ShowResults && !OnResult.HasDelegate)
+            {
+                if (_result.AnyChanged)
+                {
+                    _toastService.ShowWarning($"{Summary(_result)} Some screen numbers changed since this kiosk last reported its screens; open Settings to see which.");
+                }
+                else
+                {
+                    _toastService.ShowSuccess(Summary(_result));
+                }
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private string Summary(DisplayIdentifyView result) => SummaryFor(result, ClientName);
+
+    /// <summary>What happened, in one sentence. Also used by the Clients page's More menu.</summary>
+    public static string SummaryFor(DisplayIdentifyView result, string? clientName)
+    {
+        int shown = result.Displays.Count(x => x.Shown);
+        string where = string.IsNullOrWhiteSpace(clientName) ? "this kiosk" : clientName;
+
+        return shown == 0
+            ? $"{where} found {result.Displays.Count} {Plural(result.Displays.Count)} but couldn't show the numbers on them."
+            : $"Showing numbers on {shown} {Plural(shown)} of {where} for {result.DurationSeconds} seconds.";
+    }
+
+    private static string Plural(int count) => count == 1 ? "screen" : "screens";
+}

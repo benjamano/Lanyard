@@ -1,0 +1,292 @@
+.booking-import {
+    padding: 16px;
+    max-width: 1100px;
+}
+
+.booking-import-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.booking-import-header h1 {
+    margin: 0;
+    font-size: 1.5rem;
+}
+
+.booking-import-tools {
+    display: flex;
+    align-items: flex-end;
+    gap: 12px;
+    max-width: 100%;
+}
+
+/* The FluentSelect's field wrapper carries default top/bottom margins that push the Help button
+   out of line with the dropdown; zero them so the control and the button sit inline. */
+.booking-import-tools ::deep fluent-field {
+    margin-top: 0;
+    margin-bottom: 0;
+    flex: 0 1 260px;
+    min-width: 0;
+}
+
+/* Gives way on a phone so the Help button keeps its place beside it. */
+.booking-import-tools ::deep fluent-dropdown {
+    max-width: 100%;
+    min-width: 0;
+}
+
+/* The field's own spacing under the dropdown would leave the button sitting 5px low. */
+.booking-import-tools ::deep fluent-button {
+    margin-bottom: 5px;
+}
+
+.booking-import-intro {
+    color: var(--neutral-foreground-hint);
+    max-width: 70ch;
+    margin: 8px 0 16px;
+}
+
+.booking-import-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 18px;
+}
+
+.settings-card {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 20px;
+    border: 1px solid var(--neutral-stroke-rest);
+    border-radius: 10px;
+    background: var(--neutral-layer-1);
+}
+
+.settings-card h2 {
+    margin: 0;
+    font-size: 1.1rem;
+}
+
+.settings-hint {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--neutral-foreground-hint);
+}
+
+.booking-import-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.booking-import-subhead {
+    margin: 6px 0 0;
+    font-size: 0.95rem;
+    font-weight: 600;
+}
+
+.booking-import-hours {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.booking-import-hours > * {
+    flex: 1 1 140px;
+}
+
+.runs-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.runs-latest {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.9rem;
+    color: var(--neutral-foreground-hint);
+}
+
+.runs-status-label {
+    margin-inline-start: 6px;
+}
+
+.runs-utc {
+    color: var(--neutral-foreground-hint);
+    font-size: 0.8rem;
+}
+
+.runs-error-icon {
+    margin-inline-start: 6px;
+    vertical-align: middle;
+}
+
+/* Desktop grid by default; a card list takes over on phones, where fixed grid columns can't wrap. */
+.runs-phone-list {
+    display: none;
+}
+
+.runs-phone-item {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px;
+    border: 1px solid var(--neutral-stroke-rest);
+    border-radius: 8px;
+}
+
+.runs-phone-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.runs-phone-status {
+    font-weight: 600;
+}
+
+.runs-phone-when {
+    margin-inline-start: auto;
+    color: var(--neutral-foreground-hint);
+    font-size: 0.85rem;
+}
+
+.runs-phone-meta {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    color: var(--neutral-foreground-hint);
+    font-size: 0.9rem;
+}
+
+.runs-phone-error {
+    color: var(--error);
+    font-size: 0.85rem;
+    word-break: break-word;
+}
+
+@media (max-width: 599px) {
+    .runs-grid-wrapper {
+        display: none;
+    }
+
+    .runs-phone-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+}
+
+/* Preview look ------------------------------------------------------------------------------- */
+
+.bi-section {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 760px;
+}
+
+.bi-card {
+    padding: 18px 20px 20px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+}
+
+.bi-card h2 { margin: 0 0 14px; font-size: 16px; font-weight: 620; }
+.bi-card--flush { padding: 18px 0 0; }
+.bi-card--flush h2 { padding: 0 20px; }
+
+.bi-new {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    max-width: 1080px;
+}
+
+.bi-new ::deep fluent-field {
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
+.bi-new > ::deep fluent-field {
+    max-width: 100%;
+}
+
+.bi-loading {
+    height: 240px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface-sunken);
+}
+
+.bi-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.bi-hours {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.bi-actions { margin-top: 0; }
+
+.bi-actions-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.bi-run { align-items: flex-start; }
+
+.bi-status {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    color: var(--ly-text-3);
+}
+
+.bi-status--positive { color: var(--ly-success); }
+.bi-status--caution { color: var(--ly-warning); }
+.bi-status--negative { color: var(--ly-danger); }
+
+.bi-counts {
+    font-weight: 400;
+    color: var(--ly-text-2);
+}
+
+.bi-wrap {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.bi-error {
+    display: block;
+    margin-top: 4px;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-danger);
+    overflow-wrap: anywhere;
+}
+
+.bi-none {
+    margin: 0;
+    padding: 16px 20px;
+    color: var(--ly-text-3);
+    font-size: var(--ly-text-sm);
+}
+
+@media (max-width: 599.98px) {
+    .bi-actions-buttons { width: 100%; }
+}

@@ -1,4 +1,6 @@
-﻿using System;
+using Lanyard.Tests.Services.GameResults;
+using Lanyard.Tests.Services.Projection.Shows;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -8,9 +10,14 @@ using Moq;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.DTO.VideoDevices;
+using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
+using Lanyard.Shared.Audio;
 using Lanyard.Shared.DTO;
+using Lanyard.Shared.Enum;
+using Lanyard.Shared.SignalR;
 using Lanyard.Application.Services;
+using Lanyard.Application.Services.Clients;
 using Lanyard.Application.SignalR;
 using Microsoft.AspNetCore.SignalR;
 
@@ -28,7 +35,7 @@ namespace Lanyard.Tests.Services.Clients
                 .Options;
         }
 
-        private ClientService GetService(DbContextOptions<ApplicationDbContext> options)
+        private ClientService GetService(DbContextOptions<ApplicationDbContext> options, IKioskFleetEventBus? fleetEvents = null, IClientEqualiserEventBus? equaliserEvents = null, IHallOfFameCache? hallOfFame = null)
         {
             var factoryMock = new Mock<IDbContextFactory<ApplicationDbContext>>();
             factoryMock.Setup(f => f.CreateDbContextAsync(It.IsAny<System.Threading.CancellationToken>()))
@@ -45,7 +52,7 @@ namespace Lanyard.Tests.Services.Clients
             // throws on .Set() since CreateEntry() isn't stubbed.
             var cacheMock = new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions());
 
-            return new ClientService(factoryMock.Object, hubContextMock.Object, loggerMock.Object, cacheMock);
+            return new ClientService(factoryMock.Object, hubContextMock.Object, loggerMock.Object, cacheMock, fleetEvents ?? new KioskFleetEventBus(), equaliserEvents ?? new ClientEqualiserEventBus(), hallOfFame ?? HallOfFameTestCache.Create());
         }
 
         // SignalRControlHub.ConnectedIds is a private static set with no InternalsVisibleTo, so
@@ -59,8 +66,9 @@ namespace Lanyard.Tests.Services.Clients
                 IHubContext<SignalRControlHub> hubContext,
                 Microsoft.Extensions.Logging.ILogger<ClientService> logger,
                 Microsoft.Extensions.Caching.Memory.IMemoryCache cache,
-                IReadOnlyCollection<string> connectedIds)
-                : base(factory, hubContext, logger, cache)
+                IReadOnlyCollection<string> connectedIds,
+                IClientEqualiserEventBus? equaliserEvents = null)
+                : base(factory, hubContext, logger, cache, new KioskFleetEventBus(), equaliserEvents ?? new ClientEqualiserEventBus(), HallOfFameTestCache.Create())
             {
                 _connectedIds = connectedIds;
             }
@@ -99,7 +107,7 @@ namespace Lanyard.Tests.Services.Clients
 
             var clientServiceMock = new Mock<IClientService>();
 
-            return new ProjectionProgramService(factoryMock.Object, clientServiceMock.Object);
+            return new ProjectionProgramService(factoryMock.Object, clientServiceMock.Object, TestShowConversion.NoOp());
         }
 
         [TestMethod]
@@ -177,7 +185,7 @@ namespace Lanyard.Tests.Services.Clients
             var loggerMock = new Mock<Microsoft.Extensions.Logging.ILogger<ClientService>>();
             var cache = new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions());
 
-            var service = new ClientService(factoryMock.Object, hubContextMock.Object, loggerMock.Object, cache);
+            var service = new ClientService(factoryMock.Object, hubContextMock.Object, loggerMock.Object, cache, new KioskFleetEventBus(), new ClientEqualiserEventBus(), HallOfFameTestCache.Create());
 
             var client = new Client { Id = Guid.NewGuid(), Name = "Kiosk", MostRecentConnectionId = "connection-1" };
 
@@ -715,6 +723,15 @@ namespace Lanyard.Tests.Services.Clients
 
             await service.UpdateOfflineFallbackSettingsAsync(clientId, enabled: false, offlineAfterSeconds: 90, cacheLimitMb: 512);
 
+            await using (var other = new ApplicationDbContext(options))
+            {
+                Client row = await other.Clients.SingleAsync(x => x.Id == clientId);
+                row.NightlyTestEnabled = true;
+                row.NightlyTestParts = SelfTestParts.Speakers;
+                row.NightlyTestHandledUtc = new DateTime(2026, 12, 28, 4, 5, 0, DateTimeKind.Utc);
+                await other.SaveChangesAsync();
+            }
+
             stale.Notes = "Saved from another tab";
             await service.UpdateClientAsync(stale);
 
@@ -724,6 +741,64 @@ namespace Lanyard.Tests.Services.Clients
             Assert.IsFalse(saved.OfflineFallbackEnabled);
             Assert.AreEqual(90, saved.OfflineAfterSeconds);
             Assert.AreEqual(512, saved.ProjectionCacheLimitMb);
+            Assert.IsTrue(saved.NightlyTestEnabled);
+            Assert.AreEqual(SelfTestParts.Speakers, saved.NightlyTestParts);
+            Assert.IsNotNull(saved.NightlyTestHandledUtc);
+        }
+
+        [TestMethod]
+        public async Task UpdateClientAsync_AChangedRestart_LeavesASelfTestAtItsOwnTimeAlone()
+        {
+            var options = GetInMemoryOptions();
+            var service = GetService(options);
+            var (clientId, _, _) = await SeedClientWithProgramAsync(options, programIsActive: true);
+            DateTime lastNight = DateTime.UtcNow.AddHours(-10);
+
+            await using (var other = new ApplicationDbContext(options))
+            {
+                Client row = await other.Clients.SingleAsync(x => x.Id == clientId);
+                row.NightlyTestEnabled = true;
+                row.NightlyTestAfterRestart = false;
+                row.NightlyTestHandledUtc = lastNight;
+                await other.SaveChangesAsync();
+            }
+
+            Client client = (await service.GetClientFromIdAsync(clientId)).Data!;
+            client.AutoRestartTimeOfDay = client.AutoRestartTimeOfDay.AddHours(3);
+            await service.UpdateClientAsync(client);
+
+            await using var ctx = new ApplicationDbContext(options);
+            Assert.AreEqual(lastNight, (await ctx.Clients.SingleAsync(x => x.Id == clientId)).NightlyTestHandledUtc, "Tonight's may still be waiting to start");
+        }
+
+        [TestMethod]
+        public async Task UpdateClientAsync_AChangedRestart_DoesntBringTonightsSelfTestForward()
+        {
+            var options = GetInMemoryOptions();
+            var service = GetService(options);
+            var (clientId, _, _) = await SeedClientWithProgramAsync(options, programIsActive: true);
+            DateTime lastNight = DateTime.UtcNow.AddHours(-10);
+
+            await using (var other = new ApplicationDbContext(options))
+            {
+                Client row = await other.Clients.SingleAsync(x => x.Id == clientId);
+                row.NightlyTestEnabled = true;
+                row.NightlyTestHandledUtc = lastNight;
+                await other.SaveChangesAsync();
+            }
+
+            async Task<DateTime?> HandledAfterAsync(Action<Client> change)
+            {
+                Client client = (await service.GetClientFromIdAsync(clientId)).Data!;
+                change(client);
+                await service.UpdateClientAsync(client);
+
+                await using var ctx = new ApplicationDbContext(options);
+                return (await ctx.Clients.SingleAsync(x => x.Id == clientId)).NightlyTestHandledUtc;
+            }
+
+            Assert.AreEqual(lastNight, await HandledAfterAsync(x => x.Notes = "By the bar"));
+            Assert.IsTrue(await HandledAfterAsync(x => x.AutoRestartTimeOfDay = x.AutoRestartTimeOfDay.AddHours(3)) > lastNight.AddHours(9));
         }
 
         [TestMethod]
@@ -1173,7 +1248,10 @@ namespace Lanyard.Tests.Services.Clients
                 factoryMock.Object,
                 hubContextMock.Object,
                 new Mock<Microsoft.Extensions.Logging.ILogger<ClientService>>().Object,
-                new Mock<Microsoft.Extensions.Caching.Memory.IMemoryCache>().Object);
+                new Mock<Microsoft.Extensions.Caching.Memory.IMemoryCache>().Object,
+                new KioskFleetEventBus(),
+                new ClientEqualiserEventBus(),
+                HallOfFameTestCache.Create());
 
             Result<Client?> clientResult = await service.CreateClientAsync(new Client
             {
@@ -1253,6 +1331,164 @@ namespace Lanyard.Tests.Services.Clients
                 [new() { Id = "{speakers}", Name = "Speakers" }]);
 
             Assert.IsFalse(result.Success);
+        }
+
+        private static (TestableClientService Service, Mock<ISingleClientProxy> Proxy) GetEqualiserService(DbContextOptions<ApplicationDbContext> options, params string[] connectedIds)
+        {
+            var factoryMock = new Mock<IDbContextFactory<ApplicationDbContext>>();
+            factoryMock.Setup(f => f.CreateDbContextAsync(It.IsAny<System.Threading.CancellationToken>()))
+                .ReturnsAsync(() => new ApplicationDbContext(options));
+
+            Mock<ISingleClientProxy> clientProxyMock = new();
+            Mock<IHubClients> hubClientsMock = new();
+            hubClientsMock.Setup(c => c.Client(It.IsAny<string>())).Returns(clientProxyMock.Object);
+
+            Mock<IHubContext<SignalRControlHub>> hubContextMock = new();
+            hubContextMock.Setup(h => h.Clients).Returns(hubClientsMock.Object);
+
+            TestableClientService service = new(
+                factoryMock.Object,
+                hubContextMock.Object,
+                new Mock<Microsoft.Extensions.Logging.ILogger<ClientService>>().Object,
+                new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()),
+                connectedIds);
+
+            return (service, clientProxyMock);
+        }
+
+        private static void VerifyEqualiserSent(Mock<ISingleClientProxy> proxy, MusicEqualiserSettings expected, Times times)
+        {
+            proxy.Verify(p => p.SendCoreAsync(ClientHubMethods.ReceiveEqualiserSettings,
+                It.Is<object?[]>(args => args.Length == 1 && Equals(args[0], expected)),
+                It.IsAny<System.Threading.CancellationToken>()), times);
+        }
+
+        // Open EQ buttons (Music page, Now playing widgets on dashboards) listen for this to
+        // re-read the preset, so it must fire for the saved kiosk, even one that's offline.
+        [TestMethod]
+        public async Task SetClientEqualiserAsync_TellsOpenPagesTheKioskChanged()
+        {
+            DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+            var factoryMock = new Mock<IDbContextFactory<ApplicationDbContext>>();
+            factoryMock.Setup(f => f.CreateDbContextAsync(It.IsAny<System.Threading.CancellationToken>()))
+                .ReturnsAsync(() => new ApplicationDbContext(options));
+            ClientEqualiserEventBus bus = new();
+            List<Guid> published = [];
+            bus.OnChanged += published.Add;
+
+            TestableClientService service = new(
+                factoryMock.Object,
+                new Mock<IHubContext<SignalRControlHub>>().Object,
+                new Mock<Microsoft.Extensions.Logging.ILogger<ClientService>>().Object,
+                new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()),
+                [],
+                bus);
+
+            Result<Client?> created = await service.CreateClientAsync(new Client { Name = "Bar" });
+
+            Result<ClientEqualiserStateDTO> result = await service.SetClientEqualiserAsync(created.Data!.Id, new MusicEqualiserSettings(3, 0, 0));
+
+            Assert.IsTrue(result.Success, result.Error);
+            CollectionAssert.AreEqual(new[] { created.Data.Id }, published);
+        }
+
+        [TestMethod]
+        public async Task SetClientEqualiserAsync_SavesAndPushesToAConnectedUpToDateKiosk()
+        {
+            DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+            (TestableClientService service, Mock<ISingleClientProxy> proxy) = GetEqualiserService(options, "connection-1");
+
+            Result<Client?> created = await service.CreateClientAsync(new Client { Name = "Bar", MostRecentConnectionId = "connection-1", ReportedClientVersion = "1.0.48" });
+
+            Result<ClientEqualiserStateDTO> result = await service.SetClientEqualiserAsync(created.Data!.Id, new MusicEqualiserSettings(6, 0, 1));
+
+            Assert.IsTrue(result.Success, result.Error);
+            Assert.AreEqual(EqualiserApplyStatus.Applied, result.Data!.Status);
+            VerifyEqualiserSent(proxy, new MusicEqualiserSettings(6, 0, 1), Times.Once());
+
+            Result<Client?> saved = await service.GetClientFromIdAsync(created.Data.Id);
+            Assert.AreEqual(6, saved.Data!.EqBassDb);
+            Assert.AreEqual(0, saved.Data.EqMidDb);
+            Assert.AreEqual(1, saved.Data.EqTrebleDb);
+        }
+
+        [TestMethod]
+        public async Task SetClientEqualiserAsync_SavesWithoutPushingWhenTheKioskIsOffline()
+        {
+            DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+            (TestableClientService service, Mock<ISingleClientProxy> proxy) = GetEqualiserService(options);
+
+            Result<Client?> created = await service.CreateClientAsync(new Client { Name = "Bar", MostRecentConnectionId = "connection-1", ReportedClientVersion = "1.0.48" });
+
+            Result<ClientEqualiserStateDTO> result = await service.SetClientEqualiserAsync(created.Data!.Id, new MusicEqualiserSettings(3, 1, -2));
+
+            Assert.IsTrue(result.Success, result.Error);
+            Assert.AreEqual(EqualiserApplyStatus.SavedKioskOffline, result.Data!.Status);
+            proxy.Verify(p => p.SendCoreAsync(It.IsAny<string>(), It.IsAny<object?[]>(), It.IsAny<System.Threading.CancellationToken>()), Times.Never);
+
+            Result<ClientEqualiserStateDTO> reloaded = await service.GetClientEqualiserAsync(created.Data.Id);
+            Assert.AreEqual(new MusicEqualiserSettings(3, 1, -2), reloaded.Data!.Settings);
+        }
+
+        [TestMethod]
+        [DataRow(null)]
+        [DataRow("1.0.47")]
+        public async Task SetClientEqualiserAsync_ReportsAnOutdatedKioskWithoutSending(string? version)
+        {
+            DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+            (TestableClientService service, Mock<ISingleClientProxy> proxy) = GetEqualiserService(options, "connection-1");
+
+            Result<Client?> created = await service.CreateClientAsync(new Client { Name = "Bar", MostRecentConnectionId = "connection-1", ReportedClientVersion = version });
+
+            Result<ClientEqualiserStateDTO> result = await service.SetClientEqualiserAsync(created.Data!.Id, new MusicEqualiserSettings(6, 0, 0));
+
+            Assert.IsTrue(result.Success, result.Error);
+            Assert.AreEqual(EqualiserApplyStatus.SavedKioskOutdated, result.Data!.Status);
+            proxy.Verify(p => p.SendCoreAsync(It.IsAny<string>(), It.IsAny<object?[]>(), It.IsAny<System.Threading.CancellationToken>()), Times.Never);
+        }
+
+        [TestMethod]
+        public async Task SetClientEqualiserAsync_ClampsToTwelveDecibels()
+        {
+            DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+            (TestableClientService service, Mock<ISingleClientProxy> proxy) = GetEqualiserService(options, "connection-1");
+
+            Result<Client?> created = await service.CreateClientAsync(new Client { Name = "Bar", MostRecentConnectionId = "connection-1", ReportedClientVersion = "1.1.0" });
+
+            Result<ClientEqualiserStateDTO> result = await service.SetClientEqualiserAsync(created.Data!.Id, new MusicEqualiserSettings(40, -40, 5));
+
+            Assert.AreEqual(new MusicEqualiserSettings(12, -12, 5), result.Data!.Settings);
+            VerifyEqualiserSent(proxy, new MusicEqualiserSettings(12, -12, 5), Times.Once());
+        }
+
+        [TestMethod]
+        public async Task SetClientEqualiserAsync_FailsForAnUnknownClient()
+        {
+            (TestableClientService service, _) = GetEqualiserService(GetInMemoryOptions());
+
+            Result<ClientEqualiserStateDTO> result = await service.SetClientEqualiserAsync(Guid.NewGuid(), MusicEqualiserSettings.Flat);
+
+            Assert.IsFalse(result.Success);
+        }
+
+        [TestMethod]
+        public async Task UpdateClientAsync_LeavesTheEqualiserAlone()
+        {
+            DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+            (TestableClientService service, _) = GetEqualiserService(options);
+
+            Result<Client?> created = await service.CreateClientAsync(new Client { Name = "Bar" });
+
+            // A settings dialog loaded the client before the Music page turned the bass up...
+            Result<Client?> stale = await service.GetClientFromIdAsync(created.Data!.Id);
+            await service.SetClientEqualiserAsync(created.Data.Id, new MusicEqualiserSettings(6, 0, 0));
+
+            // ...and then saves its copy.
+            stale.Data!.Name = "Bar renamed";
+            await service.UpdateClientAsync(stale.Data);
+
+            Result<ClientEqualiserStateDTO> reloaded = await service.GetClientEqualiserAsync(created.Data.Id);
+            Assert.AreEqual(6, reloaded.Data!.Settings.BassDb);
         }
 
         [TestMethod]
@@ -1476,9 +1712,9 @@ namespace Lanyard.Tests.Services.Clients
                         {
                             Name = "Template 1",
                             IsActive = true,
-                            Parameters = 
+                            Parameters =
                             [
-                                new()  
+                                new()
                                 {
                                     TemplateId = Guid.NewGuid(),
                                     DataType = "String",
@@ -1643,6 +1879,25 @@ namespace Lanyard.Tests.Services.Clients
         }
 
         [TestMethod]
+        public async Task SetClientLocationAsync_ClearsTheHallOfFame_AsOldScoresTakeTheNewPlacesGunNames()
+        {
+            var options = GetInMemoryOptions();
+            (int ownLocationId, int otherCompanyLocationId, Guid clientId) = await SeedClientWithLocationsAsync(options);
+            HallOfFameCache hallOfFame = HallOfFameTestCache.Create();
+            List<int> cleared = [];
+            hallOfFame.Changed += cleared.Add;
+            ClientService service = GetService(options, hallOfFame: hallOfFame);
+
+            await service.SetClientLocationAsync(clientId, otherCompanyLocationId);
+            Assert.IsEmpty(cleared, "It didn't move.");
+
+            await service.SetClientLocationAsync(clientId, ownLocationId);
+
+            await using var ctx = new ApplicationDbContext(options);
+            CollectionAssert.AreEqual(new[] { (await ctx.Clients.SingleAsync()).CompanyId }, cleared);
+        }
+
+        [TestMethod]
         public async Task SetClientLocationAsync_RefusesAnotherCompanysLocation()
         {
             var options = GetInMemoryOptions();
@@ -1740,6 +1995,227 @@ namespace Lanyard.Tests.Services.Clients
 
             Assert.IsTrue(result.IsSuccess, result.Error);
             Assert.IsFalse(result.Data);
+        }
+
+        [TestMethod]
+        public async Task GetClientsWithCapabilitiesAsync_ShouldProjectTheUpdateSettingAndCompany()
+        {
+            var options = GetInMemoryOptions();
+
+            await using (var ctx = new ApplicationDbContext(options))
+            {
+                ctx.Clients.Add(new Client
+                {
+                    Id = Guid.NewGuid(),
+                    Name = "Kiosk 1",
+                    CompanyId = 7,
+                    UpdateRing = Lanyard.Shared.Enum.ClientUpdateRing.Pinned,
+                    PinnedClientVersion = "1.0.40"
+                });
+                await ctx.SaveChangesAsync();
+            }
+
+            var result = await GetService(options).GetClientsWithCapabilitiesAsync();
+
+            var client = result.Data!.Single();
+
+            Assert.AreEqual(7, client.CompanyId);
+            Assert.AreEqual(Lanyard.Shared.Enum.ClientUpdateRing.Pinned, client.UpdateRing, "The Clients page works out update targets from this list.");
+            Assert.AreEqual("1.0.40", client.PinnedClientVersion);
+        }
+
+        [TestMethod]
+        public async Task CreateAndUpdateClientAsync_ShouldTellTheClientsCompanysPages()
+        {
+            var options = GetInMemoryOptions();
+            var fleetEvents = new KioskFleetEventBus();
+            var published = new List<int>();
+            fleetEvents.OnChanged += published.Add;
+
+            var service = GetService(options, fleetEvents);
+            var client = new Client { Id = Guid.NewGuid(), Name = "Kiosk 1", CompanyId = 3 };
+
+            await service.CreateClientAsync(client);
+
+            client.Name = "Renamed";
+            await service.UpdateClientAsync(client);
+
+            CollectionAssert.AreEqual(new[] { 3, 3 }, published);
+        }
+
+        [TestMethod]
+        public async Task SetClientAvailableDmxDevicesAsync_ShouldTellTheClientsCompanysPages()
+        {
+            var options = GetInMemoryOptions();
+            var clientId = Guid.NewGuid();
+
+            await using (var ctx = new ApplicationDbContext(options))
+            {
+                ctx.Clients.Add(new Client { Id = clientId, Name = "Kiosk 1", CompanyId = 4 });
+                await ctx.SaveChangesAsync();
+            }
+
+            var fleetEvents = new KioskFleetEventBus();
+            var published = new List<int>();
+            fleetEvents.OnChanged += published.Add;
+
+            await GetService(options, fleetEvents).SetClientAvailableDmxDevicesAsync(clientId, ["Enttec USB Pro"]);
+
+            CollectionAssert.AreEqual(new[] { 4 }, published, "DmxEnabled on the Clients page comes from these devices.");
+        }
+
+        [TestMethod]
+        public async Task SetClientPartyRoomAsync_TidiesTheRoom_AndBlankClearsIt()
+        {
+            var options = GetInMemoryOptions();
+            (_, _, Guid clientId) = await SeedClientWithLocationsAsync(options);
+            ClientService service = GetService(options);
+
+            Assert.IsTrue((await service.SetClientPartyRoomAsync(clientId, "  Room   2 ")).IsSuccess);
+            await using (var ctx = new ApplicationDbContext(options))
+            {
+                Assert.AreEqual("Room 2", (await ctx.Clients.SingleAsync()).PartyRoom);
+            }
+
+            Assert.IsTrue((await service.SetClientPartyRoomAsync(clientId, "   ")).IsSuccess);
+            await using (var ctx = new ApplicationDbContext(options))
+            {
+                Assert.IsNull((await ctx.Clients.SingleAsync()).PartyRoom);
+            }
+
+            Assert.IsFalse((await service.SetClientPartyRoomAsync(clientId, new string('x', 101))).IsSuccess);
+        }
+
+        // Changing what a screen plays removes its row and adds another. If the new one forgot, a
+        // screen that hid everything before sign-in would start showing it to customers.
+        [TestMethod]
+        public async Task SignIn_StaysOnAScreenWhenItsShowIsChanged()
+        {
+            var options = GetInMemoryOptions();
+            (_, _, Guid clientId) = await SeedClientWithLocationsAsync(options);
+            ClientService service = GetService(options);
+            ClientProjectionSettings Screen(int display) => new() { ClientId = clientId, ProjectionProgramId = Guid.NewGuid(), DisplayIndex = display, Width = 1920, Height = 1080 };
+
+            Guid first = (await service.AddClientProjectionAsync(Screen(0))).Data;
+            await service.AddClientProjectionAsync(Screen(1));
+            Assert.IsTrue((await service.SetClientSignInAsync(clientId, new(true, true, false, 5, [new(0, KioskSignInMode.HideEverything)]))).IsSuccess);
+
+            await service.DeleteClientProjectionSettingsAsync(first);
+
+            // Saved again while the screen had nothing on it.
+            Assert.IsTrue((await service.SetClientSignInAsync(clientId, new(true, true, false, 10, []))).IsSuccess);
+            await service.AddClientProjectionAsync(Screen(0));
+
+            await using var ctx = new ApplicationDbContext(options);
+            List<ClientProjectionSettings> screens = await ctx.ClientProjectionSettings.Where(x => x.IsActive).OrderBy(x => x.DisplayIndex).ToListAsync();
+            CollectionAssert.AreEqual(new[] { KioskSignInMode.HideEverything, KioskSignInMode.Off }, screens.Select(x => x.SignInMode).ToArray());
+            Assert.AreEqual((true, 10), await ctx.Clients.Where(x => x.Id == clientId).Select(x => new ValueTuple<bool, int>(x.SignInEnabled, x.SignInIdleMinutes)).SingleAsync());
+        }
+
+        // It would open a window of its own over the screen, signing out whoever is using it.
+        [TestMethod]
+        public async Task TriggerShow_OnAScreenStaffSignInOn_IsRefused()
+        {
+            var options = GetInMemoryOptions();
+            (_, _, Guid clientId) = await SeedClientWithLocationsAsync(options);
+            ClientService service = GetService(options);
+
+            await using (var ctx = new ApplicationDbContext(options))
+            {
+                (await ctx.Clients.SingleAsync()).MostRecentConnectionId = "connection-1";
+                await ctx.SaveChangesAsync();
+            }
+
+            await service.AddClientProjectionAsync(new() { ClientId = clientId, ProjectionProgramId = Guid.NewGuid(), DisplayIndex = 0, Width = 1920, Height = 1080 });
+            await service.SetClientSignInAsync(clientId, new(true, true, false, 2, [new(0, KioskSignInMode.HideEverything)]));
+
+            StringAssert.Contains((await service.TriggerProjectionProgramOnClientAsync(clientId, Guid.NewGuid())).Error, "Staff sign in on that screen");
+            Assert.AreNotEqual("Staff sign in on that screen, so a show can't be played on it.", (await service.TriggerProjectionProgramOnClientAsync(clientId, Guid.NewGuid(), 1)).Error);
+        }
+
+        // The kiosk has one screen, so a command for display 5 lands on the one staff sign in on.
+        [TestMethod]
+        [DataRow(0)]
+        [DataRow(5)]
+        public async Task PlayAndClose_OnAScreenStaffSignInOn_AreRefused_WhicheverNumberIsUsed(int display)
+        {
+            var options = GetInMemoryOptions();
+            (_, _, Guid clientId) = await SeedClientWithLocationsAsync(options);
+            ClientService service = GetService(options);
+            Guid staffShow = Guid.NewGuid();
+
+            await using (var ctx = new ApplicationDbContext(options))
+            {
+                (await ctx.Clients.SingleAsync()).MostRecentConnectionId = "connection-1";
+                ctx.ClientAvailableScreens.Add(new() { Id = Guid.NewGuid(), ClientId = clientId, Name = "Screen 1", Index = 0, IsActive = true });
+                await ctx.SaveChangesAsync();
+            }
+
+            await service.AddClientProjectionAsync(new() { ClientId = clientId, ProjectionProgramId = staffShow, DisplayIndex = 0, Width = 1920, Height = 1080 });
+            await service.SetClientSignInAsync(clientId, new(true, true, false, 2, [new(0, KioskSignInMode.HideEverything)]));
+
+            StringAssert.Contains((await service.TriggerProjectionProgramOnClientAsync(clientId, Guid.NewGuid(), display)).Error, "Staff sign in on that screen");
+            StringAssert.Contains((await service.CloseTemporaryProjectionWindowOnClientAsync(clientId, display)).Error, "Staff sign in on that screen");
+            Assert.AreNotEqual("Staff sign in on that screen, so it stays open.", (await service.CloseTemporaryWindowBehindSignInAsync(clientId, display)).Error);
+
+            await service.SetClientSignInAsync(clientId, new(false, true, false, 2, []));
+            Assert.AreNotEqual("Staff sign in on that screen, so it stays open.", (await service.CloseTemporaryProjectionWindowOnClientAsync(clientId, display)).Error);
+        }
+
+        [TestMethod]
+        public async Task TriggerShow_ThatStaffSignInToSee_OnAnotherScreen_IsRefused()
+        {
+            var options = GetInMemoryOptions();
+            (_, _, Guid clientId) = await SeedClientWithLocationsAsync(options);
+            ClientService service = GetService(options);
+            Guid staffShow = Guid.NewGuid();
+
+            await using (var ctx = new ApplicationDbContext(options))
+            {
+                (await ctx.Clients.SingleAsync()).MostRecentConnectionId = "connection-1";
+                await ctx.SaveChangesAsync();
+            }
+
+            await service.AddClientProjectionAsync(new() { ClientId = clientId, ProjectionProgramId = staffShow, DisplayIndex = 0, Width = 1920, Height = 1080 });
+            await service.SetClientSignInAsync(clientId, new(true, true, false, 2, [new(0, KioskSignInMode.HideEverything)]));
+
+            StringAssert.Contains((await service.TriggerProjectionProgramOnClientAsync(clientId, staffShow, 1)).Error, "can't be played on another one");
+        }
+
+        [TestMethod]
+        [DataRow(true, KioskSignInMode.HideEverything, true)]
+        [DataRow(true, KioskSignInMode.Off, false)]
+        [DataRow(false, KioskSignInMode.HideEverything, false)]
+        public void Convert_TellsTheKioskWhichWindowsToKeepOffline(bool enabled, KioskSignInMode mode, bool kept)
+        {
+            ClientProjectionSettings screen = new()
+            {
+                DisplayIndex = 0, Width = 1920, Height = 1080, SignInMode = mode,
+                Client = new Client { Name = "Arena PC", SignInEnabled = enabled },
+                ProjectionProgram = new ProjectionProgram { Name = "Show", IsActive = true }
+            };
+
+            Assert.AreEqual(kept, GetService(GetInMemoryOptions()).ConvertIntoClientProjectionSettingsDTO([screen]).Data!.Single().KeepWhenOffline);
+        }
+
+        [TestMethod]
+        public async Task UpdateClientAsync_LeavesThePartyRoomAlone()
+        {
+            var options = GetInMemoryOptions();
+            (_, _, Guid clientId) = await SeedClientWithLocationsAsync(options);
+            ClientService service = GetService(options);
+
+            // A copy loaded before the room was set, as the hub holds on connect.
+            Client stale = (await service.GetClientFromIdAsync(clientId)).Data!;
+            await service.SetClientPartyRoomAsync(clientId, "Room 2");
+
+            stale.Name = "Renamed";
+            await service.UpdateClientAsync(stale);
+
+            await using var ctx = new ApplicationDbContext(options);
+            Client saved = await ctx.Clients.SingleAsync();
+            Assert.AreEqual("Renamed", saved.Name);
+            Assert.AreEqual("Room 2", saved.PartyRoom);
         }
     }
 }

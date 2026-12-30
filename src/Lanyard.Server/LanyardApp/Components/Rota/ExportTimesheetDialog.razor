@@ -14,39 +14,15 @@
     </TitleTemplate>
     <ChildContent>
         <div class="export-dialog">
-            <FluentText Class="export-hint">
-                Approved hours at @LocationName as a CSV file: one row per person per day, and a total for each person.
-                @(presets?.Breaks.Describe() ?? BreakDeductionPolicy.None.Describe())
-            </FluentText>
-
-            @if (presets is not null && !presets.IsConfigured)
+            @if (presetOptions.Count > 0)
             {
-                <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
-                    Set your pay period in Rota settings to pick it here in one click.
-                </FluentMessageBar>
+                <FluentSelect TOption="PresetOption" TValue="string" Items="@presetOptions" OptionText="@(x => x.Label)" OptionValue="@(x => x.Value.ToString())"
+                              Value="@preset.ToString()" ValueChanged="@UsePresetAsync" Label="Period" Width="100%" Disabled="@isBusy" />
             }
-
-            @if (presets is { IsConfigured: true } configured)
-            {
-                <div class="export-presets">
-                    <FluentButton Appearance="ButtonAppearance.Outline" Disabled="@isBusy" OnClick="@(() => UsePeriodAsync(configured.Previous))">
-                        Last pay period
-                    </FluentButton>
-                    <FluentButton Appearance="ButtonAppearance.Outline" Disabled="@isBusy" OnClick="@(() => UsePeriodAsync(configured.Current))">
-                        This pay period
-                    </FluentButton>
-                </div>
-                <FluentText Class="export-hint">@configured.Description · last period @RotaDisplayExtensions.RangeLabel(configured.Previous.From, configured.Previous.To)</FluentText>
-            }
-
-            <div class="export-presets">
-                <FluentButton Appearance="ButtonAppearance.Outline" Disabled="@isBusy" OnClick="@(() => UsePresetAsync(Preset.ThisWeek))">This week</FluentButton>
-                <FluentButton Appearance="ButtonAppearance.Outline" Disabled="@isBusy" OnClick="@(() => UsePresetAsync(Preset.LastWeek))">Last week</FluentButton>
-            </div>
 
             <div class="export-dates">
-                <FluentDatePicker TValue="DateTime?" @bind-Value="fromDate" @bind-Value:after="RefreshPreviewAsync" Label="From" Culture="@RotaFormat.Uk" Width="100%" />
-                <FluentDatePicker TValue="DateTime?" @bind-Value="toDate" @bind-Value:after="RefreshPreviewAsync" Label="To" Culture="@RotaFormat.Uk" Width="100%" />
+                <FluentDatePicker TValue="DateTime?" @bind-Value="fromDate" @bind-Value:after="OnDatesChangedAsync" Label="From" Culture="@RotaFormat.Uk" Width="100%" />
+                <FluentDatePicker TValue="DateTime?" @bind-Value="toDate" @bind-Value:after="OnDatesChangedAsync" Label="To" Culture="@RotaFormat.Uk" Width="100%" />
             </div>
 
             @if (errorMessage is not null)
@@ -62,16 +38,16 @@
             }
             else if (summary is not null)
             {
-                <div class="export-summary">
+                <div class="export-summary" role="status">
                     @if (summary.DayRows == 0)
                     {
-                        <FluentText>Nothing has been approved in this range yet.</FluentText>
+                        <FluentText Weight="TextWeight.Semibold">No approved time at @LocationName in these dates</FluentText>
                     }
                     else
                     {
                         <FluentText Weight="TextWeight.Semibold">
                             @RotaFormat.Hours(TimesheetExportBuilder.HoursFromMinutes(summary.PaidMinutes)) paid
-                            for @summary.People @(summary.People == 1 ? "person" : "people")
+                            for @summary.People @(summary.People == 1 ? "person" : "people") at @LocationName
                         </FluentText>
                         @if (summary.BreakDeductedMinutes > 0)
                         {
@@ -81,26 +57,20 @@
                             </FluentText>
                         }
                     }
+                    @if (summary.ExcludedCount > 0)
+                    {
+                        <FluentText>Not counted: @ExclusionText(summary)</FluentText>
+                    }
                 </div>
-
-                @if (summary.ExcludedCount > 0)
-                {
-                    <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false" Title="Some time is left out">
-                        @ExclusionText(summary) aren't counted in the hours. They're listed in the file as Excluded rows so
-                        payroll can see them. Approve or fix them on the timesheet first if they should be paid this time.
-                    </FluentMessageBar>
-                }
             }
         </div>
     </ChildContent>
     <ActionTemplate>
-        <div class="export-actions">
-            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.ArrowDownload())"
-                          Disabled="@(isBusy || isChecking || summary is null)" OnClick="@DownloadAsync">
-                @(isBusy ? "Preparing..." : "Download CSV")
-            </FluentButton>
-            <FluentButton Disabled="@isBusy" OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
-        </div>
+        <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.ArrowDownload())"
+                      Disabled="@(isBusy || isChecking || summary is null)" OnClick="@DownloadAsync">
+            @(isBusy ? "Preparing..." : "Download CSV")
+        </FluentButton>
+        <FluentButton Disabled="@isBusy" OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 
@@ -123,9 +93,15 @@
     [Parameter]
     public DateOnly DefaultTo { get; set; }
 
-    private enum Preset { ThisWeek, LastWeek }
+    private enum Preset { LastPayPeriod, ThisPayPeriod, LastWeek, ThisWeek, Custom }
+
+    private record PresetOption(Preset Value, string Label);
 
     private PayPeriodPresets? presets;
+
+    // Filled once the pay period is known: the two pay period choices need it set in Rota settings.
+    private List<PresetOption> presetOptions = [];
+    private Preset preset = Preset.Custom;
 
     private LocationScope? scope;
     private DateTime? fromDate;
@@ -162,18 +138,65 @@
         {
             fromDate = presets.Previous.From.ToDateTime(TimeOnly.MinValue);
             toDate = presets.Previous.To.ToDateTime(TimeOnly.MinValue);
+            preset = Preset.LastPayPeriod;
+        }
+        else if (WeekFrom(Preset.ThisWeek) == new PayPeriod(DefaultFrom, DefaultTo))
+        {
+            preset = Preset.ThisWeek;
+        }
+        else if (WeekFrom(Preset.LastWeek) == new PayPeriod(DefaultFrom, DefaultTo))
+        {
+            preset = Preset.LastWeek;
+        }
+
+        presetOptions = [new(Preset.LastWeek, "Last week"), new(Preset.ThisWeek, "This week"), new(Preset.Custom, "Custom dates")];
+
+        if (presets is { IsConfigured: true })
+        {
+            presetOptions.Insert(0, new(Preset.LastPayPeriod, "Last pay period"));
+            presetOptions.Insert(1, new(Preset.ThisPayPeriod, "This pay period"));
         }
 
         await RefreshPreviewAsync();
     }
 
-    private async Task UsePresetAsync(Preset preset)
+    private static PayPeriod WeekFrom(Preset week)
     {
-        DateOnly today = RotaTime.Today(DateTime.UtcNow);
-        DateOnly thisWeek = RotaTime.GetWeekStart(today);
-        DateOnly from = preset == Preset.ThisWeek ? thisWeek : thisWeek.AddDays(-7);
+        DateOnly thisWeek = RotaTime.GetWeekStart(RotaTime.Today(DateTime.UtcNow));
+        DateOnly from = week == Preset.ThisWeek ? thisWeek : thisWeek.AddDays(-7);
 
-        await UsePeriodAsync(new PayPeriod(from, from.AddDays(6)));
+        return new PayPeriod(from, from.AddDays(6));
+    }
+
+    private async Task UsePresetAsync(string? value)
+    {
+        if (!Enum.TryParse(value, out Preset picked) || picked == preset)
+        {
+            return;
+        }
+
+        preset = picked;
+
+        // Custom keeps the dates as they are, ready to change.
+        PayPeriod? period = picked switch
+        {
+            Preset.LastPayPeriod => presets?.Previous,
+            Preset.ThisPayPeriod => presets?.Current,
+            Preset.Custom => null,
+            _ => WeekFrom(picked)
+        };
+
+        if (period is not null)
+        {
+            await UsePeriodAsync(period);
+        }
+    }
+
+    // Dates changed by hand no longer belong to the period that was picked.
+    private async Task OnDatesChangedAsync()
+    {
+        preset = Preset.Custom;
+        await RefreshPreviewAsync();
     }
 
     private async Task UsePeriodAsync(PayPeriod period)
@@ -266,14 +289,14 @@
         await Dialog.CloseAsync(true);
     }
 
-    // "3 entries awaiting approval, 1 entry needing review and 1 entry still clocked in"
+    // "3 entries waiting for approval, 1 entry needing review and 1 entry still clocked in"
     private static string ExclusionText(TimesheetExportSummary s)
     {
         List<string> parts = [];
 
         if (s.AwaitingApproval > 0)
         {
-            parts.Add($"{Entries(s.AwaitingApproval)} awaiting approval");
+            parts.Add($"{Entries(s.AwaitingApproval)} waiting for approval");
         }
 
         if (s.NeedsReview > 0)

@@ -240,4 +240,21 @@ public class MusicDaypartRulesTests
         Assert.AreEqual(new DateTime(2026, 1, 10, 2, 0, 0), MusicDaypartRules.NextBoundary([morning, late], new DateTime(2026, 1, 10, 1, 0, 0)));
         Assert.IsNull(MusicDaypartRules.NextBoundary([], new DateTime(2026, 1, 5, 9, 0, 0)));
     }
+
+    [TestMethod]
+    public void OccurrencesOn_ListsTodaysDaypartsAndLastNightsThatRunIntoToday_InOrder()
+    {
+        // Tuesday 2 December 2025.
+        DateOnly tuesday = new(2025, 12, 2);
+        MusicDaypart lateMonday = Daypart("Late", "22:00", "02:00", DayOfWeek.Monday);
+        MusicDaypart morning = Daypart("Morning", "08:00", "12:00", DayOfWeek.Tuesday);
+        MusicDaypart evening = Daypart("Evening", "18:00", "23:00", DayOfWeek.Tuesday, DayOfWeek.Wednesday);
+        MusicDaypart wednesdayOnly = Daypart("Midweek", "12:00", "14:00", DayOfWeek.Wednesday);
+
+        IReadOnlyList<ActiveDaypart> today = MusicDaypartRules.OccurrencesOn([evening, wednesdayOnly, morning, lateMonday], tuesday);
+
+        CollectionAssert.AreEqual(new[] { "Late", "Morning", "Evening" }, today.Select(x => x.Daypart.Name).ToList());
+        Assert.AreEqual(new DateOnly(2025, 12, 1), today[0].StartDate, "Last night's runs from Monday.");
+        Assert.AreEqual(new DateTime(2025, 12, 2, 2, 0, 0), today[0].EndLocal);
+    }
 }

@@ -1,0 +1,183 @@
+@using Lanyard.Application.Services.Checklists
+
+@inject IChecklistService _checklistService
+
+<FluentDialogBody>
+    <TitleTemplate>
+        <FluentStack VerticalAlignment="VerticalAlignment.Center" HorizontalGap="8">
+            <FluentIcon Value="@(new Icons.Regular.Size24.TaskListLtr())" />
+            <FluentText As="@TextTag.H3">@(Existing is null ? "Add task" : "Edit task")</FluentText>
+        </FluentStack>
+    </TitleTemplate>
+    <ChildContent>
+        <div class="task-dialog">
+            @if (errorMessage is not null)
+            {
+                <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@errorMessage</FluentMessageBar>
+            }
+
+            <FluentTextInput @bind-Value="title" Label="Task" Placeholder="e.g. Unlock the fire exits" Width="100%"
+                             Maxlength="@ChecklistRules.MaxTaskTitleLength" Message="@titleError"
+                             MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error" />
+
+            <FluentTextArea @bind-Value="detail" Label="Details (optional)" Rows="2" Width="100%"
+                            Placeholder="Anything people need to know to do it"
+                            Maxlength="@ChecklistRules.MaxTaskDetailLength" />
+
+            <FluentSelect TOption="ResponseOption" TValue="string" Items="@responseOptions" OptionText="@(x => x.Label)" OptionValue="@(x => x.Value)"
+                          @bind-Value="response" Label="Ticking it asks for" Width="100%" />
+
+            @if (response == nameof(ChecklistResponse.Number))
+            {
+                <FluentTextInput @bind-Value="unit" Label="Unit (optional)" Placeholder="e.g. °C" Width="100%"
+                                 Maxlength="@ChecklistRules.MaxUnitLength" />
+
+                <fieldset class="task-range">
+                    <legend class="task-range-legend">Acceptable range (optional)</legend>
+                    <div class="task-range-inputs">
+                        <div class="task-range-field">
+                            <FluentNumberInput TValue="decimal?" @bind-Value="minReading" Label="Lowest acceptable" Step="@(0.01m)" Width="100%" />
+                        </div>
+                        <div class="task-range-field">
+                            <FluentNumberInput TValue="decimal?" @bind-Value="maxReading" Label="Highest acceptable" Step="@(0.01m)" Width="100%" />
+                        </div>
+                    </div>
+                    @if (rangeError is not null)
+                    {
+                        <p class="task-range-error" role="alert">@rangeError</p>
+                    }
+                </fieldset>
+
+                @if (HasRange)
+                {
+                    <FluentSelect TOption="AlertOption" TValue="string" Items="@alertOptions" OptionText="@(x => x.Label)" OptionValue="@(x => x.Value)"
+                                  @bind-Value="readingAlert" Label="When a reading is outside the range" Width="100%" />
+                }
+            }
+        </div>
+    </ChildContent>
+    <ActionTemplate>
+        <FluentButton Appearance="ButtonAppearance.Primary" Loading="@isBusy" OnClick="@SaveAsync">Save</FluentButton>
+        <FluentButton Disabled="@isBusy" OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
+    </ActionTemplate>
+</FluentDialogBody>
+
+@code {
+    [CascadingParameter]
+    public required IDialogInstance Dialog { get; set; }
+
+    [Parameter, EditorRequired]
+    public required Guid ChecklistId { get; set; }
+
+    [Parameter]
+    public ChecklistTask? Existing { get; set; }
+
+    private record ResponseOption(string Value, string Label);
+
+    private record AlertOption(string Value, string Label);
+
+    private readonly List<AlertOption> alertOptions =
+    [
+        .. new[] { ChecklistReadingAlert.AlertAndNotify, ChecklistReadingAlert.AlertOnly, ChecklistReadingAlert.None }
+            .Select(x => new AlertOption(x.ToString(), ChecklistDisplay.ReadingAlertLabel(x)))
+    ];
+
+    private readonly List<ResponseOption> responseOptions =
+    [
+        new(nameof(ChecklistResponse.Tick), "Just a tick"),
+        new(nameof(ChecklistResponse.TickWithNote), "A tick, with an optional note"),
+        new(nameof(ChecklistResponse.Number), "A number reading")
+    ];
+
+    private string title = string.Empty;
+    private string? detail;
+    private string response = nameof(ChecklistResponse.Tick);
+    private string? unit;
+    private decimal? minReading;
+    private decimal? maxReading;
+    private string readingAlert = nameof(ChecklistReadingAlert.AlertAndNotify);
+    private string? errorMessage;
+    private string? titleError;
+    private string? rangeError;
+    private bool isBusy;
+
+    protected override void OnInitialized()
+    {
+        if (Existing is not null)
+        {
+            title = Existing.Title;
+            detail = Existing.Detail;
+            response = Existing.Response.ToString();
+            unit = Existing.Unit;
+            minReading = Existing.MinReading;
+            maxReading = Existing.MaxReading;
+            readingAlert = Existing.ReadingAlert.ToString();
+        }
+    }
+
+    private bool HasRange => minReading is not null || maxReading is not null;
+
+    private async Task SaveAsync()
+    {
+        errorMessage = null;
+        titleError = null;
+        rangeError = null;
+
+        ChecklistResponse chosen = Enum.TryParse(response, out ChecklistResponse parsed) ? parsed : ChecklistResponse.Tick;
+
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            titleError = "Say what the task is.";
+            return;
+        }
+
+        decimal? min = chosen == ChecklistResponse.Number ? minReading : null;
+        decimal? max = chosen == ChecklistResponse.Number ? maxReading : null;
+
+        if (min > max)
+        {
+            rangeError = "The lowest acceptable reading can't be above the highest.";
+            return;
+        }
+
+        ChecklistTask task = new()
+        {
+            Id = Existing?.Id ?? Guid.Empty,
+            ChecklistId = ChecklistId,
+            Title = title,
+            Detail = detail,
+            Response = chosen,
+            Unit = unit,
+            MinReading = min,
+            MaxReading = max,
+            ReadingAlert = Enum.TryParse(readingAlert, out ChecklistReadingAlert alert) ? alert : ChecklistReadingAlert.AlertAndNotify
+        };
+
+        if (ChecklistRules.Validate(task) is string invalid)
+        {
+            errorMessage = invalid;
+            return;
+        }
+
+        Result<LocationScope> scope = await _currentLocationContext.GetScopeAsync();
+        Result<string> actingUser = await _securityService.GetCurrentUserIdAsync();
+
+        if (!scope.IsSuccess || scope.Data is null || !actingUser.IsSuccess || string.IsNullOrEmpty(actingUser.Data))
+        {
+            errorMessage = "Couldn't confirm who you are - try reloading the page.";
+            return;
+        }
+
+        isBusy = true;
+        Result<ChecklistTask> result = await _checklistService.SaveTaskAsync(scope.Data, task, actingUser.Data);
+        isBusy = false;
+
+        if (!result.IsSuccess)
+        {
+            errorMessage = result.Error ?? "Couldn't save the task.";
+            return;
+        }
+
+        await Dialog.CloseAsync(true);
+    }
+}

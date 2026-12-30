@@ -17,6 +17,9 @@
         || (stored.mode !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
     root.setAttribute('data-app-theme', isDark ? 'dark' : 'light');
 
+    // The desktop sidebar was hidden last time (lanyardShell.js).
+    try { root.toggleAttribute('data-nav-hidden', localStorage.getItem('lanyard.navHidden') === '1'); } catch { }
+
     // MainLayout reads this before calling IThemeService.SetThemeAsync(color, isExact):
     // that overload re-derives ThemeSettings from FluentUI's own "current effective
     // mode", which on a fresh load hasn't been hydrated from storage yet and silently

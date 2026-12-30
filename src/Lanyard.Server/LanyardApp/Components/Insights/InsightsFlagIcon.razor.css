@@ -1,0 +1,25 @@
+.insights-flag-icon {
+    display: inline-flex;
+    vertical-align: -2px;
+}
+
+/* A filled circle for the two that are about staffing; the sign inside says which, so the colour
+   only helps. The other two aren't judgements, so they stay plain. */
+.insights-flag-icon.is-new {
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    padding: 3px;
+    border-radius: 50%;
+    color: var(--ly-text-2);
+}
+
+.insights-flag-icon.is-short {
+    background: var(--ly-danger);
+    color: var(--ly-surface);
+}
+
+.insights-flag-icon.is-over {
+    background: var(--ly-info);
+    color: var(--ly-surface);
+}

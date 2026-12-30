@@ -1,0 +1,89 @@
+.beat-pulse-widget {
+    container-type: inline-size;
+    height: 100%;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: safe center;
+    gap: 0.5rem;
+    min-height: 0;
+    overflow-y: auto;
+    text-align: center;
+}
+
+.beat-pulse-widget-visual {
+    --beat-phase: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    flex: none;
+    /* Room for the swell, so it never clips against the tile's edge. */
+    padding: 0.75rem;
+}
+
+/* Pulse: swells at the beat and eases back over it. */
+.beat-pulse-widget-circle {
+    --size: clamp(2.5rem, 22cqi, 7rem);
+    width: var(--size);
+    height: var(--size);
+    border-radius: 50%;
+    background: var(--colorNeutralStroke1);
+}
+
+.is-beating .beat-pulse-widget-circle {
+    background: var(--colorBrandBackground);
+    transform: scale(calc(1 + 0.22 * (1 - var(--beat-phase)) * (1 - var(--beat-phase))));
+    opacity: calc(0.55 + 0.45 * (1 - var(--beat-phase)));
+}
+
+/* Count: four dots, the current beat of the bar lit. */
+.beat-pulse-widget-dot {
+    --size: clamp(1rem, 8cqi, 2.5rem);
+    width: var(--size);
+    height: var(--size);
+    border-radius: 50%;
+    background: var(--colorNeutralStroke1);
+}
+
+.is-beating[data-beat="1"] .beat-pulse-widget-dot[data-n="1"],
+.is-beating[data-beat="2"] .beat-pulse-widget-dot[data-n="2"],
+.is-beating[data-beat="3"] .beat-pulse-widget-dot[data-n="3"],
+.is-beating[data-beat="4"] .beat-pulse-widget-dot[data-n="4"] {
+    background: var(--colorBrandBackground);
+    transform: scale(calc(1 + 0.25 * (1 - var(--beat-phase))));
+}
+
+.beat-pulse-widget-text {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.125rem;
+}
+
+.beat-pulse-widget-bpm {
+    font-size: clamp(1.5rem, 10cqi, 3rem);
+    font-weight: var(--fontWeightBold);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+}
+
+.beat-pulse-widget-unit {
+    font-size: 0.45em;
+    font-weight: var(--fontWeightSemibold);
+    color: var(--colorNeutralForeground3);
+}
+
+.is-muted {
+    color: var(--colorNeutralForeground3);
+    font-size: var(--fontSizeBase200);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .is-beating .beat-pulse-widget-circle,
+    .is-beating .beat-pulse-widget-dot {
+        transform: none !important;
+        opacity: 1 !important;
+    }
+}

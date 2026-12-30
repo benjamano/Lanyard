@@ -268,9 +268,8 @@ async function signIn(page, baseUrl) {
   // server; wait for whichever step shows up rather than a fixed sleep.
   await page.goto(`${baseUrl}/login`);
   const picker = page.locator('.company-picker-button').first();
-  // Not getByRole: the inner <input>'s label lives outside fluent-text-input's shadow root, so it
-  // has no accessible name and a role+name lookup never matches.
-  const username = page.locator('fluent-text-input').first();
+  // The sign-in form is plain HTML inputs (Lanyard UI), so ordinary name selectors work.
+  const username = page.locator('input[name="username"]');
   await picker.or(username).first().waitFor({ timeout: 60000 });
   // A click on the prerendered picker before the circuit is interactive is
   // silently dropped, so keep clicking until the credentials form appears.
@@ -281,19 +280,16 @@ async function signIn(page, baseUrl) {
     await username.waitFor({ timeout: 5000 }).catch(() => {});
   }
   await page.waitForTimeout(500);
-  // Typing into the focused custom element reaches its form value; filling the inner <input>
-  // directly submits empty (see the verify skill).
+  // Typed rather than filled, so the viewer sees it happen.
   await username.click();
   await page.keyboard.type(LOGIN_USER);
-  await page.locator('fluent-text-input').nth(1).click();
+  await page.locator('input[name="password"]').click();
   await page.keyboard.type(LOGIN_PASSWORD);
-  const location = page.locator('fluent-dropdown#locationId');
+  const location = page.locator('select#locationId');
   if (await location.count()) {
-    await location.click();
-    await page.waitForTimeout(500);
-    await page.locator('fluent-option:visible').first().click();
+    await location.selectOption({ index: 1 });
   }
-  await page.locator('.fluent-stack-horizontal.login-submit-row').click();
+  await page.locator('button.login-submit').click();
   await page.waitForTimeout(4000);
   if (page.url().includes('/login')) {
     die(`sign-in didn't get past ${page.url()} -- check credentials / 2FA (see the verify skill)`);
@@ -335,7 +331,11 @@ for (let i = 0; i < steps.length; i++) {
 
 // 2. Sign in (not recorded), carry the session into the recording context.
 const browser = await chromium.launch({ headless: !args.headed });
-const contextOpts = { viewport: { width, height }, isMobile: width < 600, deviceScaleFactor: 1 };
+// meta.userAgent: pretend to be a particular phone or browser (device-specific pages such as /get-started).
+const contextOpts = {
+  viewport: { width, height }, isMobile: width < 600, hasTouch: width < 600, deviceScaleFactor: 1,
+  ...(meta.userAgent ? { userAgent: meta.userAgent } : {})
+};
 let storageState;
 if (args.login) {
   const ctx = await browser.newContext(contextOpts);
@@ -348,6 +348,16 @@ if (args.login) {
 const videoDir = join(tmp, 'video');
 const context = await browser.newContext({ ...contextOpts, storageState, recordVideo: { dir: videoDir, size: { width, height } } });
 await context.addInitScript(overlayInit);
+// meta.initScript (+ meta.initArg): runs in every page before the app, e.g. to fake install or push state.
+if (typeof meta.initScript === 'function') {
+  await context.addInitScript(meta.initScript, meta.initArg);
+}
+// meta.cookies: set before the first page loads, e.g. a paired clock-in terminal's device cookie
+// ({ name, value } - the domain and path default to the base URL's host and "/").
+if (Array.isArray(meta.cookies) && meta.cookies.length > 0) {
+  const host = new URL(args.baseUrl).hostname;
+  await context.addCookies(meta.cookies.map((c) => ({ domain: host, path: '/', ...c })));
+}
 const page = await context.newPage();
 page.setDefaultTimeout(15000);
 const t0 = Date.now();

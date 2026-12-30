@@ -1,4 +1,6 @@
-﻿using Lanyard.Client.Enrolment;
+﻿using Lanyard.Client.Diagnostics;
+using Lanyard.Client.Enrolment;
+using Lanyard.Shared.Enum;
 using Lanyard.Client.Security;
 using Lanyard.Shared.Contracts;
 using Lanyard.Shared.SignalR;
@@ -17,6 +19,9 @@ using Lanyard.Infrastructure.DTO.ZoneScoreboard;
 using Lanyard.Client.PacketSniffing;
 using DirectShowLib;
 using Lanyard.Infrastructure.DTO.VideoDevices;
+using Lanyard.Client.Identify;
+using Microsoft.Win32;
+using Lanyard.Shared.LaserGame.Pipeline;
 
 public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxController, IMusicPlayer musicPlayer, IGameStateService gameStateService) : ISignalRClient
 {
@@ -28,8 +33,16 @@ public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxCont
 
     private bool _isConnected = false;
 
+    // Screens are re-sent when Windows reports a display change, so a monitor plugged in or
+    // unplugged while connected doesn't leave the server's screen list stale until a reconnect.
+    private static readonly TimeSpan DisplayChangeDebounce = TimeSpan.FromSeconds(2);
+    private int _watchingDisplayChanges;
+    private CancellationTokenSource? _displayChangeDebounce;
+
     public async Task Connect(List<Action<HubConnection>> registrations)
     {
+        WatchDisplayChanges();
+
         string serverUrl = Environment.GetEnvironmentVariable("LANYARD_SERVER_URL")! + "/websocket";
         string clientId = Environment.GetEnvironmentVariable("LANYARD_CLIENT_ID")!;
         bool allowInsecureSsl = ShouldAllowInsecureSsl();
@@ -52,7 +65,7 @@ public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxCont
 
         // dmxBatch=1 tells the server this client handles "ReceiveDmxChannelValues". Clients
         // older than 1.0.40 don't send it, and the server falls back to one message per channel.
-        string url = serverUrl + $"?{ClientConnectionQuery.ClientId}={clientId}{secretQuery}&{ClientConnectionQuery.DmxBatch}=1{versionQuery}";
+        string url = serverUrl + $"?{ClientConnectionQuery.ClientId}={clientId}{secretQuery}&{ClientConnectionQuery.DmxBatch}=1&{ClientConnectionQuery.DmxFrame}=1{versionQuery}";
 
         _logger.LogInformation("Waiting 5 seconds to start the SignalR connection.");
 
@@ -125,6 +138,8 @@ public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxCont
 
     public event Action<bool>? ConnectionStateChanged;
 
+    public event Action? StatusSent;
+
     // The server turned the connection away. If it says this kiosk's credential is dead (revoked
     // by an Admin, or replaced), forget it and restart: startup then shows a pairing code. Anything
     // less certain just retries slowly, so a server hiccup never costs a kiosk its credential.
@@ -157,6 +172,7 @@ public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxCont
         KioskCredentials.Forget();
 
         // The Watchdog relaunches the client straight away on this exit code.
+        KioskLog.Closing(KioskLastExit.Requested);
         Environment.Exit(RestartRequestedExitCode);
     }
 
@@ -323,6 +339,21 @@ public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxCont
         await SendAvailableNetworkInterfacesToServer();
         await SendZoneScoreboardStatusToServer();
         await SendAvailableVideoDevicesToServer();
+
+        // Not if the connection dropped part-way: the next one sends everything again.
+        if (!_isConnected)
+        {
+            return;
+        }
+
+        try
+        {
+            StatusSent?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "A StatusSent handler threw");
+        }
     }
 
     private async Task SendZoneScoreboardStatusToServer()
@@ -363,7 +394,7 @@ public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxCont
                     Name = x.Name,
                 })
                 .DistinctBy(x => x.PhysicalAddress)
-                .Where(x=> x.PhysicalAddress != PhysicalAddress.None.ToString());
+                .Where(x => x.PhysicalAddress != PhysicalAddress.None.ToString());
 
             await _connection!.InvokeAsync("UpdateAvailableNetworkInterfaces", interfaces);
         }
@@ -406,15 +437,19 @@ public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxCont
         {
             _logger.LogInformation("Sending available screens to server...");
 
-            IEnumerable<ClientAvailableScreenDTO> screens = Screen.AllScreens
-                .Select(x=> new ClientAvailableScreenDTO()
+            Guid clientId = Guid.Parse(Environment.GetEnvironmentVariable("LANYARD_CLIENT_ID")!);
+
+            // One read of the screen list, so every index comes from the same order.
+            List<ClientAvailableScreenDTO> screens = DisplaySnapshot.Take()
+                .Select(x => new ClientAvailableScreenDTO()
                 {
-                    ClientId = Guid.Parse(Environment.GetEnvironmentVariable("LANYARD_CLIENT_ID")!),
-                    Name = x.DeviceName,
-                    Width = x.Bounds.Width,
-                    Height = x.Bounds.Height,
-                    Index = Array.IndexOf(Screen.AllScreens, x)
-                });
+                    ClientId = clientId,
+                    Name = x.Screen.DeviceName,
+                    Width = x.Screen.Bounds.Width,
+                    Height = x.Screen.Bounds.Height,
+                    Index = x.Index
+                })
+                .ToList();
 
             await _connection!.InvokeAsync("UpdateAvailableScreens", screens);
         }
@@ -422,6 +457,42 @@ public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxCont
         {
             _logger.LogError(ex, "Error sending available screens to server: {Message}", ex.Message);
         }
+    }
+
+    private void WatchDisplayChanges()
+    {
+        // Connect runs again after a close; subscribe once for the life of the process.
+        if (Interlocked.Exchange(ref _watchingDisplayChanges, 1) == 1)
+        {
+            return;
+        }
+
+        SystemEvents.DisplaySettingsChanged += (_, _) => _ = OnDisplaySettingsChangedAsync();
+    }
+
+    private async Task OnDisplaySettingsChangedAsync()
+    {
+        // Windows raises several of these for one plug or resolution change; send once it settles.
+        CancellationTokenSource debounce = new();
+        Interlocked.Exchange(ref _displayChangeDebounce, debounce)?.Cancel();
+
+        try
+        {
+            await Task.Delay(DisplayChangeDebounce, debounce.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (!IsConnected)
+        {
+            return;
+        }
+
+        _logger.LogInformation("The display settings changed; re-sending the screen list.");
+
+        await SendAvailableScreensToServer();
     }
 
     private async Task SendAvailableAudioDevicesToServer()
@@ -461,15 +532,7 @@ public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxCont
         {
             _logger.LogInformation("Sending available video devices to server...");
 
-            IEnumerable<ClientAvailableVideoDeviceDTO> devices = DsDevice.GetDevicesOfCat(FilterCategory.VideoInputDevice)
-                .Select(x => new ClientAvailableVideoDeviceDTO()
-                {
-                    ClientId = Guid.Parse(Environment.GetEnvironmentVariable("LANYARD_CLIENT_ID")!),
-                    DeviceName = x.Name,
-                    DeviceId = x.ClassID,
-                });
-
-            await _connection!.InvokeAsync("UpdateAvailableVideoDevices", devices);
+            await SendVideoDevicesAsync(_connection!);
         }
         catch (Exception ex)
         {
@@ -477,9 +540,23 @@ public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxCont
         }
     }
 
+    /// <summary>Tells the server which cameras are plugged in now. Also done before a self-test of them.</summary>
+    public static async Task SendVideoDevicesAsync(HubConnection connection)
+    {
+        IEnumerable<ClientAvailableVideoDeviceDTO> devices = DsDevice.GetDevicesOfCat(FilterCategory.VideoInputDevice)
+            .Select(x => new ClientAvailableVideoDeviceDTO()
+            {
+                ClientId = Guid.Parse(Environment.GetEnvironmentVariable("LANYARD_CLIENT_ID")!),
+                DeviceName = x.Name,
+                DeviceId = x.ClassID,
+            });
+
+        await connection.InvokeAsync("UpdateAvailableVideoDevices", devices);
+    }
+
     public async Task SendLaserGameStatusAsync(LaserGameStatusDTO status)
     {
-        await _connection!.InvokeAsync("UpdateLaserGameStatus", status);
+        await _connection!.InvokeAsync(ClientHubMethods.UpdateLaserGameStatus, status);
     }
 
     public bool IsConnected => _connection?.State == HubConnectionState.Connected;
@@ -494,8 +571,33 @@ public class SignalRClient(ILogger<ISignalRClient> logger, DmxController dmxCont
         return await _connection.InvokeAsync<bool>("ReportKioskHealth", report);
     }
 
+    public async Task ReportPacketCaptureStateAsync(PacketCaptureStateDTO state)
+    {
+        if (_connection is null || _connection.State != HubConnectionState.Connected)
+        {
+            return;
+        }
+
+        // Fire-and-forget: a report that never arrives is replaced by the next one.
+        await _connection.SendAsync(ClientHubMethods.ReportPacketCaptureState, state);
+    }
+
+    public async Task SendKioskHistoryAsync(KioskHistoryReplyDTO reply)
+    {
+        if (_connection is null || _connection.State != HubConnectionState.Connected)
+        {
+            return;
+        }
+
+        await _connection.SendAsync(ClientHubMethods.SendKioskHistory, reply);
+    }
+
     public async Task<string> IssueKioskTokenAsync()
     {
+        // The page keeps the token it opened with, so opening it without one leaves it without
+        // one until the kiosk next restarts.
+        await ConnectingWait.WhileAsync(() => _connection?.State is HubConnectionState.Connecting or HubConnectionState.Reconnecting, ConnectingWait.Max);
+
         if (_connection is null || _connection.State != HubConnectionState.Connected)
         {
             return string.Empty;

@@ -18,7 +18,7 @@ else
 
         if (!result.IsSuccess || string.IsNullOrEmpty(result.Data))
         {
-            _toastService.ShowError($"Failed to load your account: {result.Error}");
+            _toastService.ShowError($"Couldn't load your account: {result.Error}");
             return;
         }
 

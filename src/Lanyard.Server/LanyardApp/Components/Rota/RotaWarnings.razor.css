@@ -1,0 +1,25 @@
+.rwn summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-sizing: border-box;
+    width: 100%;
+    height: 44px;
+    padding: 0 10px;
+    border: 0;
+    border-top: 1px solid var(--ly-border);
+    background: none;
+    color: var(--ly-text-2);
+    font-size: 13px;
+    font-weight: 560;
+    list-style: none;
+    cursor: pointer;
+}
+
+.rwn summary::-webkit-details-marker { display: none; }
+.rwn summary:focus-visible { outline: 2px solid var(--ly-accent-text); outline-offset: -2px; }
+.rwn summary ::deep .ly-icon:first-child { color: color-mix(in oklab, var(--ly-warning) 85%, var(--ly-text)); }
+.rwn[open] summary ::deep .rwn-chevron { transform: rotate(180deg); }
+.rwn ul { margin: 0; padding: 0 10px 10px; list-style: none; font-size: 13px; }
+.rwn li { padding: 6px 0; color: var(--ly-text-2); }
+.rwn b { font-weight: 600; color: var(--ly-text); }

@@ -9,7 +9,7 @@
         <FluentStack VerticalAlignment="VerticalAlignment.Center">
             <FluentIcon Value="@(new Icons.Regular.Size24.ShieldLock())" Margin="@Margin.End2" />
             <FluentText As="@TextTag.H4" Weight="TextWeight.Semibold" Color="Color.Default">
-                Two-Factor Authentication
+                Two-factor authentication
             </FluentText>
         </FluentStack>
     </TitleTemplate>
@@ -166,7 +166,7 @@
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to update two-factor authentication: {result.Error}");
+            _toastService.ShowError($"Couldn't update two-factor authentication: {result.Error}");
             return;
         }
 

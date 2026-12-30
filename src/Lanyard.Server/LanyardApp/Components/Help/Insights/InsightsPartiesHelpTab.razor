@@ -1,0 +1,109 @@
+@using Lanyard.App.Components.Insights
+@using Lanyard.Infrastructure.DTO.Insights
+
+<HelpTab>
+    <FluentText>
+        If your company uses Parties, Insights counts the parties booked at the location alongside the games. Only
+        bookings still marked as booked count. Cancelled parties are left out, and provisional bookings brought in from
+        Just Step Online are counted.
+    </FluentText>
+
+    <HelpSection Title="The party figures">
+        <ul>
+            <li><strong>Parties</strong>: parties starting in the range, counted on the day they start.</li>
+            <li><strong>Party children</strong>: the children expected at those parties, as booked. It's the number on the
+                booking, not a head count on the day.</li>
+            <li>Under <strong>@(Look.IsNew ? "Laser games" : "Games")</strong>: how many games were played at parties and how many by walk-ins.</li>
+            <li>In <strong>Typical week</strong>, you can also choose <strong>Party games</strong> and
+                <strong>Party children</strong> (children on site in that hour, on average).</li>
+            <li><strong>Games per day</strong> shows walk-in and party games separately.</li>
+        </ul>
+        <FluentText>
+            Insights never shows a child's name, contact details, allergies or what a party costs. <strong>Export CSV</strong>
+            adds four columns: Walk-in games, Party games, Parties on and Expected children.
+        </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="People booked into sessions">
+        <FluentText>
+            When Booking import brings in sessions such as open play, Insights also counts
+            the people booked into them. It's children and adults together, booked online only, so walk-ins aren't in it.
+            If the number of adults isn't known for a session, only its children are counted.
+        </FluentText>
+        <ul>
+            <li><strong>@(Look.IsNew ? "Booked into sessions online" : "Booked into sessions")</strong>: everyone booked into the sessions starting in the range.</li>
+            <li>In <strong>Typical week</strong>, choose <strong>Booked into sessions</strong> to see how many are booked in for
+                each hour, on average. A session counts in every hour it's on. Weeks before the first session was brought in
+                are left out of the average.</li>
+            <li><strong>Export CSV</strong> adds a Booked into sessions column at the end.</li>
+            @if (Look.IsNew)
+            {
+                <li>A dash for the earlier period means its sessions weren't all brought in. An Admin can fill them in with
+                    <strong>Bring in past sessions</strong> on Booking import.</li>
+            }
+        </ul>
+        <FluentText>These numbers don't change which hours are flagged.</FluentText>
+    </HelpSection>
+
+    @if (Look.IsNew)
+    {
+        <HelpSection Title="Bookings, takings and full sessions">
+            <FluentText>
+                These cards are at the bottom of the page, for a location that has parties or booked sessions. They show totals only,
+                and each one appears once there's something to show in it.
+            </FluentText>
+            <ul>
+                <li><strong>Party bookings made each week</strong>: counted in the week the booking was made, not the week of the
+                    party. Cancelled parties are left out.</li>
+                <li><strong>How far ahead parties are booked</strong>: the time from the booking to the party, for those same bookings.</li>
+                <li><strong>Online ticket takings each week</strong>: what was paid online, counted in the week of the session.
+                    Walk-ins and refunds aren't in it, because Just Step Online doesn't give them.</li>
+                <li><strong>How full sessions were</strong>: the average share of places booked online, for the 8 fullest days and times.
+                    Walk-ins aren't counted, nor are the adults of a session where the number isn't known, so a session can be busier than it says.</li>
+                <li>A date such as <strong>From 9 January</strong> means Lanyard doesn't have all the figures before that day, so they
+                    aren't counted or compared. An Admin can fill in earlier takings with <strong>Bring in past sessions</strong> on
+                    Booking import. Earlier bookings and places can't be filled in.</li>
+                <li>A party can have no booking date because Just Step Online doesn't give one or Lanyard hasn't read it yet. After an
+                    update it can take a day to read them all. The card says how many there are.</li>
+                <li>Nothing is compared when the dates you chose end today, or when too many figures are missing.</li>
+            </ul>
+            <FluentText>They aren't in <strong>Export CSV</strong>.</FluentText>
+        </HelpSection>
+    }
+
+    <HelpSection Title="How a game is matched to a party">
+        <FluentText>
+            Kiosks don't record which party played a game, so Insights works it out from the time. A party usually plays
+            two games, so each party is given its first two: the first game starting from 10 minutes before its laser tag
+            time to half an hour after it, and the next game starting within 20 minutes of that. Each game goes to one
+            party only, so two parties playing at the same time each get their own games.
+        </FluentText>
+        <ul>
+            <li>If the booking has no laser tag time, the location's <strong>Laser tag (minutes after arrival)</strong>
+                in <a href="/manage/parties/settings">Party settings</a> is used. Bookings imported from Just Step Online
+                never have their own laser tag time, so set this default.</li>
+            <li>A laser tag private hire counts every game during the booking.</li>
+            <li>A play-only private hire doesn't play laser tag, so none of its games count.</li>
+            <li>A party with no laser tag time and no default counts as walk-ins. Insights says how many there were.</li>
+        </ul>
+        <HelpNote>
+            It's a best guess, so treat the split as approximate. A party that plays a third game has it counted as a
+            walk-in. A party that doesn't play has the walk-in games nearest its laser tag time counted as its own. The
+            default also applies to parties that don't play laser tag, and a venue with two arenas mixes both arenas'
+            games.
+        </HelpNote>
+    </HelpSection>
+
+    <HelpSection Title="Parties and the staffing flags">
+        <FluentText>
+            A party brings its own games and its own party staff, so it would make a normal hour look busy or quiet.
+            Hours with a party on are left out of the typical games per staff hour and aren't flagged. An hour that has
+            a party in at least half of the weeks shows as <strong><InsightsFlagIcon Flag="StaffingFlag.PartyHours" /> Mostly parties</strong> instead@(Look.IsNew ? "." : ", and is listed under Hours to look at.")
+        </FluentText>
+    </HelpSection>
+</HelpTab>
+
+@code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
+}

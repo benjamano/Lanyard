@@ -3,11 +3,11 @@
 @inject NavigationManager NavigationManager
 
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="@(IsIosApp ? "lanyard-ios-app" : null)" data-look="@(UsesNewLook ? UiPreference.NewValue : null)" data-accent="@_accentColor">
 
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0@(IsIosApp ? ", viewport-fit=cover" : "")" />
     @* The homepage writes its own title, description and share-preview tags (PublicLanding's
        HeadContent); these generic ones would otherwise sit alongside them and crawlers could pick
        either. *@
@@ -24,27 +24,62 @@
     <ResourcePreloader />
     <ImportMap />
 
-    <link rel="icon" type="image/png" href="favicon.png" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="icon" type="image/png" sizes="48x48" href="favicon.png" />
     <link
     href="@Assets["_content/Microsoft.FluentUI.AspNetCore.Components/Microsoft.FluentUI.AspNetCore.Components.bundle.scp.css"]"
     rel="stylesheet" />
     <link href="@Assets["lib/bootstrap/dist/css/bootstrap.min.css"]" rel="stylesheet">
-    <script src="@Assets["app.js"]"></script>
-    <script src="@Assets["video-stream.js"]"></script>
-    <script src="@Assets["js/autoLogout.js"]"></script>
-    <script src="@Assets["js/dmxKeybinds.js"]"></script>
-    <script src="@Assets["js/viewportWatcher.js"]"></script>
-    <script src="@Assets["js/navDrawerScroll.js"]"></script>
-    <script src="@Assets["js/lanyardPush.js"]"></script>
-    <script src="@Assets["js/lanyardInstall.js"]"></script>
-    <script src="@Assets["js/lanyardPasskeys.js"]"></script>
-    <script src="@Assets["js/trainingScrollGate.js"]"></script>
-    <script src="@Assets["js/courseWalkthrough.js"]"></script>
-    <script src="@Assets["js/courseImageEditor.js"]"></script>
-    <script src="@Assets["js/kioskWidgetEditor.js"]"></script>
-    <script src="@Assets["js/fileDownload.js"]"></script>
+    @* Script load order. Only bootCloak.js and statusBarColor.js (further down) run straight away:
+       they have to act before the first paint. Everything else is `defer`: downloaded in parallel
+       without holding up the page, then run in document order once the HTML is parsed. That order
+       ends with blazor.web.js and blazorStart.js at the bottom of <body>, so every window.* helper
+       below exists before Blazor starts and any component can call into it. A new global script
+       must be `defer` and sit above blazorStart.js; a script only one component uses is better as
+       a module that component imports (see ContactForm.razor) - like the course editor's, the DMX
+       desk's and the kiosk's video scripts. *@
+    <script src="@Assets["app.js"]" defer></script>
+    <script src="@Assets["js/autoLogout.js"]" defer></script>
+    <script src="@Assets["js/viewportWatcher.js"]" defer></script>
+    <script src="@Assets["js/navDrawerScroll.js"]" defer></script>
+    <script src="@Assets["js/lanyardPush.js"]" defer></script>
+    <script src="@Assets["js/lanyardInstall.js"]" defer></script>
+    <script src="@Assets["js/lanyardMobile.js"]" defer></script>
+    <script src="@Assets["js/lanyardPasskeys.js"]" defer></script>
+    <script src="@Assets["js/fileDownload.js"]" defer></script>
+    <script src="@Assets["js/controlNames.js"]" defer></script>
+    <script src="@Assets["js/newTabLinks.js"]" defer></script>
+    <script src="@Assets["js/homepageJumps.js"]" defer></script>
     <link rel="stylesheet" href="@Assets["Lanyard.App.styles.css"]" />
-    <link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet" />
+    <link rel="stylesheet" href="@Assets["css/files.css"]" />
+    @* Dashboard widgets, in every look and on kiosk pages: see the top of the file. After the component styles so it wins ties. *@
+    <link rel="stylesheet" href="@Assets["css/dashboard-widgets.css"]" />
+    @* The new look (Lanyard UI), unless this browser chose the classic one - see UiPreference. Last of the
+       app's stylesheets so it wins ties. *@
+    @if (UsesNewLook)
+    {
+        @* Plain paths, not @Assets: a preload only counts if the stylesheet asks for the very same URL,
+           and lanyard-ui.css can't carry fingerprinted names. A fingerprinted preload is downloaded,
+           thrown away, and the font is fetched a second time. *@
+        <link rel="preload" href="lib/inter/5.3.0/inter-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin />
+        <link rel="preload" href="lib/outfit/5.3.1/outfit-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+        <link rel="stylesheet" href="@Assets["css/lanyard-ui.css"]" />
+        @* Three jobs that can't wait for lanyardShell.js (the layout imports that once the page is
+           live) or lean on Blazor: the selected tab of a row that scrolls is in view when the page
+           is first shown, Reload on the "Something went wrong" strip can be pressed while a
+           window is open over the page, and a screen reader hears "Loading" once while part of
+           the page is loading. *@
+        <script src="@Assets["js/tabReveal.js"]" defer></script>
+        <script src="@Assets["js/lySectionList.js"]" defer></script>
+        <script src="@Assets["js/errorStrip.js"]" defer></script>
+        <script src="@Assets["js/loadingVoice.js"]" defer></script>
+        <script src="@Assets["js/saveBarPlace.js"]" defer></script>
+        <script src="@Assets["js/seasonStart.js"]" defer></script>
+    }
+    @* Quill's content styles (lists, alignment, indents) for saved rich text shown read-only in .ql-editor
+       (dashboard text widgets, course sections, chat). The editor itself and its toolbar theme load on
+       demand - see Components/Editor/QuillGate.razor. *@
+    <link href="@Assets["lib/quill/2.0.3/quill.core.css"]" rel="stylesheet" />
     <HeadOutlet @rendermode="PageRenderMode" />
 
     <style>
@@ -87,10 +122,62 @@
         }
         }
 
+        /* The preview look's loading screen: Lanyard's cut λ, breathing, instead of the spinner. */
+        .app-splash-mark {
+        display: none;
+        }
+
+        html[data-look="new"] #app-splash {
+        background-color: #f6f6f7;
+        }
+
+        html[data-look="new"][data-app-theme="dark"] #app-splash {
+        background-color: #0b0b0d;
+        }
+
+        html[data-look="new"] .app-splash-spinner {
+        display: none;
+        }
+
+        html[data-look="new"] .app-splash-mark {
+        display: block;
+        width: 34px;
+        height: 46px;
+        color: @BrandConstants.PrimaryColorHex;
+        animation: app-splash-breathe 1.4s ease-in-out infinite;
+        }
+
+        html[data-look="new"][data-app-theme="dark"] .app-splash-mark {
+        color: #8d94e0;
+        }
+
+        @@keyframes app-splash-breathe {
+        50% {
+        opacity: .45;
+        transform: scale(.94);
+        }
+        }
+
         @@media (prefers-reduced-motion: reduce) {
-        .app-splash-spinner {
+        .app-splash-spinner,
+        .app-splash-mark {
         animation: none;
         }
+        }
+    </style>
+
+    <style>
+        /* FluentProviders adds a full-screen "please wait" overlay to every page. Its script hides the
+        spinner inside a moment after it is added, not at once, so when the page went live the spinner
+        was painted at the top of the page and pushed everything down. Hidden and out of the way
+        until the overlay's own window (its "dialog" part) is there to show it. */
+        #global-overlay {
+        position: absolute;
+        visibility: hidden;
+        }
+
+        #global-overlay::part(dialog) {
+        visibility: visible;
         }
     </style>
 
@@ -112,6 +199,59 @@
     </style>
 
     <style>
+        /* The iPhone app (src/Lanyard.Mobile, contentInset "never") draws the site edge to edge,
+        under the status bar and the home indicator, so nothing shows through as a white strip.
+        The header's brand colour runs up behind the clock (lanyardMobile.js turns the clock's
+        text white), the bottom bar runs down behind the home indicator, and its outer buttons
+        stay clear of the rounded corners. The --lanyard-safe-* values come from the phone; they
+        are variables so screenshots can simulate them. */
+        html.lanyard-ios-app {
+        --lanyard-safe-top: env(safe-area-inset-top, 0px);
+        --lanyard-safe-bottom: env(safe-area-inset-bottom, 0px);
+        --lanyard-safe-left: env(safe-area-inset-left, 0px);
+        --lanyard-safe-right: env(safe-area-inset-right, 0px);
+        }
+        /* Fluent pins the header's height (an inline var(--layout-header-height)), so it grows by
+        the same amount as its padding or the row of buttons is pushed out of the bottom. */
+        html.lanyard-ios-app [area="header"] {
+        height: calc(var(--layout-header-height, 44px) + var(--lanyard-safe-top)) !important;
+        padding-top: calc(8px + var(--lanyard-safe-top));
+        padding-left: max(8px, var(--lanyard-safe-left));
+        padding-right: max(8px, var(--lanyard-safe-right));
+        }
+        html.lanyard-ios-app .mobile-nav-bar {
+        padding-bottom: var(--lanyard-safe-bottom) !important;
+        padding-left: max(12px, var(--lanyard-safe-left)) !important;
+        padding-right: max(12px, var(--lanyard-safe-right)) !important;
+        }
+        /* Drawers (the side menu and others) run the full height of the screen. */
+        html.lanyard-ios-app fluent-drawer-body {
+        padding-top: calc(20px + var(--lanyard-safe-top));
+        padding-bottom: calc(20px + var(--lanyard-safe-bottom));
+        }
+        /* Pop-up messages sit 16px from the top of the screen, which is behind the clock and battery. */
+        html.lanyard-ios-app fluent-toast-b::part(dialog) {
+        margin-top: var(--lanyard-safe-top);
+        }
+        /* The page scrolls inside the Content area; iOS shows a scroll indicator down its right
+        edge, which in an app reads as a stray bar. */
+        html.lanyard-ios-app [area="content"] {
+        scrollbar-width: none;
+        }
+        html.lanyard-ios-app [area="content"]::-webkit-scrollbar {
+        display: none;
+        }
+        /* On a phone the (empty) footer row sits under the fixed bottom bar. Growing it with the
+        bar keeps the content area ending where it does in a browser, so the 80px clearance above,
+        and anything stuck to the bottom of the page, still lines up with the bar. */
+        @@media (max-width: 767.98px) {
+        html.lanyard-ios-app [area="footer"] {
+        padding-bottom: calc(8px + var(--lanyard-safe-bottom));
+        }
+        }
+    </style>
+
+    <style>
         /* Nothing may make the whole page scroll sideways on a phone. The Content layout item
         is the scroll box, so any one element wider than it drags every page element along -
         the header, titles and all - rather than just itself. Global because these are all
@@ -127,7 +267,7 @@
 
         @@media (max-width: 767.98px) {
         /* FluentTabs' strip neither wraps nor scrolls, so later tabs overflow the edge
-        (My Shifts' four tabs are ~480px). Wrap onto a second row so every tab stays
+        (My shifts' four tabs are ~480px). Wrap onto a second row so every tab stays
         visible without a sideways swipe. */
         fluent-tablist {
         flex-wrap: wrap;
@@ -175,7 +315,7 @@
         background: var(--theme-colour);
         }
 
-        /* Native audio player controls (the Audio Clips preview) only follow a dark theme when told
+        /* Native audio player controls (the Audio clips preview) only follow a dark theme when told
         to; otherwise they stay a bright white bar. Global because scoped CSS can't anchor on
         the data-theme attribute. */
         [data-theme="dark"] audio {
@@ -222,39 +362,73 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="@BrandConstants.PrimaryColorHex" />
     <script src="@Assets["js/statusBarColor.js"]"></script>
-    <script src="@Assets["js/appInstallLinks.js"]"></script>
-    <script src="@Assets["js/demoBranding.js"]"></script>
+    <script src="@Assets["js/appInstallLinks.js"]" defer></script>
+    <script src="@Assets["js/demoBranding.js"]" defer></script>
 </head>
 
 <body>
     <div id="app-splash" aria-hidden="true">
         <div class="app-splash-spinner"></div>
+        <svg class="app-splash-mark" viewBox="20 6 66 90" fill="currentColor" focusable="false">
+            <path d="M22 8H40L84 94H66Z" />
+            <path d="M46 56L55 74L44 94H26Z" />
+        </svg>
     </div>
 
-    <Routes @rendermode="PageRenderMode" />
-    <script src="@Assets["_framework/blazor.web.js"]" autostart="false"></script>
-    <script src="@Assets["js/blazorStart.js"]"></script>
+    <Routes @rendermode="PageRenderMode" UsesNewLook="@UsesNewLook" />
     @* Not unused: FluentNumberInput and Fluent's masked date/time inputs need window.IMask. Without
        it they fetch it from unpkg.com, which the CSP blocks, and the page fails to render. *@
-    <script src="https://cdn.jsdelivr.net/npm/imask@7.6.1/dist/imask.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
-    <script src="_content/Blazored.TextEditor/quill-blot-formatter.min.js"></script>
-    <script src="_content/Blazored.TextEditor/Blazored-BlazorQuill.js"></script>
-    <script src="@Assets["js/lanyardChat.js"]"></script>
+    <script src="@Assets["lib/imask/7.6.1/imask.min.js"]" defer></script>
+    <script src="@Assets["js/lanyardChat.js"]" defer></script>
+    @* After every script the app calls into, so all of them have run before Blazor.start(). *@
+    <script src="@Assets["_framework/blazor.web.js"]" autostart="false" defer></script>
+    <script src="@Assets["js/blazorStart.js"]" defer></script>
 
     @if (NavigationManager.Uri.Contains("localhost", StringComparison.OrdinalIgnoreCase))
     {
-        <script src="/_framework/aspnetcore-browser-refresh.js"></script>
+        <script src="/_framework/aspnetcore-browser-refresh.js" defer></script>
     }
 
-    <ReconnectModal />
-    <script src="@Assets["js/registerServiceWorker.js"]"></script>
+    @* Both are the dialog Blazor looks for by id, so only one may be on the page. *@
+    @if (UsesNewLook)
+    {
+        <LyReconnect />
+    }
+    else
+    {
+        <ReconnectModal />
+    }
+    <script src="@Assets["js/registerServiceWorker.js"]" defer></script>
 
-    <div id="blazor-error-ui" data-nosnippet>
-        An unhandled error has occurred.
-        <a href="." class="reload">Reload</a>
-        <span class="dismiss">🗙</span>
-    </div>
+    @* What a screen reader hears while part of the page is loading: the one word, however many
+       placeholders are showing. loadingVoice.js fills it in and empties it; the placeholders
+       themselves (LySkeleton) are not status regions in this look. *@
+    @if (UsesNewLook)
+    {
+        <div id="ly-loading-voice" class="ly-sr-only" role="status"></div>
+    }
+
+    @* What Blazor shows when a page hits an error it can't carry on from: it finds this by its id,
+       shows it, and makes .reload reload the page. The preview look draws it as the same strip
+       as the connection one (lanyard-ui.css); there is one on the page at a time. errorStrip.js
+       moves it on top of a window that is open over the page, so Reload can always be pressed. *@
+    @if (UsesNewLook)
+    {
+        <div id="blazor-error-ui" class="ly-error-ui" role="alert" data-nosnippet>
+            <div class="ly-error-strip">
+                <span>Something went wrong</span>
+                <a href="." class="reload ly-reconnect-btn">Reload</a>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div id="blazor-error-ui" data-nosnippet>
+            An unhandled error has occurred.
+            <a href="." class="reload">Reload</a>
+            <span class="dismiss">🗙</span>
+        </div>
+    }
 </body>
 
 </html>
@@ -264,13 +438,46 @@
     [CascadingParameter]
     private HttpContext HttpContext { get; set; } = default!;
 
+    // The Lanyard iPhone app, from the build that draws edge to edge (capacitor.config.ts puts
+    // "LanyardEdgeToEdge" in its user agent; earlier builds have iOS's own margins and mustn't get
+    // these as well). Android's app keeps its system bars separate and doesn't send it.
+    private bool UsesNewLook => UiPreference.UsesNewLook(HttpContext.Request.Cookies[UiPreference.CookieName], HttpContext.Request.Path.Value);
+
+    // The switch writes the classic choice from script, and Safari drops script-written cookies after a
+    // week. Sending it back from the server on each page load keeps it for the year the switch asked for.
+    private void KeepClassicLookChoice()
+    {
+        if (HttpContext.Response.HasStarted
+            || HttpContext.Request.Cookies[UiPreference.CookieName] != UiPreference.ClassicValue)
+        {
+            return;
+        }
+
+        HttpContext.Response.Cookies.Append(UiPreference.CookieName, UiPreference.ClassicValue, new CookieOptions
+        {
+            Path = "/",
+            MaxAge = TimeSpan.FromDays(365),
+            SameSite = SameSiteMode.Lax,
+            Secure = HttpContext.Request.IsHttps,
+            IsEssential = true
+        });
+    }
+
+    private bool IsIosApp => HttpContext.Request.Headers.UserAgent.ToString().Contains("LanyardEdgeToEdge", StringComparison.Ordinal);
+
     private IComponentRenderMode? PageRenderMode =>
         HttpContext.AcceptsInteractiveRouting() ? InteractiveServer : null;
 
     private AppInstallLinks _installLinks = AppInstallLinks.Default;
 
+    // The signed-in company's colour, for statusBarColor.js to put on before the first paint.
+    // Not for a signed-out visitor: the public homepage is always Lanyard's own colour.
+    private string? _accentColor;
+
     protected override async Task OnInitializedAsync()
     {
+        KeepClassicLookChoice();
+
         try
         {
             _installLinks = await ResolveInstallLinksAsync();
@@ -283,8 +490,9 @@
     }
 
     // Which company's name and logo an install from this page should use: the one picked on the login page
-    // (?company=), else the signed-in user's company, else the last company this device saw (the
-    // cookie lanyardSetAppCompany sets). Nothing known -> Lanyard's own name and λ icons.
+    // (?company=), else the signed-in session's company, else the last company this device saw (the
+    // cookie lanyardSetAppCompany sets). Nothing known -> Lanyard's own name and λ icons. Branding
+    // is cached per company, so on a warm cache none of this touches the database.
     private async Task<AppInstallLinks> ResolveInstallLinksAsync()
     {
         Result<CompanyBrandingInfo>? branding = null;
@@ -294,6 +502,19 @@
             branding = await _companyLocationService.GetCompanyBrandingAsync(queryCompanyId);
         }
 
+        // The company the session signed in to - the same claim the tenant filter and the staff
+        // layout's branding use - so no membership lookup is needed.
+        if (branding is not { IsSuccess: true }
+            && int.TryParse(HttpContext.User.FindFirstValue(LocationClaimTypes.CompanyId), out int sessionCompanyId))
+        {
+            branding = await _companyLocationService.GetCompanyBrandingAsync(sessionCompanyId);
+
+            // Only from here: MainLayout colours the page by the session's company and nothing else.
+            _accentColor = branding is { IsSuccess: true, Data: CompanyBrandingInfo session } ? BrandConstants.ResolveAccentColor(session.ThemeColorHex) : null;
+        }
+
+        // Sessions with no company claim (an admin who signed in without a location, or a session
+        // issued before the claim existed): fall back to the user's memberships.
         if (branding is not { IsSuccess: true } && HttpContext.User.FindFirstValue(ClaimTypes.NameIdentifier) is string userId)
         {
             branding = await _companyLocationService.GetCompanyBrandingForUserAsync(userId);
@@ -305,9 +526,12 @@
             branding = await _companyLocationService.GetCompanyBrandingAsync(cookieCompanyId);
         }
 
-        return branding is { IsSuccess: true, Data: CompanyBrandingInfo info }
-            ? AppInstallLinks.For(info)
-            : AppInstallLinks.Default;
+        if (branding is not { IsSuccess: true, Data: CompanyBrandingInfo info })
+        {
+            return AppInstallLinks.Default;
+        }
+
+        return AppInstallLinks.For(info);
     }
 
     // The per-user culture is applied by the request-localization middleware from the culture

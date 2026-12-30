@@ -1,0 +1,11 @@
+@page "/help/feedback"
+@attribute [Authorize(Roles = LanyardRoles.PlatformAdmin)]
+
+@using Microsoft.AspNetCore.Authorization
+@using Lanyard.App.Components.Help.Feedback
+
+<HelpPage AreaKey="@HelpRegistry.Feedback">
+    <LySection Id="help-inbox" Label="Feedback inbox" Icon="@(new Icons.Regular.Size16.PersonFeedback())">
+        <FeedbackInboxHelpTab />
+    </LySection>
+</HelpPage>

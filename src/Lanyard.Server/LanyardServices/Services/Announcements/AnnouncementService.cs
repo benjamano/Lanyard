@@ -1,4 +1,5 @@
-﻿using Lanyard.Application.Services.Locations;
+﻿using Lanyard.Application.Services.Features;
+using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.Notifications;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
@@ -13,6 +14,7 @@ namespace Lanyard.Application.Services.Announcements;
 public class AnnouncementService(
     IDbContextFactory<ApplicationDbContext> factory,
     INotificationDispatcher notifications,
+    ICompanyFeatureService features,
     ILogger<AnnouncementService> logger) : IAnnouncementService
 {
     private const int MaxTitleLength = 120;
@@ -20,6 +22,7 @@ public class AnnouncementService(
 
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
     private readonly INotificationDispatcher _notifications = notifications;
+    private readonly ICompanyFeatureService _features = features;
     private readonly ILogger<AnnouncementService> _logger = logger;
 
     public async Task<Result<List<Announcement>>> GetAnnouncementsAsync(LocationScope scope, bool allLocations)
@@ -30,6 +33,7 @@ public class AnnouncementService(
 
             IQueryable<Announcement> query = ctx.Announcements
                 .AsNoTracking()
+                .TagWith("Active announcements with their locations, for the announcements list")
                 .TagWithCallSite()
                 .Include(x => x.Location)
                     .ThenInclude(x => x!.Company)
@@ -78,6 +82,7 @@ public class AnnouncementService(
 
             List<Announcement> announcements = await ctx.Announcements
                 .AsNoTracking()
+                .TagWith("Active unexpired announcements for a location, for the announcements widget")
                 .TagWithCallSite()
                 .Where(x => x.IsActive
                     && x.LocationId == scope.LocationId
@@ -92,6 +97,46 @@ public class AnnouncementService(
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to retrieve active announcements for location {LocationId}", scope.LocationId);
+
+            return Result<List<Announcement>>.Fail($"Failed to retrieve announcements: {ex.Message}");
+        }
+    }
+
+    public async Task<Result<List<Announcement>>> GetKioskAnnouncementsAsync(int companyId, int? locationId, bool staffMaySee, int maxItems)
+    {
+        try
+        {
+            if (locationId is not int location || !await _features.IsEnabledForLocationAsync(location, CompanyFeature.Announcements))
+            {
+                return Result<List<Announcement>>.Ok([]);
+            }
+
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            DateTime nowUtc = DateTime.UtcNow;
+
+            // Named company, not the tenant: a kiosk has none, so nothing else keeps
+            // another company's location out.
+            List<Announcement> announcements = await ctx.Announcements
+                .AsNoTracking()
+                .TagWith("Live announcements at one location for a kiosk: only those for customer screens unless staff are signed in on it")
+                .TagWithCallSite()
+                .Where(x => x.IsActive
+                    && (staffMaySee || x.ShowOnCustomerScreens)
+                    && x.LocationId == location
+                    && x.Location!.CompanyId == companyId
+                    && x.Location.IsActive
+                    && (x.ExpiryDate == null || x.ExpiryDate > nowUtc))
+                .OrderByDescending(x => x.IsPinned)
+                .ThenByDescending(x => x.CreateDate)
+                .Take(Math.Clamp(maxItems, 1, AnnouncementsWidget.MaxSupportedItems))
+                .ToListAsync();
+
+            return Result<List<Announcement>>.Ok(announcements);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to retrieve a kiosk's announcements for location {LocationId}", locationId);
 
             return Result<List<Announcement>>.Fail($"Failed to retrieve announcements: {ex.Message}");
         }
@@ -125,7 +170,10 @@ public class AnnouncementService(
 
             Announcement? existing = announcement.Id == Guid.Empty
                 ? null
-                : await ctx.Announcements.FirstOrDefaultAsync(x => x.Id == announcement.Id);
+                : await ctx.Announcements
+                    .TagWith("Announcement by id, tracked for the save")
+                    .TagWithCallSite()
+                    .FirstOrDefaultAsync(x => x.Id == announcement.Id);
 
             if (existing is not null && !scope.IsAdmin && existing.LocationId != scope.LocationId)
             {
@@ -156,6 +204,7 @@ public class AnnouncementService(
                     Title = announcement.Title.Trim(),
                     Body = announcement.Body.Trim(),
                     IsPinned = announcement.IsPinned,
+                    ShowOnCustomerScreens = announcement.ShowOnCustomerScreens,
                     LocationId = targetLocationId,
                     ExpiryDate = announcement.ExpiryDate,
                     IsActive = true,
@@ -172,6 +221,7 @@ public class AnnouncementService(
                 target.Title = announcement.Title.Trim();
                 target.Body = announcement.Body.Trim();
                 target.IsPinned = announcement.IsPinned;
+                target.ShowOnCustomerScreens = announcement.ShowOnCustomerScreens;
                 target.LocationId = targetLocationId;
                 target.ExpiryDate = announcement.ExpiryDate;
                 target.LastUpdateDate = DateTime.UtcNow;
@@ -197,6 +247,7 @@ public class AnnouncementService(
 
             Announcement? announcement = await ctx.Announcements
                 .AsNoTracking()
+                .TagWith("Active announcement with location and company, to send it as a notification")
                 .TagWithCallSite()
                 .Include(x => x.Location)
                     .ThenInclude(x => x!.Company)
@@ -226,6 +277,7 @@ public class AnnouncementService(
             // sender already knows what they wrote.
             List<string> recipients = await ctx.UserLocationMemberships
                 .AsNoTracking()
+                .TagWith("Members of the location to notify about an announcement")
                 .TagWithCallSite()
                 .Where(x => x.LocationId == locationId && x.UserId != senderUserId)
                 .Select(x => x.UserId)
@@ -240,6 +292,7 @@ public class AnnouncementService(
             {
                 UserProfile? sender = await ctx.Users
                     .AsNoTracking()
+                    .TagWith("Sender profile, for the author name on the announcement notification")
                     .TagWithCallSite()
                     .FirstOrDefaultAsync(x => x.Id == senderUserId);
 
@@ -273,7 +326,10 @@ public class AnnouncementService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            Announcement? announcement = await ctx.Announcements.FirstOrDefaultAsync(x => x.Id == announcementId);
+            Announcement? announcement = await ctx.Announcements
+                .TagWith("Announcement by id, tracked so it can be soft-deleted")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == announcementId);
 
             if (announcement is null)
             {

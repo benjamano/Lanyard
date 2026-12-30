@@ -1,22 +1,19 @@
 using Lanyard.Application.Services.Authentication;
 using Lanyard.Application.Services.Tenancy;
-using Lanyard.Application.SignalR;
+using Lanyard.Application.Services.Clients;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
+using Lanyard.Infrastructure.DTO.Clients;
 using Lanyard.Infrastructure.Models;
-using Lanyard.Shared.Contracts;
-using Lanyard.Shared.DTO;
 using Lanyard.Shared.Enum;
 using Lanyard.Shared.Kiosk;
-using Lanyard.Shared.SignalR;
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace Lanyard.Application.Services;
 
 /// <summary>
-/// The hardware self-test an Admin runs on a kiosk from the Clients page. Follows
+/// The hardware self-test an Admin runs on a kiosk, and the settings of the nightly one. Follows
 /// <see cref="ClientDiagnosticsService"/>: only a kiosk that is connected right now, through a
 /// SignalR client result. Unlike log tails, the results hold no personal data, so they are stored
 /// (and purged by <see cref="KioskSelfTestRetentionHostedService"/>).
@@ -29,7 +26,7 @@ namespace Lanyard.Application.Services;
 /// </remarks>
 public class KioskSelfTestService(
     IClientService clientService,
-    IHubContext<SignalRControlHub> hubContext,
+    IKioskSelfTestExecutor executor,
     IClientDiagnosticsStore store,
     IDbContextFactory<ApplicationDbContext> factory,
     ITenantContext tenant,
@@ -37,16 +34,14 @@ public class KioskSelfTestService(
     TimeProvider timeProvider,
     ILogger<KioskSelfTestService> logger) : IKioskSelfTestService
 {
-    // The kiosk gives each group of checks at most 8s and runs them side by side.
-    public static readonly TimeSpan DefaultReplyTimeout = TimeSpan.FromSeconds(20);
-
     public const int MaxHistory = 50;
 
     private const string NotAllowed = "Only an Admin can run a kiosk self-test.";
+    public const string NothingPicked = "Pick at least one thing to test";
     private const string NotFound = "Couldn't find this kiosk.";
 
     private readonly IClientService _clientService = clientService;
-    private readonly IHubContext<SignalRControlHub> _hubContext = hubContext;
+    private readonly IKioskSelfTestExecutor _executor = executor;
     private readonly IClientDiagnosticsStore _store = store;
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
     private readonly ITenantContext _tenant = tenant;
@@ -54,11 +49,15 @@ public class KioskSelfTestService(
     private readonly TimeProvider _timeProvider = timeProvider;
     private readonly ILogger<KioskSelfTestService> _logger = logger;
 
-    /// <summary>How long to wait for the kiosk's checklist. Settable so tests needn't wait 20 seconds.</summary>
-    public TimeSpan ReplyTimeout { get; set; } = DefaultReplyTimeout;
-
-    public async Task<Result<KioskSelfTestRunView>> RunAsync(Guid clientId, bool flashDmx)
+    public async Task<Result<KioskSelfTestRunView>> RunAsync(Guid clientId, SelfTestParts parts)
     {
+        parts = SelfTestPicks.Clean(parts);
+
+        if (parts == SelfTestParts.None)
+        {
+            return Result<KioskSelfTestRunView>.Fail(NothingPicked);
+        }
+
         try
         {
             if (!await IsSignedInAdminAsync())
@@ -95,6 +94,12 @@ public class KioskSelfTestService(
                 return Result<KioskSelfTestRunView>.Fail("This kiosk isn't connected right now.");
             }
 
+            // One that can't be asked for part of a test would run all of it and beep.
+            if (!SelfTestPicks.IsSupportedBy(client.ReportedClientVersion))
+            {
+                return Result<KioskSelfTestRunView>.Fail($"Update this kiosk first. Self-tests need version {SelfTestPicks.MinimumClientVersion}.");
+            }
+
             if (!_store.TryBeginSelfTest(clientId, out string? busyReason))
             {
                 return Result<KioskSelfTestRunView>.Fail(busyReason!);
@@ -102,26 +107,7 @@ public class KioskSelfTestService(
 
             try
             {
-                _logger.LogInformation("User {UserId} started a self-test on client {ClientId} (flash DMX: {FlashDmx})", userIdResult.Data, clientId, flashDmx);
-
-                ClientSelfTestRun run = new()
-                {
-                    Id = Guid.NewGuid(),
-                    CompanyId = client.CompanyId,
-                    ClientId = clientId,
-                    RequestedByUserId = userIdResult.Data,
-                    RequestedAtUtc = Now(),
-                    FlashRequested = flashDmx
-                };
-
-                await AskKioskAsync(client.MostRecentConnectionId, run);
-
-                await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
-
-                ctx.ClientSelfTestRuns.Add(run);
-                await ctx.SaveChangesAsync();
-
-                _logger.LogInformation("Self-test {RunId} on client {ClientId} ended {Status} with {CheckCount} checks", run.Id, clientId, run.Status, run.Checks.Count);
+                ClientSelfTestRun run = await _executor.RunAsync(client, parts, userIdResult.Data, isNightly: false);
 
                 return await LoadRunAsync(run.Id) is KioskSelfTestRunView view
                     ? Result<KioskSelfTestRunView>.Ok(view)
@@ -153,6 +139,7 @@ public class KioskSelfTestService(
             // Tenant-filtered: another company's kiosk simply has no runs.
             List<ClientSelfTestRun> runs = await ctx.ClientSelfTestRuns
                 .AsNoTracking()
+                .TagWith("Recent self-test runs for one kiosk, newest first, for the history list")
                 .TagWithCallSite()
                 .Include(x => x.Checks)
                 .Include(x => x.RequestedByUser)
@@ -170,108 +157,61 @@ public class KioskSelfTestService(
         }
     }
 
-    /// <summary>Sends the request and fills in the run from the reply, or from why there wasn't one.</summary>
-    private async Task AskKioskAsync(string connectionId, ClientSelfTestRun run)
+    public async Task<Result<bool>> SetNightlyAsync(Guid clientId, KioskNightlyTestChoices choices)
     {
-        KioskSelfTestRequestDTO request = new()
-        {
-            RunId = run.Id,
-            FlashDmx = run.FlashRequested
-        };
+        SelfTestParts parts = SelfTestPicks.Clean(choices.Parts);
 
-        KioskSelfTestResultDTO? reply;
-
-        using (CancellationTokenSource timeout = new(ReplyTimeout))
+        if (choices.Enabled && parts == SelfTestParts.None)
         {
-            try
+            return Result<bool>.Fail(NothingPicked);
+        }
+
+        try
+        {
+            if (!await IsSignedInAdminAsync())
             {
-                reply = await _hubContext.Clients.Client(connectionId)
-                    .InvokeAsync<KioskSelfTestResultDTO>(ClientHubMethods.RunSelfTest, request, timeout.Token);
+                return Result<bool>.Fail("Only an Admin can change the nightly self-test.");
             }
-            // When our token cancels a client result, SignalR fails the call with a HubException
-            // ("Invocation canceled by the server"), not an OperationCanceledException, so it has
-            // to be told apart from a kiosk with no handler by the token, not the exception type.
-            catch (Exception ex) when (ex is OperationCanceledException || (ex is HubException && timeout.IsCancellationRequested))
+
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            Client? client = await ctx.Clients
+                .TagWith("Client by id, tracked to change its nightly self-test")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == clientId);
+
+            if (client == null)
             {
-                _logger.LogWarning("Client {ClientId} did not finish self-test {RunId} in time", run.ClientId, run.Id);
-                Finish(run, ClientSelfTestStatus.TimedOut, $"The kiosk didn't reply within {ReplyTimeout.TotalSeconds:0} seconds. It may be frozen; try restarting it.");
-                return;
+                return Result<bool>.Fail(NotFound);
             }
-            catch (HubException ex)
+
+            bool turnedOff = client.NightlyTestEnabled && !choices.Enabled;
+
+            client.NightlyTestEnabled = choices.Enabled;
+            client.NightlyTestAfterRestart = choices.AfterRestart;
+            client.NightlyTestTime = choices.Time;
+            client.NightlyTestParts = parts;
+
+            // The next one, not one from earlier tonight.
+            client.NightlyTestHandledUtc = _timeProvider.GetUtcNow().UtcDateTime;
+
+            await ctx.SaveChangesAsync();
+
+            _logger.LogInformation("Set the nightly self-test of client {ClientId}: enabled {Enabled}, after restart {AfterRestart}, time {Time}, {Parts}",
+                clientId, choices.Enabled, choices.AfterRestart, choices.Time, parts);
+
+            if (turnedOff)
             {
-                // Raised when the kiosk has no RunSelfTest handler, i.e. a client from before it.
-                _logger.LogWarning("Client {ClientId} could not run self-test {RunId}: {Error}", run.ClientId, run.Id, ex.Message);
-                Finish(run, ClientSelfTestStatus.KioskTooOld, "This kiosk runs an older Lanyard Client without the self-test. Use Restart, then Restart Lanyard Client, to update it and try again.");
-                return;
+                await _executor.ClearAlertAsync(client);
             }
+
+            return Result<bool>.Ok(true);
         }
-
-        string? problem = ValidateReply(reply, run.Id);
-
-        if (problem != null)
+        catch (Exception ex)
         {
-            _logger.LogWarning("Client {ClientId} sent an unusable reply to self-test {RunId}: {Problem}", run.ClientId, run.Id, problem);
-            Finish(run, ClientSelfTestStatus.Failed, problem);
-            return;
+            _logger.LogError(ex, "Error setting the nightly self-test of client {ClientId}", clientId);
+            return Result<bool>.Fail($"Failed to save the nightly self-test: {ex.Message}");
         }
-
-        run.ClientVersion = SelfTestRules.Truncate(reply!.ClientVersion, ClientVersionFormat.MaxLength);
-        run.Checks = reply.Checks
-            .Select((check, index) => new ClientSelfTestCheck
-            {
-                Id = Guid.NewGuid(),
-                RunId = run.Id,
-                SortOrder = index,
-                Key = SelfTestRules.Truncate(check.Key, 50)!,
-                // An outcome this server doesn't know is treated as a failure rather than hidden.
-                Outcome = System.Enum.IsDefined(check.Outcome) ? check.Outcome : SelfTestOutcome.Fail,
-                Code = SelfTestRules.Truncate(check.Code, 50),
-                Detail = SelfTestRules.Truncate(check.Detail)
-            })
-            .ToList();
-
-        Finish(run, ClientSelfTestStatus.Completed, null);
-    }
-
-    /// <summary>
-    /// Why a reply can't be stored, or null when it can. The kiosk is trusted only so far: any
-    /// holder of the shared kiosk secret can answer for a kiosk ID, so sizes are capped here too.
-    /// </summary>
-    private static string? ValidateReply(KioskSelfTestResultDTO? reply, Guid runId)
-    {
-        if (reply == null)
-        {
-            return "The kiosk sent back an empty reply.";
-        }
-
-        if (reply.RunId != runId)
-        {
-            return "The kiosk's reply was for a different self-test.";
-        }
-
-        if (reply.Checks == null || reply.Checks.Count == 0)
-        {
-            return "The kiosk didn't report any checks.";
-        }
-
-        if (reply.Checks.Count > SelfTestRules.MaxChecks)
-        {
-            return "The kiosk reported more checks than expected.";
-        }
-
-        if (reply.Checks.Any(x => string.IsNullOrWhiteSpace(x.Key)))
-        {
-            return "The kiosk reported a check without a name.";
-        }
-
-        return null;
-    }
-
-    private void Finish(ClientSelfTestRun run, ClientSelfTestStatus status, string? error)
-    {
-        run.Status = status;
-        run.Error = error;
-        run.CompletedAtUtc = Now();
     }
 
     private async Task<KioskSelfTestRunView?> LoadRunAsync(Guid runId)
@@ -280,6 +220,7 @@ public class KioskSelfTestService(
 
         ClientSelfTestRun? run = await ctx.ClientSelfTestRuns
             .AsNoTracking()
+            .TagWith("One kiosk self-test run with its results, to show after it runs")
             .TagWithCallSite()
             .Include(x => x.Checks)
             .Include(x => x.RequestedByUser)
@@ -332,6 +273,8 @@ public class KioskSelfTestService(
             Error = run.Error,
             ClientVersion = run.ClientVersion,
             FlashRequested = run.FlashRequested,
+            IsNightly = run.IsNightly,
+            Parts = run.Parts,
             Groups = groups
         };
     }
@@ -346,10 +289,5 @@ public class KioskSelfTestService(
         string name = $"{user.FirstName} {user.LastName}".Trim();
 
         return name.Length > 0 ? name : user.Email ?? user.UserName;
-    }
-
-    private DateTime Now()
-    {
-        return _timeProvider.GetUtcNow().UtcDateTime;
     }
 }

@@ -4,7 +4,11 @@ using Lanyard.Infrastructure.Enum;
 namespace Lanyard.Application.Services.Notifications;
 
 // What the browser reports about itself, gathered by lanyardInstall.js.
-public record DeviceReport(string? UserAgent, int MaxTouchPoints, bool IsStandalone);
+public record DeviceReport(string? UserAgent, int MaxTouchPoints, bool IsStandalone)
+{
+    // The iPhone or Android store app (src/Lanyard.Mobile adds this to its web view's user agent).
+    public bool IsLanyardApp => UserAgent?.Contains("LanyardApp", StringComparison.Ordinal) ?? false;
+}
 
 public record DeviceDescription(DevicePlatform Platform, string Browser, string Label, Version? IosVersion)
 {

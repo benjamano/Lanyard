@@ -61,9 +61,13 @@ public static class SelfTestRules
         string? ActiveDeviceName,
         DateTime? CaptureStartedUtc,
         DateTime? LastPacketUtc,
-        DateTime? LastGamePacketUtc);
+        DateTime? LastGamePacketUtc,
+        bool CaptureFiltered = false,
+        bool ExpectGameMessages = true);
 
     public sealed record ProjectionWindow(int DisplayIndex, bool IsLoaded, bool IsOffline);
+
+    public sealed record DisplayFacts(int Index, string DeviceName, int Width, int Height, bool IsPrimary);
 
     public sealed record WebView2Facts(
         string? RuntimeVersion,
@@ -161,6 +165,11 @@ public static class SelfTestRules
         else
         {
             checks.Add(Check(SelfTestCheckKeys.AudioDefault, SelfTestOutcome.Pass, null, $"Windows plays through \"{currentDefault.Name}\"."));
+        }
+
+        if (facts.Tone == SelfTestToneResult.NotRequested)
+        {
+            return checks;
         }
 
         checks.Add(facts.Tone switch
@@ -302,10 +311,27 @@ public static class SelfTestRules
             checks.Add(Check(SelfTestCheckKeys.CaptureRunning, SelfTestOutcome.Pass, null, "Reading game traffic."));
         }
 
+        if (!facts.ExpectGameMessages)
+        {
+            // With the laser tag box off there may be no traffic at all, so that isn't a fault either.
+            checks.Add(Check(SelfTestCheckKeys.CaptureTraffic, SelfTestOutcome.Skipped, SelfTestCodes.BoxMayBeOff,
+                "Not checked at night, because the laser tag box may be switched off."));
+            return checks;
+        }
+
         // Too soon after starting to judge, e.g. the kiosk has just reconnected.
         bool justStarted = facts.CaptureStartedUtc != null && nowUtc - facts.CaptureStartedUtc.Value < TrafficWindow;
 
-        if (facts.LastPacketUtc == null || nowUtc - facts.LastPacketUtc.Value >= TrafficWindow)
+        if (facts.CaptureFiltered && (facts.LastGamePacketUtc == null || nowUtc - facts.LastGamePacketUtc.Value >= TrafficWindow))
+        {
+            // The capture filter drops everything but game messages, so silence between games
+            // says nothing about the cable or the network.
+            checks.Add(justStarted
+                ? Check(SelfTestCheckKeys.CaptureTraffic, SelfTestOutcome.Skipped, null, "Capture only just started. Run the test again in a minute.")
+                : Check(SelfTestCheckKeys.CaptureTraffic, SelfTestOutcome.Warn, SelfTestCodes.NoGamePackets,
+                    $"The capture filter is on, so only game messages are read, and none arrived in the last minute.{LastSeen(facts.LastGamePacketUtc, nowUtc)}"));
+        }
+        else if (facts.LastPacketUtc == null || nowUtc - facts.LastPacketUtc.Value >= TrafficWindow)
         {
             checks.Add(justStarted
                 ? Check(SelfTestCheckKeys.CaptureTraffic, SelfTestOutcome.Skipped, null, "Capture only just started. Run the test again in a minute.")
@@ -370,6 +396,25 @@ public static class SelfTestRules
         }
 
         return checks;
+    }
+
+    /// <summary>
+    /// Lists the screens Windows reports, numbered the way the kiosk numbers them, so the result
+    /// shows which screen is which without anyone standing at the kiosk.
+    /// </summary>
+    public static List<KioskSelfTestCheckDTO> EvaluateDisplays(IReadOnlyList<DisplayFacts> displays)
+    {
+        if (displays.Count == 0)
+        {
+            return [Check(SelfTestCheckKeys.DisplaysList, SelfTestOutcome.Fail, SelfTestCodes.NoDisplays, "Windows doesn't report any screens.")];
+        }
+
+        string list = string.Join("; ", displays
+            .OrderBy(x => x.Index)
+            .Select(x => $"{DisplayIdentifyRules.ScreenTitle(x.Index)}: {DisplayIdentifyRules.Describe(x.DeviceName, x.Width, x.Height, x.IsPrimary)}"));
+
+        return [Check(SelfTestCheckKeys.DisplaysList, SelfTestOutcome.Pass, null,
+            $"{displays.Count} {(displays.Count == 1 ? "screen" : "screens")}. {list}.")];
     }
 
     /// <summary>A check for a whole group that threw or overran, so one bad device can't lose the others.</summary>

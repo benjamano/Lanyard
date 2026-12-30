@@ -4,7 +4,7 @@
     <ChildContent>
         <FluentStack Orientation="Orientation.Vertical" VerticalGap="18px">
             <FluentText>
-                Choose how to restart <strong>@ClientName</strong>. Anything it is currently playing or projecting will stop.
+                Anything it is playing or showing will stop.
             </FluentText>
 
             <FluentRadioGroup TValue="ClientRestartType" Orientation="Orientation.Vertical" @bind-Value="_restartType">
@@ -14,23 +14,21 @@
 
             <FluentText Typo="Typography.Body">
                 @(_restartType == ClientRestartType.Computer
-                    ? "The PC restarts after a 10 second warning and the client reconnects once Windows has signed back in. This can take a few minutes."
-                    : "The client closes and relaunches itself, usually reconnecting within a few seconds.")
+                    ? "The PC restarts after a 10 second warning and the kiosk reconnects once Windows has signed back in. This can take a few minutes."
+                    : "Lanyard Client closes and opens again, usually reconnecting within a few seconds.")
             </FluentText>
         </FluentStack>
     </ChildContent>
     <ActionTemplate>
-        <FluentStack HorizontalGap="8px" HorizontalAlignment="HorizontalAlignment.End">
-            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.ArrowClockwise())"
-                          OnClick="@ConfirmAsync">Restart</FluentButton>
-            <FluentButton OnClick="@CancelAsync">Cancel</FluentButton>
-        </FluentStack>
+        <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.ArrowClockwise())"
+                      OnClick="@ConfirmAsync">Restart</FluentButton>
+        <FluentButton OnClick="@CancelAsync">Cancel</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 
 @code {
     [Parameter]
-    public string ClientName { get; set; } = "this client";
+    public string ClientName { get; set; } = "this kiosk";
 
     [CascadingParameter]
     public required IDialogInstance Dialog { get; set; }

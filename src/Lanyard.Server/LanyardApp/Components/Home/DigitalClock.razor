@@ -1,24 +1,42 @@
-<FluentCard Appearance="CardAppearance.Filled" Height="100%">
-    <FluentStack Height="100%" Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" VerticalAlignment="VerticalAlignment.Center" VerticalGap="4">
-        <FluentText Size="TextSize.Size900" Style="font-variant-numeric: tabular-nums;">
-            @_currentTime
-        </FluentText>
-        @if (ShowDate == true)
-        {
-            <FluentText Size="TextSize.Size300" Color="Color.Info">
-                @DateTime.Now.ToString("dddd, MMMM dd, yyyy")
+@using Lanyard.Infrastructure.DTO.Scheduling
+
+@if (Face is not null)
+{
+    @Face(new ClockReading(_now.ToString(_timeFormat, RotaFormat.Uk), _now.ToString(DateFormat, RotaFormat.Uk)))
+}
+else
+{
+    <FluentCard Appearance="CardAppearance.Filled" Height="100%">
+        <FluentStack Height="100%" Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" VerticalAlignment="VerticalAlignment.Center" VerticalGap="4">
+            <FluentText Size="TextSize.Size900" Style="font-variant-numeric: tabular-nums;">
+                @_now.ToString(_timeFormat, RotaFormat.Uk)
             </FluentText>
-        }
-    </FluentStack>
-</FluentCard>
+            @if (ShowDate == true)
+            {
+                <FluentText Size="TextSize.Size300" Color="Color.Info">
+                    @_now.ToString(DateFormat, RotaFormat.Uk)
+                </FluentText>
+            }
+        </FluentStack>
+    </FluentCard>
+}
 
 @implements IDisposable
 
 @code {
-    private string _currentTime = string.Empty;
+    public sealed record ClockReading(string Time, string Date);
+
+    private const string DateFormat = "dddd d MMMM yyyy";
+
+    // Venue time, not the server's: the live server runs in UTC, an hour behind the venue all summer.
+    private DateTime _now = RotaTime.ToVenueLocal(DateTime.UtcNow);
     private Timer? _timer;
     private string _timeFormat = "HH:mm:ss";
     private int _timerIntervalMs = 1000;
+
+    // Draws the clock some other way than this component's own card (the dashboard widget).
+    [Parameter]
+    public RenderFragment<ClockReading>? Face { get; set; }
 
     [Parameter]
     public bool? ShowMilliseconds { get; set; } = false;
@@ -32,7 +50,6 @@
     protected override void OnInitialized()
     {
         ConfigureClockFormat();
-        _currentTime = DateTime.Now.ToString(_timeFormat);
         _timer = new Timer(UpdateClock, null, 0, _timerIntervalMs);
     }
 
@@ -72,7 +89,7 @@
 
     private void UpdateClock(object? state)
     {
-        _currentTime = DateTime.Now.ToString(_timeFormat);
+        _now = RotaTime.ToVenueLocal(DateTime.UtcNow);
         InvokeAsync(StateHasChanged);
     }
 

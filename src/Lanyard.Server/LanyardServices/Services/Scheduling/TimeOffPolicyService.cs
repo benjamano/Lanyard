@@ -61,7 +61,10 @@ public class TimeOffPolicyService(
 
             string lowered = name.ToLower();
 
-            bool duplicate = await ctx.TimeOffTypes.AnyAsync(x =>
+            bool duplicate = await ctx.TimeOffTypes
+                .TagWith("Whether another time off type in the company already has this name")
+                .TagWithCallSite()
+                .AnyAsync(x =>
                 x.CompanyId == type.CompanyId && x.Id != type.Id && x.Name.ToLower() == lowered);
 
             if (duplicate)
@@ -73,7 +76,10 @@ public class TimeOffPolicyService(
 
             if (type.Id != Guid.Empty)
             {
-                existing = await ctx.TimeOffTypes.FirstOrDefaultAsync(x => x.Id == type.Id);
+                existing = await ctx.TimeOffTypes
+                    .TagWith("Time off type by id, tracked for the save")
+                    .TagWithCallSite()
+                    .FirstOrDefaultAsync(x => x.Id == type.Id);
 
                 if (existing is null || existing.CompanyId != type.CompanyId)
                 {
@@ -83,7 +89,7 @@ public class TimeOffPolicyService(
 
             if (existing is null)
             {
-                int nextSort = await ctx.TimeOffTypes.Where(x => x.CompanyId == type.CompanyId).Select(x => (int?)x.SortOrder).MaxAsync() ?? -1;
+                int nextSort = await ctx.TimeOffTypes.TagWith("Highest sort order of the company's time off types, to put a new one last").TagWithCallSite().Where(x => x.CompanyId == type.CompanyId).Select(x => (int?)x.SortOrder).MaxAsync() ?? -1;
 
                 existing = new TimeOffType
                 {
@@ -125,7 +131,10 @@ public class TimeOffPolicyService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            TimeOffType? type = await ctx.TimeOffTypes.FirstOrDefaultAsync(x => x.Id == typeId);
+            TimeOffType? type = await ctx.TimeOffTypes
+                .TagWith("Time off type by id, tracked so it can be deactivated")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == typeId);
 
             if (type is null)
             {
@@ -155,7 +164,7 @@ public class TimeOffPolicyService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            List<TimeOffAllowance> rows = await TierQuery(ctx.TimeOffAllowances.AsNoTracking().TagWithCallSite(), companyId, positionId, userId)
+            List<TimeOffAllowance> rows = await TierQuery(ctx.TimeOffAllowances.AsNoTracking().TagWith("Time off allowances at one tier of the company").TagWithCallSite(), companyId, positionId, userId)
                 .ToListAsync();
 
             return Result<List<TimeOffAllowance>>.Ok(rows);
@@ -190,7 +199,7 @@ public class TimeOffPolicyService(
                 return Result<TimeOffAllowance>.Fail(accessError);
             }
 
-            TimeOffAllowance? existing = await TierQuery(ctx.TimeOffAllowances, row.CompanyId, row.StaffPositionId, row.UserId)
+            TimeOffAllowance? existing = await TierQuery(ctx.TimeOffAllowances.TagWith("Existing time off allowance for this type at the same tier, to update on save").TagWithCallSite(), row.CompanyId, row.StaffPositionId, row.UserId)
                 .FirstOrDefaultAsync(x => x.TimeOffTypeId == row.TimeOffTypeId);
 
             if (existing is null)
@@ -236,7 +245,7 @@ public class TimeOffPolicyService(
                 return Result<bool>.Fail(accessError);
             }
 
-            TimeOffAllowance? existing = await TierQuery(ctx.TimeOffAllowances, companyId, positionId, userId)
+            TimeOffAllowance? existing = await TierQuery(ctx.TimeOffAllowances.TagWith("Time off allowance for this type at one tier, to remove it").TagWithCallSite(), companyId, positionId, userId)
                 .FirstOrDefaultAsync(x => x.TimeOffTypeId == typeId);
 
             if (existing is not null)
@@ -277,6 +286,7 @@ public class TimeOffPolicyService(
 
             Guid? primaryPositionId = await ctx.UserPositions
                 .AsNoTracking()
+                .TagWith("Primary active position of the user in the company")
                 .TagWithCallSite()
                 .Where(x => x.UserId == userId && x.IsPrimary && x.StaffPosition!.IsActive && x.StaffPosition.CompanyId == companyId)
                 .Select(x => (Guid?)x.StaffPositionId)
@@ -297,6 +307,7 @@ public class TimeOffPolicyService(
     {
         List<Guid> typeIds = await ctx.TimeOffTypes
             .AsNoTracking()
+            .TagWith("Active time off types of the company")
             .TagWithCallSite()
             .Where(x => x.CompanyId == companyId && x.IsActive)
             .Select(x => x.Id)
@@ -304,6 +315,7 @@ public class TimeOffPolicyService(
 
         List<TimeOffAllowance> rows = await ctx.TimeOffAllowances
             .AsNoTracking()
+            .TagWith("Company, position and user allowance rows that apply to the user")
             .TagWithCallSite()
             .Where(x => x.CompanyId == companyId
                 && ((x.StaffPositionId == null && x.UserId == null)
@@ -323,6 +335,7 @@ public class TimeOffPolicyService(
 
         Dictionary<string, Guid> primaryByUser = (await ctx.UserPositions
                 .AsNoTracking()
+                .TagWith("Primary active positions of the listed users in the company")
                 .TagWithCallSite()
                 .Where(x => ids.Contains(x.UserId) && x.IsPrimary && x.StaffPosition!.IsActive && x.StaffPosition.CompanyId == companyId)
                 .Select(x => new { x.UserId, x.StaffPositionId })
@@ -334,6 +347,7 @@ public class TimeOffPolicyService(
 
         List<Guid> typeIds = await ctx.TimeOffTypes
             .AsNoTracking()
+            .TagWith("Active time off types of the company")
             .TagWithCallSite()
             .Where(x => x.CompanyId == companyId && x.IsActive)
             .Select(x => x.Id)
@@ -341,6 +355,7 @@ public class TimeOffPolicyService(
 
         List<TimeOffAllowance> rows = await ctx.TimeOffAllowances
             .AsNoTracking()
+            .TagWith("Company, position and user allowance rows that apply to the listed users")
             .TagWithCallSite()
             .Where(x => x.CompanyId == companyId
                 && ((x.StaffPositionId == null && x.UserId == null)
@@ -398,14 +413,20 @@ public class TimeOffPolicyService(
             return "You can only edit allowances for people at your own company.";
         }
 
-        bool typeInCompany = await ctx.TimeOffTypes.AnyAsync(x => x.Id == typeId && x.CompanyId == companyId);
+        bool typeInCompany = await ctx.TimeOffTypes
+            .TagWith("Whether the time off type belongs to the company")
+            .TagWithCallSite()
+            .AnyAsync(x => x.Id == typeId && x.CompanyId == companyId);
 
         if (!typeInCompany)
         {
             return "That time-off type doesn't belong to this company.";
         }
 
-        if (positionId is Guid position && !await ctx.StaffPositions.AnyAsync(x => x.Id == position && x.CompanyId == companyId))
+        if (positionId is Guid position && !await ctx.StaffPositions
+            .TagWith("Whether the staff position belongs to the company")
+            .TagWithCallSite()
+            .AnyAsync(x => x.Id == position && x.CompanyId == companyId))
         {
             return "That position doesn't belong to this company.";
         }
@@ -423,6 +444,7 @@ public class TimeOffPolicyService(
     {
         List<TimeOffType> existing = await ctx.TimeOffTypes
             .AsNoTracking()
+            .TagWith("The company's time off types, to see whether the defaults are needed")
             .TagWithCallSite()
             .Where(x => x.CompanyId == companyId)
             .OrderBy(x => x.SortOrder)
@@ -457,6 +479,8 @@ public class TimeOffPolicyService(
 
             return await ctx.TimeOffTypes
                 .AsNoTracking()
+                .TagWith("The company's time off types, re-read after another request created the defaults")
+                .TagWithCallSite()
                 .Where(x => x.CompanyId == companyId)
                 .OrderBy(x => x.SortOrder)
                 .ThenBy(x => x.Name)

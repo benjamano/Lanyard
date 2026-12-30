@@ -1,0 +1,24 @@
+@* What a component that both looks share shows while it loads: a skeleton in the preview look,
+   and the classic look's own spinner, which is its content, in the classic one. A page that is
+   only ever drawn in the preview look uses LySkeleton directly. When the classic look goes, so
+   does this: each one becomes the LySkeleton it already describes. *@
+
+@if (Look.IsNew)
+{
+    <LySkeleton Shape="Shape" Count="Count" Leading="Leading" Card="Card" Label="@Label" />
+}
+else
+{
+    @ChildContent
+}
+
+@code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    [Parameter, EditorRequired] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public LySkeletonShape Shape { get; set; } = LySkeletonShape.Rows;
+    [Parameter] public int Count { get; set; } = 4;
+    [Parameter] public bool Leading { get; set; }
+    [Parameter] public bool Card { get; set; }
+    [Parameter] public string Label { get; set; } = "Loading";
+}

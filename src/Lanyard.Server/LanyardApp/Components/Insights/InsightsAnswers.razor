@@ -1,0 +1,261 @@
+@using Lanyard.Application.Services.Insights
+@using Lanyard.Infrastructure.DTO.Insights
+@using Lanyard.Infrastructure.DTO.Scheduling
+
+@* What the Insights page opens with: how the period compares with the one before, the hours that were
+   short of staff, and the hours with more than needed. Every line comes from InsightsHeadlines, which
+   says nothing it can't back up, so this only puts its answers into words. *@
+
+@if (Comparison.Verdict == InsightsVerdict.NoHistory && !Figures.FlagsAvailable)
+{
+    <section class="answers-early" aria-label="Not enough history yet">
+        <h2 class="answers-big">Not enough history yet</h2>
+        <p class="answers-sub">@CountSoFar</p>
+        <ul>
+            <li>
+                <LyIcon Name="circle-dot" Size="18" />
+                <span>Compare with @BeforeText</span>
+                <b>@(AvailableFrom is DateOnly date ? $"From {InsightsDisplay.ShortDate(date)}" : "Not yet")</b>
+            </li>
+            @if (StaffingEnabled && !IsParties)
+            {
+                <li>
+                    <LyIcon Name="circle-dot" Size="18" />
+                    <span>Hours to look at<small>@Figures.FlagsUnavailableReason</small></span>
+                    <b>Not yet</b>
+                </li>
+            }
+        </ul>
+    </section>
+}
+else
+{
+    <div class="answers @(!StaffingEnabled ? "is-single" : IsParties || !Figures.FlagsAvailable ? "is-pair" : null)">
+        <section>
+            <h2 class="answers-title">Compared with before</h2>
+            <p class="answers-big">@Headline</p>
+            <p class="answers-sub">
+                @if (Comparison.Verdict == InsightsVerdict.NoHistory)
+                {
+                    @(Comparison.RecordedSince is DateOnly since && since > Report.Summary.From ? $"Recorded since {InsightsDisplay.ShortDate(since)}. " : null)@(AvailableFrom is DateOnly date ? $"Can be compared from {InsightsDisplay.ShortDate(date)}." : IsPartlyRecorded ? $"Recording only started on {InsightsDisplay.ShortDate(Comparison.RecordedSince!.Value)}, so there's too little to compare with." : "Nothing recorded before to compare with.")
+                }
+                else if (Comparison.Weeks.Count == 0)
+                {
+                    <span>No days to compare</span>
+                }
+                else
+                {
+                    <span><b>@Number(Comparison.Now)</b> @Things(Comparison.Now) against <b>@Number(Comparison.Before)</b> in @(BeforeText)@Change</span>
+                }
+            </p>
+            @foreach (string line in LeftOut)
+            {
+                <p class="answers-left-out">@line</p>
+            }
+
+            @if (Comparison.Weeks.Count > 0 && _max > 0)
+            {
+                <div class="weeks @(Comparison.Weeks.Count > 6 ? "is-tight" : null)" role="img" aria-label="@WeeksLabel">
+                    @foreach (InsightsComparisonWeek week in Comparison.Weeks)
+                    {
+                        <span class="weeks-date">@InsightsDisplay.ShortDate(week.From)</span>
+                        <svg class="weeks-bars" aria-hidden="true" focusable="false">
+                            <rect class="is-now" x="0" y="0" width="@Width(week.Now)" height="9" rx="2"></rect>
+                            <text class="is-now" x="@Width(week.Now)" y="9" dx="8">@Number(week.Now)</text>
+                            <rect class="is-before" x="0" y="12" width="@Width(week.Before)" height="9" rx="2"></rect>
+                            <text x="@Width(week.Before)" y="21" dx="8">@Number(week.Before)</text>
+                        </svg>
+                    }
+                </div>
+                <div class="answers-key">
+                    <span><i class="is-now"></i>@InsightsDisplay.Period(Report.Summary.From, Report.Summary.To)</span>
+                    <span><i class="is-before"></i>@InsightsDisplay.Period(Comparison.PreviousFrom, Comparison.PreviousTo)</span>
+                </div>
+            }
+        </section>
+
+        @if (!StaffingEnabled)
+        {
+        }
+        else if (IsParties)
+        {
+            <section>
+                <h2 class="answers-title">Staff hours</h2>
+                <p class="answers-sum">@Number(Figures.Totals.ClockedHours) worked, @Number(Figures.Totals.RotaHours) on the rota</p>
+            </section>
+        }
+        else if (!Figures.FlagsAvailable)
+        {
+            <section>
+                <h2 class="answers-title">Hours to look at</h2>
+                <p class="answers-sub">@Figures.FlagsUnavailableReason</p>
+            </section>
+        }
+        else
+        {
+            @Section(StaffingFlag.Understaffed)
+            @Section(StaffingFlag.Overstaffed)
+        }
+    </div>
+}
+
+@code {
+    private const int MaxRows = 4;
+    private const int MaxUnclockedRows = 2;
+
+    [Parameter, EditorRequired]
+    public InsightsReport Report { get; set; } = default!;
+
+    [Parameter]
+    public bool StaffingEnabled { get; set; } = true;
+
+    private List<InsightsBlock> _blocks = [];
+    private readonly HashSet<StaffingFlag> _expanded = [];
+    private InsightsReport? _shown;
+    private int _max;
+
+    private InsightsComparison Comparison => Report.Comparison;
+    private InsightsFigures Figures => Report.Summary.Figures;
+    private bool IsParties => Comparison.Measure == InsightsMeasure.Parties;
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(_shown, Report))
+        {
+            return;
+        }
+
+        _shown = Report;
+        _expanded.Clear();
+        _blocks = InsightsHeadlines.Blocks(Figures);
+        _max = Comparison.Weeks.Count == 0 ? 0 : Comparison.Weeks.Max(x => Math.Max(x.Now, x.Before));
+    }
+
+    private RenderFragment Section(StaffingFlag flag) => @<section>
+        <h2 class="answers-title"><InsightsFlagIcon Flag="flag" Size="12" /> @InsightsDisplay.FlagLabel(flag, isNew: true)</h2>
+        @{
+            List<InsightsBlock> blocks = [.. _blocks.Where(x => x.Flag == flag)];
+            List<InsightsBlock> shown = _expanded.Contains(flag) ? blocks : [.. blocks.Take(MaxRows)];
+            int hours = blocks.Sum(x => x.Hours);
+        }
+        <p class="answers-sum">@(hours == 0 ? "None" : hours == 1 ? "1 hour a week" : $"{hours} hours a week")</p>
+        @if (shown.Count > 0)
+        {
+            <ul class="blocks">
+                @foreach (InsightsBlock block in shown)
+                {
+                    <li>
+                        <b>@InsightsDisplay.BlockName(block)</b>
+                        <span>@Decimal(block.Gap) @(flag == StaffingFlag.Understaffed ? "short" : "over")</span>
+                        <small>@Decimal(block.AverageStaff) on, @Decimal(block.UsualStaff) at the usual rate</small>
+                    </li>
+                }
+            </ul>
+        }
+        @if (blocks.Count > MaxRows)
+        {
+            <button type="button" class="answers-more" aria-expanded="@(_expanded.Contains(flag) ? "true" : "false")" @onclick="@(() => Toggle(flag))">
+                @(_expanded.Contains(flag) ? "Show fewer" : $"Show {blocks.Count - MaxRows} more")
+            </button>
+        }
+        @if (flag == StaffingFlag.Understaffed && _blocks.Where(x => x.Flag == StaffingFlag.NoClockIns).ToList() is { Count: > 0 } unclocked)
+        {
+            <h3 class="answers-title is-second"><InsightsFlagIcon Flag="StaffingFlag.NoClockIns" Size="12" /> @InsightsDisplay.FlagLabel(StaffingFlag.NoClockIns, isNew: true)</h3>
+            <ul class="blocks">
+                @foreach (InsightsBlock block in _expanded.Contains(StaffingFlag.NoClockIns) ? unclocked : unclocked.Take(MaxUnclockedRows))
+                {
+                    <li>
+                        <b>@InsightsDisplay.BlockName(block)</b>
+                        <small>@Decimal(block.AverageGames) games an hour, @(block.AverageStaff > 0 ? "hardly anybody" : "nobody") clocked in, @(Math.Round(block.AverageRotaStaff, 1) > 0 ? $"{Decimal(block.AverageRotaStaff)}" : "nobody") on the rota</small>
+                    </li>
+                }
+            </ul>
+            @if (unclocked.Count > MaxUnclockedRows)
+            {
+                <button type="button" class="answers-more" aria-expanded="@(_expanded.Contains(StaffingFlag.NoClockIns) ? "true" : "false")" @onclick="@(() => Toggle(StaffingFlag.NoClockIns))">
+                    @(_expanded.Contains(StaffingFlag.NoClockIns) ? "Show fewer" : $"Show {unclocked.Count - MaxUnclockedRows} more")
+                </button>
+            }
+        }
+    </section>;
+
+    private void Toggle(StaffingFlag flag)
+    {
+        if (!_expanded.Remove(flag))
+        {
+            _expanded.Add(flag);
+        }
+    }
+
+    private string Headline => Comparison.Verdict switch
+    {
+        InsightsVerdict.More => $"More {Things(2)} than before",
+        InsightsVerdict.Fewer => $"Fewer {Things(2)} than before",
+        InsightsVerdict.Same => $"About as many {Things(2)} as before",
+        _ => $"{Number(Total)} {Things(Total)}"
+    };
+
+    // Everything in the period, including the days left out of the comparison.
+    private int Total => IsParties ? Figures.Totals.Parties : Figures.Totals.Games;
+
+    private string Change => Comparison.Verdict switch
+    {
+        InsightsVerdict.More => $", up {Comparison.PercentChange}%",
+        InsightsVerdict.Fewer => $", down {Comparison.PercentChange}%",
+        _ => string.Empty
+    };
+
+    private string Things(int count) => IsParties ? count == 1 ? "party" : "parties" : count == 1 ? "laser game" : "laser games";
+
+    private string CountSoFar
+    {
+        get
+        {
+            return Comparison.RecordedSince is DateOnly since
+                ? $"{Number(Total)} {Things(Total)} in this period, first recorded {InsightsDisplay.ShortDate(since)}"
+                : "No laser games recorded yet";
+        }
+    }
+
+    private int WeeksBack => (Report.Summary.From.DayNumber - Comparison.PreviousFrom.DayNumber) / 7;
+
+    private string BeforeText => InsightsDisplay.BeforeText(Report.Summary.From, Report.Summary.To, WeeksBack);
+
+    // Only worth promising a date for a period that ends now; an older one can never be compared.
+    private DateOnly? AvailableFrom => Comparison.AvailableFrom is DateOnly date && date > Report.Summary.To.AddDays(1)
+        && Report.Summary.To >= RotaTime.Today(DateTime.UtcNow).AddDays(-1) ? date : null;
+
+    // Recording started during the period before, so some of it is there but not enough.
+    private bool IsPartlyRecorded => Comparison.RecordedSince is DateOnly since && since < Report.Summary.From;
+
+    private IEnumerable<string> LeftOut
+    {
+        get
+        {
+            if (Comparison.ClosedDays.Count > 0)
+            {
+                yield return $"Closed {InsightsDisplay.DateList(Comparison.ClosedDays)}, so not compared";
+            }
+
+            if (Comparison.UnrecordedDays.Count > 0)
+            {
+                yield return $"No games recorded {InsightsDisplay.DateList(Comparison.UnrecordedDays)}, so not compared";
+            }
+
+            if (Comparison.UnfinishedDay is not null)
+            {
+                yield return "Today isn't over, so not compared";
+            }
+        }
+    }
+
+    private string WeeksLabel => $"{Things(2)} each week against {BeforeText}: "
+        + string.Join("; ", Comparison.Weeks.Select(x => $"week from {InsightsDisplay.ShortDate(x.From)}, {Number(x.Now)} against {Number(x.Before)}"));
+
+    // The longest bar leaves room for its number.
+    private string Width(int value) => InsightsDisplay.Percent(_max == 0 ? 0 : value * 80m / _max);
+
+    private static string Number(decimal value) => Math.Round(value).ToString("#,0", RotaFormat.Uk);
+
+    private static string Decimal(decimal value) => InsightsDisplay.Ratio(value);
+}

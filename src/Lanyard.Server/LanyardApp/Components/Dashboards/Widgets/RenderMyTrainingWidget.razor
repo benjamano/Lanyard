@@ -11,7 +11,7 @@
 <FluentCard Height="100%">
     <div class="my-training-body">
         <div class="my-training-header">
-            <span class="my-training-title">@(Widget.Title ?? "My Training")</span>
+            <span class="my-training-title">@(Widget.Title ?? "My training")</span>
             @if (!_isLoading && !_loadFailed && _currentUserId is not null)
             {
                 <span class="my-training-count">@_outstandingCount outstanding</span>
@@ -44,7 +44,7 @@
         {
             <div class="my-training-empty">
                 <FluentBadge Appearance="@BadgeAppearance.Filled" Color="@BadgeColor.Subtle">
-                    @(_allAssignments.Count == 0 ? "No training assigned" : "You're all caught up")
+                    @(_allAssignments.Count == 0 ? "No training assigned" : "No training to do")
                 </FluentBadge>
             </div>
         }

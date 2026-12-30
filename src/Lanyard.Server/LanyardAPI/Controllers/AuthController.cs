@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using Lanyard.Application.Services.Authentication;
 using Lanyard.Application.Services.Email;
 using Lanyard.Application.Services.Locations;
+using Lanyard.Application.Services.MobileApp;
 using Lanyard.Application.Services.Notifications;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Models;
@@ -32,6 +33,13 @@ namespace Lanyard.API.Controllers
         private readonly IDemoDirectory _demoDirectory;
         private readonly IPushSubscriptionService _pushSubscriptionService;
         private readonly IPasskeyService _passkeyService;
+        private readonly ILoginAttemptThrottle _loginThrottle;
+
+        // One message for every failed password sign-in: unknown username, wrong password, a locked
+        // account, or too many tries from this address. Separate messages told anyone which usernames
+        // were real (only a real account can be locked). The second sentence is there so someone who
+        // really is locked out knows to wait rather than keep retrying.
+        internal const string SignInFailedMessage = "Invalid username or password. After several failed attempts, sign-in is paused for 15 minutes.";
 
         public AuthController(
             UserManager<UserProfile> userManager,
@@ -43,9 +51,11 @@ namespace Lanyard.API.Controllers
             IPushSubscriptionService pushSubscriptionService,
             IOptions<DemoOptions> demoOptions,
             IDemoDirectory demoDirectory,
-            IPasskeyService passkeyService)
+            IPasskeyService passkeyService,
+            ILoginAttemptThrottle loginThrottle)
         {
             _passkeyService = passkeyService;
+            _loginThrottle = loginThrottle;
             _demoOptions = demoOptions;
             _demoDirectory = demoDirectory;
             _userManager = userManager;
@@ -69,9 +79,6 @@ namespace Lanyard.API.Controllers
 
             switch (attempt.Kind)
             {
-                case SignInOutcomeKind.LockedOut:
-                    return Unauthorized(new { message = "Account temporarily locked due to repeated failed attempts. Try again later." });
-
                 case SignInOutcomeKind.RequiresTwoFactor:
                     return Unauthorized(new { message = "Two-factor authentication is required.", requiresTwoFactor = true });
 
@@ -84,7 +91,7 @@ namespace Lanyard.API.Controllers
                     return Ok(new { message = "Login successful", username = attempt.User!.UserName });
 
                 default:
-                    return Unauthorized(new { message = "Invalid username or password." });
+                    return Unauthorized(new { message = SignInFailedMessage });
             }
         }
 
@@ -96,28 +103,24 @@ namespace Lanyard.API.Controllers
 
             switch (attempt.Kind)
             {
-                case SignInOutcomeKind.LockedOut:
-                    return Redirect(BuildLoginErrorRedirect("Account temporarily locked due to repeated failed attempts. Try again later.", company));
-
                 case SignInOutcomeKind.RequiresTwoFactor:
                     return Redirect($"/login/verify-2fa{BuildTwoFactorRedirectQuery(rememberMe, returnUrl, locationId, company)}");
 
                 case SignInOutcomeKind.LocationError:
-                    return Redirect(BuildLoginErrorRedirect(attempt.Error!, company));
+                    SignInRetryCookie.Append(Response, username, locationId);
+                    return Redirect(BuildLoginErrorRedirect(attempt.Error!, company, returnUrl, keepRetry: true));
 
                 case SignInOutcomeKind.Success:
                     await _signInManager.SignInWithClaimsAsync(attempt.User!, rememberMe, attempt.Claims!);
                     UserCultureCookie.Append(Response, attempt.User!.PreferredCulture);
+                    SignInRetryCookie.Clear(Response);
 
-                    if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
-                    {
-                        return Redirect(returnUrl);
-                    }
-
-                    return Redirect("/");
+                    return Redirect(AfterSignInRedirect(returnUrl));
 
                 default:
-                    return Redirect(BuildLoginErrorRedirect("Invalid username or password", company));
+                    // The form comes back with the username and location still in it (never the password).
+                    SignInRetryCookie.Append(Response, username, locationId);
+                    return Redirect(BuildLoginErrorRedirect(SignInFailedMessage, company, returnUrl, keepRetry: true));
             }
         }
 
@@ -142,7 +145,7 @@ namespace Lanyard.API.Controllers
 
             if (user is null)
             {
-                return Redirect(BuildLoginErrorRedirect("Your session expired. Please log in again.", company));
+                return Redirect(BuildLoginErrorRedirect("Your session expired. Please sign in again.", company));
             }
 
             bool isValid = provider == "RecoveryCode"
@@ -157,7 +160,7 @@ namespace Lanyard.API.Controllers
                     ? "Account temporarily locked due to repeated failed attempts. Try again later."
                     : "Invalid or expired code.";
 
-                string query = BuildTwoFactorRedirectQuery(rememberMe, returnUrl, locationId, company);
+                string query = BuildTwoFactorRedirectQuery(rememberMe, returnUrl, locationId, company, provider);
                 return Redirect($"/login/verify-2fa{query}&error={Uri.EscapeDataString(message)}");
             }
 
@@ -179,14 +182,10 @@ namespace Lanyard.API.Controllers
 
             await _signInManager.SignInWithClaimsAsync(user, rememberMe, extraClaims);
             UserCultureCookie.Append(Response, user.PreferredCulture);
+            SignInRetryCookie.Clear(Response);
             await HttpContext.SignOutAsync(IdentityConstants.TwoFactorUserIdScheme);
 
-            if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
-            {
-                return Redirect(returnUrl);
-            }
-
-            return Redirect("/");
+            return Redirect(AfterSignInRedirect(returnUrl));
         }
 
         [EnableRateLimiting("ip-fixed")]
@@ -202,13 +201,13 @@ namespace Lanyard.API.Controllers
 
             if (user is null)
             {
-                return Redirect(BuildLoginErrorRedirect("Your session expired. Please log in again.", company));
+                return Redirect(BuildLoginErrorRedirect("Your session expired. Please sign in again.", company));
             }
 
             string code = await _userManager.GenerateTwoFactorTokenAsync(user, TokenOptions.DefaultEmailProvider);
             Result<bool> sendResult = await _emailService.SendTwoFactorCodeEmailAsync(user, code);
 
-            string query = BuildTwoFactorRedirectQuery(rememberMe, returnUrl, locationId, company);
+            string query = BuildTwoFactorRedirectQuery(rememberMe, returnUrl, locationId, company, TokenOptions.DefaultEmailProvider);
 
             if (!sendResult.IsSuccess)
             {
@@ -383,15 +382,11 @@ namespace Lanyard.API.Controllers
             await _userManager.ResetAccessFailedCountAsync(user);
             await _signInManager.SignInWithClaimsAsync(user, rememberMe, extraClaims);
             UserCultureCookie.Append(Response, user.PreferredCulture);
+            SignInRetryCookie.Clear(Response);
 
             _logger.LogInformation("{UserId} signed in with a passkey", user.Id);
 
-            if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
-            {
-                return Redirect(returnUrl);
-            }
-
-            return Redirect("/");
+            return Redirect(AfterSignInRedirect(returnUrl));
         }
 
         // Signing out is a state change, so it must not happen on a GET. The kiosk text widget
@@ -479,7 +474,7 @@ namespace Lanyard.API.Controllers
                             <button type="submit">Continue</button>
                         </noscript>
                     </form>
-                    {(keepNotifications ? PushSignOut.PlainSubmitScript("signOutForm") : PushSignOut.SubmitScript("signOutForm"))}
+                    {(keepNotifications ? PushSignOut.TimedOutSubmitScript("signOutForm") : PushSignOut.SubmitScript("signOutForm"))}
                 </body>
                 </html>
                 """;
@@ -572,6 +567,7 @@ namespace Lanyard.API.Controllers
             // Never persistent: the demo session ends with the browser.
             await _signInManager.SignInWithClaimsAsync(user, isPersistent: false, claims);
             UserCultureCookie.Append(Response, user.PreferredCulture);
+            SignInRetryCookie.Clear(Response);
 
             _logger.LogInformation("Demo login as {Role} ({UserId})", role, user.Id);
 
@@ -591,10 +587,10 @@ namespace Lanyard.API.Controllers
             return Redirect("/");
         }
 
+        // Locked-out accounts and throttled addresses come back as InvalidCredentials: see SignInFailedMessage.
         private enum SignInOutcomeKind
         {
             InvalidCredentials,
-            LockedOut,
             RequiresTwoFactor,
             LocationError,
             Success
@@ -604,33 +600,52 @@ namespace Lanyard.API.Controllers
 
         private async Task<SignInAttemptResult> AttemptPasswordSignInAsync(string username, string password, bool rememberMe, int? locationId)
         {
+            username ??= string.Empty;
+            System.Net.IPAddress? remoteIp = HttpContext.Connection.RemoteIpAddress;
+
+            // Before the password is checked, so attempts from an address that has already failed
+            // too often don't count towards the account's lockout (see LoginAttemptThrottle).
+            if (_loginThrottle.IsThrottled(remoteIp, username))
+            {
+                return new SignInAttemptResult(SignInOutcomeKind.InvalidCredentials);
+            }
+
             UserProfile? user = await FindUserByUsernameOrEmailAsync(username);
 
             if (user is null)
             {
+                // Hash the password anyway, so an unknown username takes as long to answer as a real one.
+                _userManager.PasswordHasher.VerifyHashedPassword(new UserProfile(), TimingHash.Value, password ?? string.Empty);
+                _loginThrottle.RecordFailure(remoteIp, username);
                 return new SignInAttemptResult(SignInOutcomeKind.InvalidCredentials);
             }
 
             Microsoft.AspNetCore.Identity.SignInResult result = await _signInManager.PasswordSignInAsync(
                 user,
-                password,
+                password ?? string.Empty,
                 rememberMe,
                 lockoutOnFailure: true);
 
             if (result.IsLockedOut)
             {
-                return new SignInAttemptResult(SignInOutcomeKind.LockedOut);
+                _logger.LogWarning("Sign-in refused for {UserId} from {RemoteIp}: the account is locked out", user.Id, remoteIp?.ToString() ?? "unknown");
+                _loginThrottle.RecordFailure(remoteIp, username);
+                return new SignInAttemptResult(SignInOutcomeKind.InvalidCredentials);
             }
 
             if (result.RequiresTwoFactor)
             {
+                _loginThrottle.RecordSuccess(remoteIp, username);
                 return new SignInAttemptResult(SignInOutcomeKind.RequiresTwoFactor, user);
             }
 
             if (!result.Succeeded)
             {
+                _loginThrottle.RecordFailure(remoteIp, username);
                 return new SignInAttemptResult(SignInOutcomeKind.InvalidCredentials);
             }
+
+            _loginThrottle.RecordSuccess(remoteIp, username);
 
             List<Claim> extraClaims = [];
             (bool locationOk, string? locationError) = await ValidateAndBuildLocationClaimsAsync(user, locationId, extraClaims);
@@ -644,7 +659,7 @@ namespace Lanyard.API.Controllers
             return new SignInAttemptResult(SignInOutcomeKind.Success, user, Claims: extraClaims);
         }
 
-        private static string BuildTwoFactorRedirectQuery(bool rememberMe, string? returnUrl, int? locationId, int? companyId)
+        private static string BuildTwoFactorRedirectQuery(bool rememberMe, string? returnUrl, int? locationId, int? companyId, string? way = null)
         {
             List<string> parts = [$"rememberMe={(rememberMe ? "true" : "false")}"];
 
@@ -663,11 +678,40 @@ namespace Lanyard.API.Controllers
                 parts.Add($"company={companyId.Value}");
             }
 
+            // Which kind of code the page opens on. Only ever one of the three it knows.
+            if (TwoFactorWay.Known(way) is string knownWay)
+            {
+                parts.Add($"{TwoFactorWay.QueryName}={knownWay}");
+            }
+
             return "?" + string.Join("&", parts);
         }
 
-        private static string BuildLoginErrorRedirect(string error, int? companyId)
+        // Where a successful sign-in goes: the return URL if it's local, else Home. The store app's first
+        // sign-in on a phone goes through the welcome screens first (see LanyardAppWelcome).
+        private string AfterSignInRedirect(string? returnUrl)
         {
+            string? localReturnUrl = !string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl) ? returnUrl : null;
+            string destination = LanyardAppWelcome.AfterSignIn(Request.Headers.UserAgent.ToString(), LanyardAppWelcome.HasBeenWelcomed(Request), localReturnUrl);
+
+            if (destination.StartsWith(LanyardAppWelcome.WelcomePath, StringComparison.Ordinal))
+            {
+                LanyardAppWelcome.MarkWelcomed(Response);
+            }
+
+            return destination;
+        }
+
+        // keepRetry is for the password form's own failures, which have just stored the username
+        // and location to put back. Every other failure (a passkey, an expired two-step code)
+        // removes them, so a later error never fills the form with an earlier attempt's details.
+        private string BuildLoginErrorRedirect(string error, int? companyId, string? returnUrl = null, bool keepRetry = false)
+        {
+            if (!keepRetry)
+            {
+                SignInRetryCookie.Clear(Response);
+            }
+
             string query = $"error={Uri.EscapeDataString(error)}";
 
             if (companyId.HasValue)
@@ -675,57 +719,35 @@ namespace Lanyard.API.Controllers
                 query += $"&company={companyId.Value}";
             }
 
+            // Kept across a failed attempt, so the retry still lands where the person was going.
+            // Only a path on this site; the sign-in checks it again before using it.
+            if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
+            {
+                query += $"&returnUrl={Uri.EscapeDataString(returnUrl)}";
+            }
+
             return $"/login?{query}";
         }
 
         private async Task<(bool ok, string? error)> ValidateAndBuildLocationClaimsAsync(UserProfile user, int? locationId, List<Claim> claims)
         {
-            if (locationId is null)
+            // Runs before the new cookie exists, so this request is still anonymous (see CheckAsync).
+            Result<LoginLocationOption> access = await LocationSignInAccess.CheckAsync(_userManager, _companyLocationService, user, locationId);
+
+            if (!access.IsSuccess)
             {
-                return (false, "Please select your location.");
+                return (false, access.Error);
             }
 
-            // Runs before the new cookie exists, so this request is anonymous and the list covers
-            // every company - which is what we need to check the choice against.
-            Result<List<LoginLocationOption>> optionsResult = await _companyLocationService.GetLoginLocationOptionsAsync();
-            LoginLocationOption? option = optionsResult.IsSuccess
-                ? optionsResult.Data!.FirstOrDefault(x => x.LocationId == locationId.Value)
-                : null;
-
-            if (option is null)
-            {
-                return (false, "The selected location is no longer available.");
-            }
-
-            bool hasAccess;
-
-            if (await _userManager.IsInRoleAsync(user, LanyardRoles.PlatformAdmin))
-            {
-                hasAccess = true;
-            }
-            else if (await _userManager.IsInRoleAsync(user, "Admin"))
-            {
-                // Admin is admin of their own company: any location in a company they already
-                // belong to, but not the locations of companies they have nothing to do with.
-                Result<List<int>> userCompanyIds = await _companyLocationService.GetCompanyIdsForUserAsync(user.Id);
-                hasAccess = userCompanyIds.IsSuccess && userCompanyIds.Data!.Contains(option.CompanyId);
-            }
-            else
-            {
-                Result<bool> membershipResult = await _companyLocationService.IsUserMemberOfLocationAsync(user.Id, locationId.Value);
-                hasAccess = membershipResult.IsSuccess && membershipResult.Data;
-            }
-
-            if (!hasAccess)
-            {
-                return (false, "You do not have access to the selected location.");
-            }
-
-            claims.Add(new Claim(LocationClaimTypes.LocationId, locationId.Value.ToString()));
-            claims.Add(new Claim(LocationClaimTypes.CompanyId, option.CompanyId.ToString()));
+            claims.Add(new Claim(LocationClaimTypes.LocationId, access.Data!.LocationId.ToString()));
+            claims.Add(new Claim(LocationClaimTypes.CompanyId, access.Data.CompanyId.ToString()));
 
             return (true, null);
         }
+
+        // A real hash of a throwaway password, made once, for the unknown-username path above.
+        private static readonly Lazy<string> TimingHash = new(() =>
+            new PasswordHasher<UserProfile>().HashPassword(new UserProfile(), Guid.NewGuid().ToString()));
 
         private async Task<UserProfile?> FindUserByUsernameOrEmailAsync(string identifier)
         {

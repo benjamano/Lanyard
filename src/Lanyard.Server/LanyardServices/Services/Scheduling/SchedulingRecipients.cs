@@ -24,6 +24,7 @@ internal static class SchedulingRecipients
                     && membership.UserId != ApplicationDbContext.SystemDeletedUserPlaceholderId
                 select membership.UserId)
             .AsNoTracking()
+            .TagWith("User ids of active Admins and Managers who are members of the location")
             .TagWithCallSite()
             .Distinct()
             .ToListAsync();
@@ -37,6 +38,7 @@ internal static class SchedulingRecipients
          where userRole.UserId == userId && role.IsActive && (role.Name == AdminRole || role.Name == ManagerRole)
          select userRole.UserId)
             .AsNoTracking()
+            .TagWith("Whether the user holds an active Admin or Manager role")
             .TagWithCallSite()
             .AnyAsync();
 }

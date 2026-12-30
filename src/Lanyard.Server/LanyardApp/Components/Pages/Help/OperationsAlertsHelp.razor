@@ -1,0 +1,21 @@
+@page "/help/operations-alerts"
+@attribute [Authorize(Roles = "Admin,Manager")]
+@attribute [RequiresFeature(CompanyFeature.OperationsAlerts)]
+
+@using Microsoft.AspNetCore.Authorization
+@using Lanyard.App.Components.Help.OperationsAlerts
+
+<HelpPage AreaKey="@HelpRegistry.OperationsAlerts">
+    <LySection Id="help-overview" Label="Overview" Icon="@(new Icons.Regular.Size16.Alert())">
+        <OperationsAlertsOverviewHelpTab />
+    </LySection>
+    <LySection Id="help-handling" Label="Acknowledge &amp; resolve" Icon="@(new Icons.Regular.Size16.CheckmarkCircle())" Deferred="true">
+        <OperationsAlertsHandlingHelpTab />
+    </LySection>
+    <LySection Id="help-types" Label="Alert types" Icon="@(new Icons.Regular.Size16.List())" Deferred="true">
+        <OperationsAlertsTypesHelpTab />
+    </LySection>
+    <LySection Id="help-widget" Label="On a dashboard" Icon="@(new Icons.Regular.Size16.Board())" Deferred="true">
+        <OperationsAlertsWidgetHelpTab />
+    </LySection>
+</HelpPage>

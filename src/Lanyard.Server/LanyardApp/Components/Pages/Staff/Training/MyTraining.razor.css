@@ -34,3 +34,143 @@
         text-align: start;
     }
 }
+
+/* Preview look: two lists, To do and Done, in bordered cards. The classic grid above is unchanged. */
+.training-page {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    max-width: 760px;
+}
+
+.training-skeleton {
+    height: 44px;
+    margin-bottom: 10px;
+}
+
+.training-section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.training-section-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: var(--ly-text-md);
+    font-weight: 600;
+    color: var(--ly-text);
+}
+
+.training-row {
+    gap: 14px;
+    min-height: 64px;
+}
+
+.training-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: var(--ly-r-md);
+    background: var(--ly-accent-soft);
+    color: var(--ly-accent-text);
+}
+
+.training-icon.is-overdue {
+    background: color-mix(in oklab, var(--ly-danger) 12%, var(--ly-surface));
+    color: var(--ly-danger);
+}
+
+.training-icon.is-done {
+    background: color-mix(in oklab, var(--ly-success) 12%, var(--ly-surface));
+    color: var(--ly-success);
+}
+
+.training-row ::deep .training-chevron {
+    flex: none;
+    color: var(--ly-text-3);
+}
+
+/* A finished course: everything but the Certificate button opens it. */
+.training-row.is-done {
+    padding-block: 0;
+}
+
+.training-done-open {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+    min-height: 64px;
+    padding: 12px 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.training-done-open:hover .ly-list-title {
+    text-decoration: underline;
+}
+
+.training-row .ly-list-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 767.98px) {
+    .training-row {
+        padding-inline: 14px;
+    }
+
+    .training-row .ly-list-meta {
+        white-space: normal;
+    }
+
+    /* The status goes under the name, so the name and due date have the row's width. */
+    button.training-row {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        gap: 6px 14px;
+    }
+
+    button.training-row .training-icon,
+    .training-row ::deep .training-chevron {
+        grid-row: 1 / span 2;
+    }
+
+    .training-row ::deep .training-chevron {
+        grid-column: 3;
+    }
+
+    .training-row ::deep .training-status {
+        grid-column: 2;
+        grid-row: 2;
+        justify-self: start;
+    }
+
+    /* The certificate gets a line of its own, level with the name. */
+    .training-row.is-done {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0;
+        padding-bottom: 8px;
+    }
+
+    .training-row.is-done ::deep .training-certificate {
+        align-self: flex-start;
+        height: 44px;
+        margin-left: 42px;
+    }
+
+    .training-done-open {
+        padding-bottom: 4px;
+    }
+}

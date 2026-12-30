@@ -1,7 +1,7 @@
 # Data Retention & Erasure Policy
 
 > **Filled in from known operational details — still get a final legal/HR read before adopting.**
-> Last updated: 6 August 2026. Data controller / contact: Benjamin Mercer,
+> Last updated: 20 October 2026 (staff documents and erasure status: awaiting sign-off). Data controller / contact: Benjamin Mercer,
 > benmercer76@btinternet.com. Hosted on Railway (West Europe region); data does not leave the
 > UK/EU.
 
@@ -11,20 +11,36 @@
 |---|---|---|
 | Staff accounts (`UserProfile`) | Duration of employment + `12 months` | Access management; short tail for rehire/disputes |
 | Clock-in / shift / rota records | `6 years` | Employment/payroll record-keeping obligations |
+| Dates of birth of staff under 18 (`YoungWorkerStatus`) | Until their 18th birthday, then deleted automatically | Only needed while the young worker limits apply |
+| Location checklist ticks (who ticked which task, when, any note or reading) | `6 years` | Evidence that opening, closing and safety checks were done; same period as clock-in records |
 | Client device records (IP/MAC) | While the device is in service + `6 months` | Operations & troubleshooting |
 | Application/security logs | `90 days` | Security monitoring; data minimisation |
-| Kiosk hardware self-test results | `90 days` | Diagnosing venue hardware; links to the Admin who ran it |
+| Kiosk hardware self-test results | `90 days` | Diagnosing venue hardware; links to the Admin who ran it, unless it was a nightly one |
+| Who signed in on a kiosk, when and how, and what was done there | `90 days` | Knowing who was using a shared screen; security |
 | Chat messages | `2 years` from sending (pinned posts: until unpinned) | Workplace messaging; data minimisation |
 | Chat reports | `2 years` after they were resolved | Evidence for disputes and repeat behaviour |
+| Operations alerts | `90 days` after they were resolved (unresolved alerts are kept until they resolve) | Showing managers what went wrong recently; some alerts name a staff member |
 
 ## Current implementation status
 
-The application currently uses **soft-delete only** (`DeleteDate` / `IsActive` flags); rows are
-never physically removed. This means:
+Most records are soft-deleted (`DeleteDate` / `IsActive` flags), and there is no general
+sweeper enforcing the retention periods above; the exceptions with their own purge job (chat,
+kiosk self-tests, kiosk sign-ins and activity) are described below.
 
-- There is no automated enforcement of the retention periods above.
-- An erasure ("right to be forgotten") request cannot yet be fully satisfied in-app, because
-  soft-deleted rows and their personal data remain in the database.
+An erasure ("right to be forgotten") request **can** be satisfied in-app: an Admin erases a
+person from their user page, which runs `GdprService.EraseUserDataAsync`. It writes a
+`UserErasureRecord` audit row, scrubs the person's name from content they authored, deletes their
+own records, and deletes the account. Rota and timesheet records are kept and detached (see
+below).
+
+### Staff documents
+
+Staff documents are stored as restricted files: they never appear in the File Manager or reach a
+kiosk, and only Admins and the person's Managers can open them. Erasure deletes every one of the
+person's documents, including replaced (inactive) copies: the stored file is removed from the
+storage bucket, then its file and document rows. If a stored file can't be deleted, erasure stops
+with an error and can be retried; nothing is left half-erased. Documents the person uploaded for
+other people are kept, with the uploader shown as the deleted-user placeholder.
 
 ### Rota and timesheet records
 
@@ -37,9 +53,16 @@ deleted or erased, because of the 6-year payroll retention above. Both delete pa
   records no longer identify them;
 - cancels any shifts they had in the future, and closes any time entry they were still clocked
   in on (flagged for review);
+- deletes any contract hours set for them personally;
 - scrubs their user id from "created / updated / published / approved by" attribution fields;
 - on a **GDPR erasure** only, also clears the free-text notes on their time entries (the hours
   themselves stay, anonymised, for payroll).
+
+Location checklist ticks (`ChecklistCompletion`) are treated the same way: the same
+`DetachUserAsync` step re-points each tick to the placeholder account and drops the person from
+"undone by" and from checklist/task "created / updated by"; a **GDPR erasure** also clears the
+notes typed when ticking (number readings such as a fridge temperature are kept, as they say
+nothing about the person). It covers every company's ticks, not only the erasing Admin's.
 
 Clock-in terminals store only a SHA-256 hash of each device's token; clock-in PINs are stored as
 salted hashes and deleted with the account. There is still no automated purge once the 6 years
@@ -138,6 +161,15 @@ manager who set someone else's has their name cleared from it on erasure. A remo
 inactive rather than deleted, so it's still covered by the above. The note is free text; it should
 say when, not why (no medical or family detail).
 
+### Young workers
+
+For staff under 18, a Manager or Admin records their date of birth (`YoungWorkerStatus`); the 18th
+birthday and school leaving date are worked out from it. It can't be saved for anyone 18 or over.
+Staff can't see or change it, and nobody can change their own. `YoungWorkerCleanupHostedService`
+deletes it on their 18th birthday (checked twice a day). It is also **deleted with the account** (cascading foreign key;
+removed explicitly by GDPR erasure, at every company), and a manager who set someone else's has
+their name cleared from it on erasure.
+
 ### Kiosk diagnostics
 
 An Admin can fetch the last 500 lines a kiosk has logged (Manage > Clients > Diagnostics). Those
@@ -153,28 +185,93 @@ written to the database, file storage or telemetry, only visible to Admins of th
 company, and each request is recorded in the server log with the Admin's name. Kiosks only capture
 when asked; nothing is captured in the background.
 
-An Admin can also run a hardware self-test on a kiosk (Manage > Clients > Self-test): the kiosk
-checks its speakers, DMX interface, laser tag network card and WebView2 runtime and reports a
-pass/fail checklist. The results describe hardware only (device names, versions and error
+An Admin can also run a hardware self-test on a kiosk (Manage > Clients > Self-test), or have it run
+by itself every night, which is off unless an Admin turns it on for that kiosk. The kiosk checks
+whichever were picked of its speakers, DMX interface, laser tag network card, WebView2 runtime and
+screens, and reports a pass/fail checklist. The server checks its cameras by opening each one
+through the kiosk's own video page, noting only that a first frame arrived and its size: no picture
+reaches the server, and none is saved or logged. The results describe hardware only (device names, versions and error
 messages), so unlike log tails and screenshots they **are stored**, with a link to the Admin who
-ran the test, and **purged after 90 days** (`Kiosks:SelfTest:RetentionDays`). They are deleted with
+ran the test (a nightly one has none), and **purged after 90 days** (`Kiosks:SelfTest:RetentionDays`). They are deleted with
 the kiosk, only visible to Admins of the kiosk's own company, and GDPR erasure clears the link to
 the Admin while keeping the result.
 
+### Operations alerts
+
+The Operations alerts page (`/manage/alerts`) keeps one `OperationsAlert` row per problem, raised by
+the system: a kiosk offline, needing attention or failing its nightly self-test, an automation rule failing, a missed clock-in,
+overdue training, or a staff document due for renewal or expired. The last three are about a named
+staff member.
+
+- Alerts never copy a staff member's name into their own text. An alert about a person points at
+  them (`SubjectUserId`) and the name is read through that link when the page shows it or a
+  notification is sent.
+- `OperationsAlertRetentionHostedService` deletes resolved alerts 90 days after they were resolved
+  (`OperationsAlerts:RetentionDays`, never less than the 90-day History tab). Alerts that are still
+  open or acknowledged are kept until they resolve.
+- A **GDPR erasure** deletes every alert about the person, and clears their name from the
+  "acknowledged by" and "resolved by" fields of alerts they handled. Those alerts stay as history.
+
+### Party bookings
+
+A party booking (`PartyBooking`) holds personal data about customers, not staff: the birthday
+child's name and age, and the booking parent's name, phone number and optional email address,
+plus free-text allergy and dietary notes. None of these people have a Lanyard account, so staff
+GDPR erasure doesn't touch them. Cancelling a party keeps the row (it can be reinstated); there is
+**no retention period or automatic deletion yet**. A period for customer party data still needs
+deciding, and a customer erasure request currently means deleting or blanking their bookings by
+hand. If a party's host leaves and their account is deleted, the party just loses its host.
+
+### Typed announcements (audio clips)
+
+A typed announcement (`AudioClip` with `Kind = Speech`) keeps its words (`SpeechText`) and the
+spoken audio rendered from them, stored as a hidden file. The speech is made on the Lanyard server
+by Piper voices (`Services/Speech`); the text is never sent to another company. The words and
+audio last as long as the clip: changing the words deletes the old audio file straight away, and
+deleting the clip deletes its audio file and blanks its words (the soft-deleted row keeps only
+its name, for the play history). Previews are held in server memory for 10 minutes, only for the person who asked, and
+sent with `Cache-Control: no-store`. The editor asks people not to type a child's name; a name
+typed anyway is personal data in the clip until it's edited or deleted. A GDPR erasure clears
+`CreatedByUserId` on clips, as for uploaded ones. Voice presets hold only a name and voice
+settings; erasure clears their `CreatedByUserId` too.
+
+Live announcements (words with parts such as `{party.child-name}`) are filled in each time they
+play. The filled-in words and audio exist only in server memory (`LiveSpeechStore`, at most 10
+minutes, size-capped) until the kiosk fetches them with `Cache-Control: no-store`; the kiosk plays
+them from a temporary file it deletes when the play ends (and empties at start-up), never its clip
+cache. Play logs store only the clip id. A child's name is only spoken when an Admin has turned on
+`Company.SpeakPartyNamesAloud`, a separate switch from screens.
+
+Where an Admin has switched on sign-in for a kiosk, each sign-in is stored (`KioskSignIns`): the
+person, the kiosk and screen, whether they used a PIN or a QR code, when it started and ended, and
+why it ended. Rows are **purged after 90 days** (`Kiosks:SignIn:RetentionDays`), deleted with the
+kiosk, and deleted when the person is erased. Wrong PINs are only counted in server memory and
+noted in the server log; PINs themselves are never logged.
+
+What is done on such a kiosk is stored too (`KioskActivities`): a short line such as "Paused the
+music" or "Ticked Check the fridge", the kiosk and screen, the time, and the sign-in it was done
+under (none when nobody was signed in). Text people type is never stored there. Rows are purged
+after the same 90 days, and deleted with the sign-in, the kiosk or, when erased, the person.
+A checklist tick made while signed in also carries the person, and follows the rules for
+checklist ticks above.
+
+Announcements typed on the Announce page (`/announce`) aren't saved as clips. Their words are kept
+on the play (`AudioClipPlay.AnnouncementText`, with `TriggeredByUserId`) for **30 days**, so
+managers can see who announced what, then blanked by `LiveAnnouncementRetentionHostedService`
+(every 12 hours). The audio is held only in server memory until the kiosk fetches it and is
+deleted by the kiosk after playing. A GDPR erasure clears `TriggeredByUserId` on plays, as before.
+
 ## Required follow-up work (tracked separately)
 
-These are deliberately **not** implemented as part of the security-hardening change because they
-are destructive and need their own reviewed, tested change:
-
 1. **Retention sweeper** — a scheduled job that hard-deletes or anonymises records past their
-   retention period.
-2. **Erasure endpoint** — an admin action that hard-deletes or irreversibly anonymises a data
-   subject's personal data on a verified request (name, email, DOB → nulled/anonymised; logs
-   scrubbed of the subject's identifiers).
-3. **Subject Access Request (SAR) export** — an admin action that exports all personal data held
-   about a given staff member.
+   retention period (chat, kiosk self-tests, kiosk sign-ins and what was done on kiosks already have one).
+2. **Subject Access Request (SAR) export** — there is no in-app export yet. Until there is, a SAR
+   is answered manually (below).
 
-## Handling a request today (manual process)
+## Handling a SAR today (manual process)
 
-Until the above is built, SAR / erasure requests must be handled manually by an administrator
-with database access.
+An administrator with database access gathers the person's records (account, attendance,
+staff documents and their files, training, time off, chat, feedback, notification settings and
+kiosk sign-ins with what was done under them)
+and sends them within one month of the request. Erasure no longer needs this: use the in-app
+erasure above.

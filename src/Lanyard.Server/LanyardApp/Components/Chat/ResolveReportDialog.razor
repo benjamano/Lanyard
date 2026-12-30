@@ -10,34 +10,22 @@
         <div class="resolve-dialog">
             @if (!Dismiss)
             {
-                <label class="resolve-option">
-                    <input type="checkbox" checked="@removeMessage" disabled="@(!View.MessageStillVisible)" @onchange="() => removeMessage = !removeMessage" />
-                    <span>
-                        Remove the message for everyone
-                        @if (!View.MessageStillVisible)
-                        {
-                            <span class="resolve-hint">(already gone)</span>
-                        }
-                    </span>
-                </label>
+                <FluentCheckbox @bind-Value="removeMessage" Disabled="@(!View.MessageStillVisible)"
+                                Label="@(View.MessageStillVisible ? "Remove the message for everyone" : "Message already removed")" />
 
-                <label class="resolve-option">
-                    <input type="checkbox" checked="@suspend" @onchange="() => suspend = !suspend" />
-                    <span>Stop @View.ReportedName posting in chat</span>
-                </label>
+                <FluentCheckbox @bind-Value="suspend" Label="@($"Stop {View.ReportedName} posting in chat")" />
 
                 @if (suspend)
                 {
-                    <div class="resolve-lengths" role="radiogroup" aria-label="How long">
-                        @foreach ((int? days, string label) in Lengths)
-                        {
-                            <label class="resolve-length">
-                                <input type="radio" name="suspend-length" checked="@(suspendDays == days)" @onchange="() => suspendDays = days" />
-                                @label
-                            </label>
-                        }
+                    <div class="resolve-lengths">
+                        <FluentRadioGroup TValue="int" Orientation="Orientation.Vertical" Label="How long"
+                                          Value="@(suspendDays ?? NoEnd)" ValueChanged="@(days => suspendDays = days == NoEnd ? null : days)">
+                            @foreach ((int days, string label) in Lengths)
+                            {
+                                <FluentRadio Value="days" Label="@label" />
+                            }
+                        </FluentRadioGroup>
                     </div>
-                    <div class="resolve-hint">They can still read messages. They aren't told who reported them.</div>
                 }
             }
             else
@@ -46,7 +34,7 @@
             }
 
             <FluentTextArea @bind-Value="outcome" Rows="3" Maxlength="500" Style="width: 100%;"
-                            Label="Note for other managers (optional, not shown to either person)" />
+                            Label="Note for other managers (optional)" />
 
             @if (errorMessage is not null)
             {
@@ -75,7 +63,10 @@
     [Parameter]
     public bool Dismiss { get; set; }
 
-    private static readonly (int?, string)[] Lengths = [(1, "1 day"), (7, "7 days"), (30, "30 days"), (null, "Until I lift it")];
+    // A radio needs a value to stand for "no end date".
+    private const int NoEnd = 0;
+
+    private static readonly (int, string)[] Lengths = [(1, "1 day"), (7, "7 days"), (30, "30 days"), (NoEnd, "Until it's lifted")];
 
     private bool removeMessage = true;
     private bool suspend;

@@ -1,3 +1,5 @@
+using Lanyard.Infrastructure.Enum;
+
 namespace Lanyard.Infrastructure.Models
 {
     public class Company
@@ -22,6 +24,21 @@ namespace Lanyard.Infrastructure.Models
         // the company; null means it's optional. Doubles as the "required since" date managers see.
         public DateTime? TwoFactorRequiredSince { get; set; }
         public string? TwoFactorRequiredByUserId { get; set; }
+
+        // Seasonal decorations (Halloween, Christmas, New Year) in the staff app. Automatic
+        // follows the calendar; a named season forces it on, which managers use to preview.
+        public Lanyard.Infrastructure.Enum.SeasonalThemeSetting SeasonalThemeSetting { get; set; } = Lanyard.Infrastructure.Enum.SeasonalThemeSetting.Automatic;
+
+        // Whether venue projection screens may show the birthday child's first name (the
+        // party.welcome / party.child-name live text). Off until an Admin turns it on in Party
+        // settings: a child's name on a public screen is the company's call, made once for all
+        // its venues. Party times with no name show either way.
+        public bool ShowPartyNamesOnScreens { get; set; }
+
+        // Whether typed announcements may say the birthday child's first name out loud
+        // ({party.child-name}, {party.welcome}). Separate from screens and off until an Admin turns
+        // it on: speakers reach the whole venue, not just the party room.
+        public bool SpeakPartyNamesAloud { get; set; }
 
         public virtual List<Location> Locations { get; set; } = [];
     }
@@ -55,6 +72,7 @@ namespace Lanyard.Infrastructure.Models
     /// reconcile when that branch is revived: windows here may run past midnight (ClosesAt at or
     /// before OpensAt), and removed windows are soft-deleted (IsActive) rather than deleted.
     /// Times are venue-local (RotaTime.VenueZone). No rows for a day means closed that day.
+    /// Read them through OpeningCalendar, which picks the usual or the holiday week for a date.
     /// </remarks>
     public class LocationOpeningHours
     {
@@ -62,6 +80,8 @@ namespace Lanyard.Infrastructure.Models
 
         public required int LocationId { get; set; }
         public Location? Location { get; set; }
+
+        public OpeningHoursWeek Week { get; set; }
 
         public DayOfWeek DayOfWeek { get; set; }
 

@@ -1,0 +1,76 @@
+.rule-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: inherit;
+    text-decoration: none;
+}
+
+.rule-back:hover { color: var(--ly-text); }
+
+/* The switch sits level with the name's box, not its label. */
+.rule-on {
+    justify-content: center;
+    min-height: 32px;
+}
+
+@media (min-width: 600px) {
+    .rule-on { margin-top: 26px; }
+}
+
+.rule-none {
+    margin: 0;
+    padding: 16px 20px;
+    color: var(--ly-text-3);
+}
+
+/* A condition or an action: one line, or its fields below the line while it's being edited. */
+.rule-row {
+    padding: 10px 20px;
+    border-top: 1px solid var(--ly-border-subtle);
+}
+
+.rule-row:first-child { border-top: 0; }
+
+.rule-row.is-open { background: var(--ly-surface-sunken); }
+
+.rule-row-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 32px;
+}
+
+.rule-row-icon {
+    display: flex;
+    flex: none;
+    color: var(--ly-text-3);
+}
+
+/* Names wrap rather than cut off: they're how one action is told from another. */
+.rule-wrap {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.rule-error { color: var(--ly-danger); }
+
+.rule-row-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+}
+
+.rule-row-fields { padding: 16px 0 6px; }
+
+/* The card's grid does the spacing between rows of fields. */
+.rule-row-fields ::deep .action-fields { gap: 16px 24px; }
+
+.rule-row-fields ::deep fluent-field { margin-block: 0; }
+
+.rule-row-fields ::deep .display-picker-row { margin-block-end: 0; }
+
+@media (max-width: 767.98px) {
+    .rule-row { padding-inline: 16px; }
+}

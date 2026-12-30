@@ -10,9 +10,21 @@
 
 <AuthorizeView>
     <Authorized>
-        <StaffHome />
+        @if (Look.IsNew)
+        {
+            <StaffHome />
+        }
+        else
+        {
+            <ClassicStaffHome />
+        }
     </Authorized>
     <NotAuthorized>
         <PublicLanding />
     </NotAuthorized>
 </AuthorizeView>
+
+@code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = default!;
+}

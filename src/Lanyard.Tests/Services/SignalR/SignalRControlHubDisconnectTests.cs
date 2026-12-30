@@ -53,7 +53,9 @@ public class SignalRControlHubDisconnectTests
         string disconnectingConnectionId,
         string currentMostRecentConnectionId,
         out ILaserGameStatusStore statusStore,
-        out Mock<IClientService> clientService)
+        out Mock<IClientService> clientService,
+        IKioskFleetEventBus? fleetEvents = null,
+        IKioskEventLog? kioskEvents = null)
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
         ISystemDbContextFactory factory = GetFactory(options);
@@ -84,7 +86,7 @@ public class SignalRControlHubDisconnectTests
             NullLogger<MusicPlayerService>.Instance);
 
         AutomationEngineService automationEngineService = new(
-            factory, [], new LaserGameStatusStore(), TimeProvider.System, NullLogger<AutomationEngineService>.Instance);
+            factory, [], new LaserGameStatusStore(), new Lanyard.Tests.Services.OperationsAlerts.RecordingOperationsAlertWriter(), TimeProvider.System, NullLogger<AutomationEngineService>.Instance, new Lanyard.Tests.Services.Automation.NoPartiesSchedule());
 
         SignalRProjectionControlHubEvents hubEvents = new(Mock.Of<IServiceScopeFactory>());
 
@@ -106,7 +108,11 @@ public class SignalRControlHubDisconnectTests
             Mock.Of<IKioskMediaTokenService>(),
             new KioskConnectionRegistry(),
             Mock.Of<IKioskHealthService>(),
-            Mock.Of<IAudioClipPlaybackService>())
+            Mock.Of<IAudioClipPlaybackService>(),
+            fleetEvents ?? new KioskFleetEventBus(),
+            Mock.Of<ILaserGameStatusIngestService>(),
+            new PacketCaptureStore(TimeProvider.System),
+            kioskEvents ?? Mock.Of<IKioskEventLog>())
         {
             Context = hubCallerContextMock.Object,
             Groups = Mock.Of<IGroupManager>()
@@ -174,5 +180,51 @@ public class SignalRControlHubDisconnectTests
         // The old whole-row write lost a reconnect that landed between its read and its write.
         clientService.Verify(x => x.RecordDisconnectAsync(clientId, StaleConnectionId, It.IsAny<DateTime>()), Times.Once);
         clientService.Verify(x => x.UpdateClientAsync(It.IsAny<Client>()), Times.Never);
+    }
+
+    [TestMethod]
+    [DataRow(CurrentConnectionId, 1)]
+    [DataRow(StaleConnectionId, 0)]
+    public async Task OnDisconnectedAsync_GoesOnTheTimeline_OnlyWhenTheKioskHasReallyGone(string closing, int times)
+    {
+        Guid clientId = Guid.NewGuid();
+        Mock<IKioskEventLog> kioskEvents = new();
+        SignalRControlHub hub = BuildHub(clientId, closing, CurrentConnectionId, out _, out Mock<IClientService> clientService, kioskEvents: kioskEvents.Object);
+        clientService.Setup(x => x.RecordDisconnectAsync(clientId, closing, It.IsAny<DateTime>())).ReturnsAsync(Result<bool>.Ok(closing == CurrentConnectionId));
+
+        await hub.OnDisconnectedAsync(null);
+
+        kioskEvents.Verify(x => x.Disconnected(clientId), Times.Exactly(times));
+    }
+
+    [TestMethod]
+    public async Task OnDisconnectedAsync_TellsTheKiosksCompanysPages()
+    {
+        KioskFleetEventBus fleetEvents = new();
+        List<int> published = [];
+        fleetEvents.OnChanged += published.Add;
+
+        SignalRControlHub hub = BuildHub(Guid.NewGuid(), CurrentConnectionId, CurrentConnectionId, out _, out _, fleetEvents);
+
+        // What OnConnectedAsync left behind for this connection.
+        hub.Context.Items["CompanyId"] = 9;
+
+        await hub.OnDisconnectedAsync(null);
+
+        CollectionAssert.AreEqual(new[] { 9 }, published, "The Clients page should show the kiosk going offline straight away.");
+    }
+
+    [TestMethod]
+    public async Task OnDisconnectedAsync_PublishesNothing_ForAConnectionThatNeverFinishedConnecting()
+    {
+        KioskFleetEventBus fleetEvents = new();
+        List<int> published = [];
+        fleetEvents.OnChanged += published.Add;
+
+        SignalRControlHub hub = BuildHub(Guid.NewGuid(), CurrentConnectionId, CurrentConnectionId, out _, out _, fleetEvents);
+
+        await hub.OnDisconnectedAsync(null);
+
+        Assert.AreEqual(0, published.Count);
     }
 }

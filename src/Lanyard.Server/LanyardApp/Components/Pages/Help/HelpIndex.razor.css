@@ -60,3 +60,156 @@
 .help-card-topics a:focus-visible {
     color: var(--colorBrandForeground1);
 }
+
+/* Preview look. Each area is one tile: the whole top is the link, the topics underneath jump
+   straight to a tab. On a phone the tiles become a plain list and the topics go. */
+.help-hub {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+}
+
+.help-search {
+    width: 280px;
+    max-width: 100%;
+}
+
+.help-group {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.help-areas {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 12px;
+}
+
+.help-area {
+    display: flex;
+    flex-direction: column;
+    background: var(--ly-surface);
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    min-width: 0;
+}
+
+.help-area-link {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 14px 14px 12px;
+    color: var(--ly-text);
+    text-decoration: none;
+    border-radius: var(--ly-r-lg);
+    flex: 1;
+}
+
+.help-area-link:hover {
+    background: var(--ly-hover);
+}
+
+.help-area-link:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    box-shadow: var(--ly-focus);
+}
+
+.help-area-icon {
+    flex: none;
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    border-radius: var(--ly-r-md);
+    background: var(--ly-accent-soft);
+    color: var(--ly-accent-text);
+}
+
+.help-area-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+}
+
+.help-area-title {
+    font-weight: 600;
+    font-size: var(--ly-text-md);
+}
+
+.help-area ::deep .help-area-chevron {
+    flex: none;
+    margin-top: 9px;
+    color: var(--ly-text-3);
+}
+
+.help-area-topics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+    margin: 0;
+    padding: 10px 14px 12px 60px;
+    list-style: none;
+    border-top: 1px solid var(--ly-border-subtle);
+    font-size: var(--ly-text-sm);
+}
+
+.help-area-topics a {
+    color: var(--ly-text-2);
+    text-decoration: none;
+}
+
+.help-area-topics a:hover,
+.help-area-topics a:focus-visible {
+    color: var(--ly-accent-text);
+    text-decoration: underline;
+}
+
+@media (max-width: 640px) {
+    .help-search {
+        width: 100%;
+    }
+
+    .help-areas {
+        display: block;
+        background: var(--ly-surface);
+        border: 1px solid var(--ly-border);
+        border-radius: var(--ly-r-lg);
+        overflow: hidden;
+    }
+
+    .help-area {
+        border: 0;
+        border-radius: 0;
+        border-top: 1px solid var(--ly-border-subtle);
+    }
+
+    .help-area:first-child {
+        border-top: 0;
+    }
+
+    .help-area-link {
+        border-radius: 0;
+        align-items: center;
+    }
+
+    .help-area ::deep .help-area-chevron {
+        margin-top: 0;
+    }
+
+    .help-area-link:focus-visible {
+        box-shadow: inset 0 0 0 2px var(--ly-accent-ring);
+    }
+
+    .help-area-topics {
+        display: none;
+    }
+
+    /* While searching, the topics show, so you can see what matched and go straight to it. */
+    .help-hub.is-searching .help-area-topics {
+        display: flex;
+    }
+}

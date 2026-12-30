@@ -30,11 +30,15 @@ public static class ChatRetention
     public static async Task<Snapshot> DetachUserAsync(ApplicationDbContext ctx, string userId, DateTime nowUtc, bool gdprErasure)
     {
         List<ChatMessage> messages = await ctx.ChatMessages
+            .TagWith("Chat messages written, deleted or pinned by a user, to detach them on account removal")
+            .TagWithCallSite()
             .Include(x => x.Conversation)
             .Where(x => x.AuthorUserId == userId || x.DeletedByUserId == userId || x.PinnedByUserId == userId)
             .ToListAsync();
 
         List<ChatReport> reports = await ctx.ChatReports
+            .TagWith("Chat reports involving a user, to detach them on account removal")
+            .TagWithCallSite()
             .Where(x => x.ReporterUserId == userId || x.ReportedUserId == userId || x.ReviewedByUserId == userId)
             .ToListAsync();
 
@@ -108,11 +112,13 @@ public static class ChatRetention
         DateTime cutoff = nowUtc.AddYears(-KeepForYears);
 
         List<ChatReport> reports = await ctx.ChatReports
+            .TagWith("Chat reports reviewed more than two years ago, purged by the retention job")
             .TagWithCallSite()
             .Where(x => x.Status != ChatReportStatus.Open && x.ReviewedUtc != null && x.ReviewedUtc < cutoff)
             .ToListAsync();
 
         List<ChatSuspension> suspensions = await ctx.ChatSuspensions
+            .TagWith("Chat suspensions that ended more than two years ago, purged by the retention job")
             .TagWithCallSite()
             .Where(x => x.LiftedUtc != null ? x.LiftedUtc < cutoff : x.UntilUtc != null && x.UntilUtc < cutoff)
             .ToListAsync();
@@ -122,6 +128,7 @@ public static class ChatRetention
         await ctx.SaveChangesAsync();
 
         List<ChatMessage> evidence = await ctx.ChatMessages
+            .TagWith("Old unpinned messages that a kept report points at, emptied by the retention job")
             .TagWithCallSite()
             .Where(m => m.CreateUtc < cutoff && !m.IsPinned && m.DeletedUtc == null && ctx.ChatReports.Any(r => r.MessageId == m.Id))
             .ToListAsync();
@@ -139,6 +146,7 @@ public static class ChatRetention
         while (true)
         {
             List<ChatMessage> batch = await ctx.ChatMessages
+                .TagWith("Next batch of expired unpinned messages with no report, for the retention purge")
                 .TagWithCallSite()
                 .Where(m => m.CreateUtc < cutoff && !m.IsPinned && !ctx.ChatReports.Any(r => r.MessageId == m.Id))
                 .OrderBy(m => m.CreateUtc)
@@ -153,6 +161,8 @@ public static class ChatRetention
             // Replies to a deleted message lose the quote, not themselves.
             List<Guid> ids = batch.Select(x => x.Id).ToList();
             List<ChatMessage> replies = await ctx.ChatMessages
+                .TagWith("Replies to messages about to be purged, so their quote can be cleared")
+                .TagWithCallSite()
                 .Where(m => m.ReplyToMessageId != null && ids.Contains(m.ReplyToMessageId.Value))
                 .ToListAsync();
 
@@ -169,6 +179,7 @@ public static class ChatRetention
         }
 
         List<ChatConversation> empty = await ctx.ChatConversations
+            .TagWith("Direct and group chats with no messages for two years, purged by the retention job")
             .TagWithCallSite()
             .Where(c => (c.Kind == ChatConversationKind.Direct || c.Kind == ChatConversationKind.Group)
                 && c.LastMessageUtc < cutoff
@@ -176,7 +187,7 @@ public static class ChatRetention
             .ToListAsync();
 
         List<Guid> emptyIds = empty.Select(x => x.Id).ToList();
-        ctx.ChatMembers.RemoveRange(await ctx.ChatMembers.Where(x => emptyIds.Contains(x.ConversationId)).ToListAsync());
+        ctx.ChatMembers.RemoveRange(await ctx.ChatMembers.TagWith("Members of the empty chats being purged").TagWithCallSite().Where(x => emptyIds.Contains(x.ConversationId)).ToListAsync());
         ctx.ChatConversations.RemoveRange(empty);
         await ctx.SaveChangesAsync();
 
@@ -186,7 +197,7 @@ public static class ChatRetention
     public static async Task RestoreAsync(ApplicationDbContext ctx, Snapshot snapshot)
     {
         List<Guid> messageIds = snapshot.Messages.Select(x => x.Id).ToList();
-        Dictionary<Guid, ChatMessage> messages = await ctx.ChatMessages.Where(x => messageIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id);
+        Dictionary<Guid, ChatMessage> messages = await ctx.ChatMessages.TagWith("Chat messages named in a snapshot, to restore their original authors").TagWithCallSite().Where(x => messageIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id);
 
         foreach (MessageFields original in snapshot.Messages)
         {
@@ -202,7 +213,7 @@ public static class ChatRetention
         }
 
         List<Guid> reportIds = snapshot.Reports.Select(x => x.Id).ToList();
-        Dictionary<Guid, ChatReport> reports = await ctx.ChatReports.Where(x => reportIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id);
+        Dictionary<Guid, ChatReport> reports = await ctx.ChatReports.TagWith("Chat reports named in a snapshot, to restore their original people").TagWithCallSite().Where(x => reportIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id);
 
         foreach (ReportFields original in snapshot.Reports)
         {

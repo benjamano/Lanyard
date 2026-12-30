@@ -2,19 +2,28 @@
 
 <div class="rota-scroll">
     <div class="rota-week-grid" role="grid" aria-label="@($"Rota for the week of {WeekStart.DayLabel()}")">
+        @* Each row is a display: contents wrapper, so the cells still sit straight in the CSS grid
+           while screen readers get the grid > row > cell structure they expect. *@
+        <div class="rota-row" role="row">
         <div class="rota-corner" role="columnheader">Staff</div>
         @foreach (DateOnly day in Days)
         {
-            <div class="rota-day-header @(day == Today ? "is-today" : string.Empty)" role="columnheader">
+            RotaHolidayDay holiday = View.HolidayOn(day);
+            <div class="rota-day-header @(day == Today ? "is-today" : string.Empty) @HolidayClass(holiday)" role="columnheader" title="@RotaHolidayRules.Describe(holiday)">
                 <span class="rota-day-name">@day.ToString("ddd", RotaDisplayExtensions.Uk)</span>
                 <span class="rota-day-number">@day.ToString("d MMM", RotaDisplayExtensions.Uk)</span>
+                @if (!holiday.IsOrdinary)
+                {
+                    <span class="rota-day-holiday">@RotaHolidayRules.ShortLabel(holiday)</span>
+                }
             </div>
         }
+        </div>
 
-        @* Shifts with nobody on them yet: staff see these on My Shifts and can ask for them. *@
+        @* Shifts with nobody on them yet: staff see these on My shifts and can ask for them. *@
+        <div class="rota-row" role="row">
         <div class="rota-name-cell rota-open-name" role="rowheader">
             <div class="rota-name">Open shifts</div>
-            <div class="rota-name-meta">Anyone who could work them can ask</div>
         </div>
         @foreach (DateOnly day in Days)
         {
@@ -31,13 +40,15 @@
                 </button>
             </div>
         }
+        </div>
 
         @foreach (RotaStaffRow row in View.Rows)
         {
             List<ContractWarning> weekWarnings = row.Warnings.Where(w => w.WeekStart == WeekStart).ToList();
 
+            <div class="rota-row" role="row" @key="row.User.Id">
             <div class="rota-name-cell @(weekWarnings.Count > 0 ? "has-warning" : string.Empty)" role="rowheader">
-                <div class="rota-name">@row.DisplayName</div>
+                <div class="rota-name">@row.DisplayName @if (row.IsYoungWorker) { <YoungWorkerChip /> }</div>
                 <div class="rota-name-meta">
                     @if (row.PrimaryPosition?.StaffPosition is StaffPosition position)
                     {
@@ -80,11 +91,20 @@
                     }
                 </div>
             }
+            </div>
         }
     </div>
 </div>
 
 @code {
+    private static string HolidayClass(RotaHolidayDay day) => day switch
+    {
+        { IsClosed: true } => "is-closed",
+        { BankHoliday: not null } => "is-bank-holiday",
+        { SchoolHoliday: not null } => "is-school-holiday",
+        _ => string.Empty
+    };
+
     [Parameter, EditorRequired]
     public required RotaRangeView View { get; set; }
 

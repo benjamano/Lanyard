@@ -4,21 +4,16 @@
     <TitleTemplate>
         <FluentStack VerticalAlignment="VerticalAlignment.Center">
             <FluentIcon Margin="@Margin.End2" Value="@(new Icons.Regular.Size24.CalendarClock())" />
-            <FluentText As="@TextTag.H3">@(Existing is null ? "Add a time" : "Change a time")</FluentText>
+            <FluentText As="@TextTag.H3">@(Existing is null ? "Add availability" : "Edit availability")</FluentText>
         </FluentStack>
     </TitleTemplate>
     <ChildContent>
         <div class="availability-dialog">
-            @if (errorMessage is not null)
-            {
-                <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@errorMessage</FluentMessageBar>
-            }
-
             <FluentSelect TOption="KindOption" TValue="string" Items="@kindOptions" OptionText="@(x => x.Label)" OptionValue="@(x => x.Value)"
-                          @bind-Value="kind" Label="This is a time" Width="100%" />
+                          @bind-Value="kind" Label="Type" Width="100%" />
 
             <FluentSelect TOption="DayOption" TValue="string" Items="@dayOptions" OptionText="@(x => x.Label)" OptionValue="@(x => x.Value)"
-                          @bind-Value="day" Label="Every" Width="100%" />
+                          @bind-Value="day" Label="Day" Width="100%" />
 
             <FluentCheckbox @bind-Value="allDay" Label="All day" />
 
@@ -28,25 +23,32 @@
                     <AnyTimePicker @bind-Value="startTime" Label="From" />
                     <AnyTimePicker @bind-Value="endTime" Label="To" />
                 </div>
-                @if (endTime <= startTime)
+                @if (timeError is not null)
                 {
-                    <div class="availability-dialog-hint">Runs past midnight into the next day.</div>
+                    <div class="availability-dialog-error" role="alert">@timeError</div>
+                }
+                else if (endTime < startTime)
+                {
+                    <div class="availability-dialog-hint">Ends the next day</div>
                 }
             }
 
             <div class="availability-dialog-pair availability-dialog-dates">
-                <FluentDatePicker TValue="DateTime?" @bind-Value="effectiveFrom" Label="Starting (optional)" Culture="@RotaFormat.Uk" />
-                <FluentDatePicker TValue="DateTime?" @bind-Value="effectiveTo" Label="Until (optional)" Culture="@RotaFormat.Uk" />
+                <FluentDatePicker TValue="DateTime?" @bind-Value="effectiveFrom" Label="Starting (optional)" Culture="@RotaFormat.Uk" Width="100%" />
+                <FluentDatePicker TValue="DateTime?" @bind-Value="effectiveTo" Label="Until (optional)" Culture="@RotaFormat.Uk" Width="100%" />
             </div>
 
             <FluentTextInput @bind-Value="notes" Label="Note (optional)" Placeholder="e.g. College on Tuesday evenings" Width="100%" Maxlength="200" />
+
+            @if (errorMessage is not null)
+            {
+                <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@errorMessage</FluentMessageBar>
+            }
         </div>
     </ChildContent>
     <ActionTemplate>
-        <FluentStack HorizontalAlignment="HorizontalAlignment.End" HorizontalGap="8px">
-            <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@isBusy" OnClick="@SaveAsync">@(isBusy ? "Saving..." : "Save")</FluentButton>
-            <FluentButton Disabled="@isBusy" OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
-        </FluentStack>
+        <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@isBusy" OnClick="@SaveAsync">@(isBusy ? "Saving..." : "Save")</FluentButton>
+        <FluentButton Disabled="@isBusy" OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 
@@ -60,13 +62,18 @@
     [Parameter]
     public StaffAvailability? Existing { get; set; }
 
+    // Kept for the caller: the choices now read the same for the person and their manager.
     [Parameter]
     public bool ForManager { get; set; }
 
     private record KindOption(string Value, string Label);
     private record DayOption(string Value, string Label);
 
-    private List<KindOption> kindOptions = [];
+    private readonly List<KindOption> kindOptions =
+    [
+        new(nameof(AvailabilityKind.Unavailable), "Can't work"),
+        new(nameof(AvailabilityKind.Preferred), "Prefer to work")
+    ];
 
     // Monday first, as the rota reads.
     private readonly List<DayOption> dayOptions = Enumerable.Range(0, 7)
@@ -83,17 +90,12 @@
     private DateTime? effectiveTo;
     private string? notes;
 
+    private string? timeError;
     private string? errorMessage;
     private bool isBusy;
 
     protected override void OnInitialized()
     {
-        kindOptions =
-        [
-            new(nameof(AvailabilityKind.Unavailable), ForManager ? "They can't work" : "I can't work"),
-            new(nameof(AvailabilityKind.Preferred), ForManager ? "They'd rather work" : "I'd rather work")
-        ];
-
         if (Existing is StaffAvailability row)
         {
             kind = row.Kind.ToString();
@@ -110,10 +112,11 @@
     private async Task SaveAsync()
     {
         errorMessage = null;
+        timeError = null;
 
         if (!allDay && startTime == endTime)
         {
-            errorMessage = "Choose different start and end times, or tick All day.";
+            timeError = "Choose different start and end times, or tick All day.";
             return;
         }
 

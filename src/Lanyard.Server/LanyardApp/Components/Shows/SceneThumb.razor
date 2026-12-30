@@ -1,0 +1,71 @@
+@using Lanyard.App.Components.Kiosk.Show
+@using Lanyard.Shared.Projection.Shows
+
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* A scene drawn small: a full 1280x720 stage, scaled down, so it looks exactly like the screen. *@
+<div class="scene-thumb" @ref="_box">
+    <div class="scene-thumb-inner show-player">
+        <div class="show-stage" data-front="1">
+            <SceneStage Scene="Scene"
+                        ShowId="ShowId"
+                        Stage="-1"
+                        BoundValues="BoundValues"
+                        Placeholders="true"
+                        PlaceholderLabel="PlaceholderLabel" />
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public ShowScene Scene { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public Guid ShowId { get; set; }
+
+    [Parameter]
+    public IReadOnlyDictionary<string, string>? BoundValues { get; set; }
+
+    [Parameter]
+    public Func<ShowSceneLayer, string?>? PlaceholderLabel { get; set; }
+
+    private ElementReference _box;
+    private IJSObjectReference? _player;
+    private string? _fitted;
+
+    // What the thumbnail shows: fitting the text again is only worth it when this changes.
+    private string Signature => $"{Scene.Layout}:{string.Join(";", Scene.Layers.Select(l => $"{l.Slot}{l.Kind}{l.SettingsJson}"))}:{BoundValues?.Count}";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        string signature = Signature;
+
+        if (signature == _fitted)
+        {
+            return;
+        }
+
+        try
+        {
+            _player ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/showPlayer.js");
+            await _player.InvokeVoidAsync("fitWithin", _box);
+            _fitted = signature;
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_player is not null)
+            {
+                await _player.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException) { }
+    }
+}

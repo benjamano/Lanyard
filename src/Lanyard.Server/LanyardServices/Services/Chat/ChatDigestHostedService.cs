@@ -81,6 +81,7 @@ public class ChatDigestHostedService(
 
         List<string> emailedRecently = await ctx.ChatMembers
             .AsNoTracking()
+            .TagWith("People already sent an unread-chat digest email in the last day")
             .TagWithCallSite()
             .Where(m => m.LastDigestEmailUtc != null && m.LastDigestEmailUtc > emailedSince)
             .Select(m => m.UserId)
@@ -91,6 +92,7 @@ public class ChatDigestHostedService(
         // covered by a previous email. Muted conversations are left out.
         var waiting = await ctx.ChatMembers
             .AsNoTracking()
+            .TagWith("Chat members with unread messages older than a day, for the digest email")
             .TagWithCallSite()
             .Where(m => m.LeftUtc == null && !m.IsMuted && m.Conversation!.IsActive && !emailedRecently.Contains(m.UserId))
             .Join(ctx.ChatMessages, m => m.ConversationId, msg => msg.ConversationId, (m, msg) => new { Member = m, msg })
@@ -112,12 +114,14 @@ public class ChatDigestHostedService(
 
         Dictionary<Guid, ChatConversation> conversations = await ctx.ChatConversations
             .AsNoTracking()
+            .TagWith("Conversations that have unread messages waiting, for the digest email")
             .TagWithCallSite()
             .Where(x => conversationIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id);
 
         var directMembers = await ctx.ChatMembers
             .AsNoTracking()
+            .TagWith("Other members of the direct chats waiting, to name them in the digest email")
             .TagWithCallSite()
             .Include(x => x.User)
             .Where(x => conversationIds.Contains(x.ConversationId) && x.Conversation!.Kind == ChatConversationKind.Direct)
@@ -148,7 +152,7 @@ public class ChatDigestHostedService(
         // Remember when, so the same messages aren't emailed about again and the person isn't
         // emailed again for a day.
         List<Guid> memberIds = waiting.Select(x => x.Id).ToList();
-        List<ChatMember> members = await ctx.ChatMembers.Where(x => memberIds.Contains(x.Id)).ToListAsync();
+        List<ChatMember> members = await ctx.ChatMembers.TagWith("Chat members just emailed, to record when the digest went out").TagWithCallSite().Where(x => memberIds.Contains(x.Id)).ToListAsync();
 
         foreach (ChatMember member in members)
         {

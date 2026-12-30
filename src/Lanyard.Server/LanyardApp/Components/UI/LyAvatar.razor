@@ -1,0 +1,40 @@
+@* Initials on a colour picked from the name, so the same person always gets the same colour. *@
+
+<span class="ly-avatar @(Square ? "ly-avatar--square" : null) @Class" style="--_s:@(Size)px;--_hue:@Hue" title="@Name" aria-hidden="true">
+    @if (ImageUrl is not null)
+    {
+        <img src="@ImageUrl" alt="" />
+    }
+    else
+    {
+        @Initials
+    }
+</span>
+
+@code {
+    [Parameter] public string? Name { get; set; }
+    [Parameter] public string? ImageUrl { get; set; }
+    [Parameter] public int Size { get; set; } = 32;
+    [Parameter] public bool Square { get; set; }
+    [Parameter] public string? Class { get; set; }
+
+    private string Initials => LyText.Initials(Name);
+
+    // A stable hue per name (string.GetHashCode is randomised per process, so it can't be used).
+    private int Hue
+    {
+        get
+        {
+            unchecked
+            {
+                int hash = 17;
+                foreach (char c in Name ?? string.Empty)
+                {
+                    hash = hash * 31 + c;
+                }
+
+                return Math.Abs(hash % 360);
+            }
+        }
+    }
+}

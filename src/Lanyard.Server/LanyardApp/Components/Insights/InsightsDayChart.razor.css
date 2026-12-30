@@ -1,0 +1,84 @@
+.day-chart {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr);
+    grid-template-rows: 160px 18px;
+    column-gap: 8px;
+    row-gap: 6px;
+    padding-top: 8px;
+    font-size: var(--ly-text-xs);
+    font-variant-numeric: tabular-nums;
+}
+
+.day-chart svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.day-chart-dates {
+    grid-column: 2;
+}
+
+.day-chart text {
+    fill: var(--ly-text-3);
+}
+
+.day-chart-grid {
+    stroke: var(--ly-border);
+}
+
+.day-chart-line {
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+.day-chart-line.is-main { stroke: var(--ly-text); }
+.day-chart-line.is-muted { stroke: var(--ly-text-disabled); }
+
+/* The thin line in the card's own colour keeps stacked parts apart without relying on colour. */
+.day-chart-bar {
+    stroke: var(--ly-surface);
+    stroke-width: 1;
+}
+
+rect.is-main, circle.is-main { fill: var(--ly-text); }
+circle.is-muted { fill: var(--ly-text-disabled); }
+rect.is-party { fill: #eb6834; }
+
+:root[data-app-theme="dark"] rect.is-party { fill: #d95926; }
+
+.day-chart-hit {
+    fill: transparent;
+}
+
+.day-chart-hit:hover {
+    fill: var(--ly-hover);
+}
+
+.day-chart-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin-top: 12px;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-2);
+}
+
+.day-chart-key span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.day-chart-key i {
+    width: 12px;
+    height: 9px;
+    border-radius: 2px;
+}
+
+.day-chart-key i.is-line { height: 2px; }
+.day-chart-key i.is-main { background: var(--ly-text); }
+.day-chart-key i.is-muted { background: var(--ly-text-disabled); }
+.day-chart-key i.is-party { background: #eb6834; }
+:root[data-app-theme="dark"] .day-chart-key i.is-party { background: #d95926; }

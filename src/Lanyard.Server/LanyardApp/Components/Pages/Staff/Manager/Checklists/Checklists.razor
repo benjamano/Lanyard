@@ -1,0 +1,316 @@
+@page "/manage/checklists"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin,Manager")]
+@attribute [RequiresFeature(CompanyFeature.Checklists)]
+
+@using Lanyard.Application.Services.Checklists
+
+@inject IChecklistService _checklistService
+
+<PageTitle>Checklists</PageTitle>
+
+@if (Look.IsNew)
+{
+    <LyPageBar Name="Checklists" Place="@BarPlace" Filtered="@showArchived" HelpArea="@HelpRegistry.ManageChecklists" HelpTopic="setup"
+               MainLabel="New checklist" MainShort="New" MainIcon="plus" MainDisabled="@(checklists is null)" OnMain="@NewChecklist">
+        <View>
+            @if (locationOptions.Count > 1)
+            {
+                <LySelect TItem="LocationOption" Label="Location" Items="@locationOptions" OptionText="@(x => x.Name)"
+                          OptionValue="@(x => x.Id.ToString())" SelectedValue="@locationId?.ToString()" SelectedValueChanged="@OnLocationChanged" />
+            }
+            <LyCheckbox Switch="true" Value="@showArchived" ValueChanged="@OnShowArchivedChanged" Label="Show archived" />
+        </View>
+    </LyPageBar>
+
+    <div class="ck-new">
+        @if (loadError is not null)
+        {
+            <LyLoadError Message="@loadError" CanRetry="@(locationId is not null)" OnRetry="@LoadAsync" />
+        }
+        else if (checklists is null)
+        {
+            <LyLoading Shape="LySkeletonShape.Table" Count="4" Card="true" />
+        }
+        else if (checklists.Count == 0)
+        {
+            <LyCard>
+                <LyEmptyState Icon="list-checks" Title="No checklists yet" />
+            </LyCard>
+        }
+        else
+        {
+            <ul class="ly-rows" aria-label="Checklists">
+                @foreach (Checklist checklist in checklists)
+                {
+                    <LyRow @key="checklist.Id" Title="@checklist.Name" Detail="@Summary(checklist)" Href="@($"/manage/checklists/{checklist.Id}")">
+                        <Lead><LyIcon Name="list-checks" Size="18" /></Lead>
+                        <Badge>
+                            @if (!checklist.IsActive)
+                            {
+                                <LyBadge>Archived</LyBadge>
+                            }
+                        </Badge>
+                        <Actions>
+                            @if (checklist.IsActive)
+                            {
+                                <LyButton Variant="LyVariant.Ghost" Icon="archive" Title="@($"Archive {checklist.Name}")" AriaLabel="@($"Archive {checklist.Name}")"
+                                          Disabled="@isBusy" OnClick="@(() => SetArchivedAsync(checklist, true))" />
+                            }
+                            else
+                            {
+                                <LyButton AriaLabel="@($"Restore {checklist.Name}")" Disabled="@isBusy" OnClick="@(() => SetArchivedAsync(checklist, false))">Restore</LyButton>
+                            }
+                        </Actions>
+                    </LyRow>
+                }
+            </ul>
+        }
+    </div>
+}
+else
+{
+<div class="checklists-page">
+    <div class="checklists-header">
+        <div class="checklists-heading">
+            <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size600">Checklists</FluentText>
+        </div>
+        <HelpButton AreaKey="@HelpRegistry.ManageChecklists" Topic="setup" />
+    </div>
+
+    <div class="checklists-toolbar">
+        @if (locationOptions.Count > 1)
+        {
+            <FluentSelect TOption="LocationOption" TValue="string" Items="@locationOptions" OptionText="@(x => x.Name)"
+                          OptionValue="@(x => x.Id.ToString())" Value="@locationId?.ToString()" ValueChanged="@OnLocationChanged"
+                          Label="Location" Width="260px" />
+        }
+        <FluentCheckbox Label="Show archived" Value="@showArchived" ValueChanged="@OnShowArchivedChanged" />
+        <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Add())"
+                      Disabled="@(checklists is null)" OnClick="@NewChecklist">
+            New checklist
+        </FluentButton>
+    </div>
+
+    @if (loadError is not null)
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@loadError</FluentMessageBar>
+    }
+    else if (checklists is null)
+    {
+        <FluentStack HorizontalAlignment="HorizontalAlignment.Center" HorizontalGap="8">
+            <FluentSpinner />
+            <FluentText>Loading...</FluentText>
+        </FluentStack>
+    }
+    else if (checklists.Count == 0)
+    {
+        <FluentCard Height="auto">
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="8">
+                <FluentText Weight="TextWeight.Semibold">No checklists yet</FluentText>
+            </FluentStack>
+        </FluentCard>
+    }
+    else
+    {
+        <ul class="checklist-list" aria-label="Checklists">
+            @foreach (Checklist checklist in checklists)
+            {
+                <li class="checklist-item @(checklist.IsActive ? "" : "checklist-archived")">
+                    <div class="checklist-info">
+                        <div class="checklist-title">
+                            <a class="checklist-name" href="@($"/manage/checklists/{checklist.Id}")">@checklist.Name</a>
+                            @if (!checklist.IsActive)
+                            {
+                                <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Subtle">Archived</FluentBadge>
+                            }
+                        </div>
+                        <div class="checklist-meta">
+                            <span>@ChecklistRules.DaysLabel(checklist.Days)</span>
+                            <span>@ChecklistRules.DueLabel(checklist)</span>
+                            <span>@TaskCount(checklist)</span>
+                        </div>
+                        @if (checklist.StaffPosition is StaffPosition position)
+                        {
+                            <div class="checklist-meta">Only @position.Name, Managers and Admins can tick it</div>
+                        }
+                    </div>
+                    <div class="checklist-actions">
+                        @if (checklist.IsActive)
+                        {
+                            <FluentButton IconStart="@(new Icons.Regular.Size16.Edit())" Title="@($"Edit {checklist.Name}")"
+                                          aria-label="@($"Edit {checklist.Name}")" Disabled="@isBusy"
+                                          OnClick="@(() => _navigationManager.NavigateTo($"/manage/checklists/{checklist.Id}"))" />
+                            <FluentButton IconStart="@(new Icons.Regular.Size16.Archive())" Title="@($"Archive {checklist.Name}")"
+                                          aria-label="@($"Archive {checklist.Name}")" Disabled="@isBusy"
+                                          OnClick="@(() => SetArchivedAsync(checklist, true))" />
+                        }
+                        else
+                        {
+                            <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.ArrowUndo())"
+                                          Disabled="@isBusy" OnClick="@(() => SetArchivedAsync(checklist, false))">Restore</FluentButton>
+                        }
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+</div>
+}
+
+@code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    private record LocationOption(int Id, string Name);
+
+    [SupplyParameterFromQuery(Name = "location")]
+    public int? LocationQuery { get; set; }
+
+    private LocationScope? scope;
+    private List<LocationOption> locationOptions = [];
+    private int? locationId;
+    private bool showArchived;
+    private List<Checklist>? checklists;
+    private string? loadError;
+    private bool isBusy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Result<LocationScope> scopeResult = await _currentLocationContext.GetScopeAsync();
+
+        if (!scopeResult.IsSuccess || scopeResult.Data is null)
+        {
+            loadError = $"Couldn't work out which location you're signed in to: {scopeResult.Error}";
+            return;
+        }
+
+        scope = scopeResult.Data;
+
+        // Same rule as the rota: a Manager looks after the location they signed in under; an
+        // Admin may pick any active location.
+        if (scope.IsAdmin)
+        {
+            Result<List<Location>> locationsResult = await _companyLocationService.GetLocationsAsync();
+
+            locationOptions = locationsResult.IsSuccess && locationsResult.Data is not null
+                ? locationsResult.Data.OrderBy(l => l.GetDisplayName()).Select(l => new LocationOption(l.Id, l.GetDisplayName())).ToList()
+                : [];
+        }
+        else if (scope.LocationId is int own)
+        {
+            locationOptions = [new LocationOption(own, scope.LocationDisplayName ?? "Your location")];
+        }
+
+        locationId = LocationQuery is int requested && locationOptions.Any(l => l.Id == requested)
+            ? requested
+            : scope.LocationId is int signedIn && locationOptions.Any(l => l.Id == signedIn)
+                ? signedIn
+                : locationOptions.FirstOrDefault()?.Id;
+
+        if (locationId is null)
+        {
+            loadError = "There are no active locations to set up checklists for yet.";
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (scope is null || locationId is not int location)
+        {
+            return;
+        }
+
+        bool archived = showArchived;
+        Result<List<Checklist>> result = await _checklistService.GetChecklistsAsync(scope, location, archived);
+
+        // Another location or list was asked for meanwhile.
+        if (location != locationId || archived != showArchived)
+        {
+            return;
+        }
+
+        if (!result.IsSuccess || result.Data is null)
+        {
+            loadError = result.Error;
+            checklists = null;
+            return;
+        }
+
+        loadError = null;
+        checklists = result.Data;
+    }
+
+    private async Task OnLocationChanged(string? value)
+    {
+        if (int.TryParse(value, out int id) && id != locationId)
+        {
+            locationId = id;
+            checklists = null;
+            _navigationManager.NavigateTo($"/manage/checklists?location={id}", replace: true);
+            await LoadAsync();
+        }
+    }
+
+    private async Task OnShowArchivedChanged(bool value)
+    {
+        showArchived = value;
+        await LoadAsync();
+    }
+
+    private void NewChecklist()
+    {
+        if (locationId is int location)
+        {
+            _navigationManager.NavigateTo($"/manage/checklists/new?location={location}");
+        }
+    }
+
+    private async Task SetArchivedAsync(Checklist checklist, bool archived)
+    {
+        if (scope is null)
+        {
+            return;
+        }
+
+        Result<string> actingUser = await _securityService.GetCurrentUserIdAsync();
+
+        if (!actingUser.IsSuccess || string.IsNullOrEmpty(actingUser.Data))
+        {
+            _toastService.ShowError("Couldn't confirm who you are. Reload the page and try again.");
+            return;
+        }
+
+        isBusy = true;
+        Result<bool> result = await _checklistService.SetArchivedAsync(scope, checklist.Id, archived, actingUser.Data);
+        isBusy = false;
+
+        if (!result.IsSuccess)
+        {
+            _toastService.ShowError($"Couldn't change {checklist.Name}: {result.Error}");
+            return;
+        }
+
+        _toastService.ShowSuccess(archived
+            ? $"{checklist.Name} archived. Staff won't see it any more, and its history stays."
+            : $"{checklist.Name} restored.");
+
+        await LoadAsync();
+    }
+
+    // The location under the title on a phone, for someone who can change it.
+    private string? BarPlace => locationOptions.Count > 1 ? locationOptions.FirstOrDefault(x => x.Id == locationId)?.Name : null;
+
+    // "Every day, by 14:00, 5 tasks. Only Bar, Managers and Admins can tick it"
+    private static string Summary(Checklist checklist)
+    {
+        string due = ChecklistRules.DueLabel(checklist);
+        string facts = $"{ChecklistRules.DaysLabel(checklist.Days)}, {char.ToLowerInvariant(due[0])}{due[1..]}, {TaskCount(checklist)}";
+
+        return checklist.StaffPosition is StaffPosition position ? $"{facts}. Only {position.Name}, Managers and Admins can tick it" : facts;
+    }
+
+    private static string TaskCount(Checklist checklist) =>
+        checklist.Tasks.Count == 1 ? "1 task" : $"{checklist.Tasks.Count} tasks";
+}

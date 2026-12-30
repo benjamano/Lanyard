@@ -36,16 +36,6 @@ public class TimeEntryService(
 
     private DateTime Now => _timeProvider.GetUtcNow().UtcDateTime;
 
-    private string TooManyWrongPins(DateTime lockedUntilUtc)
-    {
-        TimeSpan wait = lockedUntilUtc - Now;
-        string when = wait <= TimeSpan.FromSeconds(60)
-            ? $"{Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds))} seconds"
-            : $"{(int)Math.Ceiling(wait.TotalMinutes)} minutes";
-
-        return $"Too many wrong PINs. Try again in {when}, or scan the QR code with your phone.";
-    }
-
     public async Task<Result<List<TerminalRosterEntry>>> GetTerminalRosterAsync(Guid terminalId)
     {
         try
@@ -73,6 +63,7 @@ public class TimeEntryService(
             // up below regardless.
             List<Shift> todaysShifts = await ctx.Shifts
                 .AsNoTracking()
+                .TagWith("Today's published shifts at the location, for the clock-in terminal name list")
                 .TagWithCallSite()
                 .Include(x => x.User)
                 .Where(x => x.LocationId == locationId && x.IsActive && x.PublishedDateUtc != null
@@ -88,6 +79,7 @@ public class TimeEntryService(
 
             List<TimeEntry> openHere = await ctx.TimeEntries
                 .AsNoTracking()
+                .TagWith("Open time entries at the location, for the clock-in terminal name list")
                 .TagWithCallSite()
                 .Include(x => x.User)
                 .Where(x => x.LocationId == locationId && x.IsActive && x.ClockOutUtc == null && x.ClockInUtc > freshFrom
@@ -97,13 +89,13 @@ public class TimeEntryService(
             List<string> userIds = todaysShifts.Select(x => x.UserId!).Concat(openHere.Select(x => x.UserId)).Distinct().ToList();
 
             HashSet<string> clockedIn = (await ctx.TimeEntries
-                .AsNoTracking()
+                .AsNoTracking().TagWith("Which of these people are currently clocked in, for the terminal name list").TagWithCallSite()
                 .Where(x => userIds.Contains(x.UserId) && x.IsActive && x.ClockOutUtc == null && x.ClockInUtc > freshFrom)
                 .Select(x => x.UserId)
                 .ToListAsync()).ToHashSet();
 
             HashSet<string> withPin = (await ctx.UserClockInPins
-                .AsNoTracking()
+                .AsNoTracking().TagWith("Which of these people have a clock-in PIN, for the terminal name list").TagWithCallSite()
                 .Where(x => userIds.Contains(x.UserId))
                 .Select(x => x.UserId)
                 .ToListAsync()).ToHashSet();
@@ -153,6 +145,7 @@ public class TimeEntryService(
 
             List<Shift> todaysShifts = await ctx.Shifts
                 .AsNoTracking()
+                .TagWith("Shifts overlapping today at the location, for the who is on now list")
                 .TagWithCallSite()
                 .Include(x => x.User)
                 .Include(x => x.StaffPosition)
@@ -170,6 +163,7 @@ public class TimeEntryService(
 
             List<TimeEntry> openHere = await ctx.TimeEntries
                 .AsNoTracking()
+                .TagWith("Open time entries at the location, for the who is on now list")
                 .TagWithCallSite()
                 .Include(x => x.User)
                 .Where(x => x.LocationId == locationId && x.IsActive && x.ClockOutUtc == null && x.ClockInUtc > staleBefore
@@ -222,47 +216,12 @@ public class TimeEntryService(
     {
         try
         {
-            Result<TerminalSession> session = await _terminalService.GetActiveSessionAsync(terminalId);
+            Result<TerminalSession> session = await CheckPinAsync(terminalId, userId, pin);
 
             if (!session.IsSuccess || session.Data is null)
             {
                 return Result<ClockActionResult>.Fail(session.Error ?? "This device has been unpaired.");
             }
-
-            if (_tokenService.PinLockedUntil(userId) is DateTime lockedUntil)
-            {
-                return Result<ClockActionResult>.Fail(TooManyWrongPins(lockedUntil));
-            }
-
-            Result<ClockInPinStatus> status = await _pinService.GetStatusAsync(userId);
-
-            if (status.IsSuccess && status.Data is { HasPin: false })
-            {
-                return Result<ClockActionResult>.Fail("You haven't set a clock-in PIN yet. Scan the QR code with your phone instead, or ask a manager to set one.");
-            }
-
-            Result<bool> verified = await _pinService.VerifyPinAsync(userId, pin);
-
-            if (!verified.IsSuccess)
-            {
-                return Result<ClockActionResult>.Fail(verified.Error ?? "Couldn't check your PIN.");
-            }
-
-            if (!verified.Data)
-            {
-                DateTime? nowLockedUntil = _tokenService.RegisterPinFailure(userId);
-
-                if (nowLockedUntil is not null)
-                {
-                    _logger.LogWarning("PIN locked for {UserId} after repeated wrong PINs at terminal {TerminalId}", userId, terminalId);
-                }
-
-                return Result<ClockActionResult>.Fail(nowLockedUntil is DateTime until
-                    ? TooManyWrongPins(until)
-                    : "That PIN isn't right. Try again.");
-            }
-
-            _tokenService.ClearPinFailures(userId);
 
             return await ClockAsync(session.Data, userId, ClockMethod.Pin);
         }
@@ -270,6 +229,54 @@ public class TimeEntryService(
         {
             return Result<ClockActionResult>.Fail($"Couldn't clock you in or out: {ex.Message}");
         }
+    }
+
+    public async Task<Result<TerminalSession>> VerifyTerminalPinAsync(Guid terminalId, string userId, string pin)
+    {
+        try
+        {
+            Result<TerminalSession> session = await CheckPinAsync(terminalId, userId, pin);
+
+            if (!session.IsSuccess || session.Data is null)
+            {
+                return session;
+            }
+
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            bool member = await ctx.UserLocationMemberships
+                .AsNoTracking()
+                .TagWith("Whether the person is a member of the location, for terminal sign-in")
+                .TagWithCallSite()
+                .AnyAsync(x => x.UserId == userId && x.LocationId == session.Data.LocationId);
+
+            return member
+                ? session
+                : Result<TerminalSession>.Fail("You don't work at this location.");
+        }
+        catch (Exception ex)
+        {
+            return Result<TerminalSession>.Fail($"Couldn't check your PIN: {ex.Message}");
+        }
+    }
+
+    // The terminal is live, the person isn't locked out and the PIN is theirs. Shared by clocking in
+    // and by signing in to tick checklists; ClockInPinCheck keeps one lockout for every PIN pad.
+    private async Task<Result<TerminalSession>> CheckPinAsync(Guid terminalId, string userId, string pin)
+    {
+        Result<TerminalSession> session = await _terminalService.GetActiveSessionAsync(terminalId);
+
+        if (!session.IsSuccess || session.Data is null)
+        {
+            return Result<TerminalSession>.Fail(session.Error ?? "This device has been unpaired.");
+        }
+
+        Result<bool> pinChecked = await ClockInPinCheck.CheckAsync(
+            _pinService, _tokenService, Now, _logger, userId, pin, $"terminal {terminalId}", canScanInstead: true);
+
+        return pinChecked.IsSuccess
+            ? session
+            : Result<TerminalSession>.Fail(pinChecked.Error ?? "Couldn't check your PIN.");
     }
 
     public async Task<Result<ClockActionResult>> ClockByQrAsync(string nonce, string userId, string? holdKey = null)
@@ -306,14 +313,14 @@ public class TimeEntryService(
 
         await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-        UserProfile? user = await ctx.Users.AsNoTracking().FirstOrDefaultAsync(x => x.Id == userId);
+        UserProfile? user = await ctx.Users.AsNoTracking().TagWith("Account of the person clocking in or out").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == userId);
 
         if (user is null)
         {
             return Result<ClockActionResult>.Fail("We couldn't find your account.");
         }
 
-        TimeEntry? open = await ctx.TimeEntries
+        TimeEntry? open = await ctx.TimeEntries.TagWith("The person's open time entry, to clock out or detect a stale one").TagWithCallSite()
             .Include(x => x.Location)
             .Include(x => x.Shift)
             .FirstOrDefaultAsync(x => x.UserId == userId && x.IsActive && x.ClockOutUtc == null);
@@ -355,7 +362,7 @@ public class TimeEntryService(
                 open.Shift is null ? null : RotaFormat.TimeRange(open.Shift.StartUtc, open.Shift.EndUtc), open.ClockedHours));
         }
 
-        bool isMember = await ctx.UserLocationMemberships.AnyAsync(x => x.UserId == userId && x.LocationId == session.LocationId);
+        bool isMember = await ctx.UserLocationMemberships.TagWith("Whether the person works at the terminal's location, before clocking in").TagWithCallSite().AnyAsync(x => x.UserId == userId && x.LocationId == session.LocationId);
 
         if (!isMember)
         {
@@ -367,7 +374,7 @@ public class TimeEntryService(
 
         DateTime earliestStart = now.Add(-MaxEntryLength).Add(-window);
         List<Shift> candidates = await ctx.Shifts
-            .AsNoTracking()
+            .AsNoTracking().TagWith("The person's published shifts near now, to link the clock-in to a shift").TagWithCallSite()
             .Where(x => x.UserId == userId && x.LocationId == session.LocationId && x.IsActive && x.PublishedDateUtc != null
                 && x.StartUtc > earliestStart && x.StartUtc <= now.Add(window))
             .ToListAsync();
@@ -380,7 +387,7 @@ public class TimeEntryService(
         if (shift is null)
         {
             Shift? next = await ctx.Shifts
-                .AsNoTracking()
+                .AsNoTracking().TagWith("The person's next published shift here, for the too-early message").TagWithCallSite()
                 .Where(x => x.UserId == userId && x.LocationId == session.LocationId && x.IsActive && x.PublishedDateUtc != null && x.StartUtc > now)
                 .OrderBy(x => x.StartUtc)
                 .FirstOrDefaultAsync();
@@ -424,7 +431,7 @@ public class TimeEntryService(
     {
         ClockActionResult result = new(user.GetGreetingName(), direction, atUtc, shiftSummary, clockedHours);
 
-        _eventBus.Publish(new TerminalClockEvent(session.TerminalId, result.GreetingName, direction, atUtc, method, session.LocationId));
+        _eventBus.Publish(new TerminalClockEvent(session.TerminalId, result.GreetingName, direction, atUtc, method, session.LocationId, user.Id));
 
         return result;
     }
@@ -437,6 +444,7 @@ public class TimeEntryService(
 
             TimeEntry? open = await ctx.TimeEntries
                 .AsNoTracking()
+                .TagWith("The person's open time entry, for their clock state")
                 .TagWithCallSite()
                 .Include(x => x.Location)
                 .FirstOrDefaultAsync(x => x.UserId == userId && x.IsActive && x.ClockOutUtc == null);
@@ -467,7 +475,7 @@ public class TimeEntryService(
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            Location? location = await ctx.Locations.AsNoTracking().FirstOrDefaultAsync(x => x.Id == locationId);
+            Location? location = await ctx.Locations.AsNoTracking().TagWith("Location for the timesheet").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == locationId);
 
             if (location is null)
             {
@@ -479,6 +487,7 @@ public class TimeEntryService(
 
             List<TimeEntry> entries = await ctx.TimeEntries
                 .AsNoTracking()
+                .TagWith("Time entries at the location in the range, for the timesheet")
                 .TagWithCallSite()
                 .Include(x => x.User)
                 .Include(x => x.Shift)
@@ -488,6 +497,7 @@ public class TimeEntryService(
 
             List<Shift> shifts = await ctx.Shifts
                 .AsNoTracking()
+                .TagWith("Published shifts at the location in the range, to show missed shifts on the timesheet")
                 .TagWithCallSite()
                 .Include(x => x.User)
                 .Where(x => x.LocationId == locationId && x.IsActive && x.PublishedDateUtc != null && x.UserId != null && x.StartUtc >= startUtc && x.StartUtc < endUtc)
@@ -544,6 +554,7 @@ public class TimeEntryService(
 
             List<TimeEntry> entries = await ctx.TimeEntries
                 .AsNoTracking()
+                .TagWith("The person's time entries in the range, for their own timesheet")
                 .TagWithCallSite()
                 .Include(x => x.Location)
                 .Include(x => x.Shift)
@@ -596,7 +607,7 @@ public class TimeEntryService(
 
             if (entry.Id != Guid.Empty)
             {
-                existing = await ctx.TimeEntries.FirstOrDefaultAsync(x => x.Id == entry.Id);
+                existing = await ctx.TimeEntries.TagWith("Existing time entry being edited").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == entry.Id);
 
                 if (existing is null || !existing.IsActive)
                 {
@@ -611,7 +622,7 @@ public class TimeEntryService(
 
             if (existing is null || existing.UserId != entry.UserId)
             {
-                bool isMember = await ctx.UserLocationMemberships.AnyAsync(x => x.UserId == entry.UserId && x.LocationId == entry.LocationId);
+                bool isMember = await ctx.UserLocationMemberships.TagWith("Whether the person is a member of the location, before saving a time entry").TagWithCallSite().AnyAsync(x => x.UserId == entry.UserId && x.LocationId == entry.LocationId);
 
                 if (!isMember)
                 {
@@ -623,7 +634,7 @@ public class TimeEntryService(
             Guid selfId = existing?.Id ?? Guid.Empty;
 
             TimeEntry? clash = await ctx.TimeEntries
-                .AsNoTracking()
+                .AsNoTracking().TagWith("Another time entry of the person overlapping this one, to reject clashes").TagWithCallSite()
                 .Where(x => x.UserId == entry.UserId && x.IsActive && x.Id != selfId
                     && x.ClockInUtc < newOut && (x.ClockOutUtc == null || x.ClockOutUtc > entry.ClockInUtc))
                 .OrderBy(x => x.ClockInUtc)
@@ -640,7 +651,7 @@ public class TimeEntryService(
             DateTime linkEnd = entry.ClockOutUtc ?? entry.ClockInUtc.AddHours(1);
 
             Guid? shiftId = (await ctx.Shifts
-                .AsNoTracking()
+                .AsNoTracking().TagWith("The person's published shifts around the clock-in, to link the entry to the closest").TagWithCallSite()
                 .Where(x => x.UserId == entry.UserId && x.LocationId == entry.LocationId && x.IsActive && x.PublishedDateUtc != null
                     && x.StartUtc < linkEnd && x.EndUtc > entry.ClockInUtc)
                 .Select(x => new { x.Id, x.StartUtc })
@@ -732,7 +743,7 @@ public class TimeEntryService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            TimeEntry? entry = await ctx.TimeEntries.FirstOrDefaultAsync(x => x.Id == entryId && x.IsActive);
+            TimeEntry? entry = await ctx.TimeEntries.TagWith("Active time entry to approve").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == entryId && x.IsActive);
 
             if (entry is null)
             {
@@ -783,7 +794,7 @@ public class TimeEntryService(
 
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            List<TimeEntry> ready = await ctx.TimeEntries
+            List<TimeEntry> ready = await ctx.TimeEntries.TagWith("Completed unapproved time entries in the range, for bulk approval").TagWithCallSite()
                 .Where(x => x.LocationId == locationId && x.IsActive && x.ClockOutUtc != null && x.ApprovedDateUtc == null && !x.NeedsReview
                     && x.ClockInUtc >= startUtc && x.ClockInUtc < endUtc
                     && (scope.IsAdmin || x.UserId != approverUserId))
@@ -811,7 +822,7 @@ public class TimeEntryService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            TimeEntry? entry = await ctx.TimeEntries.FirstOrDefaultAsync(x => x.Id == entryId && x.IsActive);
+            TimeEntry? entry = await ctx.TimeEntries.TagWith("Active time entry to deactivate").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == entryId && x.IsActive);
 
             if (entry is null)
             {

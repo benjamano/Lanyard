@@ -1,3 +1,4 @@
+using Lanyard.Application.Services.Clients;
 using Lanyard.Infrastructure.DTO;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -5,9 +6,16 @@ using System.Collections.Concurrent;
 
 namespace Lanyard.Application.Services.VideoStreaming;
 
-public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVideoStreamTokenService tokenService, ILogger<VideoStreamSignalingService> logger) : IVideoStreamSignalingService
+public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVideoStreamTokenService tokenService, IKioskEventLog kioskEvents, ILogger<VideoStreamSignalingService> logger) : IVideoStreamSignalingService
 {
     private static readonly TimeSpan PublisherStartTimeout = TimeSpan.FromSeconds(15);
+
+    private static readonly TimeSpan GoneCheckInterval = TimeSpan.FromSeconds(1);
+
+    // The browser's own words for a camera that won't open, from a publisher page still running
+    // a cached copy of liveCapture.js from before it explained the error itself.
+    private const string RawCameraStartError = "Could not start video source";
+    private const string CameraStartError = "The kiosk couldn't start the camera. If it's a capture card, check the device plugged into it is switched on and sending a picture.";
 
     private readonly IServiceScopeFactory _scopeFactory = scopeFactory;
     private readonly IVideoStreamTokenService _tokenService = tokenService;
@@ -21,8 +29,20 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
     {
         public required Guid SessionId { get; init; }
         public required Guid SourceClientId { get; init; }
+        public required string DeviceName { get; init; }
         public required IVideoViewerHandle Viewer { get; init; }
         public required IVideoPublisherHandle Publisher { get; init; }
+
+        // Set when the publisher reports the session failed. It can report that before
+        // StartSessionAsync returns (e.g. the camera won't open), when the viewer doesn't know
+        // the session id yet and would drop the news, so CreateSession returns it as the error.
+        public string? FailedWith { get; set; }
+
+        // Set once the publisher has offered its picture, when the viewer opens a connection to it.
+        public bool Offered { get; set; }
+
+        // Completes when another publisher takes over from this one.
+        public TaskCompletionSource PublisherReplaced { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     public bool RegisterPublisher(IVideoPublisherHandle publisher, string? publisherToken)
@@ -44,6 +64,11 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
             pending.TrySetResult(publisher);
         }
 
+        foreach (SessionState session in _sessions.Values.Where(x => x.SourceClientId == publisher.ClientId && !ReferenceEquals(x.Publisher, publisher)))
+        {
+            session.PublisherReplaced.TrySetResult();
+        }
+
         return true;
     }
 
@@ -51,7 +76,9 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
     {
         // Only deregister if this exact instance is still current; a relaunched publisher
         // page must not be evicted by the old circuit's dispose.
-        if (_publishers.TryGetValue(publisher.ClientId, out IVideoPublisherHandle? current) && ReferenceEquals(current, publisher))
+        bool wasCurrent = _publishers.TryGetValue(publisher.ClientId, out IVideoPublisherHandle? current) && ReferenceEquals(current, publisher);
+
+        if (wasCurrent)
         {
             _publishers.TryRemove(publisher.ClientId, out _);
         }
@@ -62,6 +89,14 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
         {
             if (_sessions.TryRemove(session.SessionId, out _))
             {
+                session.FailedWith = "Video source disconnected.";
+
+                // An old page can be thrown away minutes after a new one took over, with the camera working.
+                if (wasCurrent)
+                {
+                    kioskEvents.CameraLost(session.SourceClientId, session.DeviceName);
+                }
+
                 _ = NotifyViewerSessionEndedAsync(session, "Video source disconnected.");
             }
         }
@@ -81,7 +116,27 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
                 return Result<Guid>.Fail("This kiosk is not authorised to open a video stream.");
             }
 
-            if (!_publishers.TryGetValue(sourceClientId, out IVideoPublisherHandle? publisher))
+            return await CreateSessionCoreAsync(sourceClientId, deviceName, enableAudio, idealWidth, idealHeight, viewer, "kiosk", cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error creating video session for client {ClientId}", sourceClientId);
+            return Result<Guid>.Fail(ex.Message);
+        }
+    }
+
+    public Task<Result<Guid>> CreateStaffSessionAsync(Guid sourceClientId, string deviceName, bool enableAudio,
+        int idealWidth, int idealHeight, IVideoViewerHandle viewer, CancellationToken cancellationToken)
+    {
+        return CreateSessionCoreAsync(sourceClientId, deviceName, enableAudio, idealWidth, idealHeight, viewer, "staff preview", cancellationToken);
+    }
+
+    private async Task<Result<Guid>> CreateSessionCoreAsync(Guid sourceClientId, string deviceName, bool enableAudio,
+        int idealWidth, int idealHeight, IVideoViewerHandle viewer, string viewerKind, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (!_publishers.TryGetValue(sourceClientId, out IVideoPublisherHandle? publisher) || publisher.HasGone)
             {
                 publisher = await WaitForPublisherAsync(sourceClientId, cancellationToken);
             }
@@ -97,15 +152,47 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
             {
                 SessionId = sessionId,
                 SourceClientId = sourceClientId,
+                DeviceName = deviceName,
                 Viewer = viewer,
                 Publisher = publisher
             };
 
             _sessions[sessionId] = session;
 
+            // One that registered just now couldn't see this session to tell it.
+            if (_publishers.TryGetValue(sourceClientId, out IVideoPublisherHandle? latest) && !ReferenceEquals(latest, publisher))
+            {
+                session.PublisherReplaced.TrySetResult();
+            }
+
             try
             {
-                await publisher.StartSessionAsync(sessionId, deviceName, enableAudio, idealWidth, idealHeight);
+                Task starting = publisher.StartSessionAsync(sessionId, deviceName, enableAudio, idealWidth, idealHeight);
+
+                while (!starting.IsCompleted && !session.PublisherReplaced.Task.IsCompleted && !publisher.HasGone)
+                {
+                    await Task.WhenAny(starting, session.PublisherReplaced.Task, Task.Delay(GoneCheckInterval, CancellationToken.None));
+                }
+
+                // A page that has gone takes a minute to fail, and its kiosk can be back well before that.
+                if (!starting.IsCompleted)
+                {
+                    _sessions.TryRemove(sessionId, out _);
+                    _ = AbandonStartAsync(session, starting);
+
+                    // Nobody is waiting for it any more, so don't have the kiosk open its camera again.
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        return Result<Guid>.Fail("The video session request was cancelled.");
+                    }
+
+                    // With an offer, the viewer has a connection to the old page to close before it asks again.
+                    return session.Offered
+                        ? Result<Guid>.Fail("The video publisher is no longer reachable.")
+                        : await CreateSessionCoreAsync(sourceClientId, deviceName, enableAudio, idealWidth, idealHeight, viewer, viewerKind, cancellationToken);
+                }
+
+                await starting;
             }
             catch (Exception ex)
             {
@@ -117,7 +204,17 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
                 return Result<Guid>.Fail("The video publisher is no longer reachable.");
             }
 
-            _logger.LogInformation("Video session {SessionId} created: client {ClientId} device '{DeviceName}'", sessionId, sourceClientId, deviceName);
+            // The session ended while it was starting (the camera wouldn't open, or the publisher
+            // went away). The viewer doesn't know the session id yet, so it would miss the
+            // SessionEnded notice and wait for an offer that never comes: fail here instead.
+            if (!_sessions.ContainsKey(sessionId))
+            {
+                return Result<Guid>.Fail(session.FailedWith ?? "The video source stopped before the picture started.");
+            }
+
+            kioskEvents.CameraBack(sourceClientId, deviceName);
+
+            _logger.LogInformation("Video session {SessionId} created ({ViewerKind}): client {ClientId} device '{DeviceName}'", sessionId, viewerKind, sourceClientId, deviceName);
 
             return Result<Guid>.Ok(sessionId);
         }
@@ -132,13 +229,31 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
         }
     }
 
+    // The publisher went, or was replaced, before it had started this session. If it was only slow, it has the
+    // camera open by the end, and has to let go of it.
+    private async Task AbandonStartAsync(SessionState session, Task starting)
+    {
+        _logger.LogInformation("Video session {SessionId} left the old video publisher for client {ClientId}, which hadn't started it.", session.SessionId, session.SourceClientId);
+
+        try
+        {
+            await starting;
+            await session.Publisher.EndSessionAsync(session.SessionId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogInformation(ex, "The old video publisher for client {ClientId} has gone.", session.SourceClientId);
+            UnregisterPublisher(session.Publisher);
+        }
+    }
+
     private async Task<IVideoPublisherHandle?> WaitForPublisherAsync(Guid sourceClientId, CancellationToken cancellationToken)
     {
         TaskCompletionSource<IVideoPublisherHandle> pending = _pendingPublishers.GetOrAdd(sourceClientId,
             _ => new TaskCompletionSource<IVideoPublisherHandle>(TaskCreationOptions.RunContinuationsAsynchronously));
 
         // A publisher may have registered between the dictionary check and the TCS creation.
-        if (_publishers.TryGetValue(sourceClientId, out IVideoPublisherHandle? racedPublisher))
+        if (_publishers.TryGetValue(sourceClientId, out IVideoPublisherHandle? racedPublisher) && !racedPublisher.HasGone)
         {
             _pendingPublishers.TryRemove(sourceClientId, out _);
             return racedPublisher;
@@ -173,21 +288,47 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
         }
     }
 
-    public async Task PublisherSendOfferAsync(Guid sessionId, string sdpOffer)
+    public Task PublisherSendOfferAsync(Guid sessionId, string sdpOffer)
     {
-        if (!_sessions.TryGetValue(sessionId, out SessionState? session))
+        if (_sessions.TryGetValue(sessionId, out SessionState? session))
         {
-            return;
+            // Not awaited: the publisher's StartSessionAsync waits for this method, and a viewer whose
+            // page has gone takes a minute to fail. Waiting for it made the publisher look dead.
+            session.Offered = true;
+
+            // Its start may have been abandoned in between.
+            if (_sessions.ContainsKey(sessionId))
+            {
+                _ = DeliverOfferAsync(session, sdpOffer);
+            }
         }
 
+        return Task.CompletedTask;
+    }
+
+    private async Task DeliverOfferAsync(SessionState session, string sdpOffer)
+    {
         try
         {
-            await session.Viewer.ReceiveOfferAsync(sessionId, sdpOffer);
+            await session.Viewer.ReceiveOfferAsync(session.SessionId, sdpOffer);
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Viewer for video session {SessionId} is unreachable; ending session.", sessionId);
-            await EndSessionAsync(sessionId);
+            _logger.LogWarning(ex, "Viewer for video session {SessionId} didn't answer; ending session.", session.SessionId);
+            await EndUnansweredSessionAsync(session);
+        }
+    }
+
+    // CreateSession has usually returned by now, so telling the viewer is how one that is still there
+    // finds out and tries again. Its offer and candidates often fail together: whichever ends the
+    // session tells it.
+    private async Task EndUnansweredSessionAsync(SessionState session)
+    {
+        session.FailedWith ??= "The picture couldn't be started on this screen.";
+
+        if (await TryEndSessionAsync(session.SessionId))
+        {
+            await NotifyViewerSessionEndedAsync(session, session.FailedWith);
         }
     }
 
@@ -205,20 +346,51 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Viewer for video session {SessionId} is unreachable; ending session.", sessionId);
-            await EndSessionAsync(sessionId);
+            await EndUnansweredSessionAsync(session);
         }
     }
 
-    public async Task PublisherReportSessionErrorAsync(Guid sessionId, string error)
+    public Task PublisherReportSessionErrorAsync(Guid sessionId, string error)
     {
         if (!_sessions.TryRemove(sessionId, out SessionState? session))
         {
-            return;
+            return Task.CompletedTask;
         }
+
+        error = string.IsNullOrWhiteSpace(error) ? "The video source could not be started."
+            : error == RawCameraStartError ? CameraStartError
+            : error;
+
+        session.FailedWith = error;
+        kioskEvents.CameraLost(session.SourceClientId, session.DeviceName);
 
         _logger.LogWarning("Video session {SessionId} failed on the publisher: {Error}", sessionId, error);
 
-        await NotifyViewerSessionEndedAsync(session, error);
+        // Not awaited, for the same reason as the offer: the publisher is waiting for this method.
+        _ = NotifyViewerSessionEndedAsync(session, error);
+
+        return Task.CompletedTask;
+    }
+
+    public void PublisherReportFirstFrame(Guid sessionId, string detail)
+    {
+        if (_sessions.TryGetValue(sessionId, out SessionState? session))
+        {
+            // Not awaited, for the same reason as the offer: the publisher is waiting for this method.
+            _ = TellViewerFirstFrameAsync(session, detail);
+        }
+    }
+
+    private async Task TellViewerFirstFrameAsync(SessionState session, string detail)
+    {
+        try
+        {
+            await session.Viewer.FirstFrameAsync(session.SessionId, detail);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Viewer for video session {SessionId} could not be told about its first frame.", session.SessionId);
+        }
     }
 
     public int GetActiveSessionCount(Guid clientId)
@@ -262,11 +434,14 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
         }
     }
 
-    public async Task EndSessionAsync(Guid sessionId)
+    public Task EndSessionAsync(Guid sessionId) => TryEndSessionAsync(sessionId);
+
+    // False when it had already ended.
+    private async Task<bool> TryEndSessionAsync(Guid sessionId)
     {
         if (!_sessions.TryRemove(sessionId, out SessionState? session))
         {
-            return;
+            return false;
         }
 
         _logger.LogInformation("Video session {SessionId} ended", sessionId);
@@ -279,6 +454,8 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
         {
             _logger.LogWarning(ex, "Publisher for video session {SessionId} could not be notified of session end.", sessionId);
         }
+
+        return true;
     }
 
     private async Task FailSessionAsync(Guid sessionId, string error)

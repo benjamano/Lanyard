@@ -33,6 +33,16 @@ else if (userId is not null && companyId is int company)
                 <ChatThreadView ConversationId="@id" UserId="@userId" CompanyId="@company" ShowBack="true"
                                 OnBack="@(() => _navigationManager.NavigateTo("/chat"))" OnGone="LeftAsync" />
             }
+            else if (Look.IsNew)
+            {
+                <div class="chat-placeholder">
+                    <LyEmptyState Icon="messages-square" Title="No conversation selected">
+                        <Actions>
+                            <LyButton Variant="LyVariant.Primary" Icon="plus" OnClick="NewConversationAsync">New message</LyButton>
+                        </Actions>
+                    </LyEmptyState>
+                </div>
+            }
             else
             {
                 <div class="chat-placeholder">
@@ -45,6 +55,8 @@ else if (userId is not null && companyId is int company)
 }
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     [Parameter]
     public Guid? ConversationId { get; set; }
 

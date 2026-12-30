@@ -19,6 +19,7 @@ public class SchedulingSettingsService(IDbContextFactory<ApplicationDbContext> f
 
             CompanySchedulingSettings? settings = await ctx.CompanySchedulingSettings
                 .AsNoTracking()
+                .TagWith("Company scheduling settings, for the rota and scheduling pages")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.CompanyId == companyId);
 
@@ -49,6 +50,8 @@ public class SchedulingSettingsService(IDbContextFactory<ApplicationDbContext> f
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             CompanySchedulingSettings? existing = await ctx.CompanySchedulingSettings
+                .TagWith("Existing company scheduling settings row, to update on save")
+                .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.CompanyId == settings.CompanyId);
 
             if (existing is null)
@@ -63,12 +66,14 @@ public class SchedulingSettingsService(IDbContextFactory<ApplicationDbContext> f
             existing.ShiftReminderLeadHours = settings.ShiftReminderLeadHours;
             existing.SendShiftReminders = settings.SendShiftReminders;
             existing.ClockInWindowMinutes = settings.ClockInWindowMinutes;
+            existing.MissedClockInAlertMinutes = settings.MissedClockInAlertMinutes;
             existing.PayPeriod = settings.PayPeriod;
             existing.PayPeriodStartDay = settings.PayPeriodStartDay;
             existing.PayPeriodAnchorDate = settings.PayPeriod == PayPeriodFrequency.Monthly ? null : settings.PayPeriodAnchorDate;
             existing.BreakDeduction = settings.BreakDeduction;
             existing.BreakDeductionMinutes = settings.BreakDeductionMinutes;
             existing.BreakDeductionAfterHours = settings.BreakDeductionAfterHours;
+            existing.YoungWorkerNightWindow = settings.YoungWorkerNightWindow;
             existing.UpdateDate = DateTime.UtcNow;
 
             await ctx.SaveChangesAsync();
@@ -113,6 +118,11 @@ public class SchedulingSettingsService(IDbContextFactory<ApplicationDbContext> f
             return "The clock-in window must be between 0 and 240 minutes.";
         }
 
+        if (settings.MissedClockInAlertMinutes is < 0 or > 240)
+        {
+            return "The missed clock-in alert must be between 0 (off) and 240 minutes.";
+        }
+
         if (!System.Enum.IsDefined(settings.PayPeriod))
         {
             return "Choose how often you run payroll.";
@@ -132,6 +142,11 @@ public class SchedulingSettingsService(IDbContextFactory<ApplicationDbContext> f
         if (!System.Enum.IsDefined(settings.BreakDeduction))
         {
             return "Choose how breaks are handled in the payroll export.";
+        }
+
+        if (!System.Enum.IsDefined(settings.YoungWorkerNightWindow))
+        {
+            return "Choose the night hours staff under 18 can't work.";
         }
 
         if (settings.BreakDeduction == BreakDeductionRule.FixedOverThreshold)

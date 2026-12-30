@@ -44,11 +44,10 @@ public class AutomationEngineServiceScheduledTests
         params IActionExecutor[] executors)
     {
         return new AutomationEngineService(
-            GetFactory(options), executors, new LaserGameStatusStore(), TimeProvider.System, NullLogger<AutomationEngineService>.Instance);
+            GetFactory(options), executors, new LaserGameStatusStore(), new Lanyard.Tests.Services.OperationsAlerts.RecordingOperationsAlertWriter(), TimeProvider.System, NullLogger<AutomationEngineService>.Instance, new Lanyard.Tests.Services.Automation.NoPartiesSchedule());
     }
 
-    // The engine reads its enabled flag from AppSettings on first use and overwrites whatever
-    // SetEnabled() left behind, so tests seed the row instead.
+    // The engine only loads rules of companies whose automation switch is on, so tests seed that row.
     private static async Task SeedEngineEnabledAsync(DbContextOptions<ApplicationDbContext> options, bool enabled)
     {
         await using ApplicationDbContext ctx = new(options);

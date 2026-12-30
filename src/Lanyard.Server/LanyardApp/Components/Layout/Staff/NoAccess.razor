@@ -1,0 +1,11 @@
+@page "/no-access"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+
+@* Where the sign-in cookie sends a signed-in person whose role doesn't allow the page they asked
+   for (AccessDeniedPath in Program.cs). It used to be the sign-in page, which asked them to choose
+   a company again and said nothing about access. Someone who isn't signed in never lands here:
+   they go to sign-in. *@
+
+<PageTitle>No access</PageTitle>
+
+<NoAccessMessage />

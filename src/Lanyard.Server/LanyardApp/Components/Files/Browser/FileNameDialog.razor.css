@@ -1,0 +1,13 @@
+/* The extension sits level with the middle of the box, whatever the box's height. */
+.file-name-dialog-extension {
+    display: flex;
+    align-items: center;
+    height: 32px;
+    padding: 0 0.25rem;
+}
+
+@media (max-width: 767.98px) {
+    .file-name-dialog-extension {
+        height: 44px;
+    }
+}

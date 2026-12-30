@@ -1,0 +1,12 @@
+@* Lanyard's own λ: the "cut" mark, with angled ends and a gap where the legs meet. Drawn rather
+   than typed so it's the same in every font and at every size. Decorative: put the accessible
+   name ("Lanyard") on whatever contains it. The same shape is in lanyard-ui.css as --ly-mark for
+   places only CSS can reach (the loading screen, the menu's corner mark). *@
+<svg class="ly-mark @Class" viewBox="20 6 66 90" fill="currentColor" aria-hidden="true" focusable="false">
+    <path d="M22 8H40L84 94H66Z" />
+    <path d="M46 56L55 74L44 94H26Z" />
+</svg>
+
+@code {
+    [Parameter] public string? Class { get; set; }
+}

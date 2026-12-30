@@ -1,0 +1,190 @@
+.course-player-progress {
+    display: grid;
+    gap: 8px;
+    margin-bottom: 16px;
+    color: var(--ly-text-2);
+    font-size: var(--ly-text-sm);
+}
+
+.course-player ::deep .course-player-body {
+    padding: 24px;
+}
+
+.course-player-title {
+    margin: 0 0 12px;
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: -.01em;
+    overflow-wrap: anywhere;
+}
+
+/* These take focus so the new section or question is read out; they aren't controls. */
+.course-player-title:focus,
+.course-player-result:focus {
+    outline: none;
+}
+
+.course-player ::deep .course-section-body {
+    padding: 0;
+    max-width: 62ch;
+    font-size: 15px;
+    line-height: 1.6;
+}
+
+.course-player-options {
+    display: grid;
+    gap: 8px;
+    margin-top: 16px;
+}
+
+.course-player-option {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+    padding: 8px 14px;
+    border: 1px solid var(--ly-border-strong);
+    border-radius: var(--ly-r-md);
+    font-size: 15px;
+    cursor: pointer;
+}
+
+.course-player-option > span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.course-player-option input {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--ly-accent);
+    cursor: inherit;
+}
+
+.course-player-option.is-chosen {
+    border-color: var(--ly-accent);
+    background: var(--ly-selected);
+}
+
+.course-player-option:has(input:focus-visible) {
+    outline: 2px solid var(--ly-accent);
+    outline-offset: 1px;
+}
+
+/* The questions run to the card's edges, down to its buttons. */
+.course-player-marks {
+    margin: 16px -24px -24px;
+    padding: 0;
+    list-style: none;
+}
+
+.course-player-marks > li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 52px;
+    padding: 10px 24px;
+    border-top: 1px solid var(--ly-border-subtle);
+}
+
+.course-player-marks > li ::deep .ly-icon {
+    flex: none;
+}
+
+.course-player-marked {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.course-player-given {
+    display: block;
+    color: var(--ly-text-2);
+    font-size: var(--ly-text-sm);
+}
+
+.course-player-mark {
+    flex: none;
+    font-size: var(--ly-text-sm);
+    font-weight: 550;
+}
+
+.is-correct > .course-player-mark,
+.is-correct ::deep .ly-icon {
+    color: var(--ly-success);
+}
+
+.is-incorrect > .course-player-mark,
+.is-incorrect ::deep .ly-icon {
+    color: var(--ly-danger);
+}
+
+.course-player-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+}
+
+#take-course-next-slot {
+    margin-left: auto;
+}
+
+/* Held back for a moment: a section short enough to need no scrolling unlocks as soon as it has
+   been measured, and the line would only flash. */
+#take-course-next-reason {
+    order: 1;
+    margin-left: auto;
+    animation: next-reason-in 1ms linear 700ms both;
+}
+
+#take-course-next-reason ~ #take-course-next-slot {
+    order: 2;
+    margin-left: 0;
+}
+
+@keyframes next-reason-in {
+    from { visibility: hidden; }
+    to { visibility: visible; }
+}
+
+@media (max-width: 767.98px) {
+    .course-player ::deep .course-player-body {
+        padding: 18px 16px;
+    }
+
+    .course-player-marks {
+        margin: 14px -16px -18px;
+    }
+
+    .course-player-marks > li {
+        padding-inline: 16px;
+    }
+
+    /* The two buttons share the width, 44px tall; the line about scrolling goes above them. */
+    #take-course-next-reason {
+        order: -1;
+        flex: 0 0 100%;
+        margin: 0;
+        text-align: center;
+    }
+
+    #take-course-previous-slot:not(:empty),
+    #take-course-next-slot:not(:empty) {
+        flex: 1 1 0;
+        /* No narrower than its words: "Read the course again" takes more than half. */
+        min-width: max-content;
+        margin: 0;
+    }
+
+    .course-player-foot ::deep .ly-btn {
+        width: 100%;
+        min-height: 44px;
+        padding-inline: 8px;
+    }
+}

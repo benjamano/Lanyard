@@ -1,4 +1,5 @@
 using System.Net;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -88,7 +89,7 @@ public sealed partial class WebsiteBrandingService(IHttpClientFactory httpClient
         }
     }
 
-    public static bool TryNormaliseUrl(string? input, out Uri? url)
+    public static bool TryNormaliseUrl(string? input, [NotNullWhen(true)] out Uri? url)
     {
         url = null;
         string value = input?.Trim() ?? string.Empty;

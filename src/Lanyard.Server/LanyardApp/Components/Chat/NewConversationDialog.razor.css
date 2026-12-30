@@ -82,4 +82,16 @@
 
 .people-empty {
     padding: 12px;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 767.98px) {
+    .people-chip {
+        min-height: 44px;
+        border-radius: 22px;
+    }
+
+    .people-row {
+        min-height: 44px;
+    }
 }

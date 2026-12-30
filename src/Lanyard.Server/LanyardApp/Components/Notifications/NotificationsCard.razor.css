@@ -129,12 +129,6 @@
     font-weight: 600;
 }
 
-.notifications-topic-description {
-    color: var(--colorNeutralForeground3);
-    font-size: 13px;
-    line-height: 1.35;
-}
-
 .notifications-topic-row ::deep fluent-switch {
     justify-self: center;
 }

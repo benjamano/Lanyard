@@ -1,0 +1,181 @@
+@* The sections of a long dialog or page, one shown at a time: a list down the side on a wide screen,
+   and on a narrower one a button that names the open section and opens the list from the bottom of
+   the screen. Put one LySection per section inside. In the classic look the same markup is Fluent's
+   tabs. For two or three short names that always fit, use LySegmented with Fill instead. On a page,
+   give it a Query so the open section is in the address. *@
+
+@implements IDisposable
+
+@if (Look.IsNew)
+{
+    <div class="ly-sections @(Across || _sections.Count < 2 ? "ly-sections--across" : null) @(Height is null ? null : "ly-sections--fixed")"
+         style="@(Height is null ? null : $"--ly-sections-height: {Height}")">
+        @if (_sections.Count > 1)
+        {
+            <LySectionList Items="@_sections" Current="@Current" AriaLabel="@AriaLabel" OnChoose="OpenAsync" />
+        }
+        <div class="ly-sections-body">
+            <CascadingValue Value="this" IsFixed="true">
+                @{ _found.Clear(); }
+                @ChildContent
+                <LySectionsEnd Reached="Settle" />
+            </CascadingValue>
+        </div>
+    </div>
+}
+else
+{
+    <FluentTabs ActiveTabId="@Current" ActiveTabIdChanged="@OpenAsync" Orientation="Orientation.Horizontal" Size="@TabsSize" Height="@Height">
+        <CascadingValue Value="this" IsFixed="true">
+            @{ _found.Clear(); }
+            @ChildContent
+            <LySectionsEnd Reached="Settle" />
+        </CascadingValue>
+    </FluentTabs>
+}
+
+@code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    /// <summary>The open section's id. Left out, the first section is open to begin with.</summary>
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter, EditorRequired] public string AriaLabel { get; set; } = "Sections";
+
+    /// <summary>
+    /// The name the open section goes by in the address ("section" for ?section=music). Choosing one is then a
+    /// step Back goes through, and a link opens it. The page needn't read it, only to know which one is open.
+    /// </summary>
+    [Parameter] public string? Query { get; set; }
+
+    /// <summary>What the sections' ids start with that the address leaves out: "user-" for ?tab=documents.</summary>
+    [Parameter] public string IdPrefix { get; set; } = string.Empty;
+
+    /// <summary>On a wide screen the list goes along the top, for sections that need the full width (tables).</summary>
+    [Parameter] public bool Across { get; set; }
+
+    /// <summary>A fixed height with the list and the section scrolling inside it, for a dialog.</summary>
+    [Parameter] public string? Height { get; set; }
+
+    /// <summary>The size of the classic look's tabs.</summary>
+    [Parameter] public TabsSize TabsSize { get; set; } = TabsSize.Medium;
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    // The sections say they are here as they are drawn, in the order they are written. The list is
+    // drawn before them, so when they differ from what it shows, Settle draws it again.
+    private readonly List<LySectionItem> _found = [];
+    private IReadOnlyList<LySectionItem> _sections = [];
+    private string? _wanted;
+    private string? _lastValue;
+    private string _page = string.Empty;
+    private bool _gone;
+    private SectionMoves _moves = default!;
+
+    // A section that isn't there (a feature this company has off) opens the first one instead.
+    private string? Current => _sections.Count == 0 || _sections.Any(s => s.Id == _wanted) ? _wanted : _sections[0].Id;
+
+    internal bool IsNew => Look.IsNew;
+
+    internal bool IsCurrent(string id) => id == Current;
+
+    internal void Add(LySectionItem section) => _found.Add(section);
+
+    protected override void OnInitialized()
+    {
+        _moves = new(_navigationManager);
+
+        if (Query is null)
+        {
+            return;
+        }
+
+        _page = SectionAddress.PageOf(new Uri(_navigationManager.Uri));
+        _wanted = InAddress(_navigationManager.Uri);
+        _navigationManager.LocationChanged += OnLocationChanged;
+    }
+
+    private string? InAddress(string address) => SectionAddress.SectionIn(address, Query!) is string key ? IdPrefix + key : null;
+
+    // Back, Forward, or a link to another section of the page they are on.
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(async () =>
+    {
+        // Leaving, and this goes with the page; or another section has been chosen since.
+        if (SectionAddress.PageOf(new Uri(e.Location)) != _page || _moves.IsOlder(e.Location))
+        {
+            return;
+        }
+
+        string? before = Current;
+        _wanted = InAddress(e.Location);
+
+        if (Current != before)
+        {
+            await TellPageAsync(Current);
+        }
+    });
+
+    protected override void OnParametersSet()
+    {
+        if (Value != _lastValue)
+        {
+            _lastValue = Value;
+            _wanted = Value;
+        }
+    }
+
+    private void Settle()
+    {
+        if (_found.Select(s => (s.Id, s.Label)).SequenceEqual(_sections.Select(s => (s.Id, s.Label))))
+        {
+            return;
+        }
+
+        _sections = [.. _found];
+        StateHasChanged();
+    }
+
+    /// <summary>Opens a section, as choosing it from the list does.</summary>
+    public async Task OpenAsync(string? id)
+    {
+        // Fluent's tabs go as the page does, one at a time, and each time say the first one left was chosen.
+        if (_gone)
+        {
+            return;
+        }
+
+        bool another = id is not null && id != Current;
+        _wanted = id;
+
+        if (another && Query is not null)
+        {
+            _moves.GoTo(Query, id![IdPrefix.Length..]);
+        }
+
+        await TellPageAsync(id);
+    }
+
+    private async Task TellPageAsync(string? id)
+    {
+        // Only a page that is told can give the choice back in Value. For any other, Value never changes, and
+        // treating that as news would open the first section again the next time the page is drawn.
+        if (ValueChanged.HasDelegate)
+        {
+            _lastValue = id;
+        }
+
+        // A page that isn't told, or opened it itself, has no reason to draw this again.
+        StateHasChanged();
+        await ValueChanged.InvokeAsync(id);
+    }
+
+    public void Dispose()
+    {
+        _gone = true;
+
+        if (Query is not null)
+        {
+            _navigationManager.LocationChanged -= OnLocationChanged;
+        }
+    }
+}

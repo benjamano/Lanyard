@@ -6,9 +6,7 @@
 @inject IHallOfFameCache _hallOfFameCache
 @inject ILogger<RenderHallOfFameWidget> _logger
 
-@* Known limitation: the hardware identifies players by gun, not by person - nothing in the
-   packet pipeline populates a player name - so entries read "Gun 4" rather than a person's
-   name. GameResultPlayerScore.PlayerName exists for when that changes. *@
+@* The laser system knows guns, not people, so entries are listed by gun. *@
 
 <FluentCard Height="100%">
     <div class="hall-of-fame-body">
@@ -45,7 +43,7 @@
                         {
                             <div class="hall-of-fame-row">
                                 <span class="hall-of-fame-rank">@(index + 1)</span>
-                                <span class="hall-of-fame-name">@DescribePlayer(entry)</span>
+                                <span class="hall-of-fame-name">@GunLabel.For(entry.GunId, entry.PlayerName)</span>
                                 <span class="hall-of-fame-value">@entry.Score.ToString("N0")</span>
                             </div>
                         }
@@ -60,7 +58,7 @@
                         {
                             <div class="hall-of-fame-row">
                                 <span class="hall-of-fame-rank">@(index + 1)</span>
-                                <span class="hall-of-fame-name">@DescribePlayer(entry)</span>
+                                <span class="hall-of-fame-name">@GunLabel.For(entry.GunId, entry.PlayerName)</span>
                                 <span class="hall-of-fame-value">@entry.Accuracy%</span>
                             </div>
                         }
@@ -98,10 +96,13 @@
     [Parameter]
     public int? CompanyId { get; set; }
 
-    // Leaderboard rows only change when a game finishes, and HallOfFameCache.Changed tells us when
-    // that happens. The timer only catches the period rolling over (midnight, Monday, the 1st) on a
-    // day nobody plays, and it reads through the shared cache, so it costs no queries otherwise.
+    // HallOfFameCache.Changed says when a game finishes or a gun is renamed. The timer catches the
+    // period rolling over (midnight, Monday, the 1st) on a day nobody plays, and it reads through the
+    // shared cache, so it costs next to nothing otherwise.
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromMinutes(5);
+
+    // While it says it couldn't load, as nobody is at a kiosk to try again.
+    private static readonly TimeSpan RetryInterval = TimeSpan.FromMinutes(1);
 
     private const int TakeCount = 3;
 
@@ -116,6 +117,19 @@
     private CancellationTokenSource? _refreshCancellation;
     private bool _isRefreshing;
     private bool _reloadRequested;
+    private bool _isDisposed;
+
+    // Just after midnight when that comes first, so a new day's board isn't late.
+    private TimeSpan NextRefresh
+    {
+        get
+        {
+            TimeSpan usual = _hasError ? RetryInterval : RefreshInterval;
+            TimeSpan rollover = HallOfFamePeriodExtensions.UntilNextRollover(DateTime.UtcNow) + TimeSpan.FromSeconds(1);
+
+            return rollover < usual ? rollover : usual;
+        }
+    }
 
     // The config dialog mutates this same Widget instance live, so a changed period or client has
     // to trigger a reload rather than waiting for the next poll.
@@ -136,8 +150,14 @@
 
         await LoadAsync();
 
+        // Closed while that was loading: Dispose has run, so nothing would ever stop the timer.
+        if (_isDisposed)
+        {
+            return;
+        }
+
         _refreshCancellation = new CancellationTokenSource();
-        _refreshTimer = new PeriodicTimer(RefreshInterval);
+        _refreshTimer = new PeriodicTimer(NextRefresh);
 
         CancellationToken token = _refreshCancellation.Token;
 
@@ -159,9 +179,9 @@
 
     private void OnHallOfFameChanged(int companyId)
     {
-        // Raised on the recording kiosk's hub call, not this circuit. Another company's game is
+        // Raised on the recording kiosk's hub call, not this circuit. Another company's change is
         // ignored; an unsaved editor dashboard (no company) just reloads, which for anyone else's
-        // game is a cache hit.
+        // is a cache hit.
         if (CompanyId is > 0 && CompanyId != companyId)
         {
             return;
@@ -175,6 +195,7 @@
         try
         {
             await LoadAsync();
+
             StateHasChanged();
         }
         catch (Exception ex)
@@ -245,11 +266,12 @@
         {
             _isRefreshing = false;
         }
-    }
 
-    private static string DescribePlayer(HallOfFameEntryDTO entry)
-    {
-        return string.IsNullOrWhiteSpace(entry.PlayerName) ? $"Gun {entry.GunId}" : entry.PlayerName;
+        // Every load, not only a timed one: a failure after a settings change wants the short wait too.
+        if (_refreshTimer is not null && !_isDisposed)
+        {
+            _refreshTimer.Period = NextRefresh;
+        }
     }
 
     private static string DescribePeriod(HallOfFamePeriod period)
@@ -265,6 +287,7 @@
 
     public void Dispose()
     {
+        _isDisposed = true;
         _hallOfFameCache.Changed -= OnHallOfFameChanged;
         _refreshCancellation?.Cancel();
         _refreshTimer?.Dispose();

@@ -1,0 +1,31 @@
+@inject IKioskActions _kioskActions
+
+@* The three dots on a kiosk's row, and at the top of its page. *@
+<FluentButton Id="@($"kiosk-more-{Kiosk.Id}")" Appearance="@Appearance"
+              IconStart="@(new Icons.Regular.Size20.MoreHorizontal())"
+              Title="More"
+              aria-label="@($"More for {Kiosk.Name}")" />
+<FluentMenu Trigger="@($"kiosk-more-{Kiosk.Id}")">
+    <FluentMenuList>
+        <FluentMenuItem Disabled="@(!Kiosk.IsCurrentlyConnected)" OnClick="@(() => _kioskActions.OpenScreensAsync(Kiosk))">Screens</FluentMenuItem>
+        @if (Kiosk.VideoDeviceCount > 0)
+        {
+            <FluentMenuItem Disabled="@(!Kiosk.IsCurrentlyConnected)" OnClick="@(() => _kioskActions.OpenCameraAsync(Kiosk))">Live camera</FluentMenuItem>
+        }
+        <FluentMenuItem Disabled="@(!Kiosk.IsCurrentlyConnected)" OnClick="@(() => _kioskActions.IdentifyDisplaysAsync(Kiosk))">Identify displays</FluentMenuItem>
+        <FluentMenuItem Disabled="@(!Kiosk.IsCurrentlyConnected)" OnClick="@(() => _kioskActions.OpenSelfTestAsync(Kiosk))">Self-test</FluentMenuItem>
+        @if (ShowTimeline)
+        {
+            <FluentMenuItem OnClick="@(() => _navigationManager.NavigateTo($"/manage/clients/{Kiosk.Id}?section=timeline"))">Timeline and logs</FluentMenuItem>
+        }
+        <FluentMenuItem OnClick="@(() => _kioskActions.OpenPacketCaptureAsync(Kiosk))">Record and replay games</FluentMenuItem>
+    </FluentMenuList>
+</FluentMenu>
+
+@code {
+    [Parameter, EditorRequired] public required ClientConnectedWithCapabilitiesDTO Kiosk { get; set; }
+
+    /// <summary>False on the kiosk's own page, which lists them beside its settings.</summary>
+    [Parameter] public bool ShowTimeline { get; set; } = true;
+    [Parameter] public ButtonAppearance Appearance { get; set; } = ButtonAppearance.Subtle;
+}

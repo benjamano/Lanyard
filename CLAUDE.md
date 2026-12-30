@@ -37,9 +37,23 @@ See `src/Lanyard.Server/LanyardServices/Services/Playlists/PlaylistService.cs` f
 
 Chain on every query whose results won't be updated within the same `DbContext` scope (the default for all reads) — skips EF Core's change-tracking snapshot, which is pure overhead for read-only queries.
 
-### `.TagWithCallSite()`
+### `.TagWith("...")` and `.TagWithCallSite()`
 
-Chain alongside `.AsNoTracking()` on any meaningful read query. Embeds the calling file/line as a SQL comment, so a slow query in `pg_stat_statements` or server logs traces straight back to the code that issued it.
+Every EF query — reads, counts, `ExecuteUpdateAsync`/`ExecuteDeleteAsync` — carries `.TagWith("...")` with one short line saying what the query does (and what for, when that isn't obvious), followed by `.TagWithCallSite()`. Both become SQL comments: the tag explains a slow query in `pg_stat_statements`, server logs or traces, and the call site points at the file/line that issued it.
+
+```csharp
+await ctx.Shifts
+    .AsNoTracking()
+    .TagWith("Published shifts for one location in a date range, for the rota grid")
+    .TagWithCallSite()
+    .Where(...)
+    .ToListAsync(ct);
+```
+
+- The tag is a constant string literal: no interpolation, ids or personal data.
+- A query built in a local (`var q = ctx.X.TagWith(...)...; q = q.Where(...)`) is tagged where the local is first assigned; a helper returning `IQueryable` is tagged inside the helper.
+- `DbSet.Find`/`FindAsync` can't be tagged — use `.TagWith(...).FirstOrDefaultAsync(x => x.Id == id)`.
+- `QueryTagCoverageTests` (Roslyn scan of the server projects and `.razor` `@code` blocks) fails for any untagged query.
 
 ### `IDbContextFactory<ApplicationDbContext>`
 
@@ -98,13 +112,16 @@ Plain `ILogger<T>` — no Serilog, no correlation-ID/trace-ID propagation anywhe
 `dotnet ef database update` may be run automatically for any migration, including destructive ones (dropping/renaming a column or table, or a migration whose `Down()` method loses data) — no approval needed first. Still describe what the migration does (and flag if it's destructive) before running it, so the action is visible, but do not wait for a go-ahead.
 
 ### Before marking a task complete
-Run `dotnet build LanyardApp.sln` and `dotnet test src/Lanyard.Tests/Lanyard.Tests.csproj` and confirm both pass.
+Run `dotnet build LanyardApp.sln` and `dotnet test src/Lanyard.Tests/Lanyard.Tests.csproj` and confirm both pass. Nullable warnings fail the build, so fix them rather than suppress them. Then run `dotnet format whitespace --folder --exclude .claude` (CI's `format` job checks it).
 
 ### Release notes — update whenever a change is user-noticeable
 If a change would be noticeable to a user (new feature, behaviour change, visible bug fix, new email, new UI element, etc. — not internal refactors, test-only changes, or dev-tooling tweaks), add an entry to `src/Lanyard.Server/LanyardServices/Services/ReleaseNotes/release-notes.json` describing it, and bump `<Version>` in `src/Lanyard.Server/LanyardApp/Lanyard.App.csproj` to match the new release-notes entry's `version`. Do this as part of the same piece of work — don't wait to be asked.
 
 ### Help pages — add or update one whenever a feature changes
 Every area of the app has a help page (the `/help` hub lists them). When you add a page, or change what users see or do in an area, add or update that area's help in the same piece of work: the tab content under `Components/Help/<Area>/`, the page at `/help/<key>` in `Components/Pages/Help/`, the area's `HelpRegistry` entry (`LanyardApp/Help/HelpRegistry.cs`), and a `HelpButton` on the area's main pages. Write it from the real UI: name the buttons and fields people actually see, and never describe behaviour the code doesn't have. `HelpCoverageTests` fails for any routed page that no help area covers. Details are in the `help-pages` skill.
+
+### AI agent tools — add or update one whenever a feature changes
+An AI agent signed in through the MCP server (`/mcp`) must be able to do everything the person it works as can do. When you add or change something people can do, add or update its tool in `src/Lanyard.Server/LanyardMcp/Tools/` in the same piece of work. `AgentToolCoverageTests` fails for any service method that has no tool and no reason in `src/Lanyard.Tests/Agents/Exempt/`. Never add a line to `Pending/`. Logic that lives only in a page can't be seen by that test, so put it in a service. Details are in the `mcp-tools` skill.
 
 ### UI screenshots go on the PR
 
@@ -113,6 +130,11 @@ If a change is user-noticeable UI, its PR must carry the screenshots — phone (
 Inline-only screenshots are not enough. An image attached in chat lives solely in the transcript, and the transcript loses images — they disappear permanently, which is exactly the problem this script exists to solve.
 
 If the PR adds or changes UI, it also needs a **narrated walkthrough video**: a recording with a voice-over and subtitles that explains the feature and goes through the steps to use it. Make it with the `walkthrough-video` skill and publish it through the same manifest as the screenshots.
+
+### Virtual kiosk — add or update a scenario whenever a kiosk change isn't covered
+CI's "Virtual kiosk" check runs the real kiosk app on a Windows PC against the branch's own server and judges it by what its screen shows and what its speakers play. When a change alters what a kiosk shows, plays or does (the kiosk app in `src/Lanyard.Client`, its Watchdog, pairing, shows, music, offline mode, restarts, or the server code that drives a kiosk) and no scenario already checks it, add one under `src/Lanyard.Tests/VirtualKiosk/` or extend the closest one, in the same piece of work. Don't wait to be asked. See it fail once with your change taken out, so you know it checks something.
+
+The scenarios skip themselves anywhere but a Windows PC set up for them, so a passing `dotnet test` doesn't mean they ran. The proof is the "Virtual kiosk" check on the PR and the comment with pictures it leaves there. It isn't a required check, so a red one doesn't block merging: wait for it, read the comment, and fix what's red before calling the work done. Write "not tried on a real kiosk" in a PR only for what the virtual kiosk can't see. That list, and how to write a scenario, are in the `virtual-kiosk` skill.
 
 ### Merge authority -- dev yes, main never
 The installed Claude GitHub App (triggered by an `@claude` mention on a PR/issue comment) is allowed to merge a pull request into `dev` on its own, but ONLY once the required CI checks (`build-and-test`, `docker-build`) are passing -- that's enforced by a separate ruleset ("Dev Requires CI To Pass") the App has no bypass on, so it cannot merge a red PR regardless of what it believes about the change.
@@ -128,4 +150,4 @@ Every `@page` needs `@attribute [Authorize]`/`[Authorize(Roles = "...")]` or `@a
 
 ## Deep-Dive Skills
 
-Topic deep-dives (DMX, automation, dashboards, routes, charts, Fluent UI, testing, client release, help pages) live in `.claude/skills/` and load on demand — check the skill list before touching those areas.
+Topic deep-dives (DMX, automation, dashboards, routes, charts, Fluent UI, testing, the virtual kiosk, client release, help pages, AI agent tools) live in `.claude/skills/` and load on demand — check the skill list before touching those areas.

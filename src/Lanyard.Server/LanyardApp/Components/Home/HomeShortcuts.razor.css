@@ -1,0 +1,32 @@
+h2 {
+    margin: 0;
+    padding: 4px 0 8px;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+ul {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 20px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+a {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    color: var(--ly-text-2);
+    font-weight: 500;
+    text-decoration: none;
+}
+
+a:hover { color: var(--ly-text); }
+
+@media (max-width: 767.98px) {
+    a { min-height: 44px; }
+}

@@ -6,7 +6,8 @@
 
 @* Labour hours per game and the hours most out of line with staffing, for the viewing Admin or
    Manager. Anyone else - including a signed-out kiosk screen - gets a short note, and the data is
-   never requested for them. Hours only; no names and no pay. *@
+   never requested for them. Hours and counts only; no names and no pay. Flags already leave out
+   hours with a party on (see InsightsRules), so a party never shows up here as a busy hour. *@
 
 <FluentCard Height="100%">
     <div class="sw-body">
@@ -51,21 +52,28 @@
                     </div>
                 </div>
 
+                @if (_summary.HasPartyData && figures.Totals.Parties > 0)
+                {
+                    <div class="ds-parties">
+                        @PartyLine(figures.Totals)
+                    </div>
+                }
+
                 <div class="sw-list">
                     @if (!figures.FlagsAvailable)
                     {
                         <span class="ds-note">@figures.FlagsUnavailableReason</span>
                     }
-                    else if (figures.FlaggedCells().Take(MaxFlags).ToList() is { Count: > 0 } flagged)
+                    else if (figures.FlaggedCells(MaxFlags) is { Count: > 0 } flagged)
                     {
                         @foreach (InsightsCell cell in flagged)
                         {
                             <button type="button" class="sw-row" disabled="@(!AllowTrigger)" @onclick="@OpenPage"
-                                    title="@InsightsDisplay.Describe(cell)">
+                                    title="@InsightsDisplay.Describe(cell, Look.IsNew)">
                                 <span class="sw-text">
-                                    <span class="sw-primary">@InsightsDisplay.FlagGlyph(cell.Flag) @InsightsDisplay.CellName(cell)</span>
+                                    <span class="sw-primary"><InsightsFlagIcon Flag="cell.Flag" /> @InsightsDisplay.CellName(cell)</span>
                                     <span class="sw-secondary">
-                                        @InsightsDisplay.FlagLabel(cell.Flag) · @InsightsDisplay.Format(cell.AverageGames) games, @InsightsDisplay.Format(cell.AverageStaff) staff
+                                        @InsightsDisplay.FlagLabel(cell.Flag, Look.IsNew): @InsightsDisplay.Format(cell.AverageGames) games, @InsightsDisplay.Format(cell.AverageStaff) staff
                                     </span>
                                 </span>
                             </button>
@@ -92,6 +100,9 @@
 
 @code {
     private const int MaxFlags = 3;
+
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = new(false);
 
     [Parameter]
     public required DemandStaffingWidget Widget { get; set; }
@@ -144,6 +155,12 @@
         _summary = result.Data;
         _state = State.Ready;
     }
+
+    // "12 parties, 180 children, 40 party games"
+    private static string PartyLine(InsightsTotals totals) => string.Join(", ",
+        totals.Parties == 1 ? "1 party" : $"{totals.Parties:#,0} parties",
+        totals.ExpectedChildren == 1 ? "1 child" : $"{totals.ExpectedChildren:#,0} children",
+        totals.PartyGames == 1 ? "1 party game" : $"{totals.PartyGames:#,0} party games");
 
     private void OpenPage()
     {

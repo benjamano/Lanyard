@@ -1,0 +1,4411 @@
+/* ==========================================================================================
+   Lanyard UI
+   ------------------------------------------------------------------------------------------
+   Lanyard's own design system: tokens, base styles and the component classes the Ly*
+   components in Components/UI render. Loaded on every page from App.razor, after Bootstrap and
+   Fluent, so it wins ties with both.
+
+   1. Typeface             5. Components
+   2. Tokens (light/dark)  6. App shell
+   3. Base                 7. Command palette
+   4. Fluent bridge        8. Utilities
+
+   Colour rules: neutrals carry the interface; the accent (the company's brand colour, set at
+   runtime on <html> as --ly-accent by statusBarColor.js) is used for one thing at a time - the
+   primary action, the current page, focus. Status colours are only ever used for status.
+   ========================================================================================== */
+
+/* 1. Typeface ---------------------------------------------------------------------------- */
+
+@font-face {
+    font-family: 'Inter Variable';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url('../lib/inter/5.3.0/inter-latin-opsz-normal.woff2') format('woff2-variations');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: 'Inter Variable';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url('../lib/inter/5.3.0/inter-latin-ext-opsz-normal.woff2') format('woff2-variations');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* Outfit: page titles and big numbers only (--ly-font-display). Everything people read stays in Inter. */
+@font-face {
+    font-family: 'Outfit Variable';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url('../lib/outfit/5.3.1/outfit-latin-wght-normal.woff2') format('woff2-variations');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: 'Outfit Variable';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url('../lib/outfit/5.3.1/outfit-latin-ext-wght-normal.woff2') format('woff2-variations');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* 2. Tokens ------------------------------------------------------------------------------ */
+
+/* Light is the default. Dark is chosen by bootCloak.js on <html> before first paint
+   (data-app-theme) and kept up to date on <body> by the theme service (data-theme), so both are
+   honoured - body's value wins for everything inside it. */
+:root,
+body[data-theme="light"] {
+    --ly-canvas: #f6f6f7;
+    --ly-surface: #ffffff;
+    --ly-surface-2: #fafafa;
+    --ly-surface-sunken: #f1f1f3;
+    --ly-hover: rgba(18, 18, 23, 0.045);
+    --ly-pressed: rgba(18, 18, 23, 0.08);
+    --ly-selected: rgba(18, 18, 23, 0.06);
+
+    --ly-border: #e6e6e9;
+    --ly-border-strong: #d2d2d7;
+    --ly-border-subtle: #efeff1;
+
+    --ly-text: #16161a;
+    --ly-text-2: #4a4a52;
+    --ly-text-3: #5f5f67;
+    --ly-text-disabled: #8c8c94;
+
+    /* The page's colours the other way round, for what floats over it (the Undo toast and messages). */
+    --ly-inverse: #1c1c21;
+    --ly-on-inverse: #f4f4f6;
+    --ly-inverse-danger: #ff9a92;
+    --ly-inverse-warning: #f0b45a;
+
+    --ly-success: #13804b;
+    --ly-warning: #b25e09;
+    --ly-danger: #c9302c;
+    --ly-info: #2a62d6;
+
+    --ly-accent-text: var(--ly-accent-on-light, color-mix(in oklab, var(--ly-accent) 92%, black));
+    --ly-accent-hover: color-mix(in oklab, var(--ly-accent) 88%, black);
+    --ly-accent-pressed: color-mix(in oklab, var(--ly-accent) 78%, black);
+    --ly-accent-soft: color-mix(in oklab, var(--ly-accent) 9%, var(--ly-surface));
+    --ly-accent-soft-2: color-mix(in oklab, var(--ly-accent) 16%, var(--ly-surface));
+    --ly-accent-ring: color-mix(in oklab, var(--ly-accent) 38%, transparent);
+
+    --ly-shadow-md: 0 6px 16px -4px rgba(16, 16, 22, 0.10), 0 2px 4px -1px rgba(16, 16, 22, 0.05);
+    --ly-shadow-lg: 0 24px 56px -12px rgba(16, 16, 22, 0.24), 0 4px 12px -2px rgba(16, 16, 22, 0.08);
+    --ly-overlay: rgba(14, 14, 18, 0.32);
+}
+
+:root[data-app-theme="dark"],
+body[data-theme="dark"] {
+    --ly-canvas: #0b0b0d;
+    --ly-surface: #131316;
+    --ly-surface-2: #17171b;
+    --ly-surface-sunken: #0f0f12;
+    --ly-hover: rgba(255, 255, 255, 0.05);
+    --ly-pressed: rgba(255, 255, 255, 0.09);
+    --ly-selected: rgba(255, 255, 255, 0.07);
+
+    --ly-border: #25252b;
+    --ly-border-strong: #34343c;
+    --ly-border-subtle: #1d1d22;
+
+    --ly-text: #ececef;
+    --ly-text-2: #a3a3ab;
+    --ly-text-3: #8f8f98;
+    --ly-text-disabled: #74747d;
+
+    --ly-inverse: #ececef;
+    --ly-on-inverse: #16161a;
+    --ly-inverse-danger: #b3261e;
+    --ly-inverse-warning: #8f4a05;
+
+    --ly-success: #3fbf7f;
+    --ly-warning: #e7a23b;
+    --ly-danger: #f0605b;
+    --ly-info: #6b9bff;
+
+    --ly-accent-text: var(--ly-accent-on-dark, color-mix(in oklab, var(--ly-accent) 55%, white));
+    --ly-accent-hover: color-mix(in oklab, var(--ly-accent) 88%, black);
+    --ly-accent-pressed: color-mix(in oklab, var(--ly-accent) 78%, black);
+    --ly-accent-soft: color-mix(in oklab, var(--ly-accent) 16%, var(--ly-surface));
+    --ly-accent-soft-2: color-mix(in oklab, var(--ly-accent) 26%, var(--ly-surface));
+    --ly-accent-ring: color-mix(in oklab, var(--ly-accent) 55%, transparent);
+
+    --ly-shadow-md: 0 8px 20px -6px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.03);
+    --ly-shadow-lg: 0 28px 64px -12px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.05);
+    --ly-overlay: rgba(0, 0, 0, 0.6);
+}
+
+:root {
+    /* Lanyard's λ (the same shape as LyMark.razor), for masks in places only CSS reaches. */
+    --ly-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='20 6 66 90'%3E%3Cpath d='M22 8H40L84 94H66Z'/%3E%3Cpath d='M46 56L55 74L44 94H26Z'/%3E%3C/svg%3E");
+
+    /* The company's colour. statusBarColor.js writes the real one inline on <html>, which beats
+       this default; nothing below <html> may redeclare it. */
+    --ly-accent: #3b45b5;
+    --ly-on-accent: #ffffff;
+
+    --ly-font: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    /* Page titles and big numbers. Falls back to the text face, so a title is never in a third typeface. */
+    --ly-font-display: 'Outfit Variable', 'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    --ly-font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
+
+    --ly-text-xs: 0.75rem;     /* 12 */
+    --ly-text-sm: 0.8125rem;   /* 13 */
+    --ly-text-md: 0.875rem;    /* 14 - body */
+    --ly-text-lg: 1rem;        /* 16 */
+    --ly-text-xl: 1.25rem;     /* 20 */
+    --ly-text-2xl: 1.5rem;     /* 24 */
+    --ly-text-3xl: 1.875rem;   /* 30 */
+    --ly-text-4xl: 2.375rem;   /* 38 */
+
+    --ly-r-xs: 4px;
+    --ly-r-sm: 6px;
+    --ly-r-md: 8px;
+    --ly-r-lg: 12px;
+    --ly-r-xl: 16px;
+    --ly-r-full: 999px;
+
+    --ly-ease: cubic-bezier(0.2, 0, 0, 1);
+    --ly-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --ly-fast: 120ms;
+    --ly-base: 180ms;
+    --ly-slow: 280ms;
+
+    --ly-sidebar-w: 256px;
+    --ly-topbar-h: 56px;
+    --ly-tabbar-h: 58px;
+
+    /* Set by App.razor in the iPhone app, which draws under the clock and home indicator. */
+    --ly-safe-top: var(--lanyard-safe-top, 0px);
+    --ly-safe-bottom: var(--lanyard-safe-bottom, 0px);
+    --ly-safe-left: var(--lanyard-safe-left, 0px);
+    --ly-safe-right: var(--lanyard-safe-right, 0px);
+    --ly-content-max: 1200px;
+
+    --ly-focus: 0 0 0 2px var(--ly-surface), 0 0 0 4px var(--ly-accent-ring);
+}
+
+/* 3. Base -------------------------------------------------------------------------------- */
+
+/* Everything here is for pages in the app's own frame. Kiosk, projection and clock-in screens load
+   this file too, and nothing in this section may reach them. (The clock-in screens draw their
+   preview look from the tokens above, in their own .razor.css files.) */
+html:has(.ly-shell) { color-scheme: light; }
+html:has(body[data-theme="dark"] .ly-shell) { color-scheme: dark; }
+
+html:has(.ly-shell) {
+    background: var(--ly-canvas);
+    -webkit-text-size-adjust: 100%;
+}
+
+body:has(.ly-shell) {
+    margin: 0;
+    font-family: var(--ly-font);
+    font-size: var(--ly-text-md);
+    line-height: 1.5;
+    font-feature-settings: 'cv11', 'calt';
+    font-optical-sizing: auto;
+    color: var(--ly-text);
+    background: var(--ly-canvas);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+}
+
+.ly-shell ::selection {
+    background: var(--ly-accent-soft-2);
+    color: var(--ly-text);
+}
+
+/* :where() keeps these off kiosk and clock-in screens without adding specificity. */
+:where(body:has(.ly-shell)) a {
+    color: var(--ly-accent-text);
+    text-underline-offset: 3px;
+    text-decoration-thickness: 1px;
+}
+
+:where(body:has(.ly-shell)) a:hover {
+    color: color-mix(in oklab, var(--ly-accent-text), var(--ly-text) 35%);
+}
+
+:where(body:has(.ly-shell)) :focus-visible {
+    outline: none;
+    box-shadow: var(--ly-focus);
+}
+
+/* A dropdown's own border already shows it has the keyboard; the button inside it doesn't need a
+   second ring. */
+:where(body:has(.ly-shell)) fluent-dropdown button[role="combobox"]:focus-visible {
+    box-shadow: none;
+}
+
+:where(body:has(.ly-shell)) :is(h1, h2, h3, h4) {
+    font-weight: 600;
+    letter-spacing: -0.018em;
+}
+
+/* A page's title is in the display face wherever it is written, including pages still drawn with
+   Fluent text (its title sizes are 28px and up). Headings inside text people wrote - course
+   sections, dashboard text - stay in the text face. */
+:where(body:has(.ly-shell)) h1:where(:not(.ql-editor h1)),
+:where(body:has(.ly-shell)) fluent-text:is([size="700"], [size="800"], [size="900"], [size="1000"]) {
+    font-family: var(--ly-font-display);
+}
+
+/* For a title or a big number that is neither of those: the display face on its own. */
+.ly-display {
+    font-family: var(--ly-font-display);
+}
+
+:where(body:has(.ly-shell)) code {
+    color: var(--ly-text-2);
+}
+
+:where(body:has(.ly-shell)) hr {
+    border: 0;
+    border-top: 1px solid var(--ly-border);
+    opacity: 1;
+}
+
+@media (pointer: fine) {
+    :where(.ly-shell) * {
+        scrollbar-width: thin;
+        scrollbar-color: var(--ly-border-strong) transparent;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :where([class^="ly-"], [class*=" ly-"]),
+    :where([class^="ly-"], [class*=" ly-"])::before,
+    :where([class^="ly-"], [class*=" ly-"])::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+/* 4. Fluent bridge -------------------------------------------------------------------------
+   Pages that haven't moved to Ly components yet still render Fluent ones. Fluent paints itself
+   entirely from design tokens, which it writes inline on <html>; redeclaring them on <body>
+   overrides them for everything on the page, so those pages pick up Lanyard's palette, type and
+   radii without being touched. Delete a line here once nothing renders the component behind it.
+   Scoped to pages in the staff shell: kiosk screens (EmptyLayout) keep Fluent's own look, since
+   nothing there sets the company accent. The clock-in terminal sets it itself and has its own styles. */
+
+body:has(.ly-shell) {
+    --fontFamilyBase: var(--ly-font);
+    --fontFamilyNumeric: var(--ly-font);
+    --fontFamilyMonospace: var(--ly-font-mono);
+
+    --colorNeutralBackground1: var(--ly-surface);
+    --colorNeutralBackground1Hover: color-mix(in oklab, var(--ly-surface), var(--ly-text) 4%);
+    --colorNeutralBackground1Pressed: color-mix(in oklab, var(--ly-surface), var(--ly-text) 7%);
+    --colorNeutralBackground1Selected: color-mix(in oklab, var(--ly-surface), var(--ly-text) 6%);
+    --colorNeutralBackground2: var(--ly-surface-2);
+    --colorNeutralBackground3: var(--ly-surface-sunken);
+    --colorNeutralBackground4: var(--ly-surface-sunken);
+    --colorNeutralBackground4Hover: color-mix(in oklab, var(--ly-surface-sunken), var(--ly-text) 4%);
+    --colorNeutralBackground5: var(--ly-canvas);
+    --colorNeutralBackground6: var(--ly-border-subtle);
+
+    --colorSubtleBackground: transparent;
+    --colorSubtleBackgroundHover: var(--ly-hover);
+    --colorSubtleBackgroundPressed: var(--ly-pressed);
+    --colorSubtleBackgroundSelected: var(--ly-selected);
+    --colorTransparentBackgroundHover: var(--ly-hover);
+    --colorTransparentBackgroundPressed: var(--ly-pressed);
+    --colorTransparentBackgroundSelected: var(--ly-selected);
+
+    --colorNeutralForeground1: var(--ly-text);
+    --colorNeutralForeground1Hover: var(--ly-text);
+    --colorNeutralForeground1Pressed: var(--ly-text);
+    --colorNeutralForeground2: var(--ly-text-2);
+    --colorNeutralForeground2Hover: var(--ly-text);
+    --colorNeutralForeground3: var(--ly-text-3);
+    --colorNeutralForeground4: var(--ly-text-3);
+    --colorNeutralForegroundDisabled: var(--ly-text-disabled);
+    --colorNeutralForegroundOnBrand: var(--ly-on-accent);
+
+    --colorNeutralStroke1: var(--ly-border-strong);
+    --colorNeutralStroke1Hover: color-mix(in oklab, var(--ly-border-strong), var(--ly-text) 18%);
+    --colorNeutralStroke1Pressed: color-mix(in oklab, var(--ly-border-strong), var(--ly-text) 26%);
+    --colorNeutralStroke2: var(--ly-border);
+    --colorNeutralStroke3: var(--ly-border-subtle);
+    --colorNeutralStrokeAccessible: var(--ly-text-3);
+
+    --colorBrandBackground: var(--ly-accent);
+    --colorBrandBackgroundHover: var(--ly-accent-hover);
+    --colorBrandBackgroundPressed: var(--ly-accent-pressed);
+    --colorBrandBackground2: var(--ly-accent-soft);
+    --colorBrandBackground2Hover: var(--ly-accent-soft-2);
+    --colorBrandForeground1: var(--ly-accent-text);
+    --colorBrandForeground2: var(--ly-accent-text);
+    --colorBrandForegroundLink: var(--ly-accent-text);
+    --colorBrandForegroundLinkHover: color-mix(in oklab, var(--ly-accent-text), var(--ly-text) 35%);
+    --colorBrandStroke1: var(--ly-accent-text);
+    --colorBrandStroke2: var(--ly-accent-soft-2);
+    --colorCompoundBrandBackground: var(--ly-accent);
+    --colorCompoundBrandBackgroundHover: var(--ly-accent-hover);
+    --colorCompoundBrandBackgroundPressed: var(--ly-accent-pressed);
+    --colorCompoundBrandForeground1: var(--ly-accent-text);
+    --colorCompoundBrandStroke: var(--ly-accent);
+    --colorStrokeFocus2: var(--ly-accent);
+
+    --borderRadiusSmall: var(--ly-r-xs);
+    --borderRadiusMedium: var(--ly-r-sm);
+    --borderRadiusLarge: var(--ly-r-md);
+    --borderRadiusXLarge: var(--ly-r-lg);
+
+    --shadow2: none;
+    --shadow4: none;
+    --shadow8: var(--ly-shadow-md);
+    --shadow16: var(--ly-shadow-md);
+    --shadow28: var(--ly-shadow-lg);
+    --shadow64: var(--ly-shadow-lg);
+
+    --colorBackgroundOverlay: var(--ly-overlay);
+}
+
+/* A badge's label is clipped if it wraps. */
+body:has(.ly-shell) fluent-badge {
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+/* Status badges are a soft tint with coloured text, like LyBadge, not a solid block of colour.
+   Brand badges (counts) stay filled. */
+body:has(.ly-shell) fluent-badge:is([color="success"], [color="warning"], [color="danger"], [color="severe"], [color="informative"], [color="important"], [color="subtle"]) {
+    --_c: var(--ly-text-2);
+    border: 0;
+    background: color-mix(in oklab, var(--_c) 13%, var(--ly-surface));
+    color: color-mix(in oklab, var(--_c) 78%, var(--ly-text));
+    font-weight: 550;
+}
+
+body:has(.ly-shell) fluent-badge[color="success"] { --_c: var(--ly-success); }
+body:has(.ly-shell) fluent-badge[color="warning"] { --_c: var(--ly-warning); }
+body:has(.ly-shell) fluent-badge:is([color="danger"], [color="severe"], [color="important"]) { --_c: var(--ly-danger); }
+body:has(.ly-shell) fluent-badge[color="informative"] { --_c: var(--ly-info); }
+
+/* Message bars take the LyAlert look: a tint of the status colour, not a grey box. */
+body:has(.ly-shell) fluent-message-bar {
+    --_c: var(--ly-info);
+    padding: 0 14px;
+    border: 1px solid color-mix(in oklab, var(--_c) 24%, var(--ly-surface));
+    border-radius: var(--ly-r-md);
+    background: color-mix(in oklab, var(--_c) 6%, var(--ly-surface));
+    color: var(--ly-text);
+    font-size: var(--ly-text-sm);
+}
+
+body:has(.ly-shell) fluent-message-bar[intent="success"] { --_c: var(--ly-success); }
+body:has(.ly-shell) fluent-message-bar[intent="warning"] { --_c: var(--ly-warning); }
+body:has(.ly-shell) fluent-message-bar[intent="error"] { --_c: var(--ly-danger); }
+body:has(.ly-shell) fluent-message-bar > svg[slot="icon"] { fill: var(--_c) !important; }
+body:has(.ly-shell) fluent-message-bar a { font-weight: 550; }
+
+/* Switches are the LySwitch size, with a plain grey track when off. */
+body:has(.ly-shell) fluent-switch {
+    width: 32px;
+    height: 18px;
+    padding: 0 2px;
+    border: 0;
+    background: var(--ly-border-strong);
+}
+
+body:has(.ly-shell) fluent-switch:is([checked], :state(checked)) { background: var(--ly-accent); }
+body:has(.ly-shell) fluent-switch::part(checked-indicator) {
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    background: #fff;
+}
+
+body:has(.ly-shell) fluent-switch:is([checked], :state(checked))::part(checked-indicator) { translate: 14px; }
+body:has(.ly-shell) fluent-switch:is([disabled], :state(disabled)) { opacity: 0.5; }
+
+/* Tabs match LyTabs: grey labels, the current one in full text colour over a dark underline, one
+   row that scrolls sideways on a phone instead of wrapping. */
+body:has(.ly-shell) fluent-tablist {
+    gap: 8px;
+    border-bottom: 1px solid var(--ly-border);
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+body:has(.ly-shell) fluent-tab {
+    flex: 0 0 auto;
+    color: var(--ly-text-3);
+    font-size: var(--ly-text-md);
+    font-weight: 520;
+    white-space: nowrap;
+    --colorCompoundBrandStroke: var(--ly-text);
+    --colorCompoundBrandStrokeHover: var(--ly-text);
+    --colorCompoundBrandStrokePressed: var(--ly-text);
+}
+
+body:has(.ly-shell) fluent-tab:is(:hover, [aria-selected="true"]) { color: var(--ly-text); }
+body:has(.ly-shell) fluent-tab svg { width: 16px !important; }
+
+/* Some pages use the disabled colour for hints, which are there to be read. Controls keep it. */
+body:has(.ly-shell) fluent-text {
+    --colorNeutralForegroundDisabled: var(--ly-text-3);
+}
+
+/* Fluent cards: hairline border, no drop shadow, Lanyard radius. */
+body:has(.ly-shell) .fluent-card,
+body:has(.ly-shell) fluent-card {
+    border-radius: var(--ly-r-lg);
+    box-shadow: none;
+    border: 1px solid var(--ly-border);
+}
+
+/* Dialogs keep Fluent's behaviour but get Lanyard's look: a plain title (no icon), even spacing,
+   actions on the right. On a phone they rise from the bottom as a sheet. */
+body:has(.ly-shell) fluent-dialog::part(dialog),
+body:has(.ly-shell) fluent-dialog [part="dialog"] {
+    border-radius: var(--ly-r-xl);
+    box-shadow: var(--ly-shadow-lg);
+    border: 1px solid var(--ly-border);
+    background: var(--ly-surface);
+}
+
+body:has(.ly-shell) fluent-dialog-body::part(title) {
+    padding-bottom: 12px;
+}
+
+body:has(.ly-shell) fluent-dialog [slot="title"] > .fluent-stack-horizontal > svg:first-child {
+    display: none;
+}
+
+/* The slot itself as well as a heading in it: a dialog given only a title has plain text there. */
+body:has(.ly-shell) fluent-dialog-body > [slot="title"],
+body:has(.ly-shell) fluent-dialog [slot="title"] :is(h1, h2, h3, h4, fluent-text) {
+    margin: 0;
+    font-family: var(--ly-font-display);
+    font-size: 1.25rem; /* 20 */
+    font-weight: 600;
+    letter-spacing: -0.012em;
+    line-height: 1.3;
+    color: var(--ly-text);
+}
+
+body:has(.ly-shell) fluent-dialog-body::part(content) {
+    color: var(--ly-text-2);
+}
+
+/* A name with no spaces in it wraps where the dialog ends. */
+body:has(.ly-shell) fluent-dialog-body {
+    overflow-wrap: anywhere;
+}
+
+/* One footer for every dialog: the buttons sit in a row at the right, at their own width, with the
+   main action first. Fluent's default stacks them full width when a dialog puts its buttons
+   straight into the action slot. A stack the dialog laid out itself (Delete on the left, say)
+   keeps its own arrangement. */
+body:has(.ly-shell) fluent-dialog-body::part(actions) {
+    flex-direction: row;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 16px;
+}
+
+body:has(.ly-shell) fluent-dialog-body > [slot="action"] {
+    display: flex;
+    flex: 1 1 auto;
+    /* Fluent's own rule turns this into a column in a narrow dialog, and is more specific. */
+    flex-flow: row wrap !important;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+body:has(.ly-shell) fluent-dialog-body > [slot="action"] > fluent-button {
+    flex: 0 0 auto;
+    width: auto;
+}
+
+body:has(.ly-shell) fluent-dialog-body > [slot="action"] > .fluent-stack-horizontal {
+    flex: 1 1 auto;
+}
+
+/* A dialog whose buttons are part of its form has nothing in the action slot: no empty band. */
+body:has(.ly-shell) fluent-dialog-body:not(:has(> [slot="action"] *))::part(actions) {
+    display: none;
+}
+
+/* ...and its Save / Cancel row lines up with every other dialog's footer. */
+body:has(.ly-shell) fluent-dialog form .fluent-stack-horizontal:has(> fluent-button[type="submit"]) {
+    /* FluentStack writes its alignment and gap as an inline style. */
+    justify-content: flex-end !important;
+    gap: 8px !important;
+    margin-top: 16px;
+}
+
+/* A long dialog never runs off the screen: the body scrolls between a fixed title and footer.
+   The cap is on the body, not on the dialog part: a display set on the part would also lay out a
+   closed dialog that stays in the page (the file picker), which only the browser's own
+   dialog:not([open]) rule hides. */
+body:has(.ly-shell) fluent-dialog::part(dialog) {
+    max-height: calc(100dvh - 48px);
+    overflow: hidden;
+}
+
+body:has(.ly-shell) fluent-dialog-body {
+    box-sizing: border-box;
+    min-height: 0;
+    max-height: calc(100dvh - 48px);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+body:has(.ly-shell) fluent-dialog-body::part(content) {
+    min-height: 0;
+    overflow-y: auto;
+}
+
+/* Fields in a dialog: Fluent's default margin (12px above and below, the overridable my-3-o class)
+   becomes one gap underneath, so the label sits close under the field before it. Margins a dialog
+   set on purpose (Margin classes are !important) still win. */
+body:has(.ly-shell) fluent-dialog fluent-field.my-3-o {
+    margin-top: 0;
+    margin-bottom: 14px;
+}
+
+/* The choices in one group sit together; the space goes after the group. */
+body:has(.ly-shell) fluent-dialog fluent-radio-group fluent-field.my-3-o { margin-bottom: 0; }
+body:has(.ly-shell) fluent-dialog fluent-radio-group { gap: 4px 16px; margin: 0; }
+
+/* A menu is as wide as its longest item. Fluent puts the text of an item with no icon in a 20px
+   column, so it never counted towards the width and was cut off. */
+body:has(.ly-shell) fluent-menu-item[data-indent="0"] { grid-template-columns: auto; }
+
+@media (max-width: 767.98px) {
+    body:has(.ly-shell) fluent-dialog::part(dialog) {
+        width: 100vw !important;
+        max-width: 100vw !important;
+        max-height: 92dvh;
+        margin: auto 0 0;
+        border-width: 1px 0 0;
+        border-radius: 18px 18px 0 0;
+        padding-bottom: env(safe-area-inset-bottom);
+        animation: ly-sheet-up 260ms var(--ly-ease-out) backwards;
+    }
+
+    body:has(.ly-shell) fluent-dialog-body {
+        max-height: calc(92dvh - env(safe-area-inset-bottom));
+    }
+
+    /* On a phone the footer buttons share the width and are tall enough to tap, however deep the
+       dialog has them. A label never breaks onto a second line: when the buttons don't fit on one
+       row, the last one goes underneath. */
+    body:has(.ly-shell) fluent-dialog-body > [slot="action"] :is(fluent-button, a),
+    body:has(.ly-shell) fluent-dialog form .fluent-stack-horizontal:has(> fluent-button[type="submit"]) > fluent-button {
+        flex: 1 1 0;
+        min-width: max-content;
+        min-height: 44px;
+    }
+
+    body:has(.ly-shell) fluent-dialog-body > [slot="action"] :is(div, .fluent-stack-horizontal):has(> fluent-button) {
+        display: flex;
+        flex: 1 1 100%;
+        flex-wrap: wrap !important;
+        gap: 8px !important;
+        width: 100%;
+    }
+
+    body:has(.ly-shell) fluent-dialog-body > [slot="action"] a { justify-content: center; }
+
+    /* Everything else you can press in a dialog. Buttons that are part of a field or a message bar
+       keep the size of the thing they are in. */
+    body:has(.ly-shell) fluent-dialog-body > :not([slot]) fluent-button:not(:is(fluent-text-input, fluent-message-bar, fluent-calendar) *) {
+        min-height: 44px;
+    }
+
+    body:has(.ly-shell) fluent-dialog-body > :not([slot]) fluent-button[icon-only]:not(:is(fluent-text-input, fluent-message-bar, fluent-calendar) *) {
+        min-width: 44px;
+    }
+
+    /* A tick box, switch or radio: the whole row takes the tap, label included. */
+    body:has(.ly-shell) fluent-dialog fluent-field.my-3-o:has(> :is(fluent-checkbox, fluent-switch, fluent-radio)) {
+        align-items: center;
+        min-height: 44px;
+        margin-block: 0;
+    }
+
+    body:has(.ly-shell) fluent-dialog fluent-field:has(> :is(fluent-checkbox, fluent-switch, fluent-radio)) > label {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+    }
+}
+
+/* A slider's step marks run together into a dashed line when the steps are small. */
+body:has(.ly-shell) fluent-slider::part(track-container)::after { background-image: none; }
+
+/* The main button of a dialog that removes or deletes something. */
+body:has(.ly-shell) fluent-button.danger-button {
+    border-color: transparent;
+    background-color: var(--ly-danger);
+    color: #fff;
+}
+
+body:has(.ly-shell) fluent-button.danger-button:hover {
+    background-color: color-mix(in oklab, var(--ly-danger) 88%, black);
+}
+
+body:has(.ly-shell) fluent-button.danger-button:active {
+    background-color: color-mix(in oklab, var(--ly-danger) 78%, black);
+}
+
+/* Messages are .ly-message. Fluent's own toast is what's left if lyMessages.js can't be loaded. Its
+   card has no edge in the dark, and its close button is small. */
+body:has(.ly-shell) fluent-toast-b::part(dialog) {
+    border-color: var(--ly-border-strong);
+}
+
+@media (pointer: coarse) {
+    body:has(.ly-shell) fluent-toast-b > fluent-button[slot="action"] {
+        min-width: 44px;
+        min-height: 44px;
+        margin: -10px -10px -10px 0;
+    }
+}
+
+/* Nearly instant and not "none": the toast is taken off the page when its leaving animation ends. */
+@media (prefers-reduced-motion: reduce) {
+    fluent-toast-b::part(dialog) {
+        animation-duration: 0.01ms !important;
+        animation-delay: 0s !important;
+        transition: none !important;
+    }
+}
+
+@keyframes ly-sheet-up {
+    from { transform: translateY(24px); opacity: 0.4; }
+    to { transform: none; opacity: 1; }
+}
+
+/* Form fields everywhere in the preview: Lanyard's height, border and focus ring instead of
+   Fluent's underline. */
+body:has(.ly-shell) fluent-field label[slot="label"] {
+    color: var(--ly-text-2);
+    font-size: var(--ly-text-sm);
+    font-weight: 550;
+}
+
+body:has(.ly-shell) :is(fluent-text-input, fluent-textarea, fluent-number-input)::part(root) {
+    min-height: 36px;
+    border: 1px solid var(--ly-border-strong);
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface);
+    box-shadow: none;
+}
+
+body:has(.ly-shell) :is(fluent-text-input, fluent-textarea, fluent-number-input)::part(root)::after {
+    display: none;
+}
+
+body:has(.ly-shell) :is(fluent-text-input, fluent-textarea, fluent-number-input):hover::part(root) {
+    border-color: color-mix(in oklab, var(--ly-border-strong), var(--ly-text) 18%);
+}
+
+body:has(.ly-shell) :is(fluent-text-input, fluent-textarea, fluent-number-input):focus-within::part(root) {
+    border-color: var(--ly-accent);
+    box-shadow: 0 0 0 3px var(--ly-accent-ring);
+}
+
+/* Disabled and invalid keep their own look: the rules above would otherwise override Fluent's. */
+body:has(.ly-shell) :is(fluent-text-input, fluent-textarea, fluent-number-input)[disabled]::part(root) {
+    border-color: var(--ly-border);
+    background: var(--ly-surface-sunken);
+    color: var(--ly-text-3);
+    box-shadow: none;
+    cursor: not-allowed;
+}
+
+body:has(.ly-shell) :is(fluent-text-input, fluent-textarea, fluent-number-input):is([aria-invalid="true"], .invalid)::part(root) {
+    border-color: var(--ly-danger);
+}
+
+/* Kept separate: a browser that doesn't know :state() drops the whole rule it's in. */
+body:has(.ly-shell) :is(fluent-text-input, fluent-textarea, fluent-number-input):state(user-invalid)::part(root) {
+    border-color: var(--ly-danger);
+}
+
+body:has(.ly-shell) :is(fluent-text-input, fluent-number-input)::part(control) {
+    font-size: var(--ly-text-md);
+}
+
+/* The dropdown's box is inside Fluent's shadow DOM, so it's styled through its tokens: the same
+   hairline all round as a text box, rather than a darker underline. */
+body:has(.ly-shell) :is(fluent-dropdown, fluent-combobox, fluent-text-input, fluent-textarea) {
+    --colorNeutralStrokeAccessible: var(--ly-border-strong);
+    --colorNeutralStrokeAccessibleHover: color-mix(in oklab, var(--ly-border-strong), var(--ly-text) 18%);
+    --colorNeutralStrokeAccessiblePressed: var(--ly-accent);
+}
+
+/* The dropdown's frame adds 14px around this button, so 22px makes the whole control 36px tall:
+   the same as a text field, and level with the buttons beside it. */
+body:has(.ly-shell) fluent-dropdown > button[slot="control"] {
+    min-height: 22px;
+}
+
+@media (max-width: 767.98px) {
+    /* 16px stops iPhones zooming in on focus, and fingers need the height. */
+    body:has(.ly-shell) :is(fluent-text-input, fluent-textarea, fluent-number-input)::part(root) { min-height: 44px; }
+    body:has(.ly-shell) :is(fluent-text-input, fluent-number-input)::part(control) { font-size: 16px; }
+    body:has(.ly-shell) fluent-dropdown > button[slot="control"] { min-height: 30px; font-size: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body:has(.ly-shell) fluent-dialog::part(dialog) { animation: none; }
+}
+
+/* FluentDataGrid: quiet header, hairline rows. */
+body:has(.ly-shell) .fluent-data-grid th,
+body:has(.ly-shell) .fluent-data-grid .column-header {
+    color: var(--ly-text-3);
+    font-size: var(--ly-text-xs);
+    font-weight: 550;
+    letter-spacing: 0.01em;
+}
+
+body:has(.ly-shell) .fluent-data-grid td {
+    border-bottom: 1px solid var(--ly-border-subtle);
+}
+
+/* 5. Components ---------------------------------------------------------------------------- */
+
+/* Icon ------------------------------------------------------------------------------------ */
+
+.ly-icon {
+    flex: none;
+    display: inline-block;
+    vertical-align: middle;
+    stroke: currentColor;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* Button ---------------------------------------------------------------------------------- */
+
+.ly-btn {
+    --_h: 34px;
+    --_px: 14px;
+    --_fs: var(--ly-text-md);
+    --_bg: var(--ly-surface);
+    --_fg: var(--ly-text);
+    --_bd: var(--ly-border-strong);
+    --_bg-hover: color-mix(in oklab, var(--ly-surface), var(--ly-text) 4%);
+    --_bg-press: color-mix(in oklab, var(--ly-surface), var(--ly-text) 8%);
+
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: var(--_h);
+    padding: 0 var(--_px);
+    border: 1px solid var(--_bd);
+    border-radius: var(--ly-r-md);
+    background: var(--_bg);
+    color: var(--_fg);
+    font: inherit;
+    font-size: var(--_fs);
+    font-weight: 520;
+    line-height: 1;
+    letter-spacing: -0.005em;
+    white-space: nowrap;
+    text-decoration: none;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color var(--ly-fast) var(--ly-ease), border-color var(--ly-fast) var(--ly-ease),
+                color var(--ly-fast) var(--ly-ease), box-shadow var(--ly-fast) var(--ly-ease), transform var(--ly-fast) var(--ly-ease);
+}
+
+.ly-btn:hover {
+    background: var(--_bg-hover);
+    color: var(--_fg);
+}
+
+.ly-btn:active {
+    background: var(--_bg-press);
+    transform: translateY(0.5px);
+}
+
+.ly-btn:focus-visible {
+    box-shadow: var(--ly-focus);
+}
+
+.ly-btn[disabled],
+.ly-btn[aria-disabled="true"] {
+    opacity: 0.5;
+    cursor: not-allowed;
+    pointer-events: none;
+}
+
+.ly-btn--primary {
+    --_bg: var(--ly-accent);
+    --_fg: var(--ly-on-accent);
+    --_bd: transparent;
+    --_bg-hover: var(--ly-accent-hover);
+    --_bg-press: var(--ly-accent-pressed);
+}
+
+.ly-btn--ghost {
+    --_bg: transparent;
+    --_bd: transparent;
+    --_fg: var(--ly-text-2);
+    --_bg-hover: var(--ly-hover);
+    --_bg-press: var(--ly-pressed);
+    box-shadow: none;
+}
+
+.ly-btn--ghost:hover {
+    color: var(--ly-text);
+}
+
+.ly-btn--danger {
+    --_bg: var(--ly-danger);
+    --_fg: #fff;
+    --_bd: transparent;
+    --_bg-hover: color-mix(in oklab, var(--ly-danger) 88%, black);
+    --_bg-press: color-mix(in oklab, var(--ly-danger) 78%, black);
+}
+
+.ly-btn--sm { --_h: 28px; --_px: 10px; --_fs: var(--ly-text-sm); gap: 6px; border-radius: var(--ly-r-sm); }
+.ly-btn--lg { --_h: 42px; --_px: 18px; --_fs: var(--ly-text-lg); border-radius: var(--ly-r-md); }
+.ly-btn--block { width: 100%; }
+
+.ly-btn--icon { --_px: 0; width: var(--_h); }
+
+.ly-btn .ly-btn-label {
+    /* Taller than the button's own line so the overflow clip leaves descenders alone. */
+    line-height: 1.5;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Clear rather than hidden, so the button keeps its name for screen readers. */
+.ly-btn--loading .ly-btn-label,
+.ly-btn--loading > .ly-icon {
+    opacity: 0;
+}
+
+.ly-btn--loading .ly-spinner {
+    position: absolute;
+}
+
+/* Spinner --------------------------------------------------------------------------------- */
+
+.ly-spinner {
+    width: var(--_s, 16px);
+    height: var(--_s, 16px);
+    border-radius: 50%;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    opacity: 0.7;
+    animation: ly-spin 0.7s linear infinite;
+}
+
+@keyframes ly-spin {
+    to { transform: rotate(360deg); }
+}
+
+/* Card ------------------------------------------------------------------------------------ */
+
+.ly-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    background: var(--ly-surface);
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+}
+
+.ly-card--flush { overflow: hidden; }
+
+.ly-card--interactive {
+    color: inherit;
+    text-decoration: none;
+    transition: border-color var(--ly-base) var(--ly-ease), box-shadow var(--ly-base) var(--ly-ease), transform var(--ly-base) var(--ly-ease);
+}
+
+.ly-card--interactive:hover {
+    color: inherit;
+    border-color: var(--ly-border-strong);
+}
+
+.ly-card-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 18px 20px 0;
+}
+
+.ly-card-heading {
+    min-width: 0;
+}
+
+.ly-card-title {
+    margin: 0;
+    line-height: 1.45;
+    font-size: var(--ly-text-md);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--ly-text);
+}
+
+.ly-card-description {
+    margin: 2px 0 0;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-3);
+}
+
+.ly-card-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: -4px -8px -4px 0;
+}
+
+.ly-card-body {
+    padding: 16px 20px 20px;
+    flex: 1;
+    min-width: 0;
+}
+
+.ly-card-footer {
+    padding: 12px 20px;
+    border-top: 1px solid var(--ly-border-subtle);
+    background: var(--ly-surface-2);
+    border-radius: 0 0 var(--ly-r-lg) var(--ly-r-lg);
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-2);
+}
+
+/* Badge ----------------------------------------------------------------------------------- */
+
+.ly-badge {
+    --_c: var(--ly-text-2);
+    display: inline-flex;
+    /* A badge can sit inside a page title, which is in the display face with tight tracking. */
+    font-family: var(--ly-font);
+    letter-spacing: normal;
+    align-items: center;
+    gap: 6px;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: var(--ly-r-full);
+    font-size: var(--ly-text-xs);
+    font-weight: 540;
+    line-height: 1;
+    white-space: nowrap;
+    /* Pulled a fifth of the way towards the body text so small 12px labels clear 4.5:1 on their own
+       tint in both themes (the raw green and amber only reached 4.35 and 4.11 in light). */
+    color: color-mix(in oklab, var(--_c) 80%, var(--ly-text));
+    background: color-mix(in oklab, var(--_c) 10%, var(--ly-surface));
+    border: 1px solid color-mix(in oklab, var(--_c) 18%, var(--ly-surface));
+}
+
+.ly-badge--neutral { --_c: var(--ly-text-2); }
+.ly-badge--accent { --_c: var(--ly-accent-text); }
+.ly-badge--success { --_c: var(--ly-success); }
+.ly-badge--warning { --_c: var(--ly-warning); }
+.ly-badge--danger { --_c: var(--ly-danger); }
+.ly-badge--info { --_c: var(--ly-info); }
+
+.ly-badge-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--_c);
+}
+
+/* Count pill used in navigation and tabs. */
+.ly-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: var(--ly-r-full);
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
+    font-size: var(--ly-text-xs);
+    font-weight: 620;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+
+/* Avatar ---------------------------------------------------------------------------------- */
+
+.ly-avatar {
+    --_s: 32px;
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: var(--_s);
+    height: var(--_s);
+    border-radius: 50%;
+    overflow: hidden;
+    font-size: calc(var(--_s) * 0.38);
+    font-weight: 600;
+    letter-spacing: 0;
+    color: hsl(var(--_hue, 150) 45% 28%);
+    background: hsl(var(--_hue, 150) 55% 90%);
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04);
+}
+
+body[data-theme="dark"] .ly-avatar {
+    color: hsl(var(--_hue, 150) 60% 82%);
+    background: hsl(var(--_hue, 150) 25% 22%);
+}
+
+.ly-avatar--square { border-radius: var(--ly-r-md); }
+
+.ly-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* Kbd ------------------------------------------------------------------------------------- */
+
+.ly-kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: var(--ly-r-xs);
+    border: 1px solid var(--ly-border);
+    border-bottom-width: 2px;
+    background: var(--ly-surface);
+    color: var(--ly-text-3);
+    font-family: var(--ly-font);
+    font-size: var(--ly-text-xs);
+    font-weight: 550;
+    line-height: 1;
+}
+
+/* Alert ----------------------------------------------------------------------------------- */
+
+.ly-alert {
+    --_c: var(--ly-info);
+    display: flex;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: var(--ly-r-md);
+    border: 1px solid color-mix(in oklab, var(--_c) 24%, var(--ly-surface));
+    background: color-mix(in oklab, var(--_c) 6%, var(--ly-surface));
+    color: var(--ly-text);
+    font-size: var(--ly-text-sm);
+}
+
+.ly-alert > .ly-icon { color: var(--_c); margin-top: 1px; }
+.ly-alert--success { --_c: var(--ly-success); }
+.ly-alert--warning { --_c: var(--ly-warning); }
+.ly-alert--danger { --_c: var(--ly-danger); }
+.ly-alert--neutral { --_c: var(--ly-text-3); }
+
+.ly-alert-title {
+    font-weight: 600;
+    margin-bottom: 2px;
+}
+
+.ly-alert-body { min-width: 0; flex: 1; color: var(--ly-text-2); }
+.ly-alert-body a { font-weight: 550; }
+
+/* Form fields ----------------------------------------------------------------------------- */
+
+.ly-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.ly-label {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: var(--ly-text-sm);
+    font-weight: 550;
+    color: var(--ly-text);
+}
+
+.ly-label-aside {
+    font-weight: 450;
+    color: var(--ly-text-3);
+}
+
+.ly-hint {
+    font-size: var(--ly-text-xs);
+    color: var(--ly-text-3);
+}
+
+.ly-field--invalid .ly-hint { color: var(--ly-danger); }
+
+.ly-control {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.ly-control > .ly-icon {
+    position: absolute;
+    left: 11px;
+    color: var(--ly-text-3);
+    pointer-events: none;
+}
+
+.ly-input,
+.ly-select {
+    width: 100%;
+    height: 38px;
+    padding: 0 12px;
+    border: 1px solid var(--ly-border-strong);
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font: inherit;
+    font-size: var(--ly-text-md);
+    transition: border-color var(--ly-fast) var(--ly-ease), box-shadow var(--ly-fast) var(--ly-ease);
+    appearance: none;
+}
+
+.ly-control > .ly-icon + .ly-input,
+.ly-control > .ly-icon + .ly-select {
+    padding-left: 36px;
+}
+
+.ly-input::placeholder { color: var(--ly-text-3); }
+
+.ly-input:hover,
+.ly-select:hover { border-color: color-mix(in oklab, var(--ly-border-strong), var(--ly-text) 15%); }
+
+.ly-input:focus,
+.ly-select:focus {
+    outline: none;
+    border-color: var(--ly-accent);
+    box-shadow: 0 0 0 3px var(--ly-accent-ring);
+}
+
+.ly-field--invalid :is(.ly-input, .ly-select) { border-color: var(--ly-danger); }
+
+.ly-select {
+    padding-right: 36px;
+    cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23696971' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+}
+
+.ly-select:invalid { color: var(--ly-text-3); }
+.ly-select option { color: var(--ly-text); }
+
+/* Checkbox and switch are native inputs, restyled, so they post with forms unchanged. */
+.ly-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-2);
+    cursor: pointer;
+    user-select: none;
+}
+
+.ly-check input[type="checkbox"] {
+    appearance: none;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    border: 1px solid var(--ly-border-strong);
+    border-radius: var(--ly-r-xs);
+    background: var(--ly-surface) no-repeat center / 12px;
+    cursor: pointer;
+    transition: background-color var(--ly-fast) var(--ly-ease), border-color var(--ly-fast) var(--ly-ease);
+}
+
+.ly-check input[type="checkbox"]:checked {
+    border-color: var(--ly-accent);
+    background-color: var(--ly-accent);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
+
+.ly-check input[type="checkbox"]:focus-visible { box-shadow: var(--ly-focus); }
+
+.ly-switch input[type="checkbox"] {
+    width: 32px;
+    height: 18px;
+    border-radius: var(--ly-r-full);
+    background: var(--ly-border-strong);
+    border: 0;
+    position: relative;
+}
+
+.ly-switch input[type="checkbox"]::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    transition: transform var(--ly-base) var(--ly-ease-out);
+}
+
+.ly-switch input[type="checkbox"]:checked {
+    background-color: var(--ly-accent);
+    background-image: none;
+}
+
+.ly-switch input[type="checkbox"]:checked::after { transform: translateX(14px); }
+
+/* Segmented control / tabs ---------------------------------------------------------------- */
+
+.ly-segmented {
+    display: inline-flex;
+    /* Not stretched across a column, but still centred on a row beside a dropdown. */
+    width: fit-content;
+    max-width: 100%;
+    padding: 3px;
+    gap: 2px;
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface-sunken);
+    border: 1px solid var(--ly-border-subtle);
+}
+
+.ly-segmented button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--ly-r-sm);
+    background: transparent;
+    color: var(--ly-text-2);
+    font: inherit;
+    font-size: var(--ly-text-sm);
+    font-weight: 520;
+    cursor: pointer;
+    transition: background-color var(--ly-fast) var(--ly-ease), color var(--ly-fast) var(--ly-ease);
+}
+
+.ly-segmented button:hover { color: var(--ly-text); }
+
+.ly-segmented button[aria-pressed="true"],
+.ly-segmented button[aria-selected="true"] {
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    box-shadow: 0 0 0 1px var(--ly-border);
+}
+
+/* A page's own sections: equal shares of the width, tall enough for a thumb on a phone. */
+.ly-segmented--fill {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    width: 100%;
+    max-width: 480px;
+}
+
+.ly-segmented--fill button {
+    justify-content: center;
+    height: 34px;
+    padding: 0 4px;
+    font-size: var(--ly-text-md);
+    white-space: nowrap;
+}
+
+@media (max-width: 767.98px), (pointer: coarse) {
+    .ly-segmented.ly-segmented--fill button { height: 44px; padding: 0 4px; }
+}
+
+@media (max-width: 767.98px) {
+    .ly-segmented--fill { max-width: none; }
+}
+
+/* A view switch (list or calendar): one bordered box, icons only on a phone. */
+.ly-segmented--outlined {
+    padding: 0;
+    gap: 0;
+    border-color: var(--ly-border-strong);
+    background: var(--ly-surface);
+    overflow: hidden;
+}
+
+.ly-segmented.ly-segmented--outlined button {
+    justify-content: center;
+    height: 32px;
+    border-radius: 0;
+    color: var(--ly-text-3);
+}
+
+.ly-segmented--outlined button + button { border-left: 1px solid var(--ly-border-strong); }
+
+.ly-segmented.ly-segmented--outlined button[aria-pressed="true"] {
+    background: var(--ly-surface-sunken);
+    color: var(--ly-text);
+    box-shadow: none;
+}
+
+.ly-segmented--outlined button:focus-visible {
+    outline: 2px solid var(--ly-accent-text);
+    outline-offset: -2px;
+}
+
+@media (max-width: 767.98px), (pointer: coarse) {
+    .ly-segmented.ly-segmented--outlined button { height: 42px; min-width: 44px; }
+}
+
+@media (max-width: 767.98px) {
+    .ly-segmented.ly-segmented--outlined button { padding: 0; }
+
+    .ly-segmented-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}
+
+.ly-tabs {
+    display: flex;
+    gap: 20px;
+    border-bottom: 1px solid var(--ly-border);
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.ly-tabs button {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 10px 0 12px;
+    border: 0;
+    background: none;
+    color: var(--ly-text-3);
+    font: inherit;
+    font-size: var(--ly-text-md);
+    font-weight: 520;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.ly-tabs button:hover { color: var(--ly-text); }
+
+.ly-tabs button[aria-selected="true"] { color: var(--ly-text); }
+
+.ly-tabs button[aria-selected="true"]::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 2px;
+    border-radius: 2px 2px 0 0;
+    background: var(--ly-text);
+}
+
+/* Page header ------------------------------------------------------------------------------ */
+
+/* The actions sit on the title's row, whether or not there is a line under the title. */
+.ly-page-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px 24px;
+    margin-bottom: 28px;
+}
+
+.ly-page-header-text { min-width: 0; }
+
+.ly-page-context {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+    font-size: var(--ly-text-sm);
+    font-weight: 500;
+    color: var(--ly-text-3);
+}
+
+.ly-page-title {
+    margin: 0;
+    font-family: var(--ly-font-display);
+    font-size: var(--ly-text-3xl);
+    line-height: 1.15;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+    color: var(--ly-text);
+}
+
+/* Something beside the title, such as a badge: it follows the last word, but isn't in the heading. */
+.ly-page-title-row { font-size: var(--ly-text-3xl); line-height: 1.15; text-wrap: balance; }
+.ly-page-title-row > .ly-page-title { display: inline; }
+.ly-page-title-aside { display: inline-flex; margin-left: 6px; vertical-align: middle; }
+
+.ly-page-description {
+    margin: 8px 0 0;
+    max-width: 62ch;
+    font-size: var(--ly-text-md);
+    color: var(--ly-text-2);
+}
+
+.ly-page-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+@media (max-width: 767.98px) {
+    .ly-page-title,
+    .ly-page-title-row { font-size: var(--ly-text-2xl); }
+    .ly-page-header { margin-bottom: 20px; }
+
+    /* When the buttons wrap, the main one comes first rather than alone on a second row. */
+    .ly-page-actions .ly-btn--primary { order: -1; }
+}
+
+.ly-section-title {
+    line-height: 1.45;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0 0 12px;
+    font-size: var(--ly-text-md);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--ly-text);
+}
+
+.ly-section-title a {
+    font-size: var(--ly-text-sm);
+    font-weight: 500;
+    text-decoration: none;
+}
+
+/* Stat -------------------------------------------------------------------------------------- */
+
+.ly-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px 18px;
+    min-width: 0;
+}
+
+.ly-stat-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--ly-text-sm);
+    font-weight: 500;
+    color: var(--ly-text-2);
+}
+
+.ly-stat-label .ly-icon { color: var(--ly-text-3); }
+
+.ly-stat-value {
+    font-family: var(--ly-font-display);
+    font-size: var(--ly-text-2xl);
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -0.015em;
+    font-variant-numeric: tabular-nums;
+    color: var(--ly-text);
+}
+
+.ly-stat-hint {
+    font-size: var(--ly-text-xs);
+    line-height: 1.35;
+    color: var(--ly-text-3);
+    overflow-wrap: anywhere;
+}
+
+/* Empty state ------------------------------------------------------------------------------- */
+
+.ly-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 6px;
+    padding: 36px 20px;
+}
+
+.ly-empty-icon {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-bottom: 8px;
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    border: 1px solid var(--ly-border);
+    color: var(--ly-text-2);
+}
+
+.ly-empty-title {
+    margin: 0;
+    font-size: var(--ly-text-md);
+    font-weight: 600;
+    color: var(--ly-text);
+}
+
+.ly-empty-description {
+    margin: 0;
+    max-width: 40ch;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-3);
+}
+
+.ly-empty-actions { margin-top: 12px; display: flex; gap: 8px; }
+
+/* List rows --------------------------------------------------------------------------------- */
+
+.ly-list {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ly-list-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 52px;
+    padding: 10px 20px;
+    color: inherit;
+    text-decoration: none;
+    border-top: 1px solid var(--ly-border-subtle);
+    transition: background-color var(--ly-fast) var(--ly-ease);
+}
+
+.ly-list > :first-child .ly-list-row,
+.ly-list > .ly-list-row:first-child { border-top: 0; }
+
+a.ly-list-row:hover,
+button.ly-list-row:hover {
+    background: var(--ly-hover);
+    color: inherit;
+}
+
+button.ly-list-row {
+    width: 100%;
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 0;
+    background: none;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+/* A Settings page's list (SetUpList): names only, so no wider than they need. */
+.ly-set-up { max-width: 640px; }
+.ly-set-up .ly-list-row > .ly-icon { flex: none; color: var(--ly-text-3); }
+
+.ly-list-main { flex: 1; min-width: 0; }
+
+.ly-list-title {
+    display: block;
+    font-weight: 540;
+    color: var(--ly-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ly-list-meta {
+    display: block;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ly-list-row > .ly-icon:last-child { color: var(--ly-text-3); }
+
+/* Table ------------------------------------------------------------------------------------- */
+
+.ly-table-wrap {
+    overflow-x: auto;
+}
+
+.ly-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: var(--ly-text-md);
+}
+
+.ly-table th {
+    padding: 10px 16px;
+    text-align: left;
+    font-size: var(--ly-text-xs);
+    font-weight: 550;
+    letter-spacing: 0.01em;
+    color: var(--ly-text-3);
+    background: var(--ly-surface-2);
+    border-bottom: 1px solid var(--ly-border);
+    white-space: nowrap;
+}
+
+.ly-table td {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--ly-border-subtle);
+    color: var(--ly-text);
+    vertical-align: middle;
+}
+
+.ly-table tr:last-child td { border-bottom: 0; }
+.ly-table tbody tr:hover td { background: var(--ly-hover); }
+.ly-table .ly-num { text-align: right; }
+
+/* Skeleton ------------------------------------------------------------------------------------
+   A flat block where something is on its way. It breathes rather than shimmers (no gradient), and
+   keeps still when motion is turned down. The colour is mixed from the text colour, so it shows on
+   a card and on the page behind it, light or dark. */
+
+.ly-skeleton {
+    display: block;
+    height: 12px;
+    border-radius: var(--ly-r-xs);
+    background: color-mix(in oklab, var(--ly-text) 9%, transparent);
+    animation: ly-skeleton 1.6s ease-in-out infinite;
+}
+
+@keyframes ly-skeleton {
+    50% { opacity: 0.45; }
+}
+
+/* LySkeleton: those blocks laid out in the shape of what is loading. It holds back for a moment,
+   so a page that loads straight away never shows it, but it takes its room from the start. */
+.ly-skel {
+    /* Holds its own hidden label. Without this the label of a skeleton far down a long page sat
+       that far down the shell's outer box, which a jump to a section could then scroll, taking
+       the top bar off the screen. */
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    /* As wide as the content will be, also inside a stack that would shrink it to nothing. */
+    width: 100%;
+    min-width: 0;
+    animation: ly-fade var(--ly-slow) var(--ly-ease) 140ms backwards;
+}
+
+/* Rows: a list. Inside its own card the rows run to the edges, as .ly-list-row does. */
+.ly-skel-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 52px;
+    padding: 10px 0;
+    border-top: 1px solid var(--ly-border-subtle);
+}
+
+.ly-skel-row:first-child { border-top: 0; }
+.ly-skel.ly-card .ly-skel-row { padding: 10px 20px; }
+
+.ly-skel-lead {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--ly-r-full);
+}
+
+.ly-skel-main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.ly-skel-title { width: 46%; }
+.ly-skel-meta { width: 28%; height: 10px; }
+.ly-skel-row:nth-child(3n + 2) .ly-skel-title { width: 58%; }
+.ly-skel-row:nth-child(3n + 2) .ly-skel-meta { width: 36%; }
+.ly-skel-row:nth-child(3n) .ly-skel-title { width: 38%; }
+.ly-skel-row:nth-child(3n) .ly-skel-meta { width: 22%; }
+
+.ly-skel-end {
+    flex: none;
+    width: 56px;
+    height: 20px;
+    border-radius: var(--ly-r-full);
+}
+
+/* Lines: a paragraph, or anything without a shape of its own. */
+.ly-skel--lines { gap: 12px; }
+.ly-skel--lines > .ly-skeleton:nth-child(4n + 1) { width: 92%; }
+.ly-skel--lines > .ly-skeleton:nth-child(4n + 2) { width: 78%; }
+.ly-skel--lines > .ly-skeleton:nth-child(4n + 3) { width: 86%; }
+.ly-skel--lines > .ly-skeleton:nth-child(4n) { width: 54%; }
+
+/* Fields: a form. */
+.ly-skel--fields {
+    gap: 20px;
+    max-width: 520px;
+}
+
+.ly-skel-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.ly-skel-label { width: 120px; height: 10px; }
+.ly-skel-field:nth-child(even) .ly-skel-label { width: 88px; }
+.ly-skel-input { height: 38px; border-radius: var(--ly-r-md); }
+
+/* Table: a header and rows of cells. */
+.ly-skel-tr {
+    display: grid;
+    grid-template-columns: 1.6fr 1fr 1fr 0.7fr;
+    gap: 16px;
+    align-items: center;
+    min-height: 48px;
+    padding: 0 16px;
+    border-top: 1px solid var(--ly-border-subtle);
+}
+
+.ly-skel-tr:first-child {
+    min-height: 40px;
+    border-top: 0;
+    border-bottom: 1px solid var(--ly-border);
+}
+
+.ly-skel-tr:nth-child(2) { border-top: 0; }
+.ly-skel-tr > .ly-skeleton { width: 72%; height: 10px; }
+.ly-skel-tr:first-child > .ly-skeleton { width: 48%; height: 8px; }
+.ly-skel-tr:nth-child(odd) > .ly-skeleton:first-child { width: 56%; }
+
+/* Tiles: a grid of cards, in the columns the request cards use. */
+.ly-skel--tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+    gap: 12px;
+}
+
+.ly-skel-tile { height: 132px; border-radius: var(--ly-r-lg); }
+
+/* With Card set it draws the card the content will arrive in. */
+.ly-skel.ly-card:is(.ly-skel--lines, .ly-skel--fields) { padding: 20px; }
+.ly-skel.ly-card.ly-skel--fields { max-width: none; }
+
+@media (max-width: 767.98px) {
+    .ly-skel-input { height: 44px; }
+    .ly-skel-tr { grid-template-columns: 1.6fr 1fr 0.7fr; }
+    .ly-skel-tr > .ly-skeleton:nth-child(3) { display: none; }
+}
+
+/* LyRoll: a number that rolls to its next value. lanyardShell.js turns the wheel; this is the
+   window it is seen through and the old value riding one step ahead of the new one. The window
+   clips by painting only (clip-path), so the number keeps its place on the text's baseline, and
+   it is one line of the number's own size whatever the line height around it, so the step from
+   one value to the next is the same in a pill as in a heading. */
+.ly-roll {
+    display: inline-block;
+    line-height: 1;
+    clip-path: inset(-0.15em -1ch);
+}
+
+.ly-roll-wheel {
+    position: relative;
+    display: inline-block;
+}
+
+.ly-roll-wheel[data-ly-was]::before {
+    /* The old value is for the eye only: the second line gives it no text for a screen reader,
+       and browsers that don't know that form keep the first. */
+    content: attr(data-ly-was);
+    content: attr(data-ly-was) / "";
+    position: absolute;
+    bottom: calc(100% + 0.3em);
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+}
+
+.ly-roll-wheel[data-ly-was][data-ly-dir="down"]::before {
+    top: calc(100% + 0.3em);
+    bottom: auto;
+}
+
+.ly-divider {
+    height: 1px;
+    margin: 0;
+    border: 0;
+    background: var(--ly-border);
+}
+
+/* Date tile: a day as a small block (weekday, day, optional month), as on My shifts. ------------- */
+
+.ly-datetile {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    width: 48px;
+    height: 52px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface-2);
+    line-height: 1.1;
+}
+
+.ly-datetile-weekday,
+.ly-datetile-month {
+    font-size: var(--ly-text-xs);
+    font-weight: 500;
+    color: var(--ly-text-3);
+}
+
+.ly-datetile-day {
+    font-size: var(--ly-text-lg);
+    font-weight: 650;
+    color: var(--ly-text);
+    font-variant-numeric: tabular-nums;
+}
+
+.ly-datetile.is-today {
+    border-color: var(--ly-accent);
+    background: var(--ly-surface);
+}
+
+/* Progress ------------------------------------------------------------------------------------ */
+
+.ly-progress {
+    height: 6px;
+    border-radius: var(--ly-r-full);
+    background: var(--ly-surface-sunken);
+    overflow: hidden;
+}
+
+.ly-progress > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--ly-accent);
+    transition: width var(--ly-slow) var(--ly-ease-out);
+}
+
+/* 6. App shell -------------------------------------------------------------------------------- */
+
+.ly-shell {
+    display: grid;
+    grid-template-columns: var(--ly-sidebar-w) minmax(0, 1fr);
+    height: 100dvh;
+    background: var(--ly-canvas);
+}
+
+.ly-shell--bare {
+    display: block;
+    height: auto;
+    min-height: 100dvh;
+}
+
+/* Fluent's own stylesheet fixes the body to the height of the screen and clips it, for an app that
+   scrolls inside itself. The signed-in shell does; a signed-out page is one long document, so the
+   window has to scroll it. */
+body:has(.ly-shell--bare) {
+    height: auto;
+    overflow: hidden auto;
+}
+
+/* Bootstrap makes the window scroll smoothly, and Blazor's own jump to the top of the next page
+   with it: the page would open part-way down and glide up. */
+html:has(.ly-shell--bare) { scroll-behavior: auto; }
+
+.ly-main {
+    /* The Undo toast is placed against it. */
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    margin: 8px 8px 8px 0;
+    background: var(--ly-surface);
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    /* Clipped, and not scrollable by anything, the page's own scripts included. "hidden" alone
+       still lets the box be scrolled: one thing that overflowed it (a hidden label placed against
+       it, on /design) gave it room to scroll, and a jump to a section then moved the whole box,
+       top bar and all, off the top of the screen. Only .ly-content scrolls. A browser that
+       doesn't know "clip" keeps "hidden". */
+    overflow: hidden;
+    overflow: clip;
+}
+
+.ly-content {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 24px 28px 32px;
+}
+
+.ly-shell--bare .ly-content { overflow: visible; padding: 0; }
+
+.ly-container {
+    max-width: var(--ly-content-max);
+    margin: 0 auto;
+}
+
+/* Sidebar */
+
+.ly-sidebar {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    height: 100dvh;
+    padding: 12px 10px 10px;
+    background: var(--ly-canvas);
+}
+
+.ly-sidebar-scrim { display: none; }
+
+.ly-search-trigger {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 34px;
+    margin: 2px 0 14px;
+    padding: 0 6px 0 10px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface);
+    color: var(--ly-text-3);
+    font: inherit;
+    font-size: var(--ly-text-sm);
+    text-align: left;
+    cursor: pointer;
+    transition: border-color var(--ly-fast) var(--ly-ease), color var(--ly-fast) var(--ly-ease);
+}
+
+.ly-search-trigger:hover {
+    border-color: var(--ly-border-strong);
+    color: var(--ly-text-2);
+}
+
+.ly-search-trigger span { flex: 1; }
+
+.ly-nav {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    margin: 0 -4px;
+    padding: 0 4px 12px;
+    scrollbar-width: none;
+}
+
+.ly-nav:hover { scrollbar-width: thin; }
+
+.ly-nav-section + .ly-nav-section { margin-top: 18px; }
+
+.ly-nav-section-title {
+    padding: 0 10px 6px;
+    font-size: var(--ly-text-xs);
+    font-weight: 550;
+    color: var(--ly-text-3);
+}
+
+.ly-nav-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ly-nav-link {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    height: 32px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--ly-r-sm);
+    background: transparent;
+    color: var(--ly-text-2);
+    font: inherit;
+    font-size: var(--ly-text-md);
+    font-weight: 480;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color var(--ly-fast) var(--ly-ease), color var(--ly-fast) var(--ly-ease);
+}
+
+.ly-nav-link:hover {
+    background: var(--ly-hover);
+    color: var(--ly-text);
+}
+
+.ly-nav-link > .ly-icon { color: var(--ly-text-3); transition: color var(--ly-fast) var(--ly-ease); }
+.ly-nav-link:hover > .ly-icon { color: var(--ly-text-2); }
+
+.ly-nav-link.active,
+.ly-nav-link[aria-current="page"] {
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font-weight: 550;
+    box-shadow: 0 0 0 1px var(--ly-border);
+}
+
+.ly-nav-link.active > .ly-icon { color: var(--ly-accent-text); }
+
+.ly-nav-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ly-nav-chevron {
+    color: var(--ly-text-3);
+    transition: transform var(--ly-base) var(--ly-ease);
+}
+
+.ly-nav-group[data-open="true"] .ly-nav-chevron { transform: rotate(90deg); }
+
+.ly-nav-children {
+    display: none;
+    position: relative;
+    margin: 2px 0 6px 19px;
+    padding-left: 10px;
+    border-left: 1px solid var(--ly-border);
+}
+
+.ly-nav-group[data-open="true"] .ly-nav-children { display: flex; }
+/* An open group shows each count on its own line, so the total on the heading steps aside. */
+.ly-nav-group[data-open="true"] > .ly-nav-link > .ly-count { display: none; }
+
+.ly-nav-children .ly-nav-link {
+    height: 30px;
+    padding: 0 8px;
+    font-size: var(--ly-text-sm);
+}
+
+.ly-nav-children .ly-nav-link.active {
+    background: transparent;
+    box-shadow: none;
+    color: var(--ly-text);
+}
+
+.ly-nav-children .ly-nav-link.active::before {
+    content: '';
+    position: absolute;
+    left: -11px;
+    top: 7px;
+    bottom: 7px;
+    width: 2px;
+    border-radius: 2px;
+    background: var(--ly-accent);
+}
+
+.ly-sidebar-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding-top: 10px;
+    border-top: 1px solid var(--ly-border);
+}
+
+.ly-user {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 6px;
+    min-width: 0;
+}
+
+.ly-user-link {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 5px 6px;
+    border-radius: var(--ly-r-md);
+    color: inherit;
+    text-decoration: none;
+    transition: background-color var(--ly-fast) var(--ly-ease);
+}
+
+.ly-user-link:hover {
+    background: var(--ly-hover);
+    color: inherit;
+}
+
+.ly-user-text { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.3; }
+
+.ly-sidebar-legal {
+    display: flex;
+    gap: 12px;
+    padding: 6px 8px 0;
+    font-size: var(--ly-text-xs);
+}
+
+.ly-sidebar-legal a {
+    color: var(--ly-text-3);
+    text-decoration: none;
+}
+
+.ly-sidebar-legal a:hover {
+    color: var(--ly-text-2);
+}
+
+.ly-user-name {
+    font-size: var(--ly-text-sm);
+    font-weight: 560;
+    color: var(--ly-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ly-user-meta {
+    font-size: var(--ly-text-xs);
+    color: var(--ly-text-3);
+}
+
+
+/* Top bar */
+
+.ly-topbar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: var(--ly-topbar-h);
+    padding: 0 16px 0 12px;
+    border-bottom: 1px solid var(--ly-border-subtle);
+    background: var(--ly-surface);
+}
+
+
+
+.ly-crumbs {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-3);
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+/* The chevron only: the location's pin is in here too, and takes its text's colour. */
+.ly-crumbs > .ly-icon { color: var(--ly-border-strong); }
+
+a.ly-crumbs-parent {
+    color: inherit;
+    text-decoration: none;
+}
+
+a.ly-crumbs-parent:hover {
+    color: var(--ly-text);
+    text-decoration: underline;
+}
+
+.ly-crumbs-current {
+    color: var(--ly-text);
+    font-weight: 550;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ly-topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+/* The What's new and feedback panels hang from the top bar. */
+.ly-topbar .whats-new-panel,
+.ly-topbar .feedback-panel {
+    top: calc(var(--ly-topbar-h) + var(--ly-safe-top) + 14px);
+    right: 20px;
+    border-radius: var(--ly-r-lg);
+    box-shadow: var(--ly-shadow-lg);
+}
+
+.ly-banner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 9px 24px;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-2);
+    background: var(--ly-accent-soft);
+    border-bottom: 1px solid var(--ly-border-subtle);
+}
+
+.ly-banner > .ly-icon { color: var(--ly-accent-text); }
+.ly-banner span { flex: 1; min-width: 200px; }
+.ly-banner a { font-weight: 550; white-space: nowrap; }
+
+/* Mobile tab bar */
+
+.ly-tabbar { display: none; }
+.ly-sidebar-close { display: none; }
+.ly-brand .ly-sidebar-close { margin: -4px -6px -4px 0; }
+
+/* Below desktop width the sidebar is a drawer. The page keeps the same shape as on a desktop: a bar,
+   then one content area that scrolls inside itself. Chat, Shows and the dashboard designer size
+   themselves to that area, so it must always have a real height. */
+@media (max-width: 1199.98px) {
+    .ly-shell {
+        display: block;
+        background: var(--ly-surface);
+    }
+
+    .ly-main {
+        height: 100%;
+        margin: 0;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+    }
+
+    .ly-content { padding: 16px 12px 32px; }
+
+    .ly-topbar {
+        height: calc(var(--ly-topbar-h) + var(--ly-safe-top));
+        padding: var(--ly-safe-top) max(8px, var(--ly-safe-right)) 0 max(4px, var(--ly-safe-left));
+    }
+
+    .ly-crumbs-parent,
+    .ly-crumbs > .ly-icon { display: none; }
+
+    .ly-sidebar {
+        position: fixed;
+        inset: 0 auto 0 0;
+        z-index: 1100;
+        width: min(300px, 86vw);
+        padding-top: calc(12px + var(--ly-safe-top));
+        padding-bottom: calc(10px + var(--ly-safe-bottom));
+        border-right: 1px solid var(--ly-border);
+        box-shadow: var(--ly-shadow-lg);
+        transform: translateX(-104%);
+        visibility: hidden;
+        transition: transform var(--ly-slow) var(--ly-ease-out), visibility 0s linear var(--ly-slow);
+    }
+
+    .ly-sidebar-close { display: inline-flex; margin-left: auto; }
+
+    /* Finger-sized rows. */
+    .ly-sidebar .ly-nav-link,
+    .ly-sidebar .ly-nav-children .ly-nav-link { height: 44px; }
+    .ly-sidebar-close { min-width: 44px; min-height: 44px; }
+
+    .ly-shell[data-drawer="open"] .ly-sidebar {
+        transform: none;
+        visibility: visible;
+        transition: transform var(--ly-slow) var(--ly-ease-out), visibility 0s;
+    }
+
+    .ly-shell[data-drawer="open"] .ly-sidebar-scrim {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 1099;
+        background: var(--ly-overlay);
+        animation: ly-fade var(--ly-base) var(--ly-ease);
+    }
+}
+
+/* Phones get the tab bar. Its 58px is relied on by things that sit just above it: the Music mini
+   player, a course's Next button and the install prompt. The 80px under the content is relied on by
+   Chat, which grows into it. */
+@media (max-width: 767.98px) {
+    .ly-main { padding-bottom: calc(var(--ly-tabbar-h) + var(--ly-safe-bottom)); }
+    .ly-content { padding-bottom: 80px; }
+
+    /* Chat is the whole screen on a phone, not a card on one. */
+    .ly-content:has(.chat-page) { padding-top: 0; padding-left: 0; padding-right: 0; }
+
+    /* A location picker has a set width beside other controls; on a phone it has the row to itself. */
+    .ly-content fluent-field:is([style*="width: 280px"], [style*="width: 320px"]):has(> fluent-dropdown) { width: 100% !important; }
+
+    /* The tab bar has a Menu button, so the one in the header isn't needed as well. */
+    .ly-shell:has(.ly-tabbar) .ly-topbar-menu { display: none; }
+    .ly-shell:has(.ly-tabbar) .ly-topbar { padding-left: max(12px, var(--ly-safe-left)); }
+
+    .ly-tabbar {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 10;
+        display: flex;
+        align-items: stretch;
+        justify-content: space-around;
+        height: calc(var(--ly-tabbar-h) + var(--ly-safe-bottom));
+        padding: 0 max(6px, var(--ly-safe-right)) var(--ly-safe-bottom) max(6px, var(--ly-safe-left));
+        border-top: 1px solid var(--ly-border);
+        background: var(--ly-surface);
+    }
+
+    .ly-tab {
+        position: relative;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        border: 0;
+        background: none;
+        color: var(--ly-text-2);
+        font: inherit;
+        font-size: var(--ly-text-xs);
+        font-weight: 520;
+        text-decoration: none;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .ly-tab.active { color: var(--ly-text); }
+    .ly-tab.active .ly-icon { color: var(--ly-accent-text); }
+
+    /* A touch screen leaves :hover on whatever was tapped last, so without this a tab that was
+       tapped and then left with Back kept the link hover colour and read as a second lit tab.
+       No tab has a hover colour of its own: Menu, which is a button, never had one. */
+    .ly-tab:not(.active):hover { color: var(--ly-text-2); }
+
+    .ly-tab .ly-count {
+        position: absolute;
+        top: 4px;
+        left: calc(50% + 6px);
+        box-shadow: 0 0 0 2px var(--ly-surface);
+    }
+}
+
+/* Undo ------------------------------------------------------------------------------------------ */
+
+/* "Deleted. Undo" (LyUndoToast): one pill at the bottom of the page, in the page's colours the
+   other way round so it reads as apart from it. The ring empties over the time Undo is on offer,
+   which UndoService.Window sets on the server: keep the two the same. */
+.ly-undo-region {
+    --ly-undo-window: 8s;
+    position: absolute;
+    inset: auto 0 20px;
+    z-index: 30;
+    display: flex;
+    justify-content: center;
+    padding: 0 16px;
+    pointer-events: none;
+    transition: bottom var(--ly-fast) var(--ly-ease);
+}
+
+/* Two things can already be along the bottom, and the toast goes above them, not over them: a save
+   bar (saveBarPlace.js says when one is really down there), and the Music page's small player. */
+.ly-main[data-savebar="low"] .ly-undo-region,
+.ly-main:has(.music-compact-bar.is-visible) .ly-undo-region { bottom: 88px; }
+
+.ly-undo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    max-width: min(560px, 100%);
+    min-height: 44px;
+    padding: 6px 6px 6px 14px;
+    /* Fully round at one line. With a second line it keeps these corners and stops being a pill. */
+    border-radius: 24px;
+    background: var(--ly-inverse);
+    color: var(--ly-on-inverse);
+    box-shadow: var(--ly-shadow-md);
+    font-size: var(--ly-text-md);
+    font-weight: 520;
+    line-height: 1.3;
+    pointer-events: auto;
+    animation: ly-rise var(--ly-slow) var(--ly-ease-out);
+}
+
+/* Without a button the text needs the same room on the right as on the left. */
+.ly-undo:not(:has(.ly-undo-btn)) { padding-right: 16px; }
+
+.ly-undo > .ly-icon { flex: none; }
+
+/* A long name takes a second line before it is cut short: on a phone one line is about thirty
+   characters, which most "Removed X from Y" messages are longer than. */
+.ly-undo-text {
+    display: -webkit-box;
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+}
+
+.ly-undo-ring {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    transform: rotate(-90deg);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.25;
+    stroke-linecap: round;
+}
+
+.ly-undo-ring-track { opacity: 0.22; }
+
+.ly-undo-ring-left {
+    stroke-dasharray: 100;
+    animation: ly-undo-empty var(--ly-undo-window) linear forwards;
+}
+
+/* The pointer or the keyboard is on it: the clock has stopped on the server too. */
+.ly-undo.is-paused .ly-undo-ring-left { animation-play-state: paused; }
+
+/* The button on a pill in the page's colours the other way round: Undo, and the connection
+   strip's Retry. */
+.ly-undo-btn,
+.ly-reconnect-btn {
+    flex: none;
+    height: 32px;
+    margin-left: 4px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: var(--ly-r-full);
+    background: color-mix(in oklab, var(--ly-on-inverse) 14%, transparent);
+    color: inherit;
+    font: inherit;
+    font-weight: 620;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background var(--ly-fast) var(--ly-ease);
+}
+
+:is(.ly-undo-btn, .ly-reconnect-btn):hover { background: color-mix(in oklab, var(--ly-on-inverse) 24%, transparent); }
+:is(.ly-undo-btn, .ly-reconnect-btn):active { background: color-mix(in oklab, var(--ly-on-inverse) 32%, transparent); }
+
+/* The usual ring is drawn against the page; this one sits on the pill. */
+:is(.ly-undo-btn, .ly-reconnect-btn):focus-visible { outline: 0; box-shadow: 0 0 0 2px var(--ly-inverse), 0 0 0 4px var(--ly-on-inverse); }
+
+@keyframes ly-undo-empty {
+    to { stroke-dashoffset: 100; }
+}
+
+/* How long is left is information, not decoration, so the ring keeps its time when motion is
+   turned down. The pill itself arrives without the rise. */
+@media (prefers-reduced-motion: reduce) {
+    .ly-undo .ly-undo-ring-left { animation-duration: var(--ly-undo-window) !important; }
+}
+
+@media (pointer: coarse) {
+    .ly-undo { min-height: 52px; padding-block: 4px; }
+    .ly-undo-btn,
+    .ly-reconnect-btn { height: 44px; padding: 0 16px; }
+
+    /* No Ctrl+Z to tell a screen reader about on a phone. */
+    .ly-undo-hint { display: none; }
+}
+
+/* Above the phone's tab bar, and above whatever else is sitting on that. */
+@media (max-width: 767.98px) {
+    .ly-undo-region {
+        bottom: calc(var(--ly-tabbar-h) + var(--ly-safe-bottom) + 10px);
+        padding: 0 10px;
+    }
+
+    /* A save bar wraps onto two lines at this width. */
+    .ly-main[data-savebar="low"] .ly-undo-region { bottom: calc(var(--ly-tabbar-h) + var(--ly-safe-bottom) + 108px); }
+    .ly-main:has(.music-compact-bar.is-visible) .ly-undo-region { bottom: calc(var(--ly-tabbar-h) + var(--ly-safe-bottom) + 82px); }
+}
+
+/* Messages ------------------------------------------------------------------------------------- */
+
+/* "Saved.", "Couldn't save the shift" (LyMessages): the Undo toast's pill, in the Undo toast's
+   place. A popover, so it is over a dialog as well; lyMessages.js says where the bottom is. */
+.ly-messages {
+    position: fixed;
+    inset: auto auto var(--_bottom, 20px) var(--_left, 0);
+    z-index: 1000;
+    box-sizing: border-box;
+    width: var(--_width, 100%);
+    height: auto;
+    max-width: none;
+    margin: 0;
+    padding: 0 16px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-family: var(--ly-font);
+    overflow: visible;
+    pointer-events: none;
+    transition: bottom var(--ly-fast) var(--ly-ease);
+}
+
+.ly-messages-list {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    max-height: calc(100dvh - var(--_bottom, 20px) - 72px);
+    /* Room for the shadow, which the scrolling would cut off. */
+    margin: -12px -10px;
+    padding: 12px 10px;
+    overflow-y: auto;
+    scrollbar-width: none;
+}
+
+.ly-message {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+    box-sizing: border-box;
+    max-width: min(560px, 100%);
+    min-height: 44px;
+    padding: 6px 16px 6px 14px;
+    border-radius: 24px;
+    background: var(--ly-inverse);
+    box-shadow: var(--ly-shadow-md);
+    color: var(--ly-on-inverse);
+    font-size: var(--ly-text-md);
+    font-weight: 520;
+    line-height: 1.35;
+    text-align: left;
+    pointer-events: auto;
+}
+
+.ly-message.is-new { animation: ly-rise var(--ly-slow) var(--ly-ease-out); }
+.ly-message:has(.ly-message-close) { padding-right: 6px; }
+.ly-message > .ly-icon { flex: none; }
+.ly-message--error > .ly-icon { color: var(--ly-inverse-danger); }
+.ly-message--warning > .ly-icon { color: var(--ly-inverse-warning); }
+
+/* All of it, however long: a reason that's cut short can't be acted on. */
+.ly-message-text {
+    min-width: 0;
+    padding-block: 4px;
+    overflow-wrap: anywhere;
+}
+
+.ly-message-close {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ly-r-full);
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.ly-message-close:hover { background: color-mix(in oklab, var(--ly-on-inverse) 14%, transparent); }
+.ly-message-close:focus-visible { outline: 2px solid var(--ly-on-inverse); outline-offset: -2px; }
+
+/* The same problem again while it's still up. */
+.ly-message.is-repeated { animation: ly-message-nod 320ms var(--ly-ease); }
+
+@keyframes ly-message-nod {
+    40% { transform: translateY(-6px); }
+}
+
+@media (max-width: 767.98px) {
+    .ly-messages { padding: 0 10px; }
+}
+
+@media (pointer: coarse) {
+    .ly-message-close { width: 44px; height: 44px; margin-block: -6px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ly-messages { transition: none; }
+}
+
+/* Connection strip (LyReconnect) and error strip --------------------------------------------------
+   Two things the page has to say about itself, in the same place and the same dress: an inverse
+   pill at the top, in the middle.
+
+   The connection strip shows when the page has lost its connection to the server for more than a
+   moment. It is a modal dialog, because nothing clicked or typed while it is up would reach the
+   server, but the page stays readable behind a pale wash instead of a box sitting in the middle of
+   it. Blazor sets the components-reconnect-* state classes; ReconnectModal.razor.js opens and
+   closes it.
+
+   The error strip is Blazor's #blazor-error-ui, shown (display: block, set by Blazor) when a page
+   hits an error it can't carry on from. App.razor has its markup. */
+dialog.ly-reconnect,
+.ly-error-strip {
+    align-items: center;
+    gap: 10px;
+    max-width: calc(100vw - 24px);
+    min-height: 44px;
+    border: 0;
+    border-radius: 24px;
+    background: var(--ly-inverse);
+    color: var(--ly-on-inverse);
+    box-shadow: var(--ly-shadow-md);
+    font-family: var(--ly-font);
+    font-size: var(--ly-text-md);
+    font-weight: 520;
+    line-height: 1.3;
+    animation: ly-drop var(--ly-slow) var(--ly-ease-out);
+}
+
+dialog.ly-reconnect {
+    position: fixed;
+    inset: calc(var(--ly-safe-top) + 12px) auto auto 50%;
+    /* Not transform: that is the arriving animation's. */
+    translate: -50% 0;
+    width: max-content;
+    margin: 0;
+    padding: 6px 18px 6px 16px;
+}
+
+dialog.ly-reconnect[open] { display: flex; }
+dialog.ly-reconnect:focus { outline: 0; }
+/* The states that end in a button: it sits closer to the edge than text does. */
+dialog.ly-reconnect:is(.components-reconnect-failed, .components-reconnect-paused, .components-reconnect-resume-failed) { padding-right: 6px; }
+
+dialog.ly-reconnect::backdrop {
+    background: color-mix(in oklab, var(--ly-canvas) 55%, transparent);
+    animation: ly-fade var(--ly-slow) var(--ly-ease);
+}
+
+/* One state's parts at a time. */
+.ly-reconnect > * { display: none; }
+
+.ly-reconnect.components-reconnect-show > :is(.components-reconnect-first-attempt-visible, .components-reconnect-spinner),
+.ly-reconnect.components-reconnect-retrying > :is(.components-reconnect-repeated-attempt-visible, .components-reconnect-spinner),
+.ly-reconnect.components-reconnect-failed > .components-reconnect-failed-visible,
+.ly-reconnect.components-reconnect-paused > .components-pause-visible,
+.ly-reconnect.components-reconnect-resume-failed > .components-resume-failed-visible { display: inline-flex; }
+
+.ly-reconnect > .ly-spinner { flex: none; }
+
+/* The id's own rules (App.razor.css) are the classic look's bar along the bottom, so each of them
+   is answered here. The row only places the pill: clicks beside it go to the page. */
+div#blazor-error-ui.ly-error-ui {
+    inset: calc(var(--ly-safe-top) + 12px) 0 auto;
+    width: auto;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    text-align: center;
+    pointer-events: none;
+}
+
+.ly-error-strip {
+    display: inline-flex;
+    padding: 6px 6px 6px 18px;
+    text-align: left;
+    pointer-events: auto;
+}
+
+/* The strip in a window of its own, on top of a window that was already open over the page
+   (errorStrip.js): only what is in the top window can be pressed. The window itself is nothing
+   to look at, with no box and no wash, so the page looks as it did. */
+dialog.ly-error-top {
+    position: fixed;
+    inset: 0;
+    width: auto;
+    height: auto;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    overflow: visible;
+}
+
+dialog.ly-error-top::backdrop { background: none; }
+dialog.ly-error-top:focus { outline: 0; }
+
+/* The strips' buttons are flex boxes (the connection strip shows and hides its parts that way), so
+   the label is centred by hand. Reload on the error strip is a link, so that it works when nothing
+   else on the page does. */
+.ly-reconnect-btn {
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+}
+
+a.ly-reconnect-btn { display: inline-flex; }
+
+@keyframes ly-drop {
+    from { opacity: 0; transform: translateY(-8px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    dialog.ly-reconnect::backdrop { animation: none; }
+}
+
+/* Search is at the top of the sidebar when that's on screen. */
+@media (min-width: 1200px) {
+    html:not([data-nav-hidden]) .ly-topbar-search { display: none; }
+
+    html[data-nav-hidden] .ly-shell:not(.ly-shell--bare) { grid-template-columns: minmax(0, 1fr); }
+    html[data-nav-hidden] .ly-sidebar { display: none; }
+    html[data-nav-hidden] .ly-main { margin-left: 8px; }
+}
+
+/* The iPhone app shows a scroll indicator that reads as a stray bar. */
+html.lanyard-ios-app .ly-content { scrollbar-width: none; }
+html.lanyard-ios-app .ly-content::-webkit-scrollbar { display: none; }
+
+@keyframes ly-fade {
+    from { opacity: 0; }
+}
+
+@keyframes ly-rise {
+    from { opacity: 0; transform: translateY(6px) scale(0.985); }
+}
+
+/* 7. Command palette ------------------------------------------------------------------------ */
+
+.ly-palette-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 12vh 16px 16px;
+    background: var(--ly-overlay);
+    animation: ly-fade var(--ly-base) var(--ly-ease);
+}
+
+.ly-palette {
+    display: flex;
+    flex-direction: column;
+    width: min(620px, 100%);
+    max-height: min(560px, 76vh);
+    background: var(--ly-surface);
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-xl);
+    box-shadow: var(--ly-shadow-lg);
+    overflow: hidden;
+    animation: ly-rise var(--ly-base) var(--ly-ease-out);
+}
+
+.ly-palette-search {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--ly-border);
+}
+
+.ly-palette-search .ly-icon { color: var(--ly-text-3); }
+
+.ly-palette-search input {
+    flex: 1;
+    height: 54px;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--ly-text);
+    font: inherit;
+    font-size: var(--ly-text-lg);
+}
+
+.ly-palette-search input::placeholder { color: var(--ly-text-3); }
+.ly-palette-search input:focus-visible { box-shadow: none; }
+
+.ly-palette-results {
+    flex: 1;
+    overflow-y: auto;
+    padding: 6px;
+}
+
+.ly-palette-group {
+    padding: 10px 10px 4px;
+    font-size: var(--ly-text-xs);
+    font-weight: 550;
+    color: var(--ly-text-3);
+}
+
+.ly-palette-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    height: 40px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--ly-r-md);
+    background: none;
+    color: var(--ly-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.ly-palette-item > .ly-icon { color: var(--ly-text-3); }
+.ly-palette-item-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ly-palette-item-meta { font-size: var(--ly-text-xs); color: var(--ly-text-3); }
+
+.ly-palette-item[aria-selected="true"] {
+    background: var(--ly-selected);
+}
+
+.ly-palette-item[aria-selected="true"] > .ly-icon { color: var(--ly-accent-text); }
+
+.ly-palette-footer {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 10px 16px;
+    border-top: 1px solid var(--ly-border);
+    background: var(--ly-surface-2);
+    font-size: var(--ly-text-xs);
+    color: var(--ly-text-3);
+}
+
+.ly-palette-footer span { display: inline-flex; align-items: center; gap: 6px; }
+
+/* In place of the Esc key on a phone, which has none. */
+.ly-palette-close {
+    display: none;
+    align-items: center;
+    height: 44px;
+    margin-right: -8px;
+    padding: 0 8px;
+    border: 0;
+    background: none;
+    color: var(--ly-accent-text);
+    font: inherit;
+    font-weight: 550;
+    cursor: pointer;
+}
+
+.ly-palette-empty {
+    padding: 40px 16px;
+    overflow-wrap: anywhere;
+    text-align: center;
+    color: var(--ly-text-3);
+    font-size: var(--ly-text-sm);
+}
+
+@media (max-width: 767.98px) {
+    .ly-palette-scrim { padding: calc(8px + var(--ly-safe-top)) 8px 8px; }
+    .ly-palette { max-height: 80dvh; }
+    .ly-palette-footer,
+    .ly-palette-search .ly-kbd,
+    .ly-palette-enter { display: none; }
+    .ly-palette-item { height: 44px; }
+    .ly-palette-close { display: inline-flex; }
+}
+
+/* 8. Utilities -------------------------------------------------------------------------------- */
+
+.ly-num { font-variant-numeric: tabular-nums; }
+.ly-muted { color: var(--ly-text-3); }
+.ly-text-2 { color: var(--ly-text-2); }
+.ly-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.ly-stack { display: flex; flex-direction: column; gap: var(--_gap, 16px); min-width: 0; }
+.ly-row { display: flex; align-items: center; gap: var(--_gap, 8px); min-width: 0; }
+.ly-grid { display: grid; gap: 16px; }
+.ly-grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ly-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ly-grid--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+@media (max-width: 1199.98px) {
+    .ly-grid--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 991.98px) {
+    .ly-grid--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 767.98px) {
+    .ly-grid--2,
+    .ly-grid--3 { grid-template-columns: minmax(0, 1fr); }
+    .ly-grid { gap: 12px; }
+}
+
+/* Theme-aware icon swap used by the theme toggle. */
+body[data-theme="dark"] .ly-only-light,
+body:not([data-theme="dark"]) .ly-only-dark { display: none; }
+
+.ly-stat .ly-stat-skeleton { width: 56px; height: 26px; }
+
+/* Signed-out pages (public homepage, privacy): a slim bar with the way in. */
+.ly-public-bar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    height: calc(60px + var(--ly-safe-top));
+    padding: var(--ly-safe-top) max(20px, calc((100vw - 1200px) / 2)) 0;
+    border-bottom: 1px solid var(--ly-border-subtle);
+    background: var(--ly-surface);
+}
+
+.ly-public-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 620;
+    font-size: var(--ly-text-lg);
+    letter-spacing: -0.02em;
+    color: var(--ly-text);
+    text-decoration: none;
+}
+
+.ly-public-brand:hover { color: var(--ly-text); }
+
+@media (max-width: 767.98px) {
+    .ly-stat { padding: 14px; gap: 8px; }
+    .ly-stat-value { font-size: var(--ly-text-xl); }
+    .ly-card-header { padding: 16px 16px 0; }
+    .ly-card-body { padding: 14px 16px 16px; }
+    .ly-list-row { padding: 10px 16px; }
+}
+
+/* Keyboard hints mean nothing on a touch screen. */
+@media (max-width: 1199.98px), (pointer: coarse) {
+    .ly-search-trigger .ly-kbd { display: none; }
+}
+
+/* On a phone the sidebar (and the location in it) is hidden, so the top bar says where you are. */
+.ly-topbar-location { display: none; }
+
+@media (max-width: 1199.98px) {
+    .ly-crumbs { flex-direction: column; align-items: flex-start; gap: 0; line-height: 1.25; }
+    .ly-crumbs-current { max-width: 100%; }
+    .ly-topbar-location {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        max-width: 100%;
+        font-size: var(--ly-text-xs);
+        font-weight: 500;
+        color: var(--ly-text-3);
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
+
+/* The loading screen, in the new look's colours. */
+html #app-splash { background-color: #f6f6f7; }
+html[data-app-theme="dark"] #app-splash { background-color: #0b0b0d; }
+
+/* ==========================================================================================
+   Lanyard's identity in the new look: the Lanλard name on the company's colour, as the classic
+   header has it. Text on the colour uses --ly-on-accent, so a pale brand gets dark text.
+   ========================================================================================== */
+
+.ly-brand {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    margin-bottom: 12px;
+    padding: 12px 12px 12px 14px;
+    border-radius: var(--ly-r-lg);
+    color: var(--ly-on-accent);
+    background: var(--ly-accent);
+}
+
+/* A large faint λ in the corner, when there's no company logo to show instead. Flat and quiet: no
+   gradient or glow behind it. */
+.ly-brand.has-mark::after {
+    content: '';
+    position: absolute;
+    right: -14px;
+    bottom: -30px;
+    z-index: -1;
+    width: 104px;
+    height: 104px;
+    background: currentColor;
+    -webkit-mask: var(--ly-mark) center / contain no-repeat;
+    mask: var(--ly-mark) center / contain no-repeat;
+    opacity: 0.13;
+    pointer-events: none;
+}
+
+.ly-brand-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 28px;
+}
+
+.ly-wordmark {
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: -0.035em;
+    line-height: 1;
+    color: inherit;
+    text-decoration: none;
+}
+
+.ly-wordmark:hover {
+    color: inherit;
+    opacity: 0.9;
+}
+
+/* The drawn λ inside "Lanλard": sat on the baseline, about the height of the capitals. */
+.ly-wordmark-l,
+.auth-wordmark-l {
+    display: inline-block;
+    width: 0.56em;
+    height: 0.76em;
+    margin: 0 0.035em 0 0.025em;
+    vertical-align: -0.02em;
+}
+
+.ly-brand-company {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-top: 10px;
+    min-width: 0;
+}
+
+.ly-brand-logo {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 3px;
+    border-radius: var(--ly-r-sm);
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+}
+
+.ly-brand-logo img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+
+.ly-brand-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.3;
+}
+
+.ly-brand-name {
+    font-size: var(--ly-text-sm);
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ly-brand-location {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    font-size: var(--ly-text-xs);
+    opacity: 0.85;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Buttons and switches sitting on the colour. */
+.ly-brand .ly-btn--ghost,
+.ly-on-brand .ly-btn--ghost {
+    --_fg: var(--ly-on-accent);
+    --_bg-hover: color-mix(in oklab, var(--ly-on-accent) 16%, transparent);
+    --_bg-press: color-mix(in oklab, var(--ly-on-accent) 24%, transparent);
+}
+
+.ly-brand .ly-btn--ghost:hover,
+.ly-on-brand .ly-btn--ghost:hover {
+    color: var(--ly-on-accent);
+}
+
+/* Below desktop width the top bar is the only chrome, so it carries the colour, like the classic header. */
+@media (max-width: 1199.98px) {
+    .ly-topbar {
+        border-bottom: 0;
+        color: var(--ly-on-accent);
+        background: var(--ly-accent);
+    }
+
+    .ly-topbar .ly-crumbs,
+    .ly-topbar .ly-crumbs-current,
+    .ly-topbar .ly-topbar-location {
+        color: var(--ly-on-accent);
+    }
+
+    .ly-topbar .ly-btn--ghost {
+        --_fg: var(--ly-on-accent);
+        --_bg-hover: color-mix(in oklab, var(--ly-on-accent) 16%, transparent);
+        --_bg-press: color-mix(in oklab, var(--ly-on-accent) 24%, transparent);
+    }
+
+    .ly-topbar .ly-btn--ghost:hover {
+        color: var(--ly-on-accent);
+    }
+}
+
+/* At desktop width the bar has no colour, so the unread marker is red there. */
+@media (min-width: 1200px) {
+    .ly-topbar .whats-new-dot {
+        background: var(--colorPaletteRedBackground3, #d13438);
+        box-shadow: 0 0 0 2px var(--colorNeutralBackground1, #fff);
+    }
+}
+
+/* The loading screen: the λ on the company's colour, breathing, in place of the plain ring. */
+html[data-look="new"] .app-splash-spinner {
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
+    animation: ly-breathe 1.6s var(--ly-ease) infinite;
+}
+
+html[data-look="new"] .app-splash-spinner::before {
+    content: '';
+    width: 30px;
+    height: 30px;
+    background: currentColor;
+    -webkit-mask: var(--ly-mark) center / contain no-repeat;
+    mask: var(--ly-mark) center / contain no-repeat;
+}
+
+@keyframes ly-breathe {
+    50% { transform: scale(0.92); opacity: 0.75; }
+}
+
+/* The same mark for pages with nothing to show. */
+.ly-empty-mark {
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    margin-bottom: 10px;
+    border-radius: 16px;
+    background: var(--ly-accent);
+    color: var(--ly-on-accent);
+}
+
+.ly-empty-mark .ly-mark {
+    width: 24px;
+    height: 28px;
+}
+
+/* Signed-out pages: the Lanλard name. */
+.ly-public-brand .ly-wordmark {
+    font-size: 22px;
+}
+
+/* Settings sections ------------------------------------------------------------------------- */
+
+.ly-settings {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    max-width: 1080px;
+}
+
+.ly-settings-section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+}
+
+.ly-settings-section-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.ly-settings-section-heading { min-width: 0; }
+
+.ly-settings-section-title {
+    margin: 0;
+    font-size: var(--ly-text-md);
+    line-height: 1.45;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--ly-text);
+}
+
+.ly-settings-section-description {
+    margin: 4px 0 0;
+    max-width: 60ch;
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-3);
+}
+
+.ly-settings-section-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+/* Fields in a settings card: two to a row where they fit, one on a phone. */
+.ly-settings-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 20px 24px;
+    align-items: start;
+}
+
+.ly-settings-fields > .ly-settings-wide { grid-column: 1 / -1; }
+
+.ly-settings-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.ly-settings-field fluent-field {
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
+.ly-settings-note {
+    margin: 16px 0 0;
+    padding: 10px 12px;
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface-sunken);
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-2);
+}
+
+@media (min-width: 1100px) {
+    .ly-settings-section {
+        grid-template-columns: 260px minmax(0, 1fr);
+        gap: 32px;
+        /* Each side as tall as its own contents, so a button stays under the section's name. */
+        align-items: start;
+    }
+
+    .ly-settings-section-head {
+        flex-direction: column;
+        padding-top: 4px;
+    }
+}
+
+/* Save bar ------------------------------------------------------------------------------------ */
+
+/* It sits after the form until something changes, then follows the bottom of the screen. */
+/* A sticky bar is held inside the scroll area's padding, not its edge, so the offsets take the
+   content area's bottom padding back off (32px, or 80px on a phone) to land the bar 16px (8px on
+   a phone, just above the tab bar) from the bottom of what's visible. */
+.ly-savebar {
+    position: static;
+    bottom: -16px;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    max-width: 1080px;
+    margin-top: 28px;
+    padding: 10px 12px 10px 16px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    font-size: var(--ly-text-sm);
+    color: var(--ly-text-3);
+}
+
+.ly-savebar.is-sticky { position: sticky; }
+
+/* Lifted off the page only while there's something to save. */
+.ly-savebar.is-dirty {
+    border-color: var(--ly-border-strong);
+    box-shadow: var(--ly-shadow-md);
+    color: var(--ly-text);
+}
+
+.ly-savebar-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.ly-savebar-dot {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: var(--ly-r-full);
+    background: var(--ly-warning);
+}
+
+.ly-savebar-actions {
+    display: flex;
+    gap: 8px;
+    margin-left: auto;
+}
+
+@media (max-width: 767.98px) {
+    .ly-savebar { bottom: -72px; }
+}
+
+.ly-settings-alert-actions { margin-top: 10px; }
+
+.ly-savebar-dot.is-new { background: var(--ly-accent); }
+
+/* Section jump ---------------------------------------------------------------------------------- */
+
+/* Only shown below 1100px, where the content area has 16px of padding on top and 12px either side.
+   The negative offsets take that back so the row sits flush under the top bar and edge to edge. */
+.ly-section-nav {
+    position: sticky;
+    top: -16px;
+    z-index: 4;
+    margin: 0 -12px 16px;
+    padding: 8px 12px;
+    background: var(--ly-surface);
+    border-bottom: 1px solid var(--ly-border-subtle);
+}
+
+@media (min-width: 1100px) {
+    .ly-section-nav { display: none; }
+}
+
+/* Skip link ----------------------------------------------------------------------------------- */
+
+/* Off screen until Tab reaches it, then top-left over everything. */
+.ly-skip {
+    position: fixed;
+    top: 8px;
+    left: 8px;
+    z-index: 1000;
+    padding: 8px 14px;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font: inherit;
+    font-weight: 600;
+    transform: translateY(calc(-100% - 16px));
+}
+
+.ly-skip:focus-visible { transform: none; }
+
+/* Focus lands here from the skip link; the page itself shouldn't get a ring. */
+#main-content:focus { box-shadow: none; outline: none; }
+
+/* Touch screens -------------------------------------------------------------------------------- */
+
+/* A finger needs a bigger target than a mouse pointer. On a touch screen, ordinary buttons grow to
+   40px; small ones grow to 36px and get an invisible tap area 44px tall (the ::after below). It only
+   reaches up and down, never sideways: icon buttons in a list row sit 2px apart, and a sideways reach
+   would let a tap on the edge of Edit land on Delete. Mouse and trackpad sizes are unchanged. */
+@media (pointer: coarse) {
+    .ly-btn { --_h: 40px; }
+    .ly-btn--lg { --_h: 48px; }
+    .ly-btn--sm { --_h: 36px; }
+
+    .ly-btn--sm::after {
+        content: "";
+        position: absolute;
+        inset: -4px 0;
+    }
+
+    .ly-segmented button { height: 36px; padding: 0 14px; }
+
+    /* Fluent's small buttons (repeat days, party types, Insights days) are 24px tall. */
+    body:has(.ly-shell) fluent-button[size="small"] { min-height: 36px; }
+
+    /* "← Parties" and friends above an editor's title: a taller tap area, same look. */
+    .ly-back {
+        padding-block: 12px;
+        margin-block: -12px;
+    }
+}
+
+/* The phone ------------------------------------------------------------------------------------- */
+
+/* The bar's one line (AppTopbar, lanyardShell.js). A page with a title of its own has the venue in
+   the bar, and its name stays for screen readers only; once the title has scrolled off the top
+   the bar shows that instead. A page with no title keeps its name in the bar. */
+.ly-topbar-venue,
+.ly-topbar-title { display: none; }
+
+@media (max-width: 1199.98px) {
+    .ly-topbar-venue,
+    .ly-topbar-title {
+        max-width: 100%;
+        color: var(--ly-on-accent);
+        font-weight: 550;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .ly-main:has(.ly-content .ly-page-title) .ly-crumbs-current {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    .ly-main:has(.ly-content .ly-page-title) .ly-topbar-venue { display: block; }
+    /* A page the menu has no name for (the no-access screen): the venue, not an empty line. */
+    .ly-topbar:not(:has(.ly-crumbs-current)) .ly-topbar-venue { display: block; }
+    /* "‹ Rota settings" in the venue's place (AppTopbar). The tap area is the height
+       of the bar; the negative margin keeps that from pushing the location line out of it. */
+    a.ly-topbar-back { position: relative; z-index: 1; margin-block: -14px; padding: 14px 12px 14px 0; text-decoration: none; }
+    .ly-crumbs:has(> .ly-topbar-back) { align-self: stretch; justify-content: center; }
+    a.ly-topbar-back:hover { color: var(--ly-on-accent); text-decoration: underline; }
+    .ly-topbar-back > .ly-icon { margin: -3px 2px 0 -4px; vertical-align: middle; }
+    a.ly-topbar-back:focus-visible { outline: 2px solid var(--ly-on-accent); outline-offset: -4px; }
+    .ly-topbar[data-title="back"] .ly-topbar-venue { animation: ly-bar-down var(--ly-base) var(--ly-ease-out); }
+
+    .ly-main .ly-topbar[data-title="away"] .ly-topbar-venue { display: none; }
+
+    .ly-topbar[data-title="away"] .ly-topbar-title {
+        display: block;
+        animation: ly-bar-up var(--ly-base) var(--ly-ease-out);
+    }
+
+    /* The page is the only thing that scrolls, so pulling it past its top is ours to answer (the
+       cord below) and not the browser's own reload. */
+    .ly-content { overscroll-behavior-y: contain; }
+}
+
+@keyframes ly-bar-up {
+    from { opacity: 0; transform: translateY(8px); }
+}
+
+@keyframes ly-bar-down {
+    from { opacity: 0; transform: translateY(-8px); }
+}
+
+/* Pull to refresh: the badge comes down from under the bar on its cord as far as the page is
+   pulled (--ly-pull, set by lanyardShell.js), fills in when letting go would refresh, and swings
+   while the page starts again. The window it is seen through starts at the bar's lower edge, so
+   the cord always runs up out of sight. */
+.ly-pull { display: none; }
+
+@media (max-width: 1199.98px) {
+    .ly-pull {
+        --ly-pull: 0px;
+        position: absolute;
+        top: calc(var(--ly-topbar-h) + var(--ly-safe-top));
+        left: 0;
+        right: 0;
+        z-index: 5;
+        display: block;
+        height: 190px;
+        overflow: hidden;
+        pointer-events: none;
+    }
+
+    .ly-pull-drop {
+        position: absolute;
+        left: 50%;
+        bottom: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        width: 36px;
+        margin-left: -18px;
+        transform: translateY(var(--ly-pull));
+        transform-origin: 50% 0;
+        transition: transform var(--ly-slow) var(--ly-ease-out);
+    }
+
+    .ly-pull:is([data-pull="pulling"], [data-pull="ready"]) .ly-pull-drop { transition: none; }
+
+    .ly-pull-cord {
+        width: 3px;
+        height: 150px;
+        background: var(--ly-accent);
+    }
+
+    .ly-pull-badge {
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 36px;
+        margin-bottom: 4px;
+        border: 1px solid var(--ly-border-strong);
+        border-radius: 7px;
+        background: var(--ly-surface);
+        color: var(--ly-text-3);
+        transition: background-color var(--ly-fast) var(--ly-ease), border-color var(--ly-fast) var(--ly-ease), color var(--ly-fast) var(--ly-ease), scale var(--ly-fast) var(--ly-ease);
+    }
+
+    .ly-pull-badge .ly-mark { width: 12px; height: 16px; }
+
+    .ly-pull:is([data-pull="ready"], [data-pull="refreshing"]) .ly-pull-badge {
+        border-color: var(--ly-accent);
+        background: var(--ly-accent);
+        color: var(--ly-on-accent);
+    }
+
+    .ly-pull[data-pull="ready"] .ly-pull-badge { scale: 1.1; }
+    .ly-pull[data-pull="refreshing"] .ly-pull-drop { animation: ly-pull-swing 800ms ease-in-out; }
+}
+
+@keyframes ly-pull-swing {
+    20% { rotate: 5deg; }
+    45% { rotate: -4deg; }
+    70% { rotate: 2deg; }
+}
+
+/* Swipe a row (lanyardShell.js). The row follows the finger, and what letting go would do is
+   written on a panel that follows it in: tinted on the way, solid once it is far enough. */
+:is([data-ly-swipe-right], [data-ly-swipe-left]) { touch-action: pan-y; }
+
+[data-ly-swiping] {
+    position: relative;
+    z-index: 1;
+}
+
+/* A row inside a card slides within it: the card cuts it off, as the screen's edge does for a card. */
+[data-ly-swipe-within]:has([data-ly-swiping]) { overflow: clip; }
+
+[data-ly-swiping~="right"]::before,
+[data-ly-swiping~="left"]::after {
+    position: absolute;
+    top: -1px;
+    bottom: -1px;
+    display: flex;
+    align-items: center;
+    width: 280px;
+    padding: 0 18px;
+    border-radius: var(--ly-r-md);
+    font-size: var(--ly-text-sm);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+[data-ly-swiping~="right"]::before {
+    content: attr(data-ly-swipe-right);
+    right: calc(100% + 8px);
+    justify-content: flex-end;
+    background: color-mix(in oklab, var(--ly-success) 14%, var(--ly-surface));
+    color: var(--ly-success);
+}
+
+[data-ly-swiping~="left"]::after {
+    content: attr(data-ly-swipe-left);
+    left: calc(100% + 8px);
+    justify-content: flex-start;
+    background: color-mix(in oklab, var(--ly-danger) 12%, var(--ly-surface));
+    color: var(--ly-danger);
+}
+
+[data-ly-swiping~="right"][data-ly-swiping~="ready"]::before {
+    background: var(--ly-success);
+    color: var(--ly-surface);
+}
+
+[data-ly-swiping~="left"][data-ly-swiping~="ready"]::after {
+    background: var(--ly-danger);
+    color: var(--ly-surface);
+}
+
+/* The tab bar's own tabs (PhoneTabs): any page's name has to fit under its icon, so a long one
+   ("Time off requests") takes a second line. A bar with one of those hangs its icons from the top,
+   so they stay in a row; a bar without is centred as it always was. */
+.ly-tab-label {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    max-width: 100%;
+    overflow: hidden;
+    line-height: 1.1;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+/* "Change tabs" in the menu, only where there is a tab bar. */
+.ly-only-tabbar { display: none; }
+
+@media (max-width: 767.98px) {
+    .ly-only-tabbar { display: block; }
+
+    .ly-tab {
+        min-width: 0;
+        padding: 0 2px;
+    }
+
+    .ly-tabbar:has(.ly-tab-label[data-long]) .ly-tab {
+        justify-content: flex-start;
+        gap: 3px;
+        padding-top: 5px;
+    }
+}
+
+/* List of sections (LySections, LySectionNav) -------------------------------------------------- */
+
+.ly-section-pick {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--ly-border-strong);
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font: inherit;
+    font-size: var(--ly-text-md);
+    font-weight: 550;
+    text-align: left;
+    cursor: pointer;
+}
+
+.ly-section-pick-label {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.ly-section-item {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 48px;
+    padding: 6px 14px;
+    border: 0;
+    border-radius: var(--ly-r-md);
+    background: none;
+    color: var(--ly-text-2);
+    font: inherit;
+    font-size: var(--ly-text-md);
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+}
+
+.ly-section-item:hover { background: var(--ly-hover); color: var(--ly-text); }
+
+/* A step that can't be opened yet, such as a course section before the one ahead of it is read. */
+.ly-section-item:disabled { background: none; color: var(--ly-text-3); cursor: default; }
+
+.ly-section-item > svg { flex: none; }
+
+.ly-section-done { flex: none; display: inline-flex; margin-left: auto; color: var(--ly-success); }
+
+.ly-section-item[aria-current="true"] {
+    background: var(--ly-selected);
+    color: var(--ly-text);
+    font-weight: 600;
+}
+
+:is(.ly-section-pick, .ly-section-item):focus-visible {
+    outline: 2px solid var(--ly-accent);
+    outline-offset: -2px;
+}
+
+/* Closed, the browser hides a popover; open, it is over everything, dialogs too. */
+.ly-section-pop {
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: var(--ly-overlay);
+    color: inherit;
+    overflow: hidden;
+}
+
+.ly-section-sheet {
+    position: absolute;
+    inset: auto 0 0;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 520px;
+    max-height: 80dvh;
+    margin: 0 auto;
+    padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
+    border: 1px solid var(--ly-border);
+    border-width: 1px 0 0;
+    border-radius: 18px 18px 0 0;
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    overflow-y: auto;
+}
+
+.ly-section-pop:popover-open > .ly-section-sheet { animation: ly-sheet-up 260ms var(--ly-ease-out) backwards; }
+
+.ly-sections {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+}
+
+.ly-sections-body { min-width: 0; }
+.ly-section-panel { min-width: 0; }
+.ly-section-panel[hidden] { display: none; }
+
+.ly-sections--fixed { height: var(--ly-sections-height); }
+
+.ly-sections--fixed .ly-sections-body {
+    flex: 1;
+    min-height: 0;
+    /* Room for a field's focus ring, which the scrolling would cut off. */
+    margin: -4px;
+    padding: 4px;
+    overflow-y: auto;
+}
+
+/* A browser too old for popovers shows the list in place, and what held still or scrolled on its own
+   takes the height it needs. */
+@supports not selector(:popover-open) {
+    .ly-section-pick { display: none; }
+    .ly-section-pop { position: static; height: auto; background: none; }
+    .ly-section-sheet { position: static; max-width: none; max-height: none; padding: 0; border: 0; }
+    .ly-section-nav { position: static; }
+    .ly-sections--fixed { height: auto; }
+    .ly-sections--fixed .ly-sections-body { overflow: visible; }
+}
+
+@media (min-width: 1100px) {
+    .ly-sections:not(.ly-sections--across) {
+        display: grid;
+        grid-template-columns: 200px minmax(0, 1fr);
+        gap: 32px;
+    }
+
+    .ly-sections--fixed { grid-template-rows: minmax(0, 1fr); }
+
+    .ly-sections .ly-section-pick { display: none; }
+
+    .ly-sections .ly-section-list {
+        position: sticky;
+        top: 16px;
+        align-self: start;
+        max-height: 100%;
+        overflow-y: auto;
+    }
+
+    .ly-sections .ly-section-pop {
+        position: static;
+        display: block;
+        height: auto;
+        background: none;
+        overflow: visible;
+    }
+
+    .ly-sections .ly-section-sheet {
+        position: static;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        max-width: none;
+        max-height: none;
+        padding: 0;
+        border: 0;
+        background: none;
+        overflow: visible;
+    }
+
+    .ly-sections .ly-section-item { min-height: 36px; padding: 6px 12px; gap: 10px; }
+
+    .ly-sections--fixed .ly-section-list { top: 0; }
+
+    /* Along the top, for sections with tables that need the width. */
+    .ly-sections--across .ly-section-list {
+        position: static;
+        align-self: stretch;
+        border-bottom: 1px solid var(--ly-border);
+        padding-bottom: 8px;
+    }
+
+    .ly-sections--across .ly-section-sheet { flex-flow: row wrap; }
+    .ly-sections--across .ly-section-item { width: auto; }
+}
+
+/* Page bar (LyPageBar) ------------------------------------------------------------------------- */
+
+.ly-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 6px;
+    margin-bottom: 8px;
+}
+
+.ly-bar .ly-btn { height: 44px; min-width: 40px; }
+.ly-bar .ly-btn--icon { width: 40px; padding: 0; }
+
+.ly-bar-title {
+    display: flex;
+    flex: 1 1 0;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+}
+
+.ly-bar-title > .ly-page-title {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 22px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* The dates fill the space between the arrows; a hidden overflow would cut off the focus ring. */
+.ly-bar--period .ly-bar-title > .ly-page-title { flex: 1; overflow: visible; }
+
+.ly-bar-count {
+    font-family: var(--ly-font-display);
+    font-size: 22px;
+    font-weight: 500;
+    line-height: 1.15;
+    color: var(--ly-text-3);
+}
+
+/* The title over the location, in the height of the buttons beside them. */
+.ly-bar-title--place { display: grid; grid-template-columns: minmax(0, auto) 1fr; gap: 0 8px; }
+
+.ly-bar-place {
+    grid-column: 1 / -1;
+    overflow: hidden;
+    font-size: 12px;
+    line-height: 1.25;
+    color: var(--ly-text-2);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ly-bar-period {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    box-sizing: border-box;
+    width: 100%;
+    height: 44px;
+    padding: 0 8px 0 10px;
+    border: 1px solid var(--ly-border-strong);
+    border-radius: var(--ly-r-md);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font: inherit;
+    letter-spacing: 0;
+    text-align: left;
+    cursor: pointer;
+}
+
+.ly-bar-period .ly-icon { flex: none; }
+.ly-bar-period-text { min-width: 0; }
+
+.ly-bar-period-dates,
+.ly-bar-period-place {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ly-bar-period-dates { font-size: 16px; font-weight: 600; line-height: 1.2; }
+
+.ly-bar-period-place {
+    font-family: var(--ly-font);
+    font-size: 12px;
+    font-weight: 450;
+    line-height: 1.25;
+    color: var(--ly-text-2);
+}
+
+.ly-bar-period-long,
+.ly-bar-extra,
+.ly-bar .ly-bar-wide,
+.ly-bar-main-long { display: none; }
+
+.ly-bar-filter { position: relative; }
+
+.ly-bar-dot {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 8px;
+    height: 8px;
+    border-radius: var(--ly-r-full);
+    background: var(--ly-accent-text);
+}
+
+.ly-bar-actions { display: flex; align-items: center; gap: 6px; }
+
+/* On its own row, under everything else in the bar. */
+.ly-bar-under { order: 1; flex: 1 0 100%; min-width: 0; }
+.ly-bar-under .ly-segmented { display: flex; width: 100%; }
+.ly-bar-under .ly-segmented button { flex: 1; justify-content: center; height: 38px; white-space: nowrap; }
+.ly-bar-under .ly-control .ly-input { height: 44px; }
+
+/* Closed, the browser hides a popover; open, it covers the page with the sheet at the bottom of it. */
+.ly-bar-pop {
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: var(--ly-overlay);
+    color: inherit;
+    overflow: hidden;
+}
+
+.ly-bar-sheet {
+    position: absolute;
+    inset: auto 0 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 520px;
+    max-height: 88dvh;
+    margin: 0 auto;
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+    border: 1px solid var(--ly-border);
+    border-width: 1px 0 0;
+    border-radius: 18px 18px 0 0;
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font-size: var(--ly-text-md);
+    overflow-y: auto;
+}
+
+.ly-bar-pop:popover-open > .ly-bar-sheet { animation: ly-sheet-up 260ms var(--ly-ease-out) backwards; }
+
+.ly-bar-sheet-title { margin: 0; font-family: var(--ly-font-display); font-size: 20px; font-weight: 600; }
+
+.ly-bar-menu > .ly-bar-sheet { gap: 0; padding-block: 8px calc(8px + env(safe-area-inset-bottom)); }
+
+.ly-bar-item {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    min-height: 50px;
+    margin: 0;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: var(--ly-r-md);
+    background: none;
+    color: var(--ly-text);
+    font: inherit;
+    font-size: 15px;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.ly-bar-item:hover { background: var(--ly-hover); color: var(--ly-text); }
+.ly-bar-item:disabled { background: none; color: var(--ly-text-disabled); cursor: default; }
+.ly-bar-item.is-wide-only { display: none; }
+.ly-bar-item > .ly-icon { flex: none; }
+.ly-bar-item-label { flex: 1; min-width: 0; }
+
+:is(.ly-bar-period, .ly-bar-item):focus-visible {
+    outline: 2px solid var(--ly-accent-text);
+    outline-offset: -2px;
+}
+
+@media (min-width: 1100px) {
+    .ly-bar { flex-wrap: nowrap; gap: 8px; margin-bottom: 16px; }
+    .ly-bar .ly-btn { height: 36px; min-width: 0; }
+    .ly-bar .ly-btn--icon { width: 36px; }
+
+    /* Both arrows before the dates, so they stay put when the dates change length. */
+    .ly-bar-previous { order: -2; }
+    .ly-bar-next { order: -1; }
+
+    .ly-bar-title,
+    .ly-bar--period .ly-bar-title > .ly-page-title { flex: none; }
+    .ly-bar-title { max-width: 40%; margin-right: 8px; }
+    .ly-bar-title > .ly-page-title,
+    .ly-bar-count { font-size: var(--ly-text-2xl); }
+
+    .ly-bar-period,
+    .ly-bar-place,
+    .ly-bar-filter,
+    .ly-bar-main-short,
+    .ly-bar-narrow,
+    .ly-bar .ly-bar-main.is-narrow-only,
+    .ly-bar-sheet-title,
+    .ly-bar-item.is-narrow-only { display: none; }
+
+    .ly-bar .ly-bar-done { display: none; }
+
+    .ly-bar-period-long,
+    .ly-bar-main-long { display: inline; }
+    .ly-bar-extra { display: flex; gap: 8px; }
+    .ly-bar .ly-bar-wide { display: inline-flex; }
+
+    .ly-bar-under { order: 0; flex: 0 1 auto; }
+    .ly-bar-under .ly-segmented { display: inline-flex; width: auto; }
+    .ly-bar-under .ly-segmented button { height: 30px; }
+    .ly-bar-under .ly-control { width: 260px; }
+    .ly-bar-under .ly-control .ly-input { height: 36px; }
+
+    .ly-bar-actions { gap: 8px; margin-left: auto; }
+
+    /* The filters are part of the row. Their labels are still read out. */
+    .ly-bar-view { display: block; position: static; width: auto; height: auto; min-width: 0; background: none; overflow: visible; }
+
+    .ly-bar-view > .ly-bar-sheet {
+        position: static;
+        flex-direction: row;
+        align-items: center;
+        gap: 8px;
+        max-width: none;
+        max-height: none;
+        padding: 0;
+        border: 0;
+        background: none;
+        overflow: visible;
+    }
+
+    .ly-bar-view .ly-field { margin: 0; }
+    .ly-bar-view .ly-select { height: 36px; min-width: 130px; max-width: 220px; }
+
+    .ly-bar-view .ly-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    /* The menu hangs from its button (lySectionList.js). */
+    .ly-bar-menu { background: none; }
+
+    .ly-bar-menu > .ly-bar-sheet {
+        inset: var(--ly-bar-menu-top, 120px) var(--ly-bar-menu-right, 24px) auto auto;
+        width: max-content;
+        min-width: 220px;
+        max-width: 380px;
+        padding: 6px;
+        border-width: 1px;
+        border-radius: var(--ly-r-lg);
+        box-shadow: var(--ly-shadow-md);
+        animation: none;
+    }
+
+    .ly-bar-item { min-height: 38px; gap: 12px; font-size: var(--ly-text-md); }
+    .ly-bar-item.is-wide-only { display: flex; }
+}
+
+/* Two or three choices side by side under the title (LyPageBar's Under). */
+.ly-bar-picks { display: flex; gap: 8px; }
+.ly-bar-picks > .ly-field { flex: 1 1 0; }
+.ly-bar-picks .ly-select { height: 44px; text-overflow: ellipsis; }
+
+.ly-bar-picks .ly-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+@media (min-width: 1100px) {
+    .ly-bar-picks > .ly-field { flex: 0 1 auto; }
+    .ly-bar-under .ly-bar-picks .ly-control { width: auto; }
+    .ly-bar-picks .ly-select { width: auto; min-width: 150px; max-width: 280px; height: 36px; }
+}
+
+/* Filters in use, under the bar, each with what takes it off. */
+.ly-bar-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+
+.ly-bar-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 12px;
+    border: 1px solid var(--ly-border-strong);
+    border-radius: var(--ly-r-full);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font: inherit;
+    font-size: var(--ly-text-sm);
+    cursor: pointer;
+}
+
+.ly-bar-chip:focus-visible { outline: 2px solid var(--ly-accent-text); outline-offset: 2px; }
+
+/* From here the filters are in the row and show what they are set to. */
+@media (min-width: 1100px) {
+    .ly-bar-chips { display: none; }
+}
+
+/* The cross that empties a search box, in place of the one only some browsers draw. */
+.ly-bar-clear { position: absolute; right: 4px; }
+.ly-control:has(> .ly-bar-clear) .ly-input { padding-right: 44px; }
+.ly-control:has(> .ly-bar-clear) .ly-input::-webkit-search-cancel-button { display: none; }
+
+/* A box inside View whose words stay beside it on a wide screen, where labels are hidden. */
+.ly-bar-inline { display: flex; align-items: center; gap: 8px; font-size: var(--ly-text-md); white-space: nowrap; }
+.ly-bar-inline .ly-input { width: 76px; height: 36px; }
+.ly-bar-view .ly-check { white-space: nowrap; }
+
+/* A manager's list (LyRow). */
+.ly-rows {
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font-size: var(--ly-text-md);
+    list-style: none;
+    overflow: hidden;
+}
+
+.ly-item + .ly-item { border-top: 1px solid var(--ly-border-subtle); }
+.ly-row-line { display: flex; align-items: center; gap: 8px; min-height: 54px; padding-right: 12px; }
+
+.ly-row-main {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    align-self: stretch;
+    gap: 12px;
+    min-width: 0;
+    margin: 0;
+    padding: 8px 0 8px 12px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: 0;
+    text-align: left;
+    text-decoration: none;
+}
+
+button.ly-row-main { cursor: pointer; }
+a.ly-row-main:hover { color: inherit; text-decoration: none; }
+:is(a, button).ly-row-main:focus-visible { outline: 2px solid var(--ly-accent-text); outline-offset: -2px; }
+
+@media (hover: hover) {
+    .ly-row-line:has(:is(a, button).ly-row-main:hover) { background: var(--ly-hover); }
+}
+
+.ly-row-lead { display: flex; flex: none; color: var(--ly-text-2); }
+.ly-row-text { flex: 1; min-width: 0; }
+.ly-row-title { display: block; font-weight: 560; overflow-wrap: anywhere; }
+.ly-row-detail { display: block; color: var(--ly-text-2); font-size: var(--ly-text-sm); overflow-wrap: anywhere; }
+.ly-row-badge, .ly-row-chevron { flex: none; }
+.ly-row-chevron { color: var(--ly-text-3); }
+.ly-item[data-open] .ly-row-chevron { transform: rotate(180deg); }
+.ly-row-actions { display: flex; flex: none; align-items: center; gap: 8px; }
+.ly-row-line .ly-btn { height: 40px; }
+
+.ly-row-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px 12px;
+    border-top: 1px solid var(--ly-border-subtle);
+    color: var(--ly-text-2);
+    font-size: var(--ly-text-sm);
+    overflow-wrap: anywhere;
+}
+
+.ly-row-body p { margin: 0; }
+.ly-row-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* On one kind of screen only, for a button that moves between the line and what it unfolds. */
+@media (max-width: 767.98px) {
+    .ly-only-wide.ly-only-wide { display: none; }
+}
+
+@media (min-width: 768px) {
+    .ly-only-phone.ly-only-phone { display: none; }
+    .ly-row-line .ly-btn { height: 34px; }
+}
+
+/* A page that couldn't load (LyLoadError). */
+.ly-load-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+
+/* One thing waiting to be finished (LyPendingBar), just above the tab bar. */
+.ly-pending {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    box-sizing: border-box;
+    min-height: 54px;
+    padding: 6px 12px 6px 16px;
+    border-top: 1px solid var(--ly-border-strong);
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font-size: 14px;
+    font-weight: 560;
+}
+
+.ly-pending-text { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ly-pending .ly-btn { flex: none; height: 40px; }
+
+/* Room to scroll the end of the page clear of it. */
+.ly-content:has(.ly-pending) { padding-bottom: 86px; }
+
+@media (max-width: 767.98px) {
+    .ly-pending { bottom: calc(var(--ly-tabbar-h) + var(--ly-safe-bottom)); }
+    .ly-content:has(.ly-pending) { padding-bottom: 134px; }
+}
+
+@media (min-width: 1100px) {
+    .ly-pending { display: none; }
+    .ly-content:has(.ly-pending) { padding-bottom: 32px; }
+}
+
+/* A browser too old for popovers shows the filters and the menu in place. Left as they are, the closed
+   sheets would lie over the page and take every tap. */
+@supports not selector(:popover-open) {
+    .ly-bar { flex-wrap: wrap; }
+
+    .ly-bar .ly-bar-filter,
+    .ly-bar .ly-bar-more,
+    .ly-bar .ly-bar-done,
+    .ly-bar-period,
+    .ly-bar-sheet-title { display: none; }
+
+    .ly-bar-period-long { display: inline; }
+    .ly-bar-pop { position: static; width: auto; height: auto; background: none; overflow: visible; }
+    .ly-bar-view { order: 2; flex: 1 0 100%; }
+    .ly-bar-actions { order: 3; flex: 1 0 100%; flex-wrap: wrap; }
+
+    .ly-bar-pop > .ly-bar-sheet,
+    .ly-bar-menu > .ly-bar-sheet {
+        position: static;
+        width: auto;
+        max-width: none;
+        max-height: none;
+        padding: 0;
+        border: 0;
+        background: none;
+        box-shadow: none;
+        overflow: visible;
+    }
+}
+
+/* The File manager (FileBrowser): the bar runs over the folders and the list. */
+html[data-look="new"] .files { row-gap: 0; }
+html[data-look="new"] .files > .ly-bar { grid-column: 1 / -1; }
+
+html[data-look="new"] .files-list,
+html[data-look="new"] .files-bin {
+    border: 1px solid var(--ly-border);
+    border-radius: var(--ly-r-lg);
+    background: var(--ly-surface);
+    overflow: hidden;
+}
+
+html[data-look="new"] .files-list .files-item { border-bottom-color: var(--ly-border-subtle); }
+html[data-look="new"] .files-list .files-item:last-child,
+html[data-look="new"] .files-bin-item:last-child { border-bottom: 0; }
+html[data-look="new"] .files-bin-item { padding: 8px 12px; border-bottom-color: var(--ly-border-subtle); }
+html[data-look="new"] .files-bin-item .files-item-thumb { width: 34px; height: 34px; }
+
+html[data-look="new"] .files-list .files-item-main {
+    display: flex;
+    min-height: 54px;
+    padding: 8px 88px 8px 12px;
+}
+
+html[data-look="new"] .files-list .files-item-thumb { width: 34px; height: 34px; }
+html[data-look="new"] .files-list .files-item-col { display: none; }
+html[data-look="new"] .files-result-count { margin-bottom: 8px; }
+html[data-look="new"] .files-list .files-item-meta { display: block; }
+html[data-look="new"] .files-list .files-item-name { font-size: var(--ly-text-md); font-weight: 560; }
+
+/* Its checkbox takes the picture's place when it shows. */
+html[data-look="new"] .files-list .files-item-check { left: 12px; width: 34px; height: 34px; background: var(--ly-surface); }
+
+/* It lies over the picture, so on a touch screen, where it can't be seen until something is selected, a tap goes through. */
+@media (hover: none) {
+    html[data-look="new"] .files:not(.has-selection) .files-item-check { pointer-events: none; }
+}
+
+@media (max-width: 760px) {
+    html[data-look="new"] .files-list .files-item-main { padding-right: 52px; }
+}

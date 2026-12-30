@@ -1,0 +1,18 @@
+@* A section heading with how many items are in it: "Swaps agreed (2)" in the classic look,
+   the name and a count pill in the preview. *@
+@if (IsNew)
+{
+    <h2 class="ly-section-title claim-section-title">
+        <span>@Text <span class="ly-count claim-section-count"><LyRoll>@Count</LyRoll></span></span>
+    </h2>
+}
+else
+{
+    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size500">@Text (@Count)</FluentText>
+}
+
+@code {
+    [Parameter, EditorRequired] public required string Text { get; set; }
+    [Parameter] public int Count { get; set; }
+    [Parameter] public bool IsNew { get; set; }
+}

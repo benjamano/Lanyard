@@ -15,8 +15,7 @@
     [Parameter]
     public bool Compact { get; set; }
 
-    private string Times => string.Join(", ", Windows.Select(x => x.IsAllDay ? "all day" : $"{x.StartTime.ToString("HH:mm")}–{x.EndTime.ToString("HH:mm")}"));
+    private string Times => Windows.Times();
 
-    private string Tooltip => "Has said they can't work " + string.Join("; ", Windows.Select(x =>
-        StaffAvailabilityRules.Describe(x) + (string.IsNullOrWhiteSpace(x.Notes) ? string.Empty : $" ({x.Notes})")));
+    private string Tooltip => Windows.Reason();
 }

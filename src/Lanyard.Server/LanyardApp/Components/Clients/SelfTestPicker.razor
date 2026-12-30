@@ -1,0 +1,39 @@
+@using Lanyard.Shared.Enum
+@using Lanyard.Shared.Kiosk
+
+@* What a self-test covers. The beep and the flash are ticked on their own, as people nearby notice them. *@
+<fieldset class="self-test-picks" aria-invalid="@(Error is null ? null : "true")">
+    <legend>What to test</legend>
+    @if (Error is not null)
+    {
+        <div class="self-test-pick-error" role="alert"><LyIcon Name="circle-exclamation-point" Size="16" />@Error</div>
+    }
+    @foreach (SelfTestParts part in SelfTestPicks.Main)
+    {
+        SelfTestParts extra = SelfTestPicks.ExtraOf(part);
+
+        <div class="self-test-pick" @key="part">
+            <LyCheckbox Value="@Value.HasFlag(part)" ValueChanged="@(on => PickAsync(part, on))">
+                <b>@KioskSelfTestDisplay.PartName(part)</b>
+                <small>@KioskSelfTestDisplay.PartCovers(part, Nightly)</small>
+            </LyCheckbox>
+            @if (extra != SelfTestParts.None)
+            {
+                <LyCheckbox Class="self-test-extra" Value="@Value.HasFlag(extra)" ValueChanged="@(on => PickAsync(extra, on))" disabled="@(!Value.HasFlag(part))"
+                            Label="@(extra == SelfTestParts.Beep ? "Play a test beep" : "Flash every light for one second")" />
+            }
+        </div>
+    }
+</fieldset>
+
+@code {
+    [Parameter, EditorRequired] public SelfTestParts Value { get; set; }
+    [Parameter] public EventCallback<SelfTestParts> ValueChanged { get; set; }
+
+    /// <summary>For the nightly test, which doesn't look for game messages.</summary>
+    [Parameter] public bool Nightly { get; set; }
+
+    [Parameter] public string? Error { get; set; }
+
+    private Task PickAsync(SelfTestParts part, bool on) => ValueChanged.InvokeAsync(SelfTestPicks.Clean(on ? Value | part : Value & ~part));
+}

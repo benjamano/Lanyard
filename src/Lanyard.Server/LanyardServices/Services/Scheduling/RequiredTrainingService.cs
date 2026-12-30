@@ -45,6 +45,7 @@ public class RequiredTrainingService(
 
             var memberships = await ctx.UserLocationMemberships
                 .AsNoTracking()
+                .TagWith("Location memberships of these users, to find which required courses apply where they work")
                 .TagWithCallSite()
                 .Where(x => userIds.Contains(x.UserId))
                 .Select(x => new { x.UserId, x.LocationId })

@@ -1,0 +1,104 @@
+@using Lanyard.App.Components.UI
+
+@* Menu > Change tabs, on a phone: which four pages sit in the bar along the bottom. They go into
+   the bar in the order they are chosen, and the strip at the top shows the bar as it will be. *@
+
+<FluentDialogBody>
+    <TitleTemplate>
+        <FluentText As="@TextTag.H3">Change tabs</FluentText>
+    </TitleTemplate>
+    <ChildContent>
+        <div class="tabs-dialog">
+            @* Stays in view: the list under it is what scrolls. *@
+            <div class="tabs-head">
+                <div class="tabs-preview" aria-hidden="true">
+                    @foreach (NavItem tab in Picked)
+                    {
+                        <span class="tabs-preview-tab">
+                            <LyIcon Name="@tab.Icon" Size="20" />
+                            <span>@PhoneTabs.ShortLabel(tab.NameOnItsOwn)</span>
+                        </span>
+                    }
+                    @for (int i = Picked.Count; i < PhoneTabs.Max; i++)
+                    {
+                        <span class="tabs-preview-tab tabs-preview-empty"></span>
+                    }
+                    <span class="tabs-preview-tab tabs-preview-fixed">
+                        <LyIcon Name="menu" Size="20" />
+                        <span>Menu</span>
+                    </span>
+                </div>
+
+                <p class="tabs-count" role="status">@_picked.Count of @PhoneTabs.Max chosen</p>
+            </div>
+
+            <ul class="tabs-choices">
+                @foreach (TabChoice choice in Choices)
+                {
+                    int place = _picked.FindIndex(x => string.Equals(x, choice.Item.Href, StringComparison.OrdinalIgnoreCase));
+                    bool on = place >= 0;
+
+                    <li @key="choice.Item.Href">
+                        <button type="button" class="tabs-choice" aria-pressed="@(on ? "true" : "false")"
+                                disabled="@(!on && _picked.Count >= PhoneTabs.Max)" @onclick="() => Toggle(choice.Item.Href)">
+                            <LyIcon Name="@choice.Item.Icon" Size="18" />
+                            <span class="tabs-choice-text">
+                                <span class="tabs-choice-label">@choice.Item.NameOnItsOwn</span>
+                                @if (choice.Where is not null)
+                                {
+                                    <span class="tabs-choice-where">@choice.Where</span>
+                                }
+                            </span>
+                            @if (on)
+                            {
+                                <span class="tabs-choice-place" aria-label="@($"Tab {place + 1}")">@(place + 1)</span>
+                            }
+                        </button>
+                    </li>
+                }
+            </ul>
+        </div>
+    </ChildContent>
+    <ActionTemplate>
+        <FluentButton Appearance="ButtonAppearance.Primary" Disabled="@(_picked.Count == 0)" OnClick="@(() => Dialog.CloseAsync(new ChosenTabs(_picked)))">Save</FluentButton>
+        <FluentButton OnClick="@(() => Dialog.CloseAsync(new ChosenTabs([])))">Reset</FluentButton>
+        <FluentButton OnClick="@(() => Dialog.CancelAsync())">Cancel</FluentButton>
+    </ActionTemplate>
+</FluentDialogBody>
+
+@code {
+    [CascadingParameter]
+    public required IDialogInstance Dialog { get; set; }
+
+    // Every page that can be a tab, in menu order.
+    [Parameter, EditorRequired]
+    public required IReadOnlyList<TabChoice> Choices { get; set; }
+
+    // The tabs the bar has now.
+    [Parameter, EditorRequired]
+    public required IReadOnlyList<string> Current { get; set; }
+
+    private List<string> _picked = [];
+
+    private List<NavItem> Picked => _picked
+        .Select(href => Choices.FirstOrDefault(x => string.Equals(x.Item.Href, href, StringComparison.OrdinalIgnoreCase))?.Item)
+        .OfType<NavItem>()
+        .ToList();
+
+    protected override void OnInitialized() =>
+        _picked = Current.Where(href => Choices.Any(x => string.Equals(x.Item.Href, href, StringComparison.OrdinalIgnoreCase))).ToList();
+
+    private void Toggle(string href)
+    {
+        if (_picked.RemoveAll(x => string.Equals(x, href, StringComparison.OrdinalIgnoreCase)) == 0 && _picked.Count < PhoneTabs.Max)
+        {
+            _picked.Add(href);
+        }
+    }
+
+    // One page on offer, and the menu group it sits in ("Rota"), if it's in one.
+    public sealed record TabChoice(NavItem Item, string? Where);
+
+    // What Save hands back. Nothing chosen means "the usual four".
+    public sealed record ChosenTabs(IReadOnlyList<string> Hrefs);
+}

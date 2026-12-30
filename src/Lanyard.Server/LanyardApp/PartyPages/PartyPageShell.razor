@@ -1,0 +1,62 @@
+@using Lanyard.App.Components.UI
+@using Lanyard.Infrastructure.DTO.Parties
+
+@* The document both party pages sit in. Not a page of the app: no App.razor, no cookies, and a
+   stylesheet of its own so a phone loads only what it shows. The title never has the child's name,
+   because message apps fetch it for the preview they show under a link. *@
+
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="format-detection" content="telephone=no, date=no, address=no" />
+    <title>@Title</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/css/party-page.css" />
+    <script src="/js/partyPage.js" defer></script>
+</head>
+<body class="@Class" style="@PartyPageText.Style(Venue?.ThemeColorHex)">
+    @if (Venue is not null && ShowVenue)
+    {
+        <header class="p-top">@Venue.Name</header>
+    }
+    <main>
+        @if (IsOpen)
+        {
+            @ChildContent
+        }
+        else
+        {
+            <div class="p-end">
+                <h1>@(Failed ? "Page unavailable" : "This party page has closed")</h1>
+                @if (Failed)
+                {
+                    <a class="p-btn p-btn--main" href="">Try again</a>
+                }
+                else
+                {
+                    <p>Party pages close the day after the party.</p>
+                    @if (Venue?.Phone is string phone)
+                    {
+                        <a class="p-btn" href="@PartyPageText.Phone(phone)"><LyIcon Name="phone" Size="18" />Call @Venue.Name</a>
+                    }
+                }
+            </div>
+        }
+    </main>
+    <footer><a href="/privacy">Privacy</a></footer>
+</body>
+</html>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter] public PartyPageVenue? Venue { get; set; }
+    [Parameter] public bool ShowVenue { get; set; } = true;
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public bool Failed { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

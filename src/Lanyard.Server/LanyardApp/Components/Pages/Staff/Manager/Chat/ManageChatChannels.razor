@@ -10,10 +10,82 @@
 
 @inject IChatModerationService Moderation
 
-<PageTitle>Chat Channels</PageTitle>
+<PageTitle>Chat channels</PageTitle>
 
 @* The channels a manager looks after: their location's (Managers), or every location's and the
    company's (Admins). Pinned posts, whether staff can post, and what's been removed lately. *@
+@if (Look.IsNew)
+{
+<div class="cc-new">
+    <LyPageHeader>
+        <Title>Chat channels</Title>
+        <Actions>
+            <HelpButton AreaKey="@HelpRegistry.ChatModeration" Topic="channels" />
+        </Actions>
+    </LyPageHeader>
+
+    @if (loadError is not null)
+    {
+        <LyAlert Tone="LyTone.Danger">@loadError</LyAlert>
+    }
+    else if (channels is null)
+    {
+        <LySkeleton Card="true" />
+    }
+    else
+    {
+        <div class="cc-cards">
+            @foreach (ChatChannelAdminView view in channels)
+            {
+                ChatChannelAdminView current = view;
+                ChatConversation channel = current.Channel;
+
+                <LyCard Title="@channel.Name"
+                        Description="@($"{(channel.Kind == ChatConversationKind.CompanyChannel ? "Everyone at the company" : "Everyone at the location")} · {current.MemberCount} people · {current.PinnedCount} pinned")">
+                    <Actions>
+                        <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Icon="arrow-up-right" Href="@($"/chat/{channel.Id}")">Open</LyButton>
+                    </Actions>
+                    <ChildContent>
+                        <FluentSwitch Value="@channel.StaffCanPost" ValueChanged="@((bool v) => SetPostingAsync(current, v))" Label="Staff can post" />
+                        <LyButton Icon="pin" OnClick="@(() => WritePinnedAsync(current))">Write a pinned post</LyButton>
+                    </ChildContent>
+                </LyCard>
+            }
+        </div>
+
+        <section aria-labelledby="cc-removals">
+            <h2 class="ly-section-title" id="cc-removals">Removed in the last 30 days</h2>
+            @if (removals is null || removals.Count == 0)
+            {
+                <LyCard>
+                    <LyEmptyState Icon="shield-check" Title="Nothing has been removed from these channels" />
+                </LyCard>
+            }
+            else
+            {
+                <LyCard Flush="true">
+                    <ul class="ly-list">
+                        @foreach (ChatRemovalView removal in removals)
+                        {
+                            <li class="ly-list-row">
+                                <span class="ly-list-main">
+                                    <span class="ly-list-title cc-wrap"><strong>@removal.AuthorName</strong> in @removal.ChannelName</span>
+                                    <span class="ly-list-meta cc-wrap">
+                                        Sent @RotaTime.ToVenueLocal(removal.SentUtc).ToString("ddd d MMM, HH:mm", RotaFormat.Uk)
+                                        · removed by @removal.RemovedByName @RotaTime.ToVenueLocal(removal.RemovedUtc).ToString("ddd d MMM", RotaFormat.Uk)
+                                    </span>
+                                </span>
+                            </li>
+                        }
+                    </ul>
+                </LyCard>
+            }
+        </section>
+    }
+</div>
+}
+else
+{
 <div class="channels-page">
     <div class="d-flex justify-content-end mb-2">
         <HelpButton AreaKey="@HelpRegistry.ChatModeration" Topic="channels" />
@@ -86,8 +158,11 @@
         </section>
     }
 </div>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     private LocationScope? scope;
     private string? userId;
     private List<ChatChannelAdminView>? channels;

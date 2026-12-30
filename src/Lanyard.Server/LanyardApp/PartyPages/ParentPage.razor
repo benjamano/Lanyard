@@ -1,0 +1,156 @@
+@using Lanyard.App.Components.UI
+@using Lanyard.Application.Services.Parties
+@using Lanyard.Infrastructure.DTO.Parties
+
+@* What the parent who booked opens (PartyPageEndpoints). Works without scripts: partyPage.js adds the
+   plus and minus buttons, hides the allergy box until it's needed and shares the invitation. *@
+
+<PartyPageShell Title="Your party" Venue="@Venue" IsOpen="@(Party is not null)" Failed="@Failed">
+    @{
+        ParentPartyPage party = Party!;
+        string? called = party.FirstName.Length == 0 ? null : party.FirstName;
+    }
+    @if (IsPreview)
+    {
+        <p class="p-preview">Preview</p>
+    }
+    <div class="p-hero">
+        <h1>@PartyPageText.Title(party.FirstName).Replace('\'', '’')</h1>
+        <p>@PartyPageText.Day(party.StartUtc)<br />@PartyPageText.Time(party.StartUtc) – @PartyPageText.Time(party.EndUtc)</p>
+    </div>
+    <div class="p-cols">
+        <div>
+            @if (party.IsLocked || (party.IsConfirmed && !IsChanging))
+            {
+                <section class="p-card">
+                    @if (party.IsConfirmed)
+                    {
+                        <h2 class="is-done"><LyIcon Name="circle-check" Size="22" />Confirmed</h2>
+                    }
+                    else
+                    {
+                        <h2>Who’s coming</h2>
+                    }
+                    <dl class="p-facts">
+                        <dt>Children</dt><dd>@party.Children</dd>
+                        @if (party.Adults is int adults)
+                        {
+                            <dt>Adults</dt><dd>@adults</dd>
+                        }
+                        <dt>Allergies</dt><dd>@(party.AllergiesGiven ? "Given" : party.IsConfirmed ? "None given" : "Not answered")</dd>
+                    </dl>
+                    @if (party.IsLocked)
+                    {
+                        <p>Changes closed on @PartyPageText.Day(party.ChangesCloseUtc). To change something now, call us.</p>
+                        @if (party.Venue.Phone is string phone)
+                        {
+                            <a class="p-btn p-btn--wide" href="@PartyPageText.Phone(phone)"><LyIcon Name="phone" Size="18" />@phone</a>
+                        }
+                    }
+                    else
+                    {
+                        <a class="p-btn p-btn--wide" href="@($"{PartyPageRules.ParentPath(Token)}?change=1")">Make a change</a>
+                        <small>@Deadline(party)</small>
+                    }
+                </section>
+            }
+            else
+            {
+                <form class="p-card" method="post" action="@(IsPreview ? null : PartyPageRules.ParentPath(Token))" id="answers" autocomplete="off" novalidate>
+                    <h2>Who’s coming?</h2>
+                    @if (Problem is not null)
+                    {
+                        <p class="p-problem" role="alert">@Problem</p>
+                    }
+                    @Stepper("children", "Children", called is null ? null : $"Including {called}", Shown(Answers?.Children, party.Children), 1)
+                    @Stepper("adults", "Adults", null, Shown(Answers?.Adults, party.Adults), 0)
+                    <fieldset>
+                        <legend>Any allergies or food needs?</legend>
+                        <div class="p-choice">
+                            <label><input type="radio" name="allergies" value="no" checked="@(Has(party) == false)" /><span>No</span></label>
+                            <label><input type="radio" name="allergies" value="yes" checked="@(Has(party) == true)" /><span>Yes</span></label>
+                        </div>
+                    </fieldset>
+                    <div class="p-allergies" data-allergies>
+                        <label for="details">What do we need to know?</label>
+                        <p id="details-help">If it’s about someone else’s child, check with their parent first. Leave out names.</p>
+                        <textarea id="details" name="details" rows="3" maxlength="@PartyPageRules.MaxAllergyLength" aria-describedby="details-help details-keep"
+                                  placeholder="@(party.AllergiesGiven ? "Already given. Type here to replace it." : null)">@Answers?.Allergies</textarea>
+                        <label class="p-agree"><input type="checkbox" name="agree" value="yes" checked="@(Answers?.AgreesToUse == true)" /><span>I agree to @party.Venue.Name using this to prepare the food and keep guests safe.</span></label>
+                        <small id="details-keep">Only our staff see this. It’s deleted @PartyPageRules.AllergyRetentionDays days after the party.</small>
+                    </div>
+                    <button class="p-btn p-btn--main p-btn--wide" type="submit" disabled="@IsPreview">Confirm</button>
+                    <small>@Deadline(party)</small>
+                </form>
+            }
+        </div>
+        <div>
+            <section>
+                <h2>On the day</h2>
+                <ol class="p-times">
+                    @foreach ((DateTime at, string what) in Times(party))
+                    {
+                        <li><time>@PartyPageText.Time(at)</time>@what</li>
+                    }
+                </ol>
+            </section>
+            <section>
+                <h2>Getting here</h2>
+                <p>@(party.Venue.Address ?? party.Venue.Name)</p>
+                <div class="p-pair">
+                    <a class="p-btn" href="@PartyPageText.Directions(party.Venue)" target="_blank" rel="noopener noreferrer"><LyIcon Name="map-pin" Size="18" />Directions</a>
+                    @if (!IsPreview)
+                    {
+                        <a class="p-btn" href="@($"{PartyPageRules.ParentPath(Token)}/calendar.ics")"><LyIcon Name="calendar" Size="18" />Add to calendar</a>
+                    }
+                </div>
+            </section>
+            @if (!IsPreview)
+            {
+                <section>
+                    <h2>Invite your guests</h2>
+                    <button class="p-btn p-btn--wide" type="button" data-share="@PartyPageRules.InvitePath(party.InviteToken)" hidden><LyIcon Name="send" Size="18" /><span>Share invitation</span></button>
+                    <a class="p-see" href="@PartyPageRules.InvitePath(party.InviteToken)">See the invitation</a>
+                </section>
+            }
+        </div>
+    </div>
+</PartyPageShell>
+
+@code {
+    [Parameter] public ParentPartyPage? Party { get; set; }
+    [Parameter] public PartyPageVenue? Venue { get; set; }
+    [Parameter] public string Token { get; set; } = string.Empty;
+    [Parameter] public bool Failed { get; set; }
+    [Parameter] public bool IsChanging { get; set; }
+    [Parameter] public bool IsPreview { get; set; }
+
+    // What was typed, when something in it needs putting right.
+    [Parameter] public ParentAnswers? Answers { get; set; }
+    [Parameter] public string? Problem { get; set; }
+
+    // Empty when nobody has said, so a number is never confirmed by accident.
+    private static int? Shown(int? typed, int? saved) => typed is int value && value >= 0 ? value : saved;
+
+    // Nobody is assumed to have no allergies: until they've answered, neither is chosen.
+    private bool? Has(ParentPartyPage party) => Answers is not null ? Answers.HasAllergies : party.IsConfirmed ? party.AllergiesGiven : null;
+
+    private static string Deadline(ParentPartyPage party) => $"You can change this until {PartyPageText.Time(party.ChangesCloseUtc)} on {PartyPageText.Day(party.ChangesCloseUtc)}.";
+
+    private static IEnumerable<(DateTime At, string What)> Times(ParentPartyPage party) => new (DateTime? At, string What)[]
+    {
+        (party.StartUtc, "Arrive"), (party.LaserTagUtc, "Laser tag"), (party.EatUtc, "Eat"), (party.EndUtc, "Finish")
+    }.Where(x => x.At is not null).Select(x => (x.At!.Value, x.What)).OrderBy(x => x.Item1);
+
+    private static RenderFragment Stepper(string name, string label, string? note, int? value, int min) => __builder =>
+    {
+        <div class="p-step" data-step>
+            <label for="@name">@label@if (note is not null) {<span>@note</span>}</label>
+            <div>
+                <button type="button" data-by="-1" aria-label="@($"Fewer {label.ToLowerInvariant()}")" hidden><LyIcon Name="minus" Size="20" /></button>
+                <input id="@name" name="@name" type="number" inputmode="numeric" min="@min" max="@PartyPageRules.MaxGuests" value="@value" required />
+                <button type="button" data-by="1" aria-label="@($"More {label.ToLowerInvariant()}")" hidden><LyIcon Name="plus" Size="20" /></button>
+            </div>
+        </div>
+    };
+}

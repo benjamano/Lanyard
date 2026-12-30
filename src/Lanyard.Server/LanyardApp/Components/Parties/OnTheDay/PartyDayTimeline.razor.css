@@ -1,0 +1,117 @@
+.tt {
+    --name: 160px;
+    --do: 220px;
+    --from: var(--day-from);
+    --to: var(--day-to);
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--ly-border);
+    border-radius: 12px;
+    background: var(--ly-surface);
+}
+
+.tt ul { margin: 0; padding: 0; list-style: none; }
+
+.tt li, .tt-head, .tt-now {
+    display: grid;
+    grid-template-columns: var(--name) minmax(0, 1fr) var(--do);
+    align-items: center;
+    padding: 0 14px 0 18px;
+}
+
+.tt-head { height: 36px; }
+.tt li { height: 64px; border-top: 1px solid var(--ly-border-subtle); }
+.tt li.is-late { background: color-mix(in oklab, var(--ly-danger) 7%, var(--ly-surface)); }
+.tt li.is-over { opacity: 0.6; }
+
+.tt-lane { position: relative; overflow: hidden; height: 100%; }
+.tt-lane > * { position: absolute; left: calc((var(--at) - var(--from)) / (var(--to) - var(--from)) * 100%); }
+
+/* Nothing cut in half at the ends: what's too near them, in minutes, has an opacity of 0. */
+.tt-head span { --edge: 18; }
+.tt-dot { --edge: 10; }
+.tt-head span, .tt-dot { opacity: min(var(--at) - var(--from) - var(--edge), var(--to) - var(--edge) - var(--at)); }
+
+.tt-head span { top: 9px; font-size: 12.5px; color: var(--ly-text-3); transform: translateX(-50%); }
+
+.tt-party {
+    min-width: 0;
+    margin: 0;
+    padding: 6px 8px 6px 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.tt-party b { display: block; overflow: hidden; font-size: 15px; font-weight: 620; text-overflow: ellipsis; white-space: nowrap; }
+.tt-party span { display: flex; align-items: center; gap: 5px; font-size: 14px; color: var(--ly-text-2); white-space: nowrap; }
+.tt-party ::deep .ly-icon { flex: none; color: var(--ly-warning); }
+.tt-party:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.tt-party:focus-visible { outline: 2px solid var(--ly-accent-text); outline-offset: -2px; border-radius: 4px; }
+
+.tt-bar {
+    top: 20px;
+    width: calc((var(--end) - var(--at)) / (var(--to) - var(--from)) * 100%);
+    height: 6px;
+    border-radius: 3px;
+    background: var(--ly-accent-soft-2);
+}
+
+.tt-dot {
+    z-index: 2;
+    top: 14px;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: 18px;
+    height: 18px;
+    margin-left: -9px;
+    border: 2px solid var(--ly-accent-text);
+    border-radius: 50%;
+    background: var(--ly-surface);
+}
+
+.tt-dot em { position: absolute; top: 19px; font-size: 12px; font-style: normal; color: var(--ly-text-2); white-space: nowrap; }
+.tt-dot.is-done { border-color: var(--ly-accent); background: var(--ly-accent); color: var(--ly-on-accent); }
+.tt-dot.is-late { border-color: var(--ly-danger); background: var(--ly-danger); }
+.tt-dot.is-late em { font-weight: 600; color: var(--ly-danger); }
+
+.tt-do { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.tt-do small { font-size: 12.5px; color: var(--ly-text-2); white-space: nowrap; }
+.is-late .tt-do small { font-weight: 560; color: var(--ly-danger); }
+.tt-do ::deep .tt-mark { min-width: 96px; }
+
+.tt-now { position: absolute; inset: 32px 0 0; pointer-events: none; }
+.tt-now .tt-lane { grid-column: 2; }
+.tt-now i { top: 0; bottom: 0; width: 2px; background: var(--ly-accent-text); opacity: 0.45; }
+
+.tt.is-near { --from: var(--near-from); --to: var(--near-to); }
+
+@media (max-width: 1099.98px) {
+    .tt { --from: var(--near-from); --to: var(--near-to); }
+}
+
+@media (max-width: 767.98px) {
+    .tt {
+        --name: 100px;
+        --do: 96px;
+        margin: 0 -12px;
+        border-inline: 0;
+        border-radius: 0;
+    }
+
+    .tt li, .tt-head, .tt-now { padding: 0 10px 0 12px; }
+    .tt li { height: 76px; }
+    .tt-party b { font-size: 14px; }
+    .tt-party span { font-size: 12.5px; }
+    .tt-bar { top: 35px; }
+    .tt-dot { top: 29px; }
+    .tt-dot em { display: none; }
+
+    .tt-do { flex-direction: column; align-items: stretch; gap: 3px; padding-left: 8px; text-align: center; }
+    .tt-do small { font-size: 11.5px; }
+    .tt-do ::deep .tt-mark { min-width: 0; min-height: 44px; padding-inline: 4px; }
+}

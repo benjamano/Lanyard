@@ -1,8 +1,11 @@
+using Lanyard.Application.Services;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Models;
+using Lanyard.Tests.Services.GameResults;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 
@@ -16,13 +19,34 @@ public class CompanyLocationServiceTests
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
 
-    private static CompanyLocationService GetService(DbContextOptions<ApplicationDbContext> options)
+    private static CompanyLocationService GetService(DbContextOptions<ApplicationDbContext> options, IHallOfFameCache? hallOfFame = null)
     {
         Mock<IDbContextFactory<ApplicationDbContext>> factoryMock = new();
         factoryMock.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => new ApplicationDbContext(options));
 
-        return new CompanyLocationService(factoryMock.Object);
+        return new CompanyLocationService(factoryMock.Object, new MemoryCache(new MemoryCacheOptions()), hallOfFame ?? HallOfFameTestCache.Create());
+    }
+
+    // A kiosk with no location set is at its company's only one, and so are the names of its guns.
+    [TestMethod]
+    public async Task OpeningOrClosingALocation_ClearsTheHallOfFame_ButRenamingOneDoesNot()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        (Company company, Location location) = await SeedCompanyAndLocationAsync(options);
+        HallOfFameCache hallOfFame = HallOfFameTestCache.Create();
+        List<int> cleared = [];
+        hallOfFame.Changed += cleared.Add;
+        CompanyLocationService service = GetService(options, hallOfFame);
+
+        await service.SaveLocationAsync(new Location { Id = location.Id, CompanyId = company.Id, Name = "Renamed" });
+        Assert.IsEmpty(cleared);
+
+        Location second = (await service.SaveLocationAsync(new Location { CompanyId = company.Id, Name = "Wisbech" })).Data!;
+        CollectionAssert.AreEqual(new[] { company.Id }, cleared);
+
+        await service.DeactivateLocationAsync(second.Id);
+        CollectionAssert.AreEqual(new[] { company.Id, company.Id }, cleared);
     }
 
     private static async Task<(Company company, Location location)> SeedCompanyAndLocationAsync(
@@ -276,7 +300,7 @@ public class CompanyLocationServiceTests
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
         CompanyLocationService service = GetService(options);
-        Guid logoFileId = Guid.NewGuid();
+        Guid logoFileId = await AddFileAsync(options);
 
         Result<Company> result = await service.SaveCompanyAsync(new Company { Name = "Play2Day", ThemeColorHex = "#C8102E", LogoFileId = logoFileId });
 
@@ -288,12 +312,36 @@ public class CompanyLocationServiceTests
         Assert.AreEqual(logoFileId, dbCompany.LogoFileId);
     }
 
+    // The logo and background are served to anyone, so a staff document's id must never become one.
+    [TestMethod]
+    public async Task CompanyLocationService_SaveCompany_RefusesImagesThatCannotBeUsed()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        CompanyLocationService service = GetService(options);
+
+        foreach (Guid id in new[] { await AddFileAsync(options, isRestricted: true), await AddFileAsync(options, isActive: false), await AddFileAsync(options, contentType: "image/svg+xml"), Guid.NewGuid() })
+        {
+            Assert.IsFalse((await service.SaveCompanyAsync(new Company { Name = "Play2Day", LogoFileId = id })).Success);
+            Assert.IsFalse((await service.SaveCompanyAsync(new Company { Name = "Play2Day", BackgroundImageFileId = id })).Success);
+        }
+    }
+
+    private static async Task<Guid> AddFileAsync(DbContextOptions<ApplicationDbContext> options, bool isRestricted = false, bool isActive = true, string contentType = "image/png")
+    {
+        await using ApplicationDbContext ctx = new(options);
+        FileMetadata file = new() { Id = Guid.NewGuid(), FileName = "image.png", ContentType = contentType, FilePath = "/image.png", IsRestricted = isRestricted, IsActive = isActive };
+        ctx.FileMetadata.Add(file);
+        await ctx.SaveChangesAsync();
+
+        return file.Id;
+    }
+
     [TestMethod]
     public async Task CompanyLocationService_SaveCompany_AcceptsBackgroundImageFileId()
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
         CompanyLocationService service = GetService(options);
-        Guid backgroundImageFileId = Guid.NewGuid();
+        Guid backgroundImageFileId = await AddFileAsync(options);
 
         Result<Company> result = await service.SaveCompanyAsync(new Company { Name = "Play2Day", BackgroundImageFileId = backgroundImageFileId });
 
@@ -309,7 +357,7 @@ public class CompanyLocationServiceTests
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
         CompanyLocationService service = GetService(options);
-        Result<Company> created = await service.SaveCompanyAsync(new Company { Name = "Play2Day", BackgroundImageFileId = Guid.NewGuid() });
+        Result<Company> created = await service.SaveCompanyAsync(new Company { Name = "Play2Day", BackgroundImageFileId = await AddFileAsync(options) });
 
         Result<Company> updated = await service.SaveCompanyAsync(new Company { Id = created.Data!.Id, Name = "Play2Day", BackgroundImageFileId = null });
 
@@ -340,8 +388,8 @@ public class CompanyLocationServiceTests
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
         CompanyLocationService service = GetService(options);
-        Guid logoFileId = Guid.NewGuid();
-        Guid backgroundImageFileId = Guid.NewGuid();
+        Guid logoFileId = await AddFileAsync(options);
+        Guid backgroundImageFileId = await AddFileAsync(options);
         (Company company, _) = await SeedCompanyAndLocationAsync(options);
         await service.SaveCompanyAsync(new Company
         {

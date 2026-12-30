@@ -3,87 +3,154 @@
 
 @inject INotificationService ToastService
 
-<div class="user-locations-manager">
-    <FluentCard Height="auto" Class="ulm-root-card">
-        <FluentStack Orientation="Orientation.Vertical" VerticalGap="16">
-            <FluentText As="@TextTag.H4">Staff Locations</FluentText>
+@if (Look.IsNew)
+{
+    <div class="user-locations-manager ulm-new ly-settings">
+        <LySettingsSection Title="Staff locations">
+            <div class="ulm-new-body">
+                <FluentSelect TOption="UserProfile" TValue="string" Items="@userProfiles.OrderBy(x => x.GetName())"
+                              OptionText="@(i => i?.GetName() ?? string.Empty)" OptionValue="@(i => i?.Id)"
+                              Placeholder="Choose a person" AriaLabel="Person" Value="@selectedUserId"
+                              ValueChanged="SetUserAndLoadLocations" Width="320px" />
 
-            <FluentGrid Class="w-100" Margin="@Margin.Start2" Spacing="1">
-                <FluentGridItem Xs="12" Sm="2">
-                    <FluentSelect TOption="UserProfile" TValue="string" Items="@userProfiles.OrderBy(x => x.GetName())"
-                                  OptionText="@(i => i?.GetName() ?? string.Empty)" OptionValue="@(i => i?.Id)"
-                                  Placeholder="Select a User..." Label="Select User" Value="@selectedUserId"
-                                  ValueChanged="SetUserAndLoadLocations" Width="100%" Margin="@Margin.Top0">
-                    </FluentSelect>
-                </FluentGridItem>
+                @if (selectedUserId is not null)
+                {
+                    <div class="ulm-columns">
+                        <section class="ulm-column" aria-labelledby="ulm-assigned">
+                            <h3 class="ulm-column-title" id="ulm-assigned">Works at</h3>
+                            @if (!assignedLocations.Any())
+                            {
+                                <p class="ulm-none">No locations yet</p>
+                            }
+                            else
+                            {
+                                <div class="ly-list ulm-list">
+                                    @foreach (Location location in assignedLocations)
+                                    {
+                                        Location current = location;
+                                        <div class="ly-list-row" @key="current.Id">
+                                            <span class="ly-list-main"><span class="ly-list-title">@current.GetDisplayName()</span></span>
+                                            <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Icon="x" OnClick="@(() => RemoveLocation(current.Id))"
+                                                      AriaLabel="@($"Remove {current.GetDisplayName()}")">Remove</LyButton>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </section>
 
-                <FluentGridItem Xs="12" Sm="5">
-                    @if (selectedUserId is not null)
-                    {
-                        <FluentCard Height="100%">
-                            <FluentStack Orientation="Orientation.Vertical" VerticalGap="8">
-                                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Assigned Locations</FluentText>
+                        <section class="ulm-column" aria-labelledby="ulm-available">
+                            <h3 class="ulm-column-title" id="ulm-available">Can be added to</h3>
+                            @if (!availableLocations.Any())
+                            {
+                                <p class="ulm-none">No more locations</p>
+                            }
+                            else
+                            {
+                                <div class="ly-list ulm-list">
+                                    @foreach (Location location in availableLocations)
+                                    {
+                                        Location current = location;
+                                        <div class="ly-list-row" @key="current.Id">
+                                            <span class="ly-list-main"><span class="ly-list-title">@current.GetDisplayName()</span></span>
+                                            <LyButton Size="LySize.Small" Icon="plus" OnClick="@(() => AddLocation(current.Id))"
+                                                      AriaLabel="@($"Add {current.GetDisplayName()}")">Add</LyButton>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </section>
+                    </div>
+                }
+            </div>
+        </LySettingsSection>
+    </div>
+}
+else
+{
+    <div class="user-locations-manager">
+        <FluentCard Height="auto" Class="ulm-root-card">
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="16">
+                <FluentText As="@TextTag.H4">Staff locations</FluentText>
 
-                                @if (!assignedLocations.Any())
-                                {
-                                    <FluentText Class="ulm-empty-note">
-                                        This user has no location memberships.
-                                    </FluentText>
-                                }
-                                else
-                                {
-                                    <FluentDataGrid Items="@assignedLocations.AsQueryable()" GridTemplateColumns="2fr 1fr"
-                                                    Class="ulm-full-width" RowSize="@DataGridRowSize.Medium">
-                                        <TemplateColumn Title="Location">
-                                            @context.GetDisplayName()
-                                        </TemplateColumn>
-                                        <TemplateColumn Title="Actions">
-                                            <FluentButton IconEnd="@(new Icons.Regular.Size20.Delete())"
-                                                          OnClick="@(() => RemoveLocation(context.Id))" />
-                                        </TemplateColumn>
-                                    </FluentDataGrid>
-                                }
-                            </FluentStack>
-                        </FluentCard>
-                    }
-                </FluentGridItem>
+                <FluentGrid Class="w-100" Margin="@Margin.Start2" Spacing="1">
+                    <FluentGridItem Xs="12" Sm="2">
+                        <FluentSelect TOption="UserProfile" TValue="string" Items="@userProfiles.OrderBy(x => x.GetName())"
+                                      OptionText="@(i => i?.GetName() ?? string.Empty)" OptionValue="@(i => i?.Id)"
+                                      Placeholder="Select a user..." Label="Select user" Value="@selectedUserId"
+                                      ValueChanged="SetUserAndLoadLocations" Width="100%" Margin="@Margin.Top0">
+                        </FluentSelect>
+                    </FluentGridItem>
 
-                <FluentGridItem Xs="12" Sm="5">
-                    @if (selectedUserId is not null)
-                    {
-                        <FluentCard Height="100%">
-                            <FluentStack Orientation="Orientation.Vertical" VerticalGap="8">
-                                <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Add Location</FluentText>
+                    <FluentGridItem Xs="12" Sm="5">
+                        @if (selectedUserId is not null)
+                        {
+                            <FluentCard Height="100%">
+                                <FluentStack Orientation="Orientation.Vertical" VerticalGap="8">
+                                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Assigned locations</FluentText>
 
-                                @if (!availableLocations.Any())
-                                {
-                                    <FluentText Class="ulm-empty-note">
-                                        No more locations left to assign.
-                                    </FluentText>
-                                }
-                                else
-                                {
-                                    <FluentDataGrid Items="@availableLocations.AsQueryable()" GridTemplateColumns="2fr 1fr"
-                                                    Class="ulm-full-width" RowSize="@DataGridRowSize.Medium">
-                                        <TemplateColumn Title="Location">
-                                            @context.GetDisplayName()
-                                        </TemplateColumn>
-                                        <TemplateColumn Title="Actions">
-                                            <FluentButton IconEnd="@(new Icons.Regular.Size20.AddCircle())"
-                                                          OnClick="@(() => AddLocation(context.Id))" />
-                                        </TemplateColumn>
-                                    </FluentDataGrid>
-                                }
-                            </FluentStack>
-                        </FluentCard>
-                    }
-                </FluentGridItem>
-            </FluentGrid>
-        </FluentStack>
-    </FluentCard>
-</div>
+                                    @if (!assignedLocations.Any())
+                                    {
+                                        <FluentText Class="ulm-empty-note">
+                                            This user has no location memberships.
+                                        </FluentText>
+                                    }
+                                    else
+                                    {
+                                        <FluentDataGrid Items="@assignedLocations.AsQueryable()" GridTemplateColumns="2fr 1fr"
+                                                        Class="ulm-full-width" RowSize="@DataGridRowSize.Medium">
+                                            <TemplateColumn Title="Location">
+                                                @context.GetDisplayName()
+                                            </TemplateColumn>
+                                            <TemplateColumn Title="Actions">
+                                                <FluentButton IconEnd="@(new Icons.Regular.Size20.Delete())"
+                                                              OnClick="@(() => RemoveLocation(context.Id))" />
+                                            </TemplateColumn>
+                                        </FluentDataGrid>
+                                    }
+                                </FluentStack>
+                            </FluentCard>
+                        }
+                    </FluentGridItem>
+
+                    <FluentGridItem Xs="12" Sm="5">
+                        @if (selectedUserId is not null)
+                        {
+                            <FluentCard Height="100%">
+                                <FluentStack Orientation="Orientation.Vertical" VerticalGap="8">
+                                    <FluentText Weight="TextWeight.Semibold" Size="TextSize.Size400">Add location</FluentText>
+
+                                    @if (!availableLocations.Any())
+                                    {
+                                        <FluentText Class="ulm-empty-note">
+                                            No more locations left to assign.
+                                        </FluentText>
+                                    }
+                                    else
+                                    {
+                                        <FluentDataGrid Items="@availableLocations.AsQueryable()" GridTemplateColumns="2fr 1fr"
+                                                        Class="ulm-full-width" RowSize="@DataGridRowSize.Medium">
+                                            <TemplateColumn Title="Location">
+                                                @context.GetDisplayName()
+                                            </TemplateColumn>
+                                            <TemplateColumn Title="Actions">
+                                                <FluentButton IconEnd="@(new Icons.Regular.Size20.AddCircle())"
+                                                              OnClick="@(() => AddLocation(context.Id))" />
+                                            </TemplateColumn>
+                                        </FluentDataGrid>
+                                    }
+                                </FluentStack>
+                            </FluentCard>
+                        }
+                    </FluentGridItem>
+                </FluentGrid>
+            </FluentStack>
+        </FluentCard>
+    </div>
+}
 
 @code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
     private List<UserProfile> userProfiles = [];
     private List<Location> allLocations = [];
     private List<Location> assignedLocations = [];
@@ -107,8 +174,12 @@
         }
         else
         {
-            ToastService.ShowError($"Failed to load locations: {result.Error}");
+            ToastService.ShowError($"Couldn't load locations: {result.Error}");
         }
+
+        // The page calls this through a reference when a location is added or removed above, which
+        // doesn't redraw this component by itself.
+        await InvokeAsync(StateHasChanged);
     }
 
     private async Task SetUserAndLoadLocations(string? userId)
@@ -135,7 +206,7 @@
         }
         else
         {
-            ToastService.ShowError($"Failed to load user's locations: {result.Error}");
+            ToastService.ShowError($"Couldn't load user's locations: {result.Error}");
         }
     }
 
@@ -155,7 +226,7 @@
 
         if (!result.IsSuccess)
         {
-            ToastService.ShowError($"Failed to add location: {result.Error}");
+            ToastService.ShowError($"Couldn't add location: {result.Error}");
             return;
         }
 
@@ -174,7 +245,7 @@
 
         if (!result.IsSuccess)
         {
-            ToastService.ShowError($"Failed to remove location: {result.Error}");
+            ToastService.ShowError($"Couldn't remove location: {result.Error}");
             return;
         }
 

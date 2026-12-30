@@ -1,0 +1,12 @@
+@page "/help/party-day"
+@attribute [Authorize]
+@attribute [RequiresFeature(CompanyFeature.Parties)]
+
+@using Microsoft.AspNetCore.Authorization
+@using Lanyard.App.Components.Help.PartyDay
+
+<HelpPage AreaKey="@HelpRegistry.PartyDay">
+    <LySection Id="help-overview" Label="Running today's parties" Icon="@(new Icons.Regular.Size16.CheckmarkCircle())">
+        <PartyDayOverviewHelpTab />
+    </LySection>
+</HelpPage>

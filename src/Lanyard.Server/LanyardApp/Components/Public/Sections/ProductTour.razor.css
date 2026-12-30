@@ -6,19 +6,7 @@
 
 .tour-shot {
     margin: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
     min-width: 0;
-}
-
-.tour-shot figcaption {
-    color: var(--colorNeutralForeground2);
-    line-height: 1.5;
-}
-
-.tour-shot figcaption strong {
-    color: var(--colorNeutralForeground1);
 }
 
 /* The screenshot in a plain window: always the light app, whatever the page's own theme. */

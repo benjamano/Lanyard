@@ -1,3 +1,4 @@
+using Lanyard.Tests.Services.LaserGuns;
 using Lanyard.Application.Services.AudioClips;
 using Lanyard.Application.Services;
 using Lanyard.Application.Services.Authentication;
@@ -9,6 +10,7 @@ using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Shared.DTO;
 using Lanyard.Shared.Enum;
+using Lanyard.Shared.SignalR;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -78,7 +80,7 @@ public class SignalRControlHubGameCaptureTests
             NullLogger<MusicPlayerService>.Instance);
 
         AutomationEngineService automationEngineService = new(
-            factory, [], new LaserGameStatusStore(), TimeProvider.System, NullLogger<AutomationEngineService>.Instance);
+            factory, [], new LaserGameStatusStore(), new Lanyard.Tests.Services.OperationsAlerts.RecordingOperationsAlertWriter(), TimeProvider.System, NullLogger<AutomationEngineService>.Instance, new Lanyard.Tests.Services.Automation.NoPartiesSchedule());
         automationEngine = automationEngineService;
 
         SignalRProjectionControlHubEvents hubEvents = new(Mock.Of<IServiceScopeFactory>());
@@ -101,7 +103,11 @@ public class SignalRControlHubGameCaptureTests
             Mock.Of<IKioskMediaTokenService>(),
             new KioskConnectionRegistry(),
             Mock.Of<IKioskHealthService>(),
-            Mock.Of<IAudioClipPlaybackService>())
+            Mock.Of<IAudioClipPlaybackService>(),
+            new KioskFleetEventBus(),
+            new LaserGameStatusIngestService(statusStore, automationEngineService, gameResultServiceMock.Object, new PacketCaptureStore(TimeProvider.System), NoGunNames.Instance, Lanyard.Tests.Services.Clients.NoKioskEvents.Instance, NullLogger<LaserGameStatusIngestService>.Instance),
+            new PacketCaptureStore(TimeProvider.System),
+            Lanyard.Tests.Services.Clients.NoKioskEvents.Instance)
         {
             Context = hubCallerContextMock.Object
         };
@@ -121,13 +127,19 @@ public class SignalRControlHubGameCaptureTests
     }
 
     [TestMethod]
+    public void UpdateLaserGameStatus_HubMethodName_MatchesTheNameKiosksCall()
+    {
+        Assert.AreEqual(ClientHubMethods.UpdateLaserGameStatus, nameof(SignalRControlHub.UpdateLaserGameStatus));
+    }
+
+    [TestMethod]
     public async Task UpdateLaserGameStatus_RecordsGameOnInGameToNotStartedEdge()
     {
         Guid clientId = Guid.NewGuid();
         Mock<IGameResultService> gameResultServiceMock = new();
         gameResultServiceMock
-            .Setup(x => x.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>()))
-            .ReturnsAsync(Result<bool>.Ok(true));
+            .Setup(x => x.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()))
+            .ReturnsAsync(Result<Guid?>.Ok(Guid.NewGuid()));
 
         SignalRControlHub hub = BuildHub(clientId, gameResultServiceMock, out _);
 
@@ -135,7 +147,7 @@ public class SignalRControlHubGameCaptureTests
         await hub.UpdateLaserGameStatus(BuildStatus(GameStatus.NotStarted));
 
         gameResultServiceMock.Verify(
-            x => x.RecordCompletedGameAsync(clientId, It.IsAny<LaserGameStatusDTO>()),
+            x => x.RecordCompletedGameAsync(clientId, It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()),
             Times.Once);
     }
 
@@ -150,8 +162,8 @@ public class SignalRControlHubGameCaptureTests
         Guid clientId = Guid.NewGuid();
         Mock<IGameResultService> gameResultServiceMock = new();
         gameResultServiceMock
-            .Setup(x => x.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>()))
-            .ReturnsAsync(Result<bool>.Ok(true));
+            .Setup(x => x.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()))
+            .ReturnsAsync(Result<Guid?>.Ok(Guid.NewGuid()));
 
         SignalRControlHub hub = BuildHub(clientId, gameResultServiceMock, out _);
 
@@ -159,7 +171,7 @@ public class SignalRControlHubGameCaptureTests
         await hub.UpdateLaserGameStatus(BuildStatus(GameStatus.NotStarted));
 
         gameResultServiceMock.Verify(
-            x => x.RecordCompletedGameAsync(clientId, It.Is<LaserGameStatusDTO>(dto => dto.TotalTimeSeconds > 0)),
+            x => x.RecordCompletedGameAsync(clientId, It.Is<LaserGameStatusDTO>(dto => dto.TotalTimeSeconds > 0), It.IsAny<DateTime?>()),
             Times.Once);
     }
 
@@ -169,8 +181,8 @@ public class SignalRControlHubGameCaptureTests
         Guid clientId = Guid.NewGuid();
         Mock<IGameResultService> gameResultServiceMock = new();
         gameResultServiceMock
-            .Setup(x => x.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>()))
-            .ReturnsAsync(Result<bool>.Ok(true));
+            .Setup(x => x.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()))
+            .ReturnsAsync(Result<Guid?>.Ok(Guid.NewGuid()));
 
         SignalRControlHub hub = BuildHub(clientId, gameResultServiceMock, out _);
 
@@ -182,7 +194,7 @@ public class SignalRControlHubGameCaptureTests
         await hub.UpdateLaserGameStatus(BuildStatus(GameStatus.NotStarted));
 
         gameResultServiceMock.Verify(
-            x => x.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>()),
+            x => x.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()),
             Times.Once);
     }
 
@@ -199,7 +211,7 @@ public class SignalRControlHubGameCaptureTests
         await hub.UpdateLaserGameStatus(BuildStatus(GameStatus.InGame));
 
         gameResultServiceMock.Verify(
-            x => x.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>()),
+            x => x.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()),
             Times.Never);
     }
 
@@ -209,8 +221,8 @@ public class SignalRControlHubGameCaptureTests
         Guid clientId = Guid.NewGuid();
         Mock<IGameResultService> gameResultServiceMock = new();
         gameResultServiceMock
-            .Setup(x => x.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>()))
-            .ReturnsAsync(Result<bool>.Ok(true));
+            .Setup(x => x.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()))
+            .ReturnsAsync(Result<Guid?>.Ok(Guid.NewGuid()));
 
         SignalRControlHub hub = BuildHub(clientId, gameResultServiceMock, out _);
 
@@ -220,7 +232,7 @@ public class SignalRControlHubGameCaptureTests
         await hub.UpdateLaserGameStatus(BuildStatus(GameStatus.NotStarted));
 
         gameResultServiceMock.Verify(
-            x => x.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>()),
+            x => x.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()),
             Times.Exactly(2));
     }
 
@@ -247,8 +259,8 @@ public class SignalRControlHubGameCaptureTests
         Guid clientId = Guid.NewGuid();
         Mock<IGameResultService> gameResultServiceMock = new();
         gameResultServiceMock
-            .Setup(x => x.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>()))
-            .ReturnsAsync(Result<bool>.Ok(true));
+            .Setup(x => x.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()))
+            .ReturnsAsync(Result<Guid?>.Ok(Guid.NewGuid()));
         SignalRControlHub hub = BuildHub(clientId, gameResultServiceMock, out _, out AutomationEngineService engine);
 
         await hub.UpdateLaserGameStatus(BuildStatus(GameStatus.InGame));
@@ -262,5 +274,92 @@ public class SignalRControlHubGameCaptureTests
         Assert.AreEqual(500, ended.FinalSnapshot.Players.Single().Score);
         Assert.AreEqual(Team.Red, ended.FinalSnapshot.Players.Single().Team);
     }
-}
 
+    [TestMethod]
+    public async Task UpdateLaserGameStatus_PassesTheStartTimeItSaw_WhenTheGameEnds()
+    {
+        Guid clientId = Guid.NewGuid();
+        Mock<IGameResultService> gameResultServiceMock = new();
+        DateTime? recordedStart = null;
+        gameResultServiceMock
+            .Setup(x => x.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()))
+            .Callback<Guid, LaserGameStatusDTO, DateTime?>((_, _, start) => recordedStart = start)
+            .ReturnsAsync(Result<Guid?>.Ok(Guid.NewGuid()));
+
+        SignalRControlHub hub = BuildHub(clientId, gameResultServiceMock, out ILaserGameStatusStore store);
+
+        await hub.UpdateLaserGameStatus(BuildStatus(GameStatus.NotStarted));
+        DateTime beforeStart = DateTime.UtcNow;
+        await hub.UpdateLaserGameStatus(BuildStatus(GameStatus.InGame));
+        DateTime afterStart = DateTime.UtcNow;
+
+        Assert.IsTrue(store.TryGetGameStart(clientId, out DateTime marked));
+        Assert.IsTrue(marked >= beforeStart && marked <= afterStart);
+
+        // Later InGame reports in the same game must not move the start.
+        await hub.UpdateLaserGameStatus(BuildStatus(GameStatus.InGame));
+        await hub.UpdateLaserGameStatus(BuildStatus(GameStatus.NotStarted));
+
+        Assert.AreEqual(marked, recordedStart);
+    }
+
+    [TestMethod]
+    public async Task UpdateLaserGameStatus_DoesNotMarkAStart_WhenTheFirstReportIsMidGame()
+    {
+        // A restart or reconnect mid-game: the server never saw the start, so it saves none and
+        // the history shows an estimate (marked ≈) instead of a guess presented as exact.
+        Guid clientId = Guid.NewGuid();
+        Mock<IGameResultService> gameResultServiceMock = new();
+        SignalRControlHub hub = BuildHub(clientId, gameResultServiceMock, out ILaserGameStatusStore store);
+
+        LaserGameStatusDTO midGame = BuildStatus(GameStatus.InGame);
+        midGame.TimeRemainingSeconds = 400;
+
+        await hub.UpdateLaserGameStatus(midGame);
+
+        Assert.IsFalse(store.TryGetGameStart(clientId, out _));
+    }
+
+    [TestMethod]
+    public async Task UpdateLaserGameStatus_ClearsTheStart_OnceTheGameEnds()
+    {
+        Guid clientId = Guid.NewGuid();
+        Mock<IGameResultService> gameResultServiceMock = new();
+        gameResultServiceMock
+            .Setup(x => x.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()))
+            .ReturnsAsync(Result<Guid?>.Ok(Guid.NewGuid()));
+        SignalRControlHub hub = BuildHub(clientId, gameResultServiceMock, out ILaserGameStatusStore store);
+
+        await hub.UpdateLaserGameStatus(BuildStatus(GameStatus.NotStarted));
+        await hub.UpdateLaserGameStatus(BuildStatus(GameStatus.InGame));
+        await hub.UpdateLaserGameStatus(BuildStatus(GameStatus.NotStarted));
+
+        // Otherwise a later game whose start the server missed would be saved with this one's.
+        Assert.IsFalse(store.TryGetGameStart(clientId, out _));
+    }
+
+    [TestMethod]
+    public async Task UpdateLaserGameStatus_RaisesGameRecorded_OnlyWhenAGameWasSaved()
+    {
+        Guid clientId = Guid.NewGuid();
+        Mock<IGameResultService> gameResultServiceMock = new();
+        gameResultServiceMock
+            .SetupSequence(x => x.RecordCompletedGameAsync(It.IsAny<Guid>(), It.IsAny<LaserGameStatusDTO>(), It.IsAny<DateTime?>()))
+            .ReturnsAsync(Result<Guid?>.Ok(Guid.NewGuid()))
+            .ReturnsAsync(Result<Guid?>.Ok(null))
+            .ReturnsAsync(Result<Guid?>.Fail("boom"));
+
+        SignalRControlHub hub = BuildHub(clientId, gameResultServiceMock, out ILaserGameStatusStore store);
+
+        List<Guid> recorded = [];
+        store.OnGameRecorded += recorded.Add;
+
+        for (int i = 0; i < 3; i++)
+        {
+            await hub.UpdateLaserGameStatus(BuildStatus(GameStatus.InGame));
+            await hub.UpdateLaserGameStatus(BuildStatus(GameStatus.NotStarted));
+        }
+
+        CollectionAssert.AreEqual(new List<Guid> { clientId }, recorded);
+    }
+}

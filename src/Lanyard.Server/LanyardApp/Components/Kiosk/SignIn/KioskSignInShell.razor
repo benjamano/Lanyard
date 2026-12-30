@@ -1,0 +1,368 @@
+@using Lanyard.App.Components.Dashboards.Designer
+@using Lanyard.Infrastructure.DTO.Clients
+
+@implements IAsyncDisposable
+
+@inject IKioskSessionService _sessions
+@inject IKioskSignInLogService _log
+@inject IJSRuntime JS
+@inject TimeProvider _time
+@inject ILogger<KioskSignInShell> _logger
+
+@* A kiosk screen staff sign in on. With everything hidden, the show is only drawn, and so only sent to
+   the browser, while somebody is signed in. With chosen widgets it always plays, and DashboardGrid
+   leaves out the widgets that aren't for whoever is there. kioskSignIn.js does what can't wait for the server or has to work without
+   it: covering the screen when the connection drops, and noticing the screen isn't being used. *@
+
+@* Not in HeadContent: only the last one on a page counts, and the show has its own. *@
+<link rel="stylesheet" href="css/kiosk-sign-in.css" />
+
+<div class="ks" @ref="_root" data-zone="@RotaTime.VenueZone.Id">
+    @if (_session is not null || ShowsSignedOut)
+    {
+        KioskSession? session = _session;
+
+        @* data-session is what says somebody is signed in. The show stays where it is in here, so it carries on when that changes. *@
+        <div class="ks-in" inert="@_signingIn" data-session="@(session is null ? null : _sessionNumber)" data-idle-seconds="@(Screen.IdleMinutes * 60)"
+             data-ends="@(session is null || Screen.HasInput ? null : session.IdleEndsAtUtc.Ticks)" data-left-ms="@(session is null || Screen.HasInput ? null : (long)IdleTime(session).TotalMilliseconds)">
+            @if (session is not null || Screen.HasInput)
+            {
+                <header class="ks-bar">
+                    <b>@Screen.KioskName</b>
+                    <span class="ks-muted">@Screen.LocationName</span>
+                    <span class="ks-who">
+                        @if (session is not null)
+                        {
+                            <LyAvatar Name="@session.DisplayName" Size="28" />@session.DisplayName
+                        }
+                        else if (Problem is string problem)
+                        {
+                            <span class="ks-muted" role="status">@problem</span>
+                        }
+                    </span>
+                    @if (session is null)
+                    {
+                        <button type="button" class="ks-btn ks-btn--primary" disabled="@(_page is null || Problem is not null)" @onclick="OpenSignIn"><LyIcon Name="log-in" />Sign in</button>
+                    }
+                    else if (Screen.HasInput)
+                    {
+                        <button type="button" class="ks-btn" @onclick="SignOutAsync"><LyIcon Name="log-out" />Sign out</button>
+                    }
+                </header>
+            }
+            <div class="ks-show"><CascadingValue Value="_access"><CascadingValue Value="_typed" IsFixed="true">@ChildContent</CascadingValue></CascadingValue></div>
+            @if (session is null && !Screen.HasInput)
+            {
+                <div class="ks-strip">
+                    @if (Problem is string problem)
+                    {
+                        <span role="status">@problem</span>
+                    }
+                    else
+                    {
+                        @if (_page is not null)
+                        {
+                            <KioskQrCode Page="_page" />
+                        }
+                        <span>Scan with your phone to sign in</span>
+                    }
+                </div>
+            }
+            @if (_checkFailed)
+            {
+                <div class="ks-failed" role="alert">That didn't work. Try again.</div>
+            }
+            <div class="ks-idle" role="alert" hidden>
+                <span>Signing out in <span data-seconds></span></span>
+                @if (Screen.HasInput)
+                {
+                    <button type="button" class="ks-btn">Stay signed in</button>
+                }
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="ks-rest" inert="@_signingIn">
+            <div class="ks-time" data-ks-clock="time"></div>
+            <div class="ks-date" data-ks-clock="date"></div>
+            @if (Problem is string problem)
+            {
+                <div class="ks-problem" role="status">@problem</div>
+            }
+            else if (!Screen.HasInput)
+            {
+                @* Nothing to press it with, so the code is always there. *@
+                @if (_page is not null)
+                {
+                    <KioskQrCode Page="_page" />
+                }
+                <b class="ks-scan">Scan with your phone to sign in</b>
+            }
+            else
+            {
+                <button type="button" class="ks-btn ks-btn--primary ks-btn--large" disabled="@(_page is null)" @onclick="OpenSignIn">
+                    <LyIcon Name="log-in" Size="18" />Sign in
+                </button>
+            }
+            <div class="ks-place">@Screen.Place</div>
+        </div>
+    }
+
+    @if (_session is null && _signingIn && _page is not null && Problem is null)
+    {
+        <KioskSignInDialog Page="_page" WithPin="@Screen.WithPin" WithQr="@Screen.WithQr" OnClose="@(() => _signingIn = false)" OnSignedIn="Refresh" />
+    }
+
+    @* A real dialog so it opens on top of everything, Blazor's own reconnecting box included. *@
+    <dialog class="ks-cover" aria-label="Can't reach Lanyard">
+        <div class="ks-rest">
+            <div class="ks-time" data-ks-clock="time"></div>
+            <div class="ks-date" data-ks-clock="date"></div>
+            <div class="ks-lost">
+                <LyIcon Name="wifi-off" Size="28" />
+                <b>Can't reach Lanyard</b>
+                <span class="ks-muted">Reconnecting…</span>
+            </div>
+            <div class="ks-place">@Screen.Place</div>
+        </div>
+    </dialog>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public KioskSignInScreen Screen { get; set; } = default!;
+    [Parameter] public string? ViewerToken { get; set; }
+
+    /// <summary>The show. With everything hidden, drawn only while somebody is signed in.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Somebody has signed in and the show is now on the page.</summary>
+    [Parameter] public EventCallback OnShown { get; set; }
+
+    // Only on the live page, never while prerendering. Whoever signs in is signed in on this object.
+    private KioskPage? _page;
+    private KioskSession? _session;
+
+    // Goes up with each sign-in, so the script starts its time again.
+    private int _sessionNumber;
+    private int _shownNumber;
+    private bool _signingIn;
+    private bool _fromKiosk = true;
+    private KioskAccess _access = default!;
+
+    // Not with a problem of the screen's own: that includes a show that only belongs behind sign-in elsewhere.
+    private bool ShowsSignedOut => Screen is { Mode: KioskSignInMode.ChosenWidgets, Problem: null };
+
+    private ElementReference _root;
+    private IJSObjectReference? _module;
+    private DotNetObjectReference<KioskSignInShell>? _self;
+    private bool _disposed;
+
+    private string? Problem =>
+        !_fromKiosk ? "This screen can't be signed in on. Restart the kiosk."
+        : Screen.Problem ?? (Screen is { HasInput: false, WithQr: false } ? "This screen needs QR code sign-in. Ask an Admin to turn it on." : null);
+
+    private TimeSpan IdleTime(KioskSession session) => session.IdleEndsAtUtc - _time.GetUtcNow().UtcDateTime;
+
+    protected override void OnParametersSet()
+    {
+        if (_access?.Screen != Screen)
+        {
+            UpdateAccess();
+        }
+    }
+
+    private void UpdateAccess() => _access = new KioskAccess(Screen, _page, _session, _sessions, OpenSignIn, SayCheckFailed, _log);
+
+    private static readonly TimeSpan CheckFailedShowsFor = TimeSpan.FromSeconds(5);
+
+    private bool _checkFailed;
+    private int _checksFailed;
+
+    // Something was pressed and couldn't be done, because the server couldn't check who is signed in.
+    private void SayCheckFailed() => _ = InvokeAsync(async () =>
+    {
+        int failure = ++_checksFailed;
+        _checkFailed = true;
+        StateHasChanged();
+        await Task.Delay(CheckFailedShowsFor);
+
+        if (failure == _checksFailed && !_disposed)
+        {
+            _checkFailed = false;
+            StateHasChanged();
+        }
+    });
+
+    private void OpenSignIn()
+    {
+        if (Screen.HasInput && _session is null && _page is not null && Problem is null)
+        {
+            _signingIn = true;
+            StateHasChanged();
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_session is not null && _shownNumber != _sessionNumber)
+        {
+            _shownNumber = _sessionNumber;
+            await OnShown.InvokeAsync();
+        }
+
+        if (!firstRender)
+        {
+            return;
+        }
+
+        _page = _sessions.OpenPage(Screen.Key.ClientId, Screen.Key.DisplayIndex, ViewerToken);
+        _fromKiosk = _sessions.IsFromKiosk(_page);
+        _sessions.OnChanged += OnSessionChanged;
+        UpdateAccess();
+
+        if (!_fromKiosk)
+        {
+            _logger.LogWarning("Kiosk {ClientId} screen {DisplayIndex} was opened without a token that works, so nobody can sign in on it", Screen.Key.ClientId, Screen.Key.DisplayIndex);
+        }
+
+        StateHasChanged();
+
+        try
+        {
+            IJSObjectReference module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/kioskSignIn.js");
+
+            if (_disposed)
+            {
+                await module.DisposeAsync();
+                return;
+            }
+
+            _module = module;
+            _self = DotNetObjectReference.Create(this);
+            await _module.InvokeVoidAsync("start", _root, _self);
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException ex)
+        {
+            // Nothing then says the page is still there, so anybody who signs in is signed out again.
+            _logger.LogError(ex, "The sign-in script failed on kiosk {ClientId} screen {DisplayIndex}", Screen.Key.ClientId, Screen.Key.DisplayIndex);
+        }
+    }
+
+    private void OnSessionChanged(KioskScreenKey screen)
+    {
+        if (screen == Screen.Key)
+        {
+            _ = InvokeAsync(Refresh);
+        }
+    }
+
+    private void Refresh() => Show(_page is null ? null : _sessions.Current(_page));
+
+    private void Show(KioskSession? now)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (now?.SignInId == _session?.SignInId)
+        {
+            // Somebody pressed Stay signed in on their phone, or an Admin changed the time.
+            if (!Screen.HasInput && now?.IdleEndsAtUtc != _session?.IdleEndsAtUtc)
+            {
+                _session = now;
+                StateHasChanged();
+            }
+
+            return;
+        }
+
+        _session = now;
+        _signingIn = false;
+        _sessionNumber++;
+        UpdateAccess();
+        StateHasChanged();
+    }
+
+    private static readonly TimeSpan SaveWithin = TimeSpan.FromSeconds(2);
+
+    private readonly TextEditorFlusher _typed = new();
+
+    private async Task SignOutAsync()
+    {
+        // Signing out straight after typing is quicker than the notes save themselves.
+        await Task.WhenAny(_typed.FlushAsync(), Task.Delay(SaveWithin));
+        await _sessions.SignOutAsync(_page!);
+        Refresh();
+    }
+
+    /// <summary>The page is still there and connected. What it shows is up to date once this returns.</summary>
+    [JSInvokable]
+    public void Seen()
+    {
+        if (_page is not null && !_disposed)
+        {
+            _sessions.Seen(_page);
+            Refresh();
+        }
+    }
+
+    [JSInvokable]
+    public void Touched()
+    {
+        if (_page is not null && !_disposed)
+        {
+            Show(_sessions.Touch(_page));
+        }
+    }
+
+    /// <summary>The page has counted down to nothing. The seconds left if the server doesn't agree, or null once signed out.</summary>
+    [JSInvokable]
+    public async Task<double?> TimeUp()
+    {
+        // The last touch reached the server a moment after the page counted from it.
+        if (_page is not null && _sessions.Current(_page) is KioskSession session && IdleTime(session) is { TotalSeconds: < 3 } left)
+        {
+            await Task.Delay(left > TimeSpan.Zero ? left + TimeSpan.FromMilliseconds(50) : TimeSpan.Zero);
+        }
+
+        Refresh();
+
+        return _session is null || _page is null || _sessions.Current(_page) is not KioskSession still ? null : IdleTime(still).TotalSeconds;
+    }
+
+    /// <summary>Somebody started signing in and walked away, leaving the names on show.</summary>
+    [JSInvokable]
+    public void StopSigningIn()
+    {
+        _signingIn = false;
+        StateHasChanged();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        _sessions.OnChanged -= OnSessionChanged;
+
+        if (_page is not null)
+        {
+            await _sessions.ClosePageAsync(_page);
+        }
+
+        try
+        {
+            if (_module is not null)
+            {
+                await _module.InvokeVoidAsync("stop");
+                await _module.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException) { }
+        catch (OperationCanceledException) { }
+        catch (JSException) { }
+
+        _self?.Dispose();
+    }
+}

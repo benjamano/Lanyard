@@ -9,18 +9,12 @@
     <ChildContent>
         <div class="dbd">
             <div class="dbd-form">
-                <FluentText>
-                    See what Lanyard would look like for your company. Only you can see this - it's kept in
-                    this browser and your logo is never uploaded.
-                </FluentText>
-
                 <div class="dbd-website">
-                    <FluentText Weight="TextWeight.Semibold">Get it from your website</FluentText>
-                    <FluentText Class="dbd-hint">Paste your website's address and we'll pick up your name, colours and logo.</FluentText>
+                    <FluentText Weight="TextWeight.Semibold">Get your branding from your website</FluentText>
                     <div class="dbd-website-row">
                         <FluentTextInput @bind-Value="_website" Immediate="true" Placeholder="yourcompany.co.uk" Class="dbd-website-input"
                                          aria-label="Your website" @onkeyup="WebsiteKeyUpAsync" />
-                        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="ImportFromWebsiteAsync" Loading="_importing"
+                        <FluentButton Appearance="ButtonAppearance.Outline" OnClick="ImportFromWebsiteAsync" Loading="_importing"
                                       Disabled="@string.IsNullOrWhiteSpace(_website)">Fetch</FluentButton>
                     </div>
                     @if (_importMessage is not null)
@@ -29,16 +23,15 @@
                     }
                 </div>
 
-                <div class="dbd-divider"><span>or set it yourself</span></div>
+                <div class="dbd-divider"><span>or enter it</span></div>
 
-                <FluentTextInput @bind-Value="_name" Label="Company name" Placeholder="Acme Leisure" Class="dbd-full" />
+                <FluentTextInput @bind-Value="_name" Label="Company name" Placeholder="e.g. Acme Leisure" Class="dbd-full" />
 
                 <FluentColorPickerInput @bind-Value="_color" Label="Theme colour" Class="dbd-full"
                                         View="@ColorPickerView.SwatchPalette" />
 
                 <div class="dbd-logo">
                     <FluentText Weight="TextWeight.Semibold">Logo</FluentText>
-                    <FluentText Class="dbd-hint">Shown in the menu, the browser tab and the home-screen app icon.</FluentText>
                     <div class="dbd-logo-row">
                         <label class="dbd-logo-button">
                             <input type="file" accept="image/*" @ref="_logoInput" />
@@ -59,35 +52,35 @@
             <div class="dbd-preview" aria-label="Preview">
                 <FluentText Weight="TextWeight.Semibold">Preview</FluentText>
 
-                @* The app, as a staff member would see it. *@
-                <div class="dbd-app">
-                    <div class="dbd-app-header" style="background:@Color; color:@TextOnColor">
-                        <span class="dbd-app-brand">Lanλard</span>
-                        <span class="dbd-app-location">@DisplayName Riverside</span>
-                    </div>
-                    <div class="dbd-app-body">
-                        <div class="dbd-app-nav">
-                            @if (_logoUrl is not null)
-                            {
-                                <img src="@_logoUrl" alt="Your logo" class="dbd-app-logo" />
-                            }
-                            else
-                            {
-                                <div class="dbd-app-wordmark">@DisplayName</div>
-                            }
-                            <div class="dbd-app-nav-item dbd-app-nav-active" style="border-left-color:@Color; color:@Color">Home</div>
-                            <div class="dbd-app-nav-item">My Shifts</div>
-                            <div class="dbd-app-nav-item">Chat <span class="dbd-app-badge" style="background:@Color; color:@TextOnColor">3</span></div>
+                @* The app, as a staff member would see it: the company's colour on the menu's brand block
+                   and the buttons, everything else neutral. *@
+                <div class="dbd-app" style="--dbd-brand:@Color; --dbd-on-brand:@TextOnColor">
+                    <div class="dbd-app-nav">
+                        <div class="dbd-app-brand">
+                            <span class="dbd-app-wordmark">Lanλard</span>
+                            <div class="dbd-app-company">
+                                @if (_logoUrl is not null)
+                                {
+                                    <span class="dbd-app-logo"><img src="@_logoUrl" alt="Your logo" /></span>
+                                }
+                                <span class="dbd-app-company-text">
+                                    <span class="dbd-app-company-name">@DisplayName</span>
+                                    <span class="dbd-app-location">Riverside</span>
+                                </span>
+                            </div>
                         </div>
-                        <div class="dbd-app-content">
-                            <div class="dbd-app-card">
-                                <div class="dbd-app-card-title">Good morning Jordan!</div>
-                                <div class="dbd-app-card-text">You're on 10:00-18:00 today.</div>
-                                <div class="dbd-app-buttons">
-                                    <span class="dbd-app-button" style="background:@Color; color:@TextOnColor">Publish rota</span>
-                                    <span class="dbd-app-button dbd-app-button-outline" style="border-color:@Color; color:@Color">Swap shift</span>
-                                </div>
-                                <span class="dbd-app-link" style="color:@Color">View all announcements</span>
+                        <div class="dbd-app-nav-item is-active">Home</div>
+                        <div class="dbd-app-nav-item">My shifts</div>
+                        <div class="dbd-app-nav-item">Chat <span class="dbd-app-badge">3</span></div>
+                    </div>
+                    <div class="dbd-app-content">
+                        <div class="dbd-app-title">Good morning, Jordan</div>
+                        <div class="dbd-app-card">
+                            <div class="dbd-app-card-title">Today</div>
+                            <div>10:00-18:00</div>
+                            <div class="dbd-app-buttons">
+                                <span class="dbd-app-button is-primary">View rota</span>
+                                <span class="dbd-app-button">Swap shift</span>
                             </div>
                         </div>
                     </div>
@@ -97,7 +90,7 @@
                 <div class="dbd-swatches">
                     @foreach (string shade in ColorPalette.Ramp(Color))
                     {
-                        <div class="dbd-swatch" style="background:@shade; color:@ColorPalette.TextOn(shade)" title="@shade">@shade</div>
+                        <div class="dbd-swatch" style="background:@shade" title="@shade" role="img" aria-label="@shade"></div>
                     }
                 </div>
 
@@ -133,14 +126,12 @@
         </div>
     </ChildContent>
     <ActionTemplate>
-        <FluentStack HorizontalGap="8px" HorizontalAlignment="HorizontalAlignment.End" Wrap="true">
-            @if (DemoBranding.Current is not null)
-            {
-                <FluentButton Appearance="ButtonAppearance.Subtle" OnClick="ResetAsync">Reset to the demo's branding</FluentButton>
-            }
-            <FluentButton Appearance="ButtonAppearance.Primary" OnClick="ApplyAsync">Apply to my demo</FluentButton>
-            <FluentButton OnClick="CancelAsync">Cancel</FluentButton>
-        </FluentStack>
+        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="ApplyAsync">Apply</FluentButton>
+        @if (DemoBranding.Current is not null)
+        {
+            <FluentButton OnClick="ResetAsync">Reset branding</FluentButton>
+        }
+        <FluentButton OnClick="CancelAsync">Cancel</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 
@@ -184,7 +175,7 @@
     protected override void OnInitialized()
     {
         _name = DemoBranding.Current?.Name;
-        _color = DemoBranding.Current?.ColorHex;
+        _color = DemoBranding.Current?.ColorHex ?? DemoColor;
         _logoUrl = DemoBranding.Current?.LogoUrl;
     }
 
@@ -288,8 +279,8 @@
         string site = result.Site is null ? "your website" : new Uri(result.Site).Host;
         _importFailed = found.Count == 0;
         _importMessage = found.Count == 0
-            ? $"We couldn't find any branding on {site} - you can set it below."
-            : $"Got your {JoinFound(found)} from {site}. Change anything below if it's not quite right.";
+            ? $"We couldn't find any branding on {site}. Enter it below."
+            : $"Got your {JoinFound(found)} from {site}.";
     }
 
     private static string JoinFound(List<string> found) => found.Count switch
@@ -301,10 +292,13 @@
 
     private async Task ApplyAsync()
     {
-        await DemoBranding.SaveAsync(new DemoBrandingState.Branding(_name, _color, _logoUrl));
+        // The picker starts on the demo's own colour, which isn't a choice of theirs to save.
+        string? color = string.Equals(_color, DemoColor, StringComparison.OrdinalIgnoreCase) ? null : _color;
+
+        await DemoBranding.SaveAsync(new DemoBrandingState.Branding(_name, color, _logoUrl));
         _toastService.ShowSuccess(DemoBranding.Current is null
             ? "Back to the demo's own branding."
-            : "Your branding is on - have a look around.");
+            : "Your branding is on.");
         await Dialog.CloseAsync();
     }
 

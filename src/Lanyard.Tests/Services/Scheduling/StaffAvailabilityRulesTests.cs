@@ -12,18 +12,18 @@ public class StaffAvailabilityRulesTests
 
     private static StaffAvailability Window(DayOfWeek day, int startHour, int endHour, AvailabilityKind kind = AvailabilityKind.Unavailable,
         DateOnly? from = null, DateOnly? to = null, bool isActive = true) => new()
-    {
-        Id = Guid.NewGuid(),
-        CompanyId = 1,
-        UserId = "u1",
-        DayOfWeek = day,
-        StartTime = new TimeOnly(startHour, 0),
-        EndTime = new TimeOnly(endHour, 0),
-        Kind = kind,
-        EffectiveFrom = from,
-        EffectiveTo = to,
-        IsActive = isActive
-    };
+        {
+            Id = Guid.NewGuid(),
+            CompanyId = 1,
+            UserId = "u1",
+            DayOfWeek = day,
+            StartTime = new TimeOnly(startHour, 0),
+            EndTime = new TimeOnly(endHour, 0),
+            Kind = kind,
+            EffectiveFrom = from,
+            EffectiveTo = to,
+            IsActive = isActive
+        };
 
     private static (DateTime Start, DateTime End) Shift(DateOnly day, int startHour, int endHour) =>
         (RotaTime.ToUtc(day, new TimeOnly(startHour, 0)),

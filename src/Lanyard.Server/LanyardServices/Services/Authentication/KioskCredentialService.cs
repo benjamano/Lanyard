@@ -121,6 +121,7 @@ public class KioskCredentialService(
 
             int? companyId = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Company that owns a kiosk, looked up by its client id")
                 .TagWithCallSite()
                 .Where(x => x.Id == clientId)
                 .Select(x => (int?)x.CompanyId)
@@ -144,6 +145,7 @@ public class KioskCredentialService(
 
             bool clientExists = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Whether the kiosk exists before issuing it a new credential")
                 .TagWithCallSite()
                 .AnyAsync(x => x.Id == clientId, cancellationToken);
 
@@ -155,6 +157,7 @@ public class KioskCredentialService(
             DateTime now = _timeProvider.GetUtcNow().UtcDateTime;
 
             List<ClientCredential> existing = await ctx.ClientCredentials
+                .TagWith("The kiosk's active credentials, to deactivate them when a new one is issued")
                 .TagWithCallSite()
                 .Where(x => x.ClientId == clientId && x.IsActive)
                 .ToListAsync(cancellationToken);
@@ -210,6 +213,7 @@ public class KioskCredentialService(
 
             // An earlier rotation that never finished (the server restarted mid-way, say).
             List<ClientCredential> stalePending = await ctx.ClientCredentials
+                .TagWith("Unconfirmed rotation credentials for the kiosk left from an earlier attempt, to revoke them")
                 .TagWithCallSite()
                 .Where(x => x.ClientId == clientId && x.IsActive && x.ActivatedUtc == null)
                 .ToListAsync(cancellationToken);
@@ -221,6 +225,7 @@ public class KioskCredentialService(
 
             bool hasActive = await ctx.ClientCredentials
                 .AsNoTracking()
+                .TagWith("Whether the kiosk has a confirmed active credential that can be rotated")
                 .TagWithCallSite()
                 .AnyAsync(x => x.ClientId == clientId && x.IsActive && x.ActivatedUtc != null, cancellationToken);
 
@@ -261,6 +266,7 @@ public class KioskCredentialService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync(cancellationToken);
 
             ClientCredential? pending = await ctx.ClientCredentials
+                .TagWith("The pending rotation credential waiting for the kiosk to confirm, to activate it")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == pendingCredentialId && x.IsActive && x.ActivatedUtc == null, cancellationToken);
 
@@ -272,6 +278,7 @@ public class KioskCredentialService(
             DateTime now = _timeProvider.GetUtcNow().UtcDateTime;
 
             List<ClientCredential> replaced = await ctx.ClientCredentials
+                .TagWith("The kiosk's other active credentials, to revoke once the rotation is confirmed")
                 .TagWithCallSite()
                 .Where(x => x.ClientId == pending.ClientId && x.IsActive && x.Id != pending.Id)
                 .ToListAsync(cancellationToken);
@@ -307,6 +314,7 @@ public class KioskCredentialService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync(cancellationToken);
 
             ClientCredential? pending = await ctx.ClientCredentials
+                .TagWith("The pending rotation credential, to cancel the rotation")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == pendingCredentialId && x.IsActive && x.ActivatedUtc == null, cancellationToken);
 
@@ -333,6 +341,7 @@ public class KioskCredentialService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync(cancellationToken);
 
             List<ClientCredential> active = await ctx.ClientCredentials
+                .TagWith("All of the kiosk's active credentials, to revoke them")
                 .TagWithCallSite()
                 .Where(x => x.ClientId == clientId && x.IsActive)
                 .ToListAsync(cancellationToken);
@@ -383,6 +392,7 @@ public class KioskCredentialService(
 
             var row = await ctx.ClientCredentials
                 .AsNoTracking()
+                .TagWith("Kiosk credential state with its kiosk and company-active flag, for validating a kiosk request")
                 .TagWithCallSite()
                 .Where(x => x.Id == credentialId)
                 .Select(x => new
@@ -448,6 +458,7 @@ public class KioskCredentialService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync(cancellationToken);
 
             await ctx.ClientCredentials
+                .TagWith("Record when a kiosk credential was last used")
                 .TagWithCallSite()
                 .Where(x => x.Id == credential.Identity.CredentialId)
                 .ExecuteUpdateAsync(x => x.SetProperty(c => c.LastUsedUtc, now), cancellationToken);

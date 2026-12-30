@@ -7,13 +7,27 @@ namespace Lanyard.Application.Services.AudioClips;
 /// <param name="CompanyId">The caller's company: the clip and every kiosk must belong to it.</param>
 /// <param name="TriggeredByUserId">The person who pressed Play, or null for a schedule or rule.</param>
 /// <param name="ScheduleId">The schedule that played it, if one did.</param>
+/// <param name="GameClientId">
+/// Whose laser game an announcement's live game parts describe, when that's not the kiosk playing
+/// it: an automation rule's trigger kiosk.
+/// </param>
 public sealed record AudioClipPlayRequest(
     Guid ClipId,
     IReadOnlyCollection<Guid> ClientIds,
     int CompanyId,
     AudioClipPlaySource Source,
     string? TriggeredByUserId,
-    Guid? ScheduleId = null);
+    Guid? ScheduleId = null,
+    Guid? GameClientId = null);
+
+/// <summary>A live announcement, already spoken, to play straight away on kiosks.</summary>
+/// <param name="Text">The words, kept on the play for 30 days so managers can see who said what.</param>
+public sealed record LiveAnnouncementRequest(
+    IReadOnlyCollection<Guid> ClientIds,
+    int CompanyId,
+    string TriggeredByUserId,
+    string Text,
+    Lanyard.Application.Services.Speech.RenderedSpeech Speech);
 
 /// <summary>What happened on one kiosk when a clip was played. PlayId is null if nothing was recorded.</summary>
 public sealed record AudioClipKioskOutcome(Guid ClientId, string ClientName, AudioClipPlayStatus Status, string? Error, Guid? PlayId);
@@ -32,6 +46,13 @@ public interface IAudioClipPlaybackService
     event Action<Guid>? OnClipPlaybackChanged;
 
     Task<Result<List<AudioClipKioskOutcome>>> PlayAsync(AudioClipPlayRequest request, CancellationToken ct = default);
+
+    /// <summary>
+    /// Plays a live (typed) announcement through the same gates as a clip: the feature, the
+    /// company, each kiosk's location, its version (live needs SpeechAnnouncementRules) and
+    /// whether it's connected. The audio stays in memory; the kiosk fetches it once and deletes it.
+    /// </summary>
+    Task<Result<List<AudioClipKioskOutcome>>> PlayLiveAsync(LiveAnnouncementRequest request, CancellationToken ct = default);
 
     /// <summary>Stops whatever clip is playing on the kiosk.</summary>
     Task<Result<bool>> StopAsync(Guid clientId, int companyId);
@@ -52,4 +73,10 @@ public interface IAudioClipPlaybackService
 
     /// <summary>The same, for every connected kiosk at a location, after its schedules change.</summary>
     Task PrefetchScheduledClipsAsync(int locationId);
+
+    /// <summary>
+    /// The same for one kiosk, if it's connected, after an automation rule that plays a clip on it
+    /// is saved. Prefetching covers scheduled clips and clips automation plays on the kiosk.
+    /// </summary>
+    Task PrefetchClipsForKioskAsync(Guid clientId);
 }

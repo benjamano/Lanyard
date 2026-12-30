@@ -1,13 +1,18 @@
-﻿using Lanyard.Application.SignalR;
+﻿using Lanyard.Application.Services.Clients;
+using Lanyard.Application.SignalR;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
+using Lanyard.Infrastructure.DTO.Clients;
 using Lanyard.Infrastructure.DTO.Dmx;
 using Lanyard.Infrastructure.DTO.VideoDevices;
+using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Infrastructure.Models.Dmx;
+using Lanyard.Shared.Audio;
 using Lanyard.Shared.Contracts;
 using Lanyard.Shared.DTO;
 using Lanyard.Shared.Enum;
+using Lanyard.Shared.SignalR;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -21,15 +26,21 @@ using System.Text;
 
 namespace Lanyard.Application.Services;
 
-public class ClientService(IDbContextFactory<ApplicationDbContext> factory, 
-    IHubContext<SignalRControlHub> hubContext, 
-    ILogger<ClientService> logger, 
-    IMemoryCache cache) : IClientService
+public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
+    IHubContext<SignalRControlHub> hubContext,
+    ILogger<ClientService> logger,
+    IMemoryCache cache,
+    IKioskFleetEventBus fleetEvents,
+    IClientEqualiserEventBus equaliserEvents,
+    IHallOfFameCache hallOfFameCache) : IClientService
 {
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
     private readonly IHubContext<SignalRControlHub> _hubContext = hubContext;
     private readonly ILogger<ClientService> _logger = logger;
     private readonly IMemoryCache _cache = cache;
+    private readonly IKioskFleetEventBus _fleetEvents = fleetEvents;
+    private readonly IClientEqualiserEventBus _equaliserEvents = equaliserEvents;
+    private readonly IHallOfFameCache _hallOfFameCache = hallOfFameCache;
 
     public async Task<Result<Client?>> GetClientFromIdAsync(Guid clientId)
     {
@@ -38,12 +49,15 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             Client? client = await ctx.Clients
+                .TagWith("Client by id")
+                .TagWithCallSite()
                 .Where(x => x.Id == clientId)
                 .FirstOrDefaultAsync();
 
             return Result<Client?>.Ok(client);
 
-        } catch (Exception ex)
+        }
+        catch (Exception ex)
         {
             _logger.LogError("Error getting client from ID: {Message}", ex.Message);
             return Result<Client?>.Fail(ex.Message);
@@ -63,6 +77,7 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
 
             string? connectionId = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Most recent SignalR connection id of a kiosk")
                 .TagWithCallSite()
                 .Where(x => x.Id == clientId)
                 .Select(x => x.MostRecentConnectionId)
@@ -87,7 +102,7 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
             _logger.LogError("Error getting client connection ID: {Message}", ex.Message);
             return Result<string?>.Fail(ex.Message);
         }
-    } 
+    }
 
     public async Task<Result<bool>> IsClientConnectedAsync(Guid clientId)
     {
@@ -106,6 +121,7 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
 
             bool isConnected = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Whether the kiosk is on one of the live connections")
                 .TagWithCallSite()
                 .AnyAsync(x => x.Id == clientId && ids.Contains(x.MostRecentConnectionId ?? ""));
 
@@ -127,6 +143,8 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
             ctx.Clients.Add(newClient);
 
             await ctx.SaveChangesAsync();
+
+            _fleetEvents.Publish(newClient.CompanyId);
 
             return Result<Client?>.Ok(newClient);
         }
@@ -161,6 +179,37 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
             entry.Property(x => x.LocationId).IsModified = false;
             entry.Property(x => x.MusicScheduleOverrideUntilUtc).IsModified = false;
 
+            // And the party room, owned by SetClientPartyRoomAsync.
+            entry.Property(x => x.PartyRoom).IsModified = false;
+
+            // And who may sign in on its screens, which a page holding an older copy must not undo.
+            entry.Property(x => x.SignInEnabled).IsModified = false;
+            entry.Property(x => x.SignInWithPin).IsModified = false;
+            entry.Property(x => x.SignInWithQr).IsModified = false;
+            entry.Property(x => x.SignInIdleMinutes).IsModified = false;
+
+            // And the nightly self-test, owned by KioskSelfTestService: undoing when it last ran would
+            // run it again.
+            entry.Property(x => x.NightlyTestEnabled).IsModified = false;
+            entry.Property(x => x.NightlyTestAfterRestart).IsModified = false;
+            entry.Property(x => x.NightlyTestTime).IsModified = false;
+            entry.Property(x => x.NightlyTestParts).IsModified = false;
+            entry.Property(x => x.NightlyTestHandledUtc).IsModified = false;
+
+            // Except that a changed restart moves a test that follows it. The next one, not one that
+            // would have been due earlier today.
+            if (await NightlyTestMovesAsync(ctx, updatedClient))
+            {
+                updatedClient.NightlyTestHandledUtc = DateTime.UtcNow;
+                entry.Property(x => x.NightlyTestHandledUtc).IsModified = true;
+            }
+
+            // And the equaliser, owned by SetClientEqualiserAsync: the Music page changes it live
+            // while a settings dialog may be holding an older copy of the client.
+            entry.Property(x => x.EqBassDb).IsModified = false;
+            entry.Property(x => x.EqMidDb).IsModified = false;
+            entry.Property(x => x.EqTrebleDb).IsModified = false;
+
             await ctx.SaveChangesAsync();
 
             // Keep both cached connection-ID lookups in sync immediately, otherwise a
@@ -174,6 +223,8 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
                 _cache.Set(updatedClient.MostRecentConnectionId, updatedClient.Id, TimeSpan.FromMinutes(10));
             }
 
+            _fleetEvents.Publish(updatedClient.CompanyId);
+
             return Result<Client?>.Ok(updatedClient);
         }
         catch (Exception ex)
@@ -182,6 +233,14 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
             return Result<Client?>.Fail(ex.Message);
         }
     }
+
+    private static async Task<bool> NightlyTestMovesAsync(ApplicationDbContext ctx, Client client) =>
+        await ctx.Clients
+            .AsNoTracking()
+            .TagWith("Whether a kiosk's scheduled restart is being changed and its nightly self-test follows it")
+            .TagWithCallSite()
+            .AnyAsync(x => x.Id == client.Id && x.NightlyTestEnabled && x.NightlyTestAfterRestart && (x.AutoRestartEnabled != client.AutoRestartEnabled || x.AutoRestartIntervalUnit != client.AutoRestartIntervalUnit
+                || x.AutoRestartIntervalCount != client.AutoRestartIntervalCount || x.AutoRestartTimeOfDay != client.AutoRestartTimeOfDay));
 
     public async Task<Result<bool>> RecordDisconnectAsync(Guid clientId, string connectionId, DateTime disconnectedAtUtc)
     {
@@ -193,6 +252,8 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
             if (ctx.Database.IsRelational())
             {
                 int updated = await ctx.Clients
+                    .TagWith("Record the disconnect time of a kiosk, only if still on that connection")
+                    .TagWithCallSite()
                     .Where(x => x.Id == clientId && x.MostRecentConnectionId == connectionId)
                     .ExecuteUpdateAsync(x => x.SetProperty(c => c.LastDisconnectDate, disconnectedAtUtc));
 
@@ -201,7 +262,10 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
 
             // EF InMemory (tests) has no ExecuteUpdate. A tracked change still only writes the
             // one column.
-            Client? client = await ctx.Clients.FirstOrDefaultAsync(x => x.Id == clientId);
+            Client? client = await ctx.Clients
+                .TagWith("Client by id, to record its disconnect time when bulk update is unavailable")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == clientId);
 
             if (client == null || client.MostRecentConnectionId != connectionId)
             {
@@ -217,6 +281,24 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
         {
             _logger.LogError(ex, "Error recording the disconnect of client {ClientId}", clientId);
             return Result<bool>.Fail(ex.Message);
+        }
+    }
+
+    // For writes that only hold the client's id: the Clients page and the shared client list need
+    // the company to refresh.
+    private async Task PublishFleetChangeAsync(ApplicationDbContext ctx, Guid clientId)
+    {
+        int? companyId = await ctx.Clients
+            .AsNoTracking()
+            .TagWith("Company of the kiosk, to publish a fleet change")
+            .TagWithCallSite()
+            .Where(x => x.Id == clientId)
+            .Select(x => (int?)x.CompanyId)
+            .FirstOrDefaultAsync();
+
+        if (companyId is int id)
+        {
+            _fleetEvents.Publish(id);
         }
     }
 
@@ -238,6 +320,8 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             IEnumerable<Client> clients = await ctx.Clients
+                .TagWith("Kiosks currently on a live connection")
+                .TagWithCallSite()
                 .Where(x => ids.Contains(x.MostRecentConnectionId ?? ""))
                 .ToListAsync();
 
@@ -259,8 +343,9 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
 
             IEnumerable<ClientConnectedDTO> clients = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Kiosk list with connection status, for the clients page")
                 .TagWithCallSite()
-                .Select(x=> new ClientConnectedDTO
+                .Select(x => new ClientConnectedDTO
                 {
                     Id = x.Id,
                     Name = x.Name,
@@ -295,6 +380,7 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
 
             IEnumerable<ClientConnectedWithCapabilitiesDTO> clients = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Kiosk list with connection status and capabilities")
                 .TagWithCallSite()
                 .Select(x => new ClientConnectedWithCapabilitiesDTO
                 {
@@ -310,6 +396,9 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
                     ReportedClientVersion = x.ReportedClientVersion,
                     ClientVersionReportedAt = x.ClientVersionReportedAt,
                     LastAuthMethod = x.LastAuthMethod,
+                    CompanyId = x.CompanyId,
+                    UpdateRing = x.UpdateRing,
+                    PinnedClientVersion = x.PinnedClientVersion,
                     IsCurrentlyConnected = ids.Contains(x.MostRecentConnectionId ?? ""),
                     ProjectionEnabled = ctx.ClientProjectionSettings
                         .AsNoTracking()
@@ -319,6 +408,9 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
                         .AsNoTracking()
                         .Where(y => y.IsActive && x.Id == y.ClientId)
                         .Any(),
+                    VideoDeviceCount = ctx.ClientAvailableVideoDevices
+                        .AsNoTracking()
+                        .Count(y => y.IsActive && x.Id == y.ClientId),
                     ZoneScoreboardVersion = ctx.ZoneScoreboardSettings
                         .AsNoTracking()
                         .Where(y => y.IsActive && x.Id == y.ClientId)
@@ -343,14 +435,17 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
 
             IEnumerable<ClientProjectionSettings> projectionSettings = await ctx.ClientProjectionSettings
                 .AsNoTracking()
+                .TagWith("Active projection settings of a kiosk with schedule slots and program steps")
                 .TagWithCallSite()
-                .Where(x=> x.ClientId == clientId)
+                .Where(x => x.ClientId == clientId)
                 .Where(x => x.IsActive)
-                .Include(x=> x.ProjectionProgram)
+                .Include(x => x.Client)
+                .Include(x => x.ScheduleSlots.Where(s => s.IsActive))
+                .Include(x => x.ProjectionProgram)
                     // Soft-deleted steps must not reach kiosks, or a removed step keeps playing.
-                    .ThenInclude(x=> x!.ProjectionProgramSteps.Where(s => s.IsActive))
-                        .ThenInclude(x=> x.ParameterValues)
-                            .ThenInclude(x=> x.Parameter)
+                    .ThenInclude(x => x!.ProjectionProgramSteps.Where(s => s.IsActive))
+                        .ThenInclude(x => x.ParameterValues)
+                            .ThenInclude(x => x.Parameter)
                 .ToListAsync();
 
             return Result<IEnumerable<ClientProjectionSettings>>.Ok(projectionSettings);
@@ -369,8 +464,11 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
 
             IEnumerable<ClientProjectionSettings> projectionSettings = await ctx.ClientProjectionSettings
                 .AsNoTracking()
+                .TagWith("Active projection settings of a kiosk with their programs, to send to it")
+                .TagWithCallSite()
                 .Where(x => x.ClientId == clientId)
                 .Where(x => x.IsActive)
+                .Include(x => x.Client)
                 .Include(x => x.ProjectionProgram)
                 .ToListAsync();
 
@@ -395,6 +493,8 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
 
             Client? client = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Kiosk currently on this connection id")
+                .TagWithCallSite()
                 .Where(x => x.MostRecentConnectionId == connectionId)
                 .FirstOrDefaultAsync();
 
@@ -421,6 +521,8 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
 
             Client? client = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Check the kiosk exists before replacing its available screens")
+                .TagWithCallSite()
                 .Where(x => x.Id == ClientId)
                 .FirstOrDefaultAsync();
 
@@ -441,6 +543,8 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
                 });
 
             IEnumerable<ClientAvailableScreen> screensFound = await ctx.ClientAvailableScreens
+                .TagWith("Screens recorded for the kiosk, tracked to sync with the reported ones")
+                .TagWithCallSite()
                 .Where(x => x.ClientId == ClientId)
                 .ToListAsync();
 
@@ -454,7 +558,7 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
 
             foreach (ClientAvailableScreen incoming in existingScreens)
             {
-                ClientAvailableScreen? match = screensFound.Where(x=> x.Name.Equals(incoming.Name, StringComparison.OrdinalIgnoreCase)).FirstOrDefault();
+                ClientAvailableScreen? match = screensFound.Where(x => x.Name.Equals(incoming.Name, StringComparison.OrdinalIgnoreCase)).FirstOrDefault();
 
                 if (match == null)
                 {
@@ -490,9 +594,11 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
 
             IEnumerable<ClientAvailableScreen> screens = await ctx.ClientAvailableScreens
                 .AsNoTracking()
+                .TagWith("Active screens of a kiosk in index order")
+                .TagWithCallSite()
                 .Where(x => x.ClientId == clientId)
                 .Where(x => x.IsActive)
-                .OrderBy(x=> x.Index)
+                .OrderBy(x => x.Index)
                 .ToListAsync();
 
             return Result<IEnumerable<ClientAvailableScreen>>.Ok(screens);
@@ -539,9 +645,27 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
 
             clientProjectionSettings.IsActive = true;
 
+            // Changing a screen's show removes its row and adds another. Sign-in belongs to the screen,
+            // so it carries over: a screen that hid everything mustn't start showing it.
+            ClientProjectionSettings? before = await ctx.ClientProjectionSettings
+                .AsNoTracking()
+                .TagWith("Earlier rows of a kiosk screen being given a show, to keep its sign-in setting")
+                .TagWithCallSite()
+                .Where(x => x.ClientId == clientProjectionSettings.ClientId && x.DisplayIndex == clientProjectionSettings.DisplayIndex)
+                .OrderByDescending(x => x.SignInMode != KioskSignInMode.Off)
+                .FirstOrDefaultAsync();
+
+            if (before is not null)
+            {
+                clientProjectionSettings.SignInMode = before.SignInMode;
+                clientProjectionSettings.HasInput = before.HasInput;
+            }
+
             ctx.Add(clientProjectionSettings);
 
             await ctx.SaveChangesAsync();
+
+            await PublishFleetChangeAsync(ctx, clientProjectionSettings.ClientId);
 
             await SendUpdatedProjectionProgramInfoToClientsAsync(clientProjectionSettings.ProjectionProgramId);
 
@@ -552,7 +676,7 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
             return Result<Guid>.Fail(ex.Message);
         }
     }
-    
+
     public async Task<Result<bool>> DeleteClientProjectionSettingsAsync(Guid clientProjectionSettingsId)
     {
         try
@@ -560,6 +684,8 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             ClientProjectionSettings? projectionSettings = await ctx.ClientProjectionSettings
+                .TagWith("Projection setting by id, tracked so it can be deleted")
+                .TagWithCallSite()
                 .Where(x => x.Id == clientProjectionSettingsId)
                 .FirstOrDefaultAsync();
 
@@ -571,6 +697,8 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
             projectionSettings.IsActive = false;
 
             await ctx.SaveChangesAsync();
+
+            await PublishFleetChangeAsync(ctx, projectionSettings.ClientId);
 
             await SendUpdatedProjectionProgramInfoToClientsAsync(projectionSettings.ProjectionProgramId);
 
@@ -655,6 +783,8 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
                     IsBorderless = setting.IsBorderless,
                     IsFullScreen = setting.IsFullScreen,
 
+                    KeepWhenOffline = setting.SignInMode != KioskSignInMode.Off && setting.Client?.SignInEnabled == true,
+
                     ProjectionProgram = projectionProgram,
                 };
 
@@ -712,7 +842,10 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            Client? client = await ctx.Clients.FirstOrDefaultAsync(x => x.Id == clientId);
+            Client? client = await ctx.Clients
+                .TagWith("Client by id, tracked to update its offline fallback settings")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == clientId);
 
             if (client == null)
             {
@@ -744,7 +877,10 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            Client? client = await ctx.Clients.FirstOrDefaultAsync(x => x.Id == clientId);
+            Client? client = await ctx.Clients
+                .TagWith("Client by id, tracked to change its location")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == clientId);
 
             if (client == null)
             {
@@ -756,6 +892,7 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
             {
                 bool isOwnLocation = await ctx.Locations
                     .AsNoTracking()
+                    .TagWith("Whether the location is an active one in the kiosk's company")
                     .TagWithCallSite()
                     .AnyAsync(x => x.Id == id && x.CompanyId == client.CompanyId && x.IsActive);
 
@@ -769,6 +906,9 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
 
             await ctx.SaveChangesAsync();
 
+            // Its scores, old ones included, take the names of the guns where it is now.
+            _hallOfFameCache.Invalidate(client.CompanyId);
+
             _logger.LogInformation("Set location of client {ClientId} to {LocationId}", clientId, locationId);
 
             return Result<bool>.Ok(true);
@@ -776,6 +916,108 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error setting the location of client {ClientId}", clientId);
+            return Result<bool>.Fail(ex.Message);
+        }
+    }
+
+    public async Task<Result<bool>> SetClientPartyRoomAsync(Guid clientId, string? partyRoom)
+    {
+        try
+        {
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            Client? client = await ctx.Clients
+                .TagWith("Client by id, tracked to change its party room")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == clientId);
+
+            if (client == null)
+            {
+                return Result<bool>.Fail("Client not found.");
+            }
+
+            string? room = Lanyard.Application.Services.Parties.PartyRooms.Normalise(partyRoom);
+
+            if (partyRoom is not null && partyRoom.Trim().Length > Lanyard.Application.Services.Parties.PartyRooms.MaxLength)
+            {
+                return Result<bool>.Fail("The party room can be at most 100 characters.");
+            }
+
+            client.PartyRoom = room;
+
+            await ctx.SaveChangesAsync();
+
+            _logger.LogInformation("Set party room of client {ClientId} to {PartyRoom}", clientId, room);
+
+            return Result<bool>.Ok(true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error setting the party room of client {ClientId}", clientId);
+            return Result<bool>.Fail(ex.Message);
+        }
+    }
+
+    public async Task<Result<bool>> SetClientSignInAsync(Guid clientId, KioskSignInChoices options)
+    {
+        if (!KioskSignInScreen.IdleChoices.Contains(options.IdleMinutes))
+        {
+            return Result<bool>.Fail($"Choose {string.Join(", ", KioskSignInScreen.IdleChoices)} minutes.");
+        }
+
+        if (options is { Enabled: true, WithPin: false, WithQr: false })
+        {
+            return Result<bool>.Fail("Choose Name and PIN, QR code or both.");
+        }
+
+        try
+        {
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            Client? client = await ctx.Clients
+                .TagWith("Client by id, tracked to change its sign-in settings")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == clientId);
+
+            if (client == null)
+            {
+                return Result<bool>.Fail("Client not found.");
+            }
+
+            client.SignInEnabled = options.Enabled;
+            client.SignInWithPin = options.WithPin;
+            client.SignInWithQr = options.WithQr;
+            client.SignInIdleMinutes = options.IdleMinutes;
+
+            // Removed rows too: AddClientProjectionAsync carries on from them.
+            List<ClientProjectionSettings> rows = await ctx.ClientProjectionSettings
+                .TagWith("A kiosk's screens, tracked to change what they show before sign-in")
+                .TagWithCallSite()
+                .Where(x => x.ClientId == clientId)
+                .ToListAsync();
+
+            foreach (KioskScreenSignIn screen in options.Screens)
+            {
+                foreach (ClientProjectionSettings row in rows.Where(x => x.DisplayIndex == screen.DisplayIndex))
+                {
+                    row.SignInMode = screen.Mode;
+                    row.HasInput = screen.HasInput;
+                }
+            }
+
+            await ctx.SaveChangesAsync();
+
+            _logger.LogInformation("Set sign-in of client {ClientId}: enabled {Enabled}, PIN {WithPin}, QR code {WithQr}, {IdleMinutes} minutes without use",
+                clientId, options.Enabled, options.WithPin, options.WithQr, options.IdleMinutes);
+
+            // The kiosk app keeps the windows of these screens open when it loses the server.
+            await SendProjectionProgramsToClientAsync(client);
+
+            return Result<bool>.Ok(true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error setting sign-in of client {ClientId}", clientId);
             return Result<bool>.Fail(ex.Message);
         }
     }
@@ -798,6 +1040,27 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
                 return Result<bool>.Fail("Client has no active connection.");
             }
 
+            // It would open a window of its own over the screen: signed out if nobody can see it, and
+            // signing out whoever is using it if somebody is.
+            if (getResult.Data.SignInEnabled)
+            {
+                await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+                if (await KioskSignInRows.OnScreenAsync(ctx, clientId, displayIndex ?? 0))
+                {
+                    return Result<bool>.Fail("Staff sign in on that screen, so a show can't be played on it.");
+                }
+            }
+
+            await using (ApplicationDbContext ctx = await _factory.CreateDbContextAsync())
+            {
+                // The page would only say the show isn't set up there.
+                if (await KioskSignInRows.OnlyBehindSignInAsync(ctx, clientId, displayIndex ?? 0, projectionProgramId, isTemporary: true))
+                {
+                    return Result<bool>.Fail("That show is on a screen staff sign in on, so it can't be played on another one.");
+                }
+            }
+
             await _hubContext.Clients.Client(connectionId).SendAsync("TriggerProjectionProgram", projectionProgramId, displayIndex);
 
             return Result<bool>.Ok(true);
@@ -814,7 +1077,13 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
     /// closing the window is what makes the client report ProjectionProgramCompleted, which
     /// restores that client's ambient projection settings.
     /// </summary>
-    public async Task<Result<bool>> CloseTemporaryProjectionWindowOnClientAsync(Guid clientId, int displayIndex)
+    public Task<Result<bool>> CloseTemporaryProjectionWindowOnClientAsync(Guid clientId, int displayIndex) =>
+        CloseWindowAsync(clientId, displayIndex, behindSignIn: false);
+
+    public Task<Result<bool>> CloseTemporaryWindowBehindSignInAsync(Guid clientId, int displayIndex) =>
+        CloseWindowAsync(clientId, displayIndex, behindSignIn: true);
+
+    private async Task<Result<bool>> CloseWindowAsync(Guid clientId, int displayIndex, bool behindSignIn)
     {
         try
         {
@@ -830,6 +1099,18 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
             if (string.IsNullOrEmpty(connectionId))
             {
                 return Result<bool>.Fail("Client has no active connection.");
+            }
+
+            // The kiosk closes whatever is open there. On a screen staff sign in on that is the sign-in
+            // page itself, which would sign its person out and leave the Windows desktop.
+            if (getResult.Data.SignInEnabled && !behindSignIn)
+            {
+                await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+                if (await KioskSignInRows.OnScreenAsync(ctx, clientId, displayIndex))
+                {
+                    return Result<bool>.Fail("Staff sign in on that screen, so it stays open.");
+                }
             }
 
             _logger.LogInformation("Telling client {ClientId} to close its temporary projection window on display {DisplayIndex}", clientId, displayIndex);
@@ -853,6 +1134,8 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
 
             IEnumerable<Client> clients = await ctx.ClientProjectionSettings
                 .AsNoTracking()
+                .TagWith("Kiosks that use a projection program, to send them its update")
+                .TagWithCallSite()
                 .Where(x => x.ProjectionProgramId == projectionProgramId)
                 .Select(x => x.Client!)
                 .Distinct()
@@ -879,15 +1162,18 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
 
             Client? client = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Client by id, to sync its available DMX devices")
+                .TagWithCallSite()
                 .Where(x => x.Id == clientId)
                 .FirstOrDefaultAsync();
 
             if (client == null)
-            { 
+            {
                 return;
             }
 
             List<ClientAvailableDmxDevice> existingDevices = await ctx.ClientAvailableDmxDevices
+                .TagWith("DMX devices already recorded for the kiosk, tracked to sync with the reported ones")
                 .TagWithCallSite()
                 .Where(x => x.ClientId == clientId)
                 .ToListAsync();
@@ -933,6 +1219,8 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
 
             await ctx.SaveChangesAsync();
 
+            _fleetEvents.Publish(client.CompanyId);
+
             _logger.LogInformation("Updated available DMX devices for client {ClientId}: {Devices}", clientId, string.Join(", ", dmxDevices));
         }
         catch (Exception ex)
@@ -949,6 +1237,7 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
 
             bool clientExists = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Whether the kiosk exists, before syncing its video devices")
                 .TagWithCallSite()
                 .Where(x => x.Id == clientId)
                 .AnyAsync();
@@ -959,6 +1248,7 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
             }
 
             List<ClientAvailableVideoDevice> existingDevices = await ctx.ClientAvailableVideoDevices
+                .TagWith("Video devices already recorded for the kiosk, tracked to sync with the reported ones")
                 .TagWithCallSite()
                 .Where(x => x.ClientId == clientId)
                 .ToListAsync();
@@ -1015,6 +1305,7 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
 
             IEnumerable<ClientAvailableVideoDevice> devices = await ctx.ClientAvailableVideoDevices
                 .AsNoTracking()
+                .TagWith("Active video devices of a kiosk by name")
                 .TagWithCallSite()
                 .Where(x => x.ClientId == clientId)
                 .Where(x => x.IsActive)
@@ -1037,6 +1328,7 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
 
             bool clientExists = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Whether the kiosk exists, before syncing its audio devices")
                 .TagWithCallSite()
                 .Where(x => x.Id == clientId)
                 .AnyAsync();
@@ -1047,6 +1339,7 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
             }
 
             List<ClientAvailableAudioDevice> existingDevices = await ctx.ClientAvailableAudioDevices
+                .TagWith("Audio devices already recorded for the kiosk, tracked to sync with the reported ones")
                 .TagWithCallSite()
                 .Where(x => x.ClientId == clientId)
                 .ToListAsync();
@@ -1106,6 +1399,7 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
 
             IEnumerable<ClientAvailableAudioDevice> devices = await ctx.ClientAvailableAudioDevices
                 .AsNoTracking()
+                .TagWith("Active audio devices of a kiosk by name")
                 .TagWithCallSite()
                 .Where(x => x.ClientId == clientId)
                 .Where(x => x.IsActive)
@@ -1132,6 +1426,7 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             Client? client = await ctx.Clients
+                .TagWith("Kiosk by id, tracked to set its preferred audio device")
                 .TagWithCallSite()
                 .Where(x => x.Id == clientId)
                 .FirstOrDefaultAsync();
@@ -1174,6 +1469,100 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
         }
     }
 
+    public async Task<Result<ClientEqualiserStateDTO>> GetClientEqualiserAsync(Guid clientId)
+    {
+        try
+        {
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            Client? client = await ctx.Clients
+                .AsNoTracking()
+                .TagWith("Kiosk by id, for its music equaliser settings")
+                .TagWithCallSite()
+                .Where(x => x.Id == clientId)
+                .FirstOrDefaultAsync();
+
+            if (client == null)
+            {
+                return Result<ClientEqualiserStateDTO>.Fail("Client not found for the given client ID.");
+            }
+
+            Result<bool> connectedResult = await IsClientConnectedAsync(clientId);
+
+            return Result<ClientEqualiserStateDTO>.Ok(ToEqualiserState(client, connectedResult.IsSuccess && connectedResult.Data));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error loading the equaliser for client {ClientId}", clientId);
+            return Result<ClientEqualiserStateDTO>.Fail(ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Saves the kiosk's music equaliser (clamped to +/-12 dB) and sends it straight to the kiosk if
+    /// it's connected. The returned state says whether it's playing with it now, or will on reconnect
+    /// or after an update.
+    /// </summary>
+    public async Task<Result<ClientEqualiserStateDTO>> SetClientEqualiserAsync(Guid clientId, MusicEqualiserSettings settings)
+    {
+        try
+        {
+            MusicEqualiserSettings clamped = settings.Clamp();
+
+            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+            Client? client = await ctx.Clients
+                .TagWith("Kiosk by id, tracked to save its music equaliser settings")
+                .TagWithCallSite()
+                .Where(x => x.Id == clientId)
+                .FirstOrDefaultAsync();
+
+            if (client == null)
+            {
+                return Result<ClientEqualiserStateDTO>.Fail("Client not found for the given client ID.");
+            }
+
+            client.EqBassDb = clamped.BassDb;
+            client.EqMidDb = clamped.MidDb;
+            client.EqTrebleDb = clamped.TrebleDb;
+
+            await ctx.SaveChangesAsync();
+
+            _logger.LogInformation("Set music equaliser for client {ClientId}: bass {BassDb} dB, mid {MidDb} dB, treble {TrebleDb} dB", clientId, clamped.BassDb, clamped.MidDb, clamped.TrebleDb);
+
+            _equaliserEvents.Publish(clientId);
+
+            Result<bool> connectedResult = await IsClientConnectedAsync(clientId);
+            bool connected = connectedResult.IsSuccess && connectedResult.Data && !string.IsNullOrEmpty(client.MostRecentConnectionId);
+
+            ClientEqualiserStateDTO state = ToEqualiserState(client, connected);
+
+            // An outdated kiosk has no handler for it, so don't bother sending; it gets the stored
+            // values on its first connect after updating.
+            if (state.Status == EqualiserApplyStatus.Applied)
+            {
+                await _hubContext.Clients.Client(client.MostRecentConnectionId!).SendAsync(ClientHubMethods.ReceiveEqualiserSettings, clamped);
+            }
+
+            return Result<ClientEqualiserStateDTO>.Ok(state);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error setting the music equaliser for client {ClientId}", clientId);
+            return Result<ClientEqualiserStateDTO>.Fail(ex.Message);
+        }
+    }
+
+    private static ClientEqualiserStateDTO ToEqualiserState(Client client, bool connected) => new()
+    {
+        ClientId = client.Id,
+        ClientName = client.Name,
+        Settings = new MusicEqualiserSettings(client.EqBassDb, client.EqMidDb, client.EqTrebleDb),
+        IsConnected = connected,
+        IsSupported = MusicEqualiserSettings.IsSupportedBy(client.ReportedClientVersion),
+        ReportedVersion = client.ReportedClientVersion
+    };
+
     public async Task<Result<IEnumerable<string>>> GetAllActiveVideoDeviceNamesAsync()
     {
         try
@@ -1182,6 +1571,7 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
 
             IEnumerable<string> deviceNames = await ctx.ClientAvailableVideoDevices
                 .AsNoTracking()
+                .TagWith("Distinct names of all active video devices across kiosks")
                 .TagWithCallSite()
                 .Where(x => x.IsActive)
                 .Select(x => x.DeviceName)
@@ -1205,6 +1595,7 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
 
             IEnumerable<ActiveVideoDeviceInfoDTO> devices = await ctx.ClientAvailableVideoDevices
                 .AsNoTracking()
+                .TagWith("Active video devices joined to their kiosk names")
                 .TagWithCallSite()
                 .Where(x => x.IsActive)
                 .Join(ctx.Clients,
@@ -1301,7 +1692,7 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
                 {
                     accepted = await _hubContext.Clients.Client(connectionId).InvokeAsync<bool>("RestartClient", restartType, timeout.Token);
                 }
-                catch (OperationCanceledException)
+                catch (Exception ex) when (timeout.EndedKioskCall(ex))
                 {
                     _logger.LogWarning("Client {ClientId} did not acknowledge the {RestartType} restart command in time", clientId, restartType);
                     return Result<bool>.Fail("The client didn't respond to the restart request. It may be frozen; restart it at the kiosk.");
@@ -1373,7 +1764,7 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
                 {
                     updating = await _hubContext.Clients.Client(connectionId).InvokeAsync<bool>(ClientHubEvents.CheckForUpdates, timeout.Token);
                 }
-                catch (OperationCanceledException)
+                catch (Exception ex) when (timeout.EndedKioskCall(ex))
                 {
                     _logger.LogWarning("Client {ClientId} did not answer the update check in time", clientId);
                     return Result<bool>.Fail("The client didn't answer in time. Try again, or restart it.");
@@ -1440,6 +1831,8 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
 
             IEnumerable<ClientAvailableDmxDevice> devices = await ctx.ClientAvailableDmxDevices
                 .AsNoTracking()
+                .TagWith("Active DMX devices of a kiosk in index order")
+                .TagWithCallSite()
                 .Where(x => x.ClientId == clientId)
                 .Where(x => x.IsActive)
                 .OrderBy(x => x.DeviceIndex)
@@ -1460,6 +1853,8 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             List<ClientAvailableDmxDevice> devices = await ctx.ClientAvailableDmxDevices
+                .TagWith("DMX devices of the kiosk, tracked to set the primary one")
+                .TagWithCallSite()
                 .Where(x => x.ClientId == clientId)
                 .ToListAsync();
 
@@ -1485,6 +1880,8 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             List<ClientAvailableDmxDevice> devices = await ctx.ClientAvailableDmxDevices
+                .TagWith("DMX devices of the kiosk, tracked to clear the primary flag")
+                .TagWithCallSite()
                 .Where(x => x.ClientId == clientId)
                 .ToListAsync();
 
@@ -1493,7 +1890,7 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
             if (device != null)
             {
                 device.IsPrimaryDevice = false;
-                
+
                 await ctx.SaveChangesAsync();
 
                 return Result<bool>.Ok(true);
@@ -1515,16 +1912,17 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
 
             ClientDmxSettingsDTO? settings = await context.ClientAvailableDmxDevices
                 .AsNoTracking()
+                .TagWith("Active primary DMX device settings of a kiosk")
                 .TagWithCallSite()
                 .Where(s => s.ClientId == clientId)
-                .Where(x=> x.IsPrimaryDevice == true || context.ClientAvailableDmxDevices
-                    .Any(y=> y.ClientId == clientId && y.IsPrimaryDevice == true) == false)
+                .Where(x => x.IsPrimaryDevice == true || context.ClientAvailableDmxDevices
+                    .Any(y => y.ClientId == clientId && y.IsPrimaryDevice == true) == false)
                 .Select(s => new ClientDmxSettingsDTO
                 {
                     DmxUsbDeviceIndex = s.DeviceIndex,
                     IsActive = s.IsActive
                 })
-                .Where(x=> x.IsActive == true)
+                .Where(x => x.IsActive == true)
                 .FirstOrDefaultAsync();
 
             return Result<ClientDmxSettingsDTO?>.Ok(settings);

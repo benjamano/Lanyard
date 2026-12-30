@@ -12,15 +12,19 @@
 @inject IOptions<VideoStreamingOptions> _videoStreamingOptions
 @inject IJSRuntime JS
 @inject ILogger<VideoPublisher> _logger
+@inject Lanyard.App.Services.ICircuitConnection _connection
 
-<PageTitle>Video Publisher</PageTitle>
+<PageTitle>Video publisher</PageTitle>
 
 <FluentStack Orientation="Orientation.Vertical" Class="p-4" VerticalGap="8">
-    <FluentText Size="TextSize.Size500">Video publisher for client @ClientId</FluentText>
+    @if (!_rejected)
+    {
+        <FluentText Size="TextSize.Size500">Video publisher for client @ClientId</FluentText>
+    }
 
     @if (_rejected)
     {
-        <FluentText Color="@Color.Error">Not authorised: this publisher was not started by the server.</FluentText>
+        <FluentText>This page only works when a kiosk opens it with a valid link.</FluentText>
     }
     else if (!_registered)
     {
@@ -44,7 +48,15 @@
     [SupplyParameterFromQuery(Name = "token")]
     public string? Token { get; set; }
 
+    // Longer than a browser takes to come back after a blip in the network.
+    private static readonly TimeSpan GoneAfter = TimeSpan.FromSeconds(10);
+
+    public bool HasGone => _connection.AwayFor > GoneAfter;
+
     private DotNetObjectReference<VideoPublisher>? _selfRef;
+    // video-stream.js, imported before this page registers as a publisher - so set whenever a
+    // session can reach any of the methods below.
+    private IJSObjectReference? _videoModule;
     private bool _registered;
     private bool _rejected;
     private int _activeSessionCount;
@@ -61,7 +73,8 @@
         // JS side is initialised, so sessions can be forwarded the moment registration lands.
         _selfRef = DotNetObjectReference.Create(this);
 
-        await JS.InvokeVoidAsync("videoPublisher.init", _selfRef);
+        _videoModule = await JS.InvokeAsync<IJSObjectReference>("import", "./video-stream.js");
+        await _videoModule.InvokeVoidAsync("videoPublisher.init", _selfRef);
 
         if (!_signalingService.RegisterPublisher(this, Token))
         {
@@ -82,7 +95,7 @@
         {
             _logger.LogInformation("Publisher {ClientId} starting video session {SessionId} for device '{DeviceName}'", ClientId, sessionId, deviceName);
 
-            await JS.InvokeVoidAsync("videoPublisher.startSession", sessionId, deviceName, enableAudio, idealWidth, idealHeight, _videoStreamingOptions.Value.ToIceServersJson());
+            await _videoModule!.InvokeVoidAsync("videoPublisher.startSession", sessionId, deviceName, enableAudio, idealWidth, idealHeight, _videoStreamingOptions.Value.ToIceServersJson());
 
             RefreshSessionCount();
             StateHasChanged();
@@ -93,13 +106,18 @@
     public void OnIceDiagnostic(Guid sessionId, string phase, string detail)
     {
         _logger.LogInformation("Publisher {ClientId} session {SessionId} [{Phase}]: {Detail}", ClientId, sessionId, phase, detail);
+
+        if (phase == "capture-frames")
+        {
+            _signalingService.PublisherReportFirstFrame(sessionId, detail);
+        }
     }
 
     public async Task ReceiveAnswerAsync(Guid sessionId, string sdpAnswer)
     {
         await InvokeAsync(async () =>
         {
-            await JS.InvokeVoidAsync("videoPublisher.receiveAnswer", sessionId, sdpAnswer);
+            await _videoModule!.InvokeVoidAsync("videoPublisher.receiveAnswer", sessionId, sdpAnswer);
         });
     }
 
@@ -107,7 +125,7 @@
     {
         await InvokeAsync(async () =>
         {
-            await JS.InvokeVoidAsync("videoPublisher.addIceCandidate", sessionId, candidateJson);
+            await _videoModule!.InvokeVoidAsync("videoPublisher.addIceCandidate", sessionId, candidateJson);
         });
     }
 
@@ -115,7 +133,7 @@
     {
         await InvokeAsync(async () =>
         {
-            await JS.InvokeVoidAsync("videoPublisher.endSession", sessionId);
+            await _videoModule!.InvokeVoidAsync("videoPublisher.endSession", sessionId);
 
             RefreshSessionCount();
             StateHasChanged();
@@ -162,7 +180,11 @@
 
         try
         {
-            await JS.InvokeVoidAsync("videoPublisher.disposeAll");
+            if (_videoModule is not null)
+            {
+                await _videoModule.InvokeVoidAsync("videoPublisher.disposeAll");
+                await _videoModule.DisposeAsync();
+            }
         }
         catch (JSDisconnectedException)
         {

@@ -1,4 +1,5 @@
-// lanyardChat.js - the chat composer (Quill, loaded globally in App.razor) and thread scrolling.
+// lanyardChat.js - the chat composer (Quill, which ChatComposer loads on demand through
+// QuillGate.EnsureQuillAsync before calling init) and thread scrolling.
 // The editor's DOM belongs to Quill: Blazor renders an empty host element and never touches its
 // contents, and .NET hears about a message only when it's sent.
 window.lanyardChat = (() => {
@@ -179,6 +180,11 @@ window.lanyardChat = (() => {
         // After older messages are added above, keep what the reader was looking at in place.
         scrollHeight(el) {
             return el ? el.scrollHeight : 0;
+        },
+
+        // For keepPosition when the reader may not be at the top.
+        distanceFromEnd(el) {
+            return el ? el.scrollHeight - el.scrollTop : 0;
         },
 
         keepPosition(el, previousHeight) {

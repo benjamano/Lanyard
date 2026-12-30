@@ -1,0 +1,11 @@
+@media (max-width: 767.98px) {
+    .move-dialog-tree ::deep .file-tree-name {
+        min-height: 44px;
+    }
+
+    .move-dialog-tree ::deep .file-tree-chevron,
+    .move-dialog-tree ::deep .file-tree-chevron-space {
+        width: 44px;
+        height: 44px;
+    }
+}

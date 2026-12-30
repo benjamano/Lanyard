@@ -48,3 +48,11 @@
     height: 100%;
     object-fit: cover;
 }
+
+/* The store button, once the apps are published (replaces the steps on iPhone and Android). */
+.install-store {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+}

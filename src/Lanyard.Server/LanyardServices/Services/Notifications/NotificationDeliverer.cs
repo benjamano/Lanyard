@@ -37,6 +37,7 @@ public class NotificationDeliverer(
 
             UserProfile? user = await ctx.Users
                 .AsNoTracking()
+                .TagWith("The user a notification is being delivered to")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == job.UserId, cancellationToken);
 
@@ -47,6 +48,7 @@ public class NotificationDeliverer(
 
             NotificationPreference? saved = await ctx.NotificationPreferences
                 .AsNoTracking()
+                .TagWith("Saved push/email preference of the user for a notification topic")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.UserId == user.Id && x.Topic == job.Topic, cancellationToken);
 
@@ -131,6 +133,8 @@ public class NotificationDeliverer(
                 AnnouncementPayload announcement => await SendNoticeAsync(user, AnnouncementNotices.For(announcement), logoUrl, accent),
 
                 _ when KioskNotices.Handles(job.Payload) => await SendNoticeAsync(user, KioskNotices.For(job.Payload), logoUrl, accent),
+
+                _ when OperationsAlertNotices.Handles(job.Payload) => await SendNoticeAsync(user, OperationsAlertNotices.For(job.Payload), logoUrl, accent),
 
                 _ => Result<bool>.Fail($"No delivery for {job.Payload.GetType().Name}.")
             };

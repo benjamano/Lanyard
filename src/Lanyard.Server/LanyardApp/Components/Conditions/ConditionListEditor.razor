@@ -1,0 +1,95 @@
+@using Lanyard.Infrastructure.DTO
+
+@* Edits a list of "only if" conditions (time of day, days, a kiosk in a game, a location open or
+   closed). The parent owns Rows, so the list survives the editor being hidden (a wizard step) and
+   the parent decides when to validate and save. Used by automation rules and dashboard widgets. *@
+<div class="conditions-step">
+    @if (Intro is not null)
+    {
+        <FluentText>@Intro</FluentText>
+    }
+
+    @if (Rows.Count == 0)
+    {
+        <div class="conditions-empty">@EmptyText</div>
+    }
+
+    @for (int i = 0; i < Rows.Count; i++)
+    {
+        int index = i;
+        ConditionRow row = Rows[index];
+
+        <div class="condition-row">
+            <ConditionFields Row="@row"
+                             Clients="@Clients"
+                             Locations="@Locations"
+                             PartiesEnabled="@PartiesEnabled"
+                             Label="@Label"
+                             Checked="@(Error is not null)"
+                             OnChanged="@OnChanged">
+                <FluentButton IconStart="new Icons.Regular.Size20.Dismiss()"
+                              Title="Remove condition"
+                              aria-label="Remove condition"
+                              OnClick="@(() => RemoveAsync(index))" />
+            </ConditionFields>
+        </div>
+    }
+
+    <div class="condition-add">
+        <FluentButton Appearance="ButtonAppearance.Outline"
+                      IconStart="new Icons.Regular.Size20.Add()"
+                      OnClick="AddAsync">
+            Add condition
+        </FluentButton>
+    </div>
+
+    @* A problem that belongs to no single condition. *@
+    @if (Error is string error && Rows.All(r => ConditionFields.ErrorFor(r) is null))
+    {
+        <div class="condition-error" role="alert">@error</div>
+    }
+</div>
+
+@code {
+    // The parent's list, edited in place.
+    [Parameter, EditorRequired]
+    public required List<ConditionRow> Rows { get; set; }
+
+    [Parameter]
+    public IEnumerable<ClientConnectedDTO> Clients { get; set; } = [];
+
+    [Parameter]
+    public IEnumerable<Location> Locations { get; set; } = [];
+
+    [Parameter]
+    public bool PartiesEnabled { get; set; }
+
+    // The dropdown's label: "Only if" for a rule, "Show only when" for a widget.
+    [Parameter]
+    public string Label { get; set; } = "Only if";
+
+    [Parameter]
+    public string? Intro { get; set; }
+
+    [Parameter]
+    public string EmptyText { get; set; } = "No conditions.";
+
+    // The parent's validation message. While it's set, each condition that isn't filled in says what
+    // it needs under its own fields, so set it only once the person has tried to continue.
+    [Parameter]
+    public string? Error { get; set; }
+
+    // Raised after any change, so the parent can re-validate.
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
+    private Task SetAsync(Action change)
+    {
+        change();
+        return OnChanged.InvokeAsync();
+    }
+
+    private Task AddAsync() => SetAsync(() => Rows.Add(new ConditionRow()));
+
+    private Task RemoveAsync(int index) => SetAsync(() => Rows.RemoveAt(index));
+}

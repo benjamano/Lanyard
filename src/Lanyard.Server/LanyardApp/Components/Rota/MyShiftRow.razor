@@ -1,0 +1,125 @@
+@using Lanyard.App.Components.Rota.Claims
+@using Lanyard.Application.Services.Scheduling
+@using Lanyard.Infrastructure.Enum
+
+@inject IShiftClaimService _shiftClaimService
+
+@* One shift with its date, times and place, and the buttons to ask for a change to it. Used by the
+   list and the calendar on My shifts. Actions replaces the buttons (an open shift's own). *@
+<div class="my-shift theme-colour @(Day == Today ? "is-today" : string.Empty)"
+     style="@PositionColours.CssVariables(Shift.StaffPosition?.ColorIndex)">
+    <div class="my-shift-day">
+        <span class="my-shift-weekday">@Day.ToString("ddd", RotaDisplayExtensions.Uk)</span>
+        <span class="my-shift-date">@Day.Day</span>
+        <span class="my-shift-month">@Day.ToString("MMM", RotaDisplayExtensions.Uk)</span>
+    </div>
+    <div class="my-shift-details">
+        <div class="my-shift-time">
+            @Shift.TimeRange()
+            @if (Badge is not null)
+            {
+                <FluentBadge Appearance="BadgeAppearance.Outline" Color="BadgeColor.Subtle">@Badge</FluentBadge>
+            }
+            else if (Day == Today)
+            {
+                <FluentBadge Appearance="BadgeAppearance.Filled" Color="BadgeColor.Brand">Today</FluentBadge>
+            }
+        </div>
+        <div class="my-shift-meta">
+            @(Shift.StaffPosition?.Name ?? "Shift") at @(Shift.Location?.Name ?? "work")
+            @if (Shift.BreakMinutes > 0)
+            {
+                <span> · @Shift.BreakMinutes min break</span>
+            }
+        </div>
+        @if (!string.IsNullOrWhiteSpace(Shift.Notes))
+        {
+            <div class="my-shift-notes">@Shift.Notes</div>
+        }
+        @if (Actions is not null)
+        {
+            <div class="my-shift-actions">@Actions</div>
+        }
+        else if (OpenRequest is ShiftClaim request)
+        {
+            <div class="my-shift-request">
+                <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Warning">
+                    @(request.Kind == ShiftClaimKind.Drop ? "You've said you can't work it" : "You're looking for a swap")
+                </FluentBadge>
+                <a href="/rota/open">See progress</a>
+            </div>
+        }
+        else if (CanChange)
+        {
+            <div class="my-shift-actions">
+                <button type="button" class="my-shift-action" @onclick="@(() => AskAsync(ShiftClaimKind.Swap))">
+                    <FluentIcon Value="@(new Icons.Regular.Size16.ArrowSwap())" Color="Color.Custom" CustomColor="currentColor" />
+                    Ask to swap
+                </button>
+                <button type="button" class="my-shift-action" @onclick="@(() => AskAsync(ShiftClaimKind.Drop))">
+                    <FluentIcon Value="@(new Icons.Regular.Size16.CalendarCancel())" Color="Color.Custom" CustomColor="currentColor" />
+                    Can't work this shift
+                </button>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public required Shift Shift { get; set; }
+
+    [Parameter, EditorRequired]
+    public DateOnly Today { get; set; }
+
+    [Parameter]
+    public string? UserId { get; set; }
+
+    // The person's own request about this shift, while it's still open.
+    [Parameter]
+    public ShiftClaim? OpenRequest { get; set; }
+
+    [Parameter]
+    public bool ShowActions { get; set; } = true;
+
+    [Parameter]
+    public string? Badge { get; set; }
+
+    [Parameter]
+    public RenderFragment? Actions { get; set; }
+
+    [Parameter]
+    public EventCallback OnAsked { get; set; }
+
+    private DateOnly Day => Shift.LocalDate();
+
+    // A shift that hasn't started, exactly as published: what the person was told is what they're
+    // asking to change.
+    private bool CanChange =>
+        ShowActions && Shift.StartUtc > DateTime.UtcNow && Shift.GetState() == ShiftState.Published;
+
+    private async Task AskAsync(ShiftClaimKind kind)
+    {
+        if (UserId is null)
+        {
+            return;
+        }
+
+        Result<LocationSchedulingSettings> settings = await _shiftClaimService.GetLocationSettingsAsync(Shift.LocationId);
+
+        DialogResult result = await _dialogService.ShowDialogAsync<RequestShiftChangeDialog>(options =>
+        {
+            options.Width = "460px";
+            options.Modal = true;
+            options.Parameters.Add(nameof(RequestShiftChangeDialog.Shift), Shift);
+            options.Parameters.Add(nameof(RequestShiftChangeDialog.UserId), UserId);
+            options.Parameters.Add(nameof(RequestShiftChangeDialog.Kind), kind);
+            options.Parameters.Add(nameof(RequestShiftChangeDialog.NeedsApproval), settings.Data?.ClaimsNeedApproval ?? true);
+        });
+
+        if (result.Value is true)
+        {
+            await OnAsked.InvokeAsync();
+        }
+    }
+}

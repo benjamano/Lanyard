@@ -1,3 +1,4 @@
+using Lanyard.Application.Services.Locations;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.DTO;
@@ -42,6 +43,7 @@ public class AudioClipScheduleEngine(
 
             // Tracked: the ones that play get their key written back.
             List<AudioClipSchedule> schedules = await ctx.AudioClipSchedules
+                .TagWith("Enabled clip schedules at active locations, checked every tick")
                 .TagWithCallSite()
                 .Include(x => x.AudioClip)
                 .Where(x => x.IsEnabled && x.DeleteDate == null && x.AudioClip!.DeleteDate == null
@@ -55,21 +57,14 @@ public class AudioClipScheduleEngine(
 
             List<int> locationIds = schedules.Select(x => x.LocationId).Distinct().ToList();
 
-            Dictionary<int, List<LocationOpeningHours>> hoursByLocation = (await ctx.LocationOpeningHours
-                    .AsNoTracking()
-                    .TagWithCallSite()
-                    .Where(x => locationIds.Contains(x.LocationId) && x.IsActive)
-                    .ToListAsync(ct))
-                .GroupBy(x => x.LocationId)
-                .ToDictionary(x => x.Key, x => x.ToList());
+            DateOnly today = DateOnly.FromDateTime(venueLocal);
+            Dictionary<int, OpeningCalendar> openings = await ctx.OpeningCalendarsAsync(locationIds, today.AddDays(-1), today, cancellationToken: ct);
 
             List<(AudioClipSchedule Schedule, DateTime At)> due = [];
 
             foreach (AudioClipSchedule schedule in schedules)
             {
-                List<LocationOpeningHours> hours = hoursByLocation.GetValueOrDefault(schedule.LocationId) ?? [];
-
-                if (AudioClipScheduleRules.DueAt(schedule, hours, venueLocal) is not DateTime at)
+                if (AudioClipScheduleRules.DueAt(schedule, openings.For(schedule.LocationId), venueLocal) is not DateTime at)
                 {
                     continue;
                 }
@@ -109,6 +104,7 @@ public class AudioClipScheduleEngine(
         {
             List<Guid> kiosks = await ctx.Clients
                 .AsNoTracking()
+                .TagWith("Kiosks at the schedule's location to play its clip on")
                 .TagWithCallSite()
                 .Where(x => x.LocationId == schedule.LocationId && x.CompanyId == schedule.CompanyId)
                 .Select(x => x.Id)

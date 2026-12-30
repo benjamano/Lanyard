@@ -23,6 +23,7 @@ public class AudioClipScheduleService(
 
             IQueryable<AudioClipSchedule> query = ctx.AudioClipSchedules
                 .AsNoTracking()
+                .TagWith("Clip schedules with their clip and location, for the schedules list")
                 .TagWithCallSite()
                 .Include(x => x.AudioClip)
                 .Include(x => x.Location)
@@ -36,21 +37,14 @@ public class AudioClipScheduleService(
             List<AudioClipSchedule> schedules = await query.OrderBy(x => x.Location!.Name).ThenBy(x => x.Name).ToListAsync();
 
             List<int> locationIds = schedules.Select(x => x.LocationId).Distinct().ToList();
-            Dictionary<int, List<LocationOpeningHours>> hours = (await ctx.LocationOpeningHours
-                    .AsNoTracking()
-                    .TagWithCallSite()
-                    .Where(x => locationIds.Contains(x.LocationId) && x.IsActive)
-                    .ToListAsync())
-                .GroupBy(x => x.LocationId)
-                .ToDictionary(x => x.Key, x => x.ToList());
-
             DateTime venueLocal = RotaTime.ToVenueLocal(timeProvider.GetUtcNow().UtcDateTime);
+            Dictionary<int, OpeningCalendar> openings = await ctx.OpeningCalendarsAsync(locationIds, DateOnly.FromDateTime(venueLocal).AddDays(-1));
 
             return Result<List<AudioClipScheduleSummary>>.Ok(schedules
                 .Select(x =>
                 {
-                    List<LocationOpeningHours> windows = hours.GetValueOrDefault(x.LocationId) ?? [];
-                    return new AudioClipScheduleSummary(x, AudioClipScheduleRules.Upcoming(x, windows, venueLocal), windows.Count > 0);
+                    OpeningCalendar opening = openings.For(x.LocationId);
+                    return new AudioClipScheduleSummary(x, AudioClipScheduleRules.Upcoming(x, opening, venueLocal), opening.HasHours);
                 })
                 .ToList());
         }
@@ -77,12 +71,18 @@ public class AudioClipScheduleService(
 
             await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
 
-            if (!await ctx.Locations.AnyAsync(x => x.Id == schedule.LocationId && x.IsActive))
+            if (!await ctx.Locations
+                .TagWith("Whether the schedule's location exists and is active")
+                .TagWithCallSite()
+                .AnyAsync(x => x.Id == schedule.LocationId && x.IsActive))
             {
                 return Result<AudioClipSchedule>.Fail("That location doesn't exist.");
             }
 
-            AudioClip? clip = await ctx.AudioClips.AsNoTracking().FirstOrDefaultAsync(x => x.Id == schedule.AudioClipId && x.DeleteDate == null);
+            AudioClip? clip = await ctx.AudioClips.AsNoTracking()
+                .TagWith("The clip a schedule is being saved for, to check it exists")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == schedule.AudioClipId && x.DeleteDate == null);
 
             if (clip is null)
             {
@@ -111,7 +111,10 @@ public class AudioClipScheduleService(
             }
             else
             {
-                AudioClipSchedule? existing = await ctx.AudioClipSchedules.FirstOrDefaultAsync(x => x.Id == schedule.Id && x.DeleteDate == null);
+                AudioClipSchedule? existing = await ctx.AudioClipSchedules
+                    .TagWith("The existing clip schedule being edited")
+                    .TagWithCallSite()
+                    .FirstOrDefaultAsync(x => x.Id == schedule.Id && x.DeleteDate == null);
 
                 if (existing is null)
                 {
@@ -159,7 +162,10 @@ public class AudioClipScheduleService(
         {
             await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
 
-            AudioClipSchedule? schedule = await ctx.AudioClipSchedules.FirstOrDefaultAsync(x => x.Id == scheduleId && x.DeleteDate == null);
+            AudioClipSchedule? schedule = await ctx.AudioClipSchedules
+                .TagWith("The clip schedule being switched on or off")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == scheduleId && x.DeleteDate == null);
 
             if (schedule is null)
             {
@@ -197,7 +203,10 @@ public class AudioClipScheduleService(
         {
             await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
 
-            AudioClipSchedule? schedule = await ctx.AudioClipSchedules.FirstOrDefaultAsync(x => x.Id == scheduleId && x.DeleteDate == null);
+            AudioClipSchedule? schedule = await ctx.AudioClipSchedules
+                .TagWith("The clip schedule being deleted")
+                .TagWithCallSite()
+                .FirstOrDefaultAsync(x => x.Id == scheduleId && x.DeleteDate == null);
 
             if (schedule is null)
             {
@@ -229,7 +238,10 @@ public class AudioClipScheduleService(
         {
             await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
 
-            return Result<bool>.Ok(await ctx.LocationOpeningHours.AsNoTracking().AnyAsync(x => x.LocationId == locationId && x.IsActive));
+            return Result<bool>.Ok(await ctx.LocationOpeningHours.AsNoTracking()
+                .TagWith("Whether a location has any opening hours set up")
+                .TagWithCallSite()
+                .AnyAsync(x => x.LocationId == locationId && x.IsActive));
         }
         catch (Exception ex)
         {

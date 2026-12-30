@@ -1,8 +1,12 @@
-::deep .file-uploader-dropzone {
-    height: 200px;
+.file-uploader {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    width: 100%;
 }
 
-::deep .file-uploader-preview {
+.file-uploader-preview {
     width: 48px;
     height: 48px;
     object-fit: cover;
@@ -10,8 +14,59 @@
     display: block;
 }
 
-@media (max-width: 599px) {
-    ::deep .file-uploader-dropzone {
-        height: 140px;
+/* Fluent's upload area, drawn as an ordinary button. Files can still be dropped on it. */
+.file-uploader ::deep .fluent-inputfile-container {
+    flex: 0 1 320px;
+    width: 100%;
+    max-width: 320px;
+    height: 36px;
+    border: 0;
+    background: transparent;
+}
+
+.file-uploader ::deep .inputfile-content {
+    position: relative;
+    align-self: stretch;
+    justify-self: stretch;
+    width: 100%;
+    height: 100%;
+}
+
+.file-uploader ::deep .inputfile-content label {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: 0 12px;
+    border: 1px solid var(--colorNeutralStroke1);
+    border-radius: var(--borderRadiusMedium);
+    background: var(--colorNeutralBackground1);
+    color: var(--colorNeutralForeground1);
+    font-weight: var(--fontWeightSemibold);
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.file-uploader ::deep .inputfile-content label:hover {
+    background: var(--colorNeutralBackground1Hover);
+}
+
+/* The line beside the button says how far an upload has got. */
+.file-uploader ::deep .inputfile-progress {
+    display: none;
+}
+
+.file-uploader-meta {
+    color: var(--colorNeutralForeground3);
+}
+
+@media (max-width: 767.98px) {
+    .file-uploader ::deep .fluent-inputfile-container {
+        flex-basis: 100%;
+        max-width: none;
+        height: 44px;
     }
 }

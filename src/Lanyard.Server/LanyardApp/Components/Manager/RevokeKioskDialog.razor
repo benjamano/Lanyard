@@ -2,20 +2,15 @@
     <ChildContent>
         <FluentStack Orientation="Orientation.Vertical" VerticalGap="18px">
             <FluentText>
-                Revoking <strong>@ClientName</strong> disconnects it straight away and stops it connecting again. It shows a pairing code instead, and works again only once an Admin pairs it with Add kiosk.
-            </FluentText>
-            <FluentText>
-                Its settings are kept, so pairing the same PC again picks up where it left off.
+                <strong>@ClientName</strong> disconnects straight away and can't connect again until an Admin pairs it. Its settings are kept.
             </FluentText>
             <FluentTextInput @bind-Value="_reason" Label="Reason (optional)" Placeholder="For example, PC stolen" Class="w-100" Maxlength="200" />
         </FluentStack>
     </ChildContent>
     <ActionTemplate>
-        <FluentStack HorizontalGap="8px" HorizontalAlignment="HorizontalAlignment.End">
-            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.ShieldDismiss())"
-                          OnClick="@ConfirmAsync">Revoke</FluentButton>
-            <FluentButton OnClick="@CancelAsync">Cancel</FluentButton>
-        </FluentStack>
+        <FluentButton Appearance="ButtonAppearance.Primary" Class="danger-button"
+                      OnClick="@ConfirmAsync">Revoke</FluentButton>
+        <FluentButton OnClick="@CancelAsync">Cancel</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
 

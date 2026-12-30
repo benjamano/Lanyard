@@ -1,0 +1,22 @@
+@* Who's on the published rota that day, earliest start first. *@
+
+@if (Staff.Count == 0)
+{
+    <p>No published shifts</p>
+}
+else
+{
+    <ul class="ps">
+        @foreach (WhatsOnStaff person in Staff)
+        {
+            <li>
+                <span class="ps-main"><b>@person.Name</b> <span>@person.Position</span></span>
+                <span>@RotaFormat.TimeRange(person.StartUtc, person.EndUtc)</span>
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<WhatsOnStaff> Staff { get; set; } = [];
+}

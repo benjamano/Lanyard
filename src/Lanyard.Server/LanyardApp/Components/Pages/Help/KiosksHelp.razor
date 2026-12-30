@@ -5,13 +5,25 @@
 @using Lanyard.App.Components.Help.Kiosks
 
 <HelpPage AreaKey="@HelpRegistry.Kiosks">
-    <FluentTab Id="help-overview" Header="Kiosks &amp; Health" IconStart="@(new Icons.Regular.Size16.Laptop())">
+    <LySection Id="help-overview" Label="Kiosks &amp; health" Icon="@(new Icons.Regular.Size16.Laptop())">
         <KiosksOverviewHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-settings" Header="Kiosk Settings" IconStart="@(new Icons.Regular.Size16.Settings())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-settings" Label="Kiosk settings" Icon="@(new Icons.Regular.Size16.Settings())" Deferred="true">
         <KioskSettingsHelpTab />
-    </FluentTab>
-    <FluentTab Id="help-updates" Header="Updates &amp; Releases" IconStart="@(new Icons.Regular.Size16.ArrowSync())" DeferredLoading="true">
+    </LySection>
+    <LySection Id="help-sign-in" Label="Staff sign-in" Icon="@(new Icons.Regular.Size16.Key())" Deferred="true">
+        <KioskSignInHelpTab />
+    </LySection>
+    <LySection Id="help-history" Label="Timeline, logs &amp; laser games" Icon="@(new Icons.Regular.Size16.History())" Deferred="true">
+        <KioskHistoryHelpTab />
+    </LySection>
+    <LySection Id="help-self-test" Label="Self-tests" Icon="@(new Icons.Regular.Size16.TaskListSquareLtr())" Deferred="true">
+        <KioskSelfTestHelpTab />
+    </LySection>
+    <LySection Id="help-recording" Label="Recording &amp; replay" Icon="@(new Icons.Regular.Size16.Record())" Deferred="true">
+        <KioskRecordingHelpTab />
+    </LySection>
+    <LySection Id="help-updates" Label="Updates &amp; releases" Icon="@(new Icons.Regular.Size16.ArrowSync())" Deferred="true">
         <KioskUpdatesHelpTab />
-    </FluentTab>
+    </LySection>
 </HelpPage>

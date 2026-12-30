@@ -1,0 +1,8 @@
+/* The rail says which place is open on a wide screen, and the chip does on a phone. */
+.files-place { margin: 0; }
+
+/* One icon size down the list, whichever set the icon comes from. */
+.files-quick ::deep svg {
+    width: 20px;
+    height: 20px;
+}

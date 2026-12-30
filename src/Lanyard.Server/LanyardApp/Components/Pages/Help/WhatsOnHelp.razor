@@ -1,0 +1,18 @@
+@page "/help/whats-on"
+@attribute [Authorize(Roles = "Admin,Manager")]
+@attribute [RequiresFeature(CompanyFeature.Parties)]
+
+@using Microsoft.AspNetCore.Authorization
+@using Lanyard.App.Components.Help.WhatsOn
+
+<HelpPage AreaKey="@HelpRegistry.WhatsOn">
+    <LySection Id="help-day" Label="Day view" Icon="@(new Icons.Regular.Size16.CalendarDay())">
+        <WhatsOnDayHelpTab />
+    </LySection>
+    <LySection Id="help-week" Label="Week view" Icon="@(new Icons.Regular.Size16.CalendarWorkWeek())" Deferred="true">
+        <WhatsOnWeekHelpTab />
+    </LySection>
+    <LySection Id="help-staff" Label="Totals &amp; staff" Icon="@(new Icons.Regular.Size16.People())" Deferred="true">
+        <WhatsOnStaffHelpTab />
+    </LySection>
+</HelpPage>

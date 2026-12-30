@@ -57,6 +57,7 @@ public class CalendarFeedService(
 
             CalendarFeedToken? feed = await ctx.CalendarFeedTokens
                 .AsNoTracking()
+                .TagWith("The person's active calendar feed for the company, for its status")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.UserId == userId && x.CompanyId == companyId && x.IsActive);
 
@@ -81,6 +82,7 @@ public class CalendarFeedService(
 
             bool isMember = await ctx.UserLocationMemberships
                 .AsNoTracking()
+                .TagWith("Whether the person works at an active location of the company, before creating a feed")
                 .TagWithCallSite()
                 .AnyAsync(x => x.UserId == userId && x.Location!.CompanyId == companyId && x.Location.IsActive);
 
@@ -160,6 +162,7 @@ public class CalendarFeedService(
 
             CalendarFeedToken? feed = await ctx.CalendarFeedTokens
                 .IgnoreQueryFilters()
+                .TagWith("Active calendar feed by its token hash, with company and user, to serve the feed")
                 .TagWithCallSite()
                 .Include(x => x.Company)
                 .Include(x => x.User)
@@ -212,6 +215,7 @@ public class CalendarFeedService(
         List<int> locationIds = await ctx.UserLocationMemberships
             .AsNoTracking()
             .IgnoreQueryFilters()
+            .TagWith("Active locations of the company the feed owner works at, for the calendar feed")
             .TagWithCallSite()
             .Where(x => x.UserId == userId && x.Location!.CompanyId == companyId && x.Location.IsActive)
             .Select(x => x.LocationId)
@@ -228,6 +232,7 @@ public class CalendarFeedService(
         List<Shift> shifts = await ctx.Shifts
             .AsNoTracking()
             .IgnoreQueryFilters()
+            .TagWith("The feed owner's published shifts in the feed window, for the calendar feed")
             .TagWithCallSite()
             .Include(x => x.Location)
             .Where(x => x.UserId == userId
@@ -248,6 +253,7 @@ public class CalendarFeedService(
         Dictionary<Guid, string> positionNames = await ctx.StaffPositions
             .AsNoTracking()
             .IgnoreQueryFilters()
+            .TagWith("Names of the positions on those shifts, for the calendar event titles")
             .TagWithCallSite()
             .Where(x => positionIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, x => x.Name);
@@ -302,6 +308,7 @@ public class CalendarFeedService(
     private static async Task<int> RevokeActiveAsync(ApplicationDbContext ctx, string userId, int companyId, DateTime now)
     {
         List<CalendarFeedToken> active = await ctx.CalendarFeedTokens
+            .TagWith("The person's active calendar feeds for the company, to revoke them")
             .TagWithCallSite()
             .Where(x => x.UserId == userId && x.CompanyId == companyId && x.IsActive)
             .ToListAsync();

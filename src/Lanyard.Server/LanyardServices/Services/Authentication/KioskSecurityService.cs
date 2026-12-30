@@ -78,6 +78,7 @@ public class KioskSecurityService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             Client? client = await ctx.Clients
+                .TagWith("One kiosk, for its Security tab summary")
                 .AsNoTracking()
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == clientId);
@@ -88,6 +89,7 @@ public class KioskSecurityService(
             }
 
             List<KioskCredentialSummary> history = await ctx.ClientCredentials
+                .TagWith("Credential history of one kiosk (activated ones, newest first), for its Security tab")
                 .AsNoTracking()
                 .TagWithCallSite()
                 .Where(x => x.ClientId == clientId && x.ActivatedUtc != null)
@@ -151,7 +153,7 @@ public class KioskSecurityService(
                 {
                     saved = await _hubContext.Clients.Client(connectionId).InvokeAsync<bool>(ClientHubEvents.ReceiveCredential, pending.Data.RawToken, timeout.Token);
                 }
-                catch (OperationCanceledException)
+                catch (Exception ex) when (timeout.EndedKioskCall(ex))
                 {
                     await _credentialService.CancelRotationAsync(pending.Data.CredentialId, "The kiosk didn't confirm in time");
                     _logger.LogWarning("Kiosk {ClientId} didn't confirm its new credential in time; rotation called off", clientId);

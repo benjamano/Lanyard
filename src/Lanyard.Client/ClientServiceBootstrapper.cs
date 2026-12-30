@@ -1,7 +1,10 @@
+﻿using System.IO;
+using Lanyard.Client.Identify;
 using Lanyard.Client.AudioDevices;
 using Lanyard.Client.Controllers;
 using Lanyard.Client.Diagnostics;
 using Lanyard.Client.Health;
+using Lanyard.Client.GameRecordings;
 using Lanyard.Client.PacketSniffing;
 using Lanyard.Client.ProjectionPrograms;
 using Lanyard.Client.ProjectionPrograms.Offline;
@@ -16,6 +19,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using OpenTelemetry.Logs;
 using OpenTelemetry.Resources;
+using Lanyard.Shared.LaserGame.History;
+using Lanyard.Shared.LaserGame.Pipeline;
 
 public static class ClientServiceBootstrapper
 {
@@ -62,13 +67,18 @@ public static class ClientServiceBootstrapper
 
         services.AddHttpClient();
 
+        services.AddSingleton<ILaserGameRecorder>(sp => new LaserGameRecorder(
+            Path.Combine(ClientIdentity.DataDirectory, "laser-games"), ClientDiagnosticsController.GetClientVersion(),
+            sp.GetRequiredService<ILogger<LaserGameRecorder>>(), prepareDirectory: KioskPrivateFolder.Create));
         services.AddSingleton<IPacketSniffer, PacketSniffer>();
-        services.AddSingleton<IActionFunctions, Actions>();
+        services.AddSingleton<ILaserGameActions, LaserGameActions>();
+        services.AddSingleton<ILaserPacketPipeline, LaserPacketPipeline>();
         services.AddSingleton<IGameStateService, GameStateService>();
         services.AddSingleton<ILaserGameStatePublisher, LaserGameStatePublisher>();
         services.AddSingleton<IProjectionProgramsService, ProjectionProgramsService>();
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<IKioskOfflineCache, KioskOfflineCache>();
+        services.AddSingleton<Lanyard.Shared.Music.NextSongChooser>();
         services.AddSingleton<IOfflineMusicService, OfflineMusicService>();
         services.AddSingleton<KioskConnectivityMonitor>();
         services.AddSingleton<DmxController, DmxController>();
@@ -77,6 +87,7 @@ public static class ClientServiceBootstrapper
         services.AddSingleton<DmxSignalRController, DmxSignalRController>();
         services.AddSingleton<ISongCacheService, SongCacheService>();
         services.AddSingleton<MusicGain>();
+        services.AddSingleton<MusicEqualiser>();
         services.AddSingleton<IMusicDucker>(sp => sp.GetRequiredService<MusicGain>());
         services.AddSingleton<IMusicPlayer, MusicPlayer>();
         services.AddSingleton<IAudioClipCacheService, AudioClipCacheService>();
@@ -95,15 +106,22 @@ public static class ClientServiceBootstrapper
         services.AddSingleton<CredentialController>();
         services.AddSingleton<IAudioDeviceService, AudioDeviceService>();
         services.AddSingleton<AudioSettingsController>();
+        services.AddSingleton<EqualiserController>();
         services.AddSingleton(logLineBuffer);
         services.AddSingleton<ClientDiagnosticsController>();
         services.AddSingleton<KioskHealthReporter>();
+        services.AddSingleton<ClientStallMonitor>();
         services.AddSingleton<IAudioEndpointProvider, AudioEndpointProvider>();
         services.AddSingleton<ITonePlayer, TonePlayer>();
         services.AddSingleton<ICaptureDeviceCatalog, CaptureDeviceCatalog>();
         services.AddSingleton<IWebView2RuntimeProbe, WebView2RuntimeProbe>();
         services.AddSingleton<KioskSelfTestRunner>();
         services.AddSingleton<KioskSelfTestController>();
+        services.AddSingleton<IDisplayIdentifyService, DisplayIdentifyService>();
+        services.AddSingleton<DisplayIdentifyController>();
+        services.AddSingleton<IPacketCaptureCoordinator, PacketCaptureCoordinator>();
+        services.AddSingleton<PacketCaptureController>();
+        services.AddSingleton<KioskHistoryController>();
 
         return services.BuildServiceProvider();
     }
@@ -123,8 +141,12 @@ public static class ClientServiceBootstrapper
             provider.GetRequiredService<UpdateController>().Register,
             provider.GetRequiredService<CredentialController>().Register,
             provider.GetRequiredService<AudioSettingsController>().Register,
+            provider.GetRequiredService<EqualiserController>().Register,
             provider.GetRequiredService<ClientDiagnosticsController>().Register,
-            provider.GetRequiredService<KioskSelfTestController>().Register
+            provider.GetRequiredService<KioskSelfTestController>().Register,
+            provider.GetRequiredService<DisplayIdentifyController>().Register,
+            provider.GetRequiredService<PacketCaptureController>().Register,
+            provider.GetRequiredService<KioskHistoryController>().Register
         ];
     }
 }

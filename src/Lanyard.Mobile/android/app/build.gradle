@@ -1,0 +1,78 @@
+apply plugin: 'com.android.application'
+
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def junitVersion = rootProject.ext.junitVersion
+def androidxJunitVersion = rootProject.ext.androidxJunitVersion
+def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+
+android {
+    namespace = "uk.co.benjaminmercer.lanyard"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "uk.co.benjaminmercer.lanyard"
+        minSdkVersion rootProject.ext.minSdkVersion
+        // Set by the release workflow (.github/workflows/mobile-android.yml): every upload to Google
+        // Play needs a higher versionCode than the last.
+        versionCode((System.getenv("LANYARD_VERSION_CODE") ?: "1") as Integer)
+        versionName(System.getenv("LANYARD_VERSION_NAME") ?: "1.0.0")
+        // The site whose links open in the app (AndroidManifest.xml), the same one the app shows
+        // (app-url.mjs; LANYARD_APP_URL for a dev build).
+        manifestPlaceholders = [appLinkHost: new URI(System.getenv("LANYARD_APP_URL") ?: "https://lanyard.benjaminmercer.co.uk").host]
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    // The upload key, from the release workflow's secrets. Without them (a local or PR build) the
+    // release build is left unsigned; Google Play re-signs uploads with its own app signing key.
+    signingConfigs {
+        release {
+            def keystore = System.getenv("LANYARD_KEYSTORE_PATH")
+            if (keystore) {
+                storeFile file(keystore)
+                storePassword System.getenv("LANYARD_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("LANYARD_KEY_ALIAS")
+                keyPassword System.getenv("LANYARD_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (System.getenv("LANYARD_KEYSTORE_PATH")) {
+                signingConfig signingConfigs.release
+            }
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    // MainActivity hands the saved shifts to the offline page (WebViewCompat.addWebMessageListener).
+    implementation "androidx.webkit:webkit:$rootProject.ext.androidxWebkitVersion"
+    // MainActivity checks Firebase is set up before the site may use native notifications.
+    implementation "com.google.firebase:firebase-messaging:$rootProject.ext.firebaseMessagingVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

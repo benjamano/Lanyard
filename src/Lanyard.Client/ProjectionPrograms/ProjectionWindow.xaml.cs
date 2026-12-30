@@ -1,6 +1,7 @@
 using Lanyard.Shared.Contracts;
 using Microsoft.Extensions.Logging;
 using Microsoft.Web.WebView2.Core;
+using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
@@ -24,6 +25,15 @@ public partial class ProjectionWindow : Window
     private string? _pendingTheme;
     private string? _pendingContent;
 
+    /// <summary>A message the offline player sent back (a video's length, or that it ended). Raised on the dispatcher thread.</summary>
+    public event Action<JsonElement>? OfflineMessageReceived;
+
+    /// <summary>
+    /// False until the page has loaded, and while the browser shows its own error page instead
+    /// because the server couldn't be reached.
+    /// </summary>
+    public bool HasPage { get; private set; }
+
     /// <summary>True when this window shows the offline player rather than the server's kiosk page.</summary>
     public bool IsOffline { get; private set; }
 
@@ -33,6 +43,17 @@ public partial class ProjectionWindow : Window
     /// close as the program finishing.
     /// </summary>
     public bool ClosedBecauseBrowserProcessFailed { get; private set; }
+
+    /// <summary>
+    /// True when this show takes over its whole screen. Such a show is kept in front of everything
+    /// else while nobody is using the PC (see ShowFrontKeeper).
+    /// </summary>
+    public bool IsFullScreen { get; private set; }
+
+    /// <summary>How long this window has been open.</summary>
+    public TimeSpan OpenFor => Stopwatch.GetElapsedTime(_openedAt);
+
+    private long _openedAt = Stopwatch.GetTimestamp();
 
     /// <summary>False until the browser has started, or once the window is closing. Dispatcher thread only.</summary>
     public bool CanCapture => !_isClosed && WebView.CoreWebView2 != null;
@@ -58,9 +79,16 @@ public partial class ProjectionWindow : Window
     {
         InitializeComponent();
 
+        Loaded += (_, _) =>
+        {
+            _openedAt = Stopwatch.GetTimestamp();
+            ShowFrontKeeper.Add(this);
+        };
+
         Closed += (_, _) =>
         {
             _isClosed = true;
+            ShowFrontKeeper.Remove(this);
             WebView.Dispose();
         };
     }
@@ -73,6 +101,11 @@ public partial class ProjectionWindow : Window
     {
         WindowStyle = isBorderless ? WindowStyle.None : WindowStyle.SingleBorderWindow;
         ResizeMode = isBorderless ? ResizeMode.NoResize : ResizeMode.CanResize;
+
+        // In front from the moment it opens, so it can't open behind the app's own log window.
+        // ShowFrontKeeper takes over from there.
+        IsFullScreen = isFullScreen;
+        Topmost = isFullScreen;
 
         Left = screen.Bounds.Left;
         Top = screen.Bounds.Top;
@@ -124,6 +157,7 @@ public partial class ProjectionWindow : Window
         WebView.CoreWebView2.SetVirtualHostNameToFolderMapping(OfflinePlayerHost, playerFolder, CoreWebView2HostResourceAccessKind.Allow);
         WebView.CoreWebView2.SetVirtualHostNameToFolderMapping(OfflineMediaHost, mediaFolder, CoreWebView2HostResourceAccessKind.Allow);
 
+        WebView.CoreWebView2.WebMessageReceived += OnOfflineMessageReceived;
         WebView.CoreWebView2.NavigationCompleted += OnNavigationCompleted;
         WebView.CoreWebView2.ProcessFailed += OnProcessFailed;
 
@@ -153,6 +187,25 @@ public partial class ProjectionWindow : Window
         });
     }
 
+    private void OnOfflineMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        // Only the bundled player may talk to the runner.
+        if (!e.Source.StartsWith($"https://{OfflinePlayerHost}/", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(e.WebMessageAsJson);
+            OfflineMessageReceived?.Invoke(document.RootElement.Clone());
+        }
+        catch (JsonException ex)
+        {
+            _logger?.LogDebug(ex, "Offline player sent a message that isn't JSON");
+        }
+    }
+
     private void SendPendingOfflineMessages()
     {
         foreach (string? json in new[] { _pendingTheme, _pendingContent })
@@ -169,6 +222,8 @@ public partial class ProjectionWindow : Window
     // backoff as the SignalR connect loop. Runs on the dispatcher, so the await resumes there too.
     private async void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
     {
+        HasPage = e.IsSuccess;
+
         if (e.IsSuccess)
         {
             _failedNavigations = 0;

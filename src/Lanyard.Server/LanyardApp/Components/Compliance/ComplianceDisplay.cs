@@ -42,6 +42,15 @@ public static class ComplianceDisplay
         ? BadgeColor.Success
         : kind == ComplianceSectionKind.ExpiringDocuments ? BadgeColor.Warning : BadgeColor.Danger;
 
+    // The preview look's count, coloured to match Color above: plain when clear, warning for
+    // documents expiring soon, danger (the default) otherwise.
+    public static string? CountClass(ComplianceSectionKind kind, int count) => Color(kind, count) switch
+    {
+        BadgeColor.Success => "is-clear",
+        BadgeColor.Warning => "is-soon",
+        _ => null
+    };
+
     public static string PageUrl(ComplianceSectionKind kind, int days, int? locationId)
     {
         string url = $"{PagePath}?section={QueryKey(kind)}&days={days}";

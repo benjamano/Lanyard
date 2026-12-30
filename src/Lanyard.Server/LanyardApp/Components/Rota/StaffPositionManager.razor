@@ -4,6 +4,87 @@
 @inject IStaffPositionService _staffPositionService
 @inject ICompanyFeatureService _companyFeatureService
 
+@if (Look.IsNew)
+{
+<div class="position-manager">
+    @if (positions is null)
+    {
+        <LySkeleton Card="true" />
+    }
+    else
+    {
+        <LyCard Flush="true">
+            <ChildContent>
+                @if (positions.Count == 0)
+                {
+                    <LyEmptyState Icon="briefcase" Title="No positions yet" />
+                }
+                else
+                {
+                    <ul class="ly-list" aria-label="Positions">
+                        @foreach (StaffPosition position in positions)
+                        {
+                            StaffPosition current = position;
+                            bool expanded = expandedPositionId == current.Id;
+                            <li class="pos-item">
+                                <div class="ly-list-row pos-row">
+                                    <span class="position-swatch theme-colour-swatch" style="@PositionColours.CssVariables(current.ColorIndex)" aria-hidden="true"></span>
+                                    <span class="ly-list-main">
+                                        <span class="ly-list-title pos-wrap">@current.Name</span>
+                                        @if (!string.IsNullOrWhiteSpace(current.Description))
+                                        {
+                                            <span class="ly-list-meta pos-wrap">@current.Description</span>
+                                        }
+                                        @if (trainingEnabled && requiredCourseNames.TryGetValue(current.Id, out List<string>? courses))
+                                        {
+                                            <span class="ly-list-meta pos-wrap pos-training">
+                                                <LyIcon Name="graduation-cap" Size="14" />
+                                                <span>Needs @string.Join(", ", courses)</span>
+                                            </span>
+                                        }
+                                    </span>
+                                    <span class="pos-actions">
+                                        <LyButton Size="LySize.Small" Variant="@(expanded ? LyVariant.Secondary : LyVariant.Ghost)" Icon="sliders-horizontal"
+                                                  AriaLabel="@($"Contract, allowances and training for {current.Name}")"
+                                                  Title="@(expanded ? "Hide contract, allowances and training" : "Contract, time-off allowances and training")"
+                                                  aria-expanded="@(expanded ? "true" : "false")"
+                                                  OnClick="@(() => ToggleContract(current.Id))" />
+                                        <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Icon="pencil" AriaLabel="@($"Edit {current.Name}")" Title="Edit"
+                                                  OnClick="@(() => OpenEditDialogAsync(current))" />
+                                        <LyButton Size="LySize.Small" Variant="LyVariant.Ghost" Icon="trash" AriaLabel="@($"Deactivate {current.Name}")" Title="Deactivate"
+                                                  OnClick="@(() => DeactivateAsync(current))" />
+                                    </span>
+                                </div>
+
+                                @if (expanded)
+                                {
+                                    <div class="pos-details">
+                                        <ContractRequirementEditor CompanyId="@CompanyId" PositionId="@current.Id"
+                                                                   Title="@($"Contract requirements for {current.Name}")" />
+                                        <TimeOffAllowanceEditor CompanyId="@CompanyId" PositionId="@current.Id"
+                                                                Title="@($"Time-off allowances for {current.Name}")" />
+                                        @if (trainingEnabled)
+                                        {
+                                            <RequiredTrainingEditor CompanyId="@CompanyId" PositionId="@current.Id" PositionName="@current.Name"
+                                                                    Title="@($"Training needed to work as {current.Name}")"
+                                                                    OnSaved="@LoadAsync" />
+                                        }
+                                    </div>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+            </ChildContent>
+            <Footer>
+                <LyButton Icon="plus" OnClick="OpenCreateDialogAsync">New position</LyButton>
+            </Footer>
+        </LyCard>
+    }
+</div>
+}
+else
+{
 <div class="position-manager">
     <FluentCard Height="auto" Class="mt-2">
         <FluentStack Orientation="Orientation.Vertical" VerticalGap="16">
@@ -85,15 +166,18 @@
 
             <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Add())"
                           OnClick="OpenCreateDialogAsync">
-                New Position
+                New position
             </FluentButton>
         </FluentStack>
     </FluentCard>
 </div>
+}
 
 @code {
     [Parameter, EditorRequired]
     public required int CompanyId { get; set; }
+
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
 
     private List<StaffPosition>? positions;
     private Dictionary<Guid, List<string>> requiredCourseNames = [];
@@ -116,7 +200,7 @@
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to load positions: {result.Error}");
+            _toastService.ShowError($"Couldn't load positions: {result.Error}");
         }
 
         positions = result.IsSuccess ? result.Data : [];
@@ -176,7 +260,7 @@
 
         if (!scopeResult.IsSuccess || scopeResult.Data is null)
         {
-            _toastService.ShowError($"Failed to resolve your location: {scopeResult.Error}");
+            _toastService.ShowError($"Couldn't resolve your location: {scopeResult.Error}");
             return;
         }
 
@@ -184,7 +268,7 @@
 
         if (!result.IsSuccess)
         {
-            _toastService.ShowError($"Failed to deactivate position: {result.Error}");
+            _toastService.ShowError($"Couldn't deactivate position: {result.Error}");
             return;
         }
 

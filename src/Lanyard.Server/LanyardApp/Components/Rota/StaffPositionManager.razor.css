@@ -77,3 +77,35 @@
     border-radius: 6px;
     background: var(--colorNeutralBackground3);
 }
+
+/* Preview look: a list in a card, with the contract, allowances and training opening under the row. */
+.pos-item + .pos-item { border-top: 1px solid var(--ly-border-subtle); }
+
+.pos-item .pos-row { border-top: 0; align-items: flex-start; }
+
+.pos-row .position-swatch { margin-top: 5px; }
+
+/* Names and descriptions wrap on a phone rather than being cut off. */
+.pos-wrap { white-space: normal; overflow-wrap: anywhere; }
+
+.pos-training {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+}
+
+.pos-actions {
+    display: flex;
+    flex: none;
+    gap: 2px;
+}
+
+.pos-details {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding: 16px 20px 20px;
+    border-top: 1px solid var(--ly-border-subtle);
+    background: var(--ly-surface-2);
+}

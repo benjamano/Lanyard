@@ -1,0 +1,59 @@
+@* A surface for one piece of content. Title/Description/Actions draw the standard header; leave
+   them out for a bare card. Set Href to make the whole card a link. *@
+
+@if (Href is not null)
+{
+    <a href="@Href" class="@CssClass" @attributes="AdditionalAttributes">@Content</a>
+}
+else
+{
+    <section class="@CssClass" aria-label="@Title" @attributes="AdditionalAttributes">@Content</section>
+}
+
+@code {
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? Footer { get; set; }
+    [Parameter] public string? Href { get; set; }
+
+    // No body padding: for lists and tables that run to the card's edges.
+    [Parameter] public bool Flush { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string? BodyClass { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private string CssClass => $"ly-card{(Flush ? " ly-card--flush" : "")}{(Href is not null ? " ly-card--interactive" : "")} {Class}".TrimEnd();
+
+    private RenderFragment Content => __builder =>
+    {
+        @if (Title is not null || Actions is not null)
+        {
+            <header class="ly-card-header">
+                <div class="ly-card-heading">
+                    @if (Title is not null)
+                    {
+                        <h2 class="ly-card-title">@Title</h2>
+                    }
+                    @if (Description is not null)
+                    {
+                        <p class="ly-card-description">@Description</p>
+                    }
+                </div>
+                @if (Actions is not null)
+                {
+                    <div class="ly-card-actions">@Actions</div>
+                }
+            </header>
+        }
+        @if (ChildContent is not null)
+        {
+            <div class="@(Flush ? $"ly-card-flush-body {BodyClass}" : $"ly-card-body {BodyClass}")">@ChildContent</div>
+        }
+        @if (Footer is not null)
+        {
+            <footer class="ly-card-footer">@Footer</footer>
+        }
+    };
+}

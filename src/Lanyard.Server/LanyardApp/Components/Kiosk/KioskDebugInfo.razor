@@ -11,10 +11,10 @@
                 Page URL: <a href="@_httpContext.Uri">@_httpContext.Uri</a>
             </code>
             <code>
-                Steps Count: @StepsCount
+                Revision: @(Run?.RevisionNumber.ToString() ?? "-")
             </code>
             <code>
-                Current Step: @CurrentStep?.Template!.Name
+                Scene: @(Run is null ? "-" : $"{Run.CurrentStepIndex + 1} of {Run.Scenes.Count}") @Run?.CurrentScene?.Name
             </code>
             <code>
                 State: @(IsPaused ? "Paused" : "Playing")
@@ -28,10 +28,7 @@
     public bool Hidden { get; set; }
 
     [Parameter]
-    public int StepsCount { get; set; }
-
-    [Parameter]
-    public ProjectionProgramStep? CurrentStep { get; set; }
+    public ProjectionRunState? Run { get; set; }
 
     [Parameter]
     public bool IsPaused { get; set; }

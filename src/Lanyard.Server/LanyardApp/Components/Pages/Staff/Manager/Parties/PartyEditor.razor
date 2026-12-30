@@ -1,0 +1,21 @@
+@page "/manage/parties/{BookingId:guid}"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin,Manager")]
+@attribute [RequiresFeature(CompanyFeature.Parties)]
+
+@using Lanyard.App.Components.Parties.Classic
+@using Lanyard.App.Components.Parties.Diary
+
+@if (Look.IsNew)
+{
+    <PartyPage BookingId="@BookingId" />
+}
+else
+{
+    <ClassicPartyEditor BookingId="@BookingId" />
+}
+
+@code {
+    [CascadingParameter] private UiPreference Look { get; set; } = new(false);
+
+    [Parameter] public Guid BookingId { get; set; }
+}

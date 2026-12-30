@@ -32,10 +32,5 @@ internal static class GameBindingScope
         return games;
     }
 
-    public static string PlayerLabel(GameResultPlayerScore score)
-    {
-        // PlayerName is always null today (the hardware only knows guns), but it's the better label
-        // the moment something starts filling it in.
-        return string.IsNullOrWhiteSpace(score.PlayerName) ? $"Gun {score.GunId}" : score.PlayerName.Trim();
-    }
+    public static string PlayerLabel(GameResultPlayerScore score) => GunLabel.For(score.GunId, score.PlayerName);
 }

@@ -3,13 +3,14 @@
 @using System.ComponentModel.DataAnnotations
 
 @inject INotificationService ToastService
+@inject ILogger<EnableAuthenticatorDialog> _logger
 
 <FluentDialogBody>
     <TitleTemplate>
         <FluentStack VerticalAlignment="VerticalAlignment.Center">
             <FluentIcon Value="@(new Icons.Regular.Size24.QrCode())" Margin="@Margin.End2" />
             <FluentText As="@TextTag.H4" Weight="TextWeight.Semibold" Color="Color.Default">
-                Set Up Authenticator App
+                Set up authenticator app
             </FluentText>
         </FluentStack>
     </TitleTemplate>
@@ -33,7 +34,7 @@
                     <EditForm Model="@model" OnValidSubmit="HandleConfirm">
                         <DataAnnotationsValidator />
                         <FluentStack Orientation="Orientation.Vertical" VerticalGap="12">
-                            <FluentTextInput @bind-Value="model.Code" Label="Verification Code" Required="true"
+                            <FluentTextInput @bind-Value="model.Code" Width="100%" Label="Verification code" Required="true"
                                              Placeholder="6-digit code" Class="enable-authenticator-field"
                                              MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error">
                                 <FluentIcon Value="@(new Icons.Regular.Size16.LockClosed())" Slot="start" />
@@ -48,7 +49,7 @@
                                     }
                                     else
                                     {
-                                        <span>Verify and Enable</span>
+                                        <span>Verify and enable</span>
                                     }
                                 </FluentButton>
                                 <FluentButton Appearance="ButtonAppearance.Default" OnClick="@CancelDialog" Disabled="@isSubmitting">
@@ -81,7 +82,7 @@
         }
         else
         {
-            ToastService.ShowError($"Failed to start enrollment: {result.Error}");
+            ToastService.ShowError($"Couldn't start enrollment: {result.Error}");
             await Dialog.CancelAsync();
         }
     }
@@ -102,12 +103,13 @@
             }
             else
             {
-                ToastService.ShowError($"Failed to verify code: {result.Error}");
+                ToastService.ShowError($"Couldn't verify code: {result.Error}");
             }
         }
         catch (Exception ex)
         {
-            ToastService.ShowError($"Error verifying code: {ex.Message}");
+            _logger.LogError(ex, "Verifying an authenticator code failed");
+            ToastService.ShowError("Couldn't check the code. Try again.");
         }
         finally
         {

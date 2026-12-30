@@ -1,0 +1,51 @@
+@* A day's booked sessions and how full each one is. Totals only: Lanyard never has the names. *@
+
+@if (Sessions.Count > 0)
+{
+    <section class="bs">
+        <h2 class="@(ShowHeading ? null : "ly-sr-only")">Sessions</h2>
+        <ul>
+            @foreach (WhatsOnSession session in Sessions)
+            {
+                <li @key="session.Id">
+                    <time>@RotaFormat.LocalTime(session.StartUtc) – @RotaFormat.LocalTime(session.EndUtc)</time>
+                    <h3>@session.Name</h3>
+                    <p class="bs-booked">
+                        @* Without the adults it isn't how many people there are, so it says what it is. *@
+                        <span>
+                            <strong>@session.Booked</strong>
+                            @(session is { Adults: not null, Places: int places } ? $"of {places} booked" : SessionTotals.NounFor(session.Children, session.Adults))
+                        </span>
+                        @if (session.PlacesLeft is int left && session.EndUtc > Now)
+                        {
+                            <span class="@(left == 0 ? "bs-full" : "bs-left")">@(left == 0 ? "Full" : $"{left} left online")</span>
+                        }
+                    </p>
+                    @if (session is { Places: int most, Adults: not null })
+                    {
+                        <div class="bs-meter" aria-hidden="true"><i style="width:@Percent(session.Booked, most)%"></i></div>
+                    }
+                    <p class="bs-who">
+                        @if (session.Adults is int adults)
+                        {
+                            <span>@WhatsOnFormat.Plural(session.Children, "child", "children")</span>
+                            <span>@WhatsOnFormat.Plural(adults, "adult", "adults")</span>
+                        }
+                        <span>@WhatsOnFormat.Plural(session.Bookings, "booking", "bookings")</span>
+                    </p>
+                </li>
+            }
+        </ul>
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<WhatsOnSession> Sessions { get; set; } = [];
+
+    /// <summary>Off on a page that is only sessions, where the title says it.</summary>
+    [Parameter] public bool ShowHeading { get; set; } = true;
+
+    private static DateTime Now => DateTime.UtcNow;
+
+    public static int Percent(int booked, int places) => Math.Min(100, (int)Math.Round(100.0 * booked / places));
+}

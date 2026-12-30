@@ -1,5 +1,5 @@
 @implements IAsyncDisposable
-@implements IVideoViewerHandle
+@using Lanyard.App.Components.Clients
 @using Lanyard.App.Components.Kiosk
 @using Lanyard.Application.Services.VideoStreaming
 @using Lanyard.Infrastructure.DTO.VideoDevices
@@ -9,6 +9,8 @@
 @inject IVideoStreamSignalingService _signalingService
 @inject IOptions<VideoStreamingOptions> _videoStreamingOptions
 @inject ILogger<KioskLiveCaptureTemplate> _logger
+@inject Lanyard.App.Services.ICircuitConnection _connection
+@inject TimeProvider _time
 
 @if (!string.IsNullOrWhiteSpace(_errorMessage))
 {
@@ -18,11 +20,24 @@
 <video id="@VideoElementId" width="100%" height="100%" autoplay playsinline></video>
 
 @code {
-    private const string VideoElementId = "live-capture-video";
+    // One per camera layer: a scene can show a camera in more than one slot, and during a
+    // transition the outgoing and incoming scenes are both on the page.
+    private string VideoElementId => $"live-capture-{ElementKey}";
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(5);
 
+    /// <summary>
+    /// Unique on the page (the stage and slot showing this camera), for its video element's id.
+    /// Must not change while the component lives.
+    /// </summary>
     [Parameter, EditorRequired]
-    public ProjectionProgramStep Step { get; set; } = default!;
+    public string ElementKey { get; set; } = string.Empty;
+
+    /// <summary>The device, in the "clientId+name" format (or just a name, on this kiosk's own machine).</summary>
+    [Parameter]
+    public string? VideoDevice { get; set; }
+
+    [Parameter]
+    public bool EnableAudio { get; set; }
 
     [Parameter]
     public Guid ClientId { get; set; }
@@ -38,21 +53,29 @@
     private bool _isRemote;
     private Guid _sourceClientId;
     private Guid? _sessionId;
+    // The last session with a connection in the browser. It has one before its start returns its id.
+    private Guid? _connectedSessionId;
+    // The start that connection belongs to, and whether the network has let it through.
+    private int _connectedGeneration;
+    private bool _gotThrough;
     private int _startGeneration;
 
     private DotNetObjectReference<KioskLiveCaptureTemplate>? _selfRef;
+    // Imported on first use: this template is the only kiosk page that captures or streams video.
+    private IJSObjectReference? _captureModule;
+    private IJSObjectReference? _videoModule;
     private readonly CancellationTokenSource _disposeCts = new();
 
-    private Guid _lastStepId = Guid.Empty;
+    private bool _configured;
     private string? _lastDeviceValue;
     private string? _lastEnableAudioValue;
 
     protected override void OnParametersSet()
     {
-        string? deviceValue = GetStepParameterValue(KioskTemplateConstants.ParameterNames.VideoDevice);
-        string? enableAudioValue = GetStepParameterValue(KioskTemplateConstants.ParameterNames.EnableAudio);
+        string? deviceValue = VideoDevice;
+        string? enableAudioValue = EnableAudio ? bool.TrueString : bool.FalseString;
 
-        bool hasRelevantChange = _lastStepId != Step.Id
+        bool hasRelevantChange = !_configured
             || !string.Equals(deviceValue, _lastDeviceValue, StringComparison.Ordinal)
             || !string.Equals(enableAudioValue, _lastEnableAudioValue, StringComparison.Ordinal);
 
@@ -61,7 +84,7 @@
             return;
         }
 
-        _lastStepId = Step.Id;
+        _configured = true;
         _lastDeviceValue = deviceValue;
         _lastEnableAudioValue = enableAudioValue;
 
@@ -69,17 +92,28 @@
 
         if (VideoDeviceParameterValue.TryParseRemote(deviceValue, out Guid sourceClientId, out string parsedDeviceName))
         {
-            // The device belongs to this kiosk's own machine: capture locally, no WebRTC loopback.
-            _isRemote = sourceClientId != ClientId;
             _sourceClientId = sourceClientId;
             _deviceName = parsedDeviceName;
         }
         else
         {
-            _isRemote = false;
-            _sourceClientId = Guid.Empty;
+            // An older step that names only the device: it's on this kiosk's own machine.
+            _sourceClientId = ClientId;
             _deviceName = deviceValue ?? string.Empty;
         }
+
+        // Even a camera on this kiosk's own machine goes through its video publisher (the hidden
+        // Edge window) rather than being opened here. Most capture cards only open in one program
+        // at a time, and the publisher shares its one open with every screen watching, so a
+        // dashboard's Live capture widget or the Clients page can watch while this scene shows it.
+        // Without a viewer token (it couldn't be fetched) or a kiosk id, open it here as before.
+        _isRemote = _sourceClientId != Guid.Empty && !string.IsNullOrEmpty(ViewerToken);
+
+        // Opening the camera here instead of through the publisher locks it (and its mode) away
+        // from every other viewer, so log which way each layer went.
+        _logger.LogInformation("Live camera {ElementKey} on client {ClientId}: device '{DeviceName}' on client {SourceClientId}, {Route}",
+            ElementKey, ClientId, _deviceName, _sourceClientId,
+            _isRemote ? "through the video publisher" : string.IsNullOrEmpty(ViewerToken) ? "opened locally (no viewer token)" : "opened locally");
 
         _startGeneration++;
         _pendingStart = true;
@@ -96,17 +130,35 @@
 
         _selfRef ??= DotNetObjectReference.Create(this);
 
+        int generation = ++_startGeneration;
         await StopCurrentAsync();
+
+        // That can take a minute when the browser is away, and a newer start may have taken over.
+        if (generation != _startGeneration)
+        {
+            return;
+        }
 
         if (_isRemote)
         {
-            await StartRemoteAsync(_startGeneration);
+            await StartRemoteAsync(generation);
         }
         else
         {
-            string error = await JS.InvokeAsync<string>("startLiveCapture", VideoElementId, _deviceName, _enableAudio);
+            _captureModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/liveCapture.js");
 
-            SetErrorMessage(string.IsNullOrWhiteSpace(error) ? null : error);
+            if (generation != _startGeneration)
+            {
+                return;
+            }
+
+            string error = await _captureModule.InvokeAsync<string>("startLiveCapture", VideoElementId, _deviceName, _enableAudio);
+
+            // Opening a camera takes a while, and by now another one may be showing.
+            if (generation == _startGeneration)
+            {
+                SetErrorMessage(string.IsNullOrWhiteSpace(error) ? null : error);
+            }
         }
     }
 
@@ -114,11 +166,18 @@
     {
         try
         {
-            int[] targetDimensions = await JS.InvokeAsync<int[]>("videoViewer.getTargetDimensions");
+            _videoModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./video-stream.js");
+            int[] targetDimensions = await _videoModule.InvokeAsync<int[]>("videoViewer.getTargetDimensions");
+
+            if (generation != _startGeneration || _disposeCts.IsCancellationRequested)
+            {
+                return;
+            }
 
             Result<Guid> sessionResult = await _signalingService.CreateSessionAsync(
                 _sourceClientId, ClientId, ViewerToken, _deviceName, _enableAudio,
-                targetDimensions[0], targetDimensions[1], this, _disposeCts.Token);
+                targetDimensions[0], targetDimensions[1],
+                new VideoStart(generation, ReceiveOfferAsync, ReceiveIceCandidateAsync, SessionEndedAsync), _disposeCts.Token);
 
             if (generation != _startGeneration || _disposeCts.IsCancellationRequested)
             {
@@ -126,6 +185,7 @@
                 if (sessionResult.IsSuccess)
                 {
                     await _signalingService.EndSessionAsync(sessionResult.Data);
+                    await StopViewerAsync(sessionResult.Data);
                 }
 
                 return;
@@ -133,15 +193,11 @@
 
             if (!sessionResult.IsSuccess)
             {
-                SetErrorMessage(sessionResult.Error);
-                ScheduleRetry(generation);
-
+                await FailStartAsync(sessionResult.Error);
                 return;
             }
 
             _sessionId = sessionResult.Data;
-
-            SetErrorMessage(null);
         }
         catch (JSDisconnectedException)
         {
@@ -151,9 +207,21 @@
         {
             _logger.LogWarning(ex, "Failed to start remote video session for client {SourceClientId}", _sourceClientId);
 
-            SetErrorMessage(ex.Message);
-            ScheduleRetry(generation);
+            if (generation != _startGeneration)
+            {
+                return;
+            }
+
+            await FailStartAsync(ex.Message);
         }
+    }
+
+    private async Task FailStartAsync(string? error)
+    {
+        SetErrorMessage(error);
+        ScheduleRetry(++_startGeneration);
+        // Its picture can have arrived already, and its sound would play on behind the message.
+        await StopCurrentAsync();
     }
 
     private void ScheduleRetry(int generation)
@@ -162,7 +230,10 @@
         {
             try
             {
-                await Task.Delay(RetryDelay, _disposeCts.Token);
+                CancellationToken disposed = _disposeCts.Token;
+                await Task.Delay(RetryDelay, _time, disposed);
+                // A page whose browser has gone runs on for minutes, and mustn't hold the camera meanwhile.
+                await _connection.WhenConnectedAsync(disposed);
             }
             catch (OperationCanceledException)
             {
@@ -184,46 +255,76 @@
         });
     }
 
-    public async Task ReceiveOfferAsync(Guid sessionId, string sdpOffer)
+    private async Task ReceiveOfferAsync(int generation, Guid sessionId, string sdpOffer)
     {
-        string answerSdp = string.Empty;
+        string? answerSdp = null;
 
         await InvokeAsync(async () =>
         {
-            answerSdp = await JS.InvokeAsync<string>("videoViewer.receiveOffer", VideoElementId, sessionId, sdpOffer, _enableAudio, _selfRef, _videoStreamingOptions.Value.ToIceServersJson());
-        });
-
-        await _signalingService.ViewerSendAnswerAsync(sessionId, answerSdp);
-    }
-
-    public async Task ReceiveIceCandidateAsync(Guid sessionId, string candidateJson)
-    {
-        await InvokeAsync(async () =>
-        {
-            await JS.InvokeVoidAsync("videoViewer.addIceCandidate", sessionId, candidateJson);
-        });
-    }
-
-    public async Task SessionEndedAsync(Guid sessionId, string? error)
-    {
-        await InvokeAsync(async () =>
-        {
-            if (_sessionId != sessionId)
+            // A replaced start's late offer would otherwise take over the new camera's screen.
+            if (generation != _startGeneration)
             {
                 return;
             }
 
-            _sessionId = null;
+            _connectedSessionId = sessionId;
+            _connectedGeneration = generation;
+            _gotThrough = false;
+            answerSdp = await _videoModule!.InvokeAsync<string>("videoViewer.receiveOffer", VideoElementId, sessionId, sdpOffer, _enableAudio, _selfRef, _videoStreamingOptions.Value.ToIceServersJson());
+        });
 
-            try
+        if (answerSdp is null)
+        {
+            await _signalingService.EndSessionAsync(sessionId);
+            return;
+        }
+
+        await _signalingService.ViewerSendAnswerAsync(sessionId, answerSdp);
+    }
+
+    private async Task ReceiveIceCandidateAsync(Guid sessionId, string candidateJson)
+    {
+        await InvokeAsync(async () =>
+        {
+            await _videoModule!.InvokeVoidAsync("videoViewer.addIceCandidate", sessionId, candidateJson);
+        });
+    }
+
+    private async Task SessionEndedAsync(Guid sessionId, string? error)
+    {
+        await InvokeAsync(async () =>
+        {
+            bool connected = _connectedSessionId == sessionId;
+            bool neverGotThrough = connected && !_gotThrough
+                && error is LiveCameraView.ConnectionLostError or LiveCameraView.ConnectionFailedError;
+
+            if (connected)
             {
-                await JS.InvokeVoidAsync("videoViewer.stop", sessionId, VideoElementId);
+                _connectedSessionId = null;
             }
-            catch (JSDisconnectedException) { }
-            catch (InvalidOperationException) { }
 
-            SetErrorMessage(error ?? "Video source disconnected.");
-            ScheduleRetry(_startGeneration);
+            // A camera can offer its picture and drop before its start returns its id.
+            bool starting = _sessionId is null && connected && _connectedGeneration == _startGeneration;
+
+            if (_sessionId != sessionId && !starting)
+            {
+                await StopViewerAsync(sessionId);
+                return;
+            }
+
+            _sessionId = null;
+            int generation = ++_startGeneration;
+
+            await StopViewerAsync(sessionId);
+
+            // That can take a minute when the browser is away, and a new start may have taken over.
+            if (generation != _startGeneration)
+            {
+                return;
+            }
+
+            SetErrorMessage(neverGotThrough ? LiveCameraView.NetworkBlockedError : error ?? "Video source disconnected.");
+            ScheduleRetry(generation);
         });
     }
 
@@ -240,17 +341,24 @@
     }
 
     [JSInvokable]
+    public Task OnViewerConnected(Guid sessionId) => InvokeAsync(() =>
+    {
+        if (_connectedSessionId == sessionId && _connectedGeneration == _startGeneration)
+        {
+            _gotThrough = true;
+            // Not before: until now the screen is black, and the last error says why.
+            SetErrorMessage(null);
+        }
+    });
+
+    [JSInvokable]
     public async Task OnViewerConnectionLost(Guid sessionId)
     {
         // Clean up the server-side session (and the publisher, if still reachable),
         // then run the normal ended path: clear the video, show the error, retry.
-        await _signalingService.EndSessionAsync(sessionId);
-        await SessionEndedAsync(sessionId, "The video connection was lost.");
-    }
-
-    private string? GetStepParameterValue(string parameterName)
-    {
-        return ProjectionStepValues.Get(Step, parameterName);
+        // Not awaited: when the camera's kiosk has lost power it takes a minute, with the last picture still up.
+        _ = _signalingService.EndSessionAsync(sessionId);
+        await SessionEndedAsync(sessionId, LiveCameraView.ConnectionLostError);
     }
 
     private void SetErrorMessage(string? error)
@@ -262,27 +370,53 @@
         }
     }
 
+    private async Task StopViewerAsync(Guid sessionId)
+    {
+        try
+        {
+            if (_videoModule is not null)
+            {
+                await _videoModule.InvokeVoidAsync("videoViewer.stop", sessionId, VideoElementId);
+            }
+        }
+        catch (JSDisconnectedException) { }
+        // The browser is away, so the call timed out. The caller still has to carry on, for when it's back.
+        catch (OperationCanceledException) { }
+        catch (InvalidOperationException) { }
+    }
+
     private async Task StopCurrentAsync()
     {
-        if (_sessionId is Guid previousSessionId)
+        // All taken before anything is awaited: by then they can be a newer camera's.
+        int generation = _startGeneration;
+        Guid? sessionId = _sessionId;
+        Guid? connectedSessionId = _connectedSessionId;
+        _sessionId = null;
+        _connectedSessionId = null;
+
+        if (sessionId is Guid current)
         {
-            _sessionId = null;
+            // Not awaited: it takes a minute when the camera's page has gone. A page that's still
+            // there gets this before it's asked for the next camera.
+            _ = _signalingService.EndSessionAsync(current);
 
-            await _signalingService.EndSessionAsync(previousSessionId);
+            await StopViewerAsync(current);
+        }
 
-            try
-            {
-                await JS.InvokeVoidAsync("videoViewer.stop", previousSessionId, VideoElementId);
-            }
-            catch (JSDisconnectedException) { }
-            catch (InvalidOperationException) { }
+        if (connectedSessionId is Guid connected && connected != sessionId)
+        {
+            await StopViewerAsync(connected);
         }
 
         try
         {
-            await JS.InvokeVoidAsync("stopLiveCapture", VideoElementId);
+            if (_captureModule is not null && generation == _startGeneration)
+            {
+                await _captureModule.InvokeVoidAsync("stopLiveCapture", VideoElementId);
+            }
         }
         catch (JSDisconnectedException) { }
+        catch (OperationCanceledException) { }
         catch (InvalidOperationException) { }
     }
 
@@ -292,6 +426,21 @@
         _startGeneration++;
 
         await StopCurrentAsync();
+
+        try
+        {
+            if (_captureModule is not null)
+            {
+                await _captureModule.DisposeAsync();
+            }
+
+            if (_videoModule is not null)
+            {
+                await _videoModule.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException) { }
+        catch (OperationCanceledException) { }
 
         _selfRef?.Dispose();
         _disposeCts.Dispose();

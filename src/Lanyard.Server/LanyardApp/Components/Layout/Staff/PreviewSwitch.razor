@@ -1,0 +1,29 @@
+@inject IJSRuntime JS
+
+@* In the classic look's header, where it is the way back: turning it off gives this browser the new look
+   again (see UiPreference). The new look has no switch in its top bar; there the choice is on Account
+   management, under Appearance (LookCard). A plain checkbox, styled here, because the two looks share no
+   component styles. *@
+
+<label class="preview-switch">
+    <span class="preview-switch-long">Use the classic look</span>
+    <span class="preview-switch-short" aria-hidden="true">Classic</span>
+    <input type="checkbox" role="switch" aria-label="Use the classic look" checked="@(!Look.IsNew)" @onchange="SwitchAsync" />
+</label>
+
+@code {
+    [CascadingParameter]
+    private UiPreference Look { get; set; } = default!;
+
+    private async Task SwitchAsync(ChangeEventArgs e)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("lanyardSetLook", e.Value is true ? UiPreference.ClassicValue : UiPreference.NewValue);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException)
+        {
+            // The page is already reloading.
+        }
+    }
+}

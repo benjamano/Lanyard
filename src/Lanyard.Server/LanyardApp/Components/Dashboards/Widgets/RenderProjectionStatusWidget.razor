@@ -1,5 +1,7 @@
+@using Lanyard.App.Components.Kiosk.Show
 @implements IDisposable
 @using Lanyard.Infrastructure.DTO
+@using Lanyard.App.Components.ProjectionPrograms
 
 @inject IProjectionProgramRunnerService ProgramRunner
 @inject IClientService ClientService
@@ -8,7 +10,7 @@
     @if (Widget.ClientId is not Guid clientId)
     {
         <FluentStack Orientation="@Orientation.Horizontal" HorizontalAlignment="@HorizontalAlignment.Center" VerticalAlignment="@VerticalAlignment.Center" Height="100%">
-            <FluentBadge Appearance="@BadgeAppearance.Filled" Size="@BadgeSize.ExtraLarge">Please select a Client to observe</FluentBadge>
+            <FluentBadge Appearance="@BadgeAppearance.Filled" Size="@BadgeSize.ExtraLarge">No kiosk chosen</FluentBadge>
         </FluentStack>
     }
     else if (_run == null)
@@ -30,31 +32,36 @@
             </FluentStack>
 
             <FluentText Size="@TextSize.Size300">
-                Step @(_run.CurrentStepIndex + 1) of @_run.Steps.Count: @StepName(_run)
+                @ShowRunText.SceneLine(_run)
             </FluentText>
 
-            <FluentProgressBar Min="0" Max="100" Value="@Progress(_run)" Width="100%" />
+            @if (_run.GameWait is { } gameWait)
+            {
+                <ProjectionGameWaitLine Wait="gameWait" Compact="true" />
+            }
 
-            @if (Widget.ShowControls && _canControlProjection)
+            <FluentProgressBar Min="0" Max="100" Value="@ShowRunText.Progress(_run)" Width="100%" />
+
+            @if (Widget.ShowControls && _canControlProjection && Access?.CanUse != false)
             {
                 <FluentStack Orientation="@Orientation.Horizontal" HorizontalGap="4"
                              HorizontalAlignment="@HorizontalAlignment.Center" Width="100%">
                     <FluentButton IconStart="@(new Icons.Regular.Size20.ArrowPrevious())"
                                   Appearance="@ButtonAppearance.Transparent"
-                                  Tooltip="Previous step"
-                                  OnClick="@(() => HandleAuthorized(() => ProgramRunner.SkipToPreviousStep(clientId, DisplayIndex)))" />
+                                  Tooltip="Previous scene"
+                                  OnClick="@(() => HandleAuthorized(() => ProgramRunner.SkipToPreviousStep(clientId, DisplayIndex), "Went back a scene"))" />
 
                     <FluentButton IconStart="@(_run.IsPaused ? new Icons.Regular.Size20.Play() : new Icons.Regular.Size20.Pause())"
                                   Appearance="@ButtonAppearance.Primary"
                                   Tooltip="@(_run.IsPaused ? "Resume" : "Pause")"
                                   OnClick="@(() => HandleAuthorized(() => _run.IsPaused
                                                 ? ProgramRunner.Resume(clientId, DisplayIndex)
-                                                : ProgramRunner.Pause(clientId, DisplayIndex)))" />
+                                                : ProgramRunner.Pause(clientId, DisplayIndex), _run.IsPaused ? "Resumed the show" : "Paused the show"))" />
 
                     <FluentButton IconStart="@(new Icons.Regular.Size20.ArrowNext())"
                                   Appearance="@ButtonAppearance.Transparent"
-                                  Tooltip="Next step"
-                                  OnClick="@(() => HandleAuthorized(() => ProgramRunner.SkipToNextStep(clientId, DisplayIndex)))" />
+                                  Tooltip="Next scene"
+                                  OnClick="@(() => HandleAuthorized(() => ProgramRunner.SkipToNextStep(clientId, DisplayIndex), "Skipped a scene"))" />
 
                     <FluentButton IconStart="@(new Icons.Filled.Size20.Stop())"
                                   Appearance="@ButtonAppearance.Transparent"
@@ -69,6 +76,9 @@
 @code {
     [Parameter]
     public required ProjectionStatusWidget Widget { get; set; }
+
+    [CascadingParameter]
+    public KioskWidgetAccess? Access { get; set; }
 
     private ProjectionRunState? _run;
 
@@ -130,23 +140,34 @@
 
     // The controls are only rendered when _canControlProjection is true, but this re-checks
     // before every call as defense in depth rather than trusting the markup alone.
-    private void HandleAuthorized(Func<Result<bool>> action)
+    private async Task HandleAuthorized(Func<Result<bool>> action, string what)
     {
         if (!_canControlProjection)
         {
-            _toastService.ShowError("You do not have permission to control projection programs.");
+            _toastService.ShowError("You do not have permission to control shows.");
 
             return;
         }
 
-        Handle(action());
+        if (!await Access.AllowsAsync())
+        {
+            return;
+        }
+
+        Result<bool> result = action();
+        Handle(result);
+
+        if (result.IsSuccess)
+        {
+            await Access.DidAsync(what);
+        }
     }
 
     private void Handle(Result<bool> result)
     {
         if (!result.IsSuccess)
         {
-            _toastService.ShowError(result.Error ?? "The projection program command failed.");
+            _toastService.ShowError(result.Error ?? "Couldn't control the show.");
 
             return;
         }
@@ -167,18 +188,24 @@
     {
         if (!_canControlProjection)
         {
-            _toastService.ShowError("You do not have permission to control projection programs.");
+            _toastService.ShowError("You do not have permission to control shows.");
 
             return;
         }
 
+        if (!await Access.AllowsAsync())
+        {
+            return;
+        }
+
         ProgramRunner.Stop(clientId, DisplayIndex);
+        await Access.DidAsync("Stopped the show");
 
         Result<bool> closeResult = await ClientService.CloseTemporaryProjectionWindowOnClientAsync(clientId, DisplayIndex);
 
         if (!closeResult.IsSuccess)
         {
-            _toastService.ShowError(closeResult.Error ?? "Failed to close the projection window.");
+            _toastService.ShowError(closeResult.Error ?? "Couldn't close the projection window.");
 
             return;
         }
@@ -188,18 +215,7 @@
         await InvokeAsync(StateHasChanged);
     }
 
-    private static string StepName(ProjectionRunState run)
-    {
-        if (run.CurrentStepIndex < 0 || run.CurrentStepIndex >= run.Steps.Count)
-        {
-            return "Unknown";
-        }
 
-        return run.Steps[run.CurrentStepIndex].Template?.Name ?? "Unknown";
-    }
-
-    private static int Progress(ProjectionRunState run) =>
-        run.Steps.Count == 0 ? 0 : (int)Math.Round((run.CurrentStepIndex + 1) / (double)run.Steps.Count * 100);
 
     public void Dispose()
     {

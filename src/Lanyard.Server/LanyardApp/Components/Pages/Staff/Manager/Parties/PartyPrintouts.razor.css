@@ -1,0 +1,40 @@
+.printouts-page {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 8px;
+    max-width: 1300px;
+}
+
+.printouts-header h1 {
+    margin: 0 0 6px;
+    font-size: 1.5rem;
+    font-weight: 600;
+}
+
+.printouts-header p {
+    margin: 0;
+    max-width: 820px;
+    color: var(--colorNeutralForeground3);
+}
+
+.printouts-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+/* Preview look: the shared container's width, and its header's own gap swapped for the column's. */
+.printouts-new {
+    padding: 0;
+    max-width: var(--ly-content-max);
+    gap: 20px;
+}
+
+.printouts-new ::deep .ly-page-header {
+    margin-bottom: 0;
+}
+
+.printouts-back { display: inline-flex; align-items: center; gap: 6px; }

@@ -55,6 +55,7 @@ public class TwoFactorPolicyService(
 
             Company? company = await ctx.Companies
                 .AsNoTracking()
+                .TagWith("The current company, to read its two-factor policy")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == companyId.Data && x.IsActive);
 
@@ -65,6 +66,7 @@ public class TwoFactorPolicyService(
 
             List<TwoFactorUserStatusDto> users = await ctx.Users
                 .AsNoTracking()
+                .TagWith("Company users with whether each has two-factor on, for the policy page")
                 .TagWithCallSite()
                 .Where(u => u.Id != ApplicationDbContext.SystemDeletedUserPlaceholderId
                     && ctx.UserLocationMemberships.Any(m => m.UserId == u.Id && m.Location!.CompanyId == company.Id))
@@ -76,6 +78,7 @@ public class TwoFactorPolicyService(
                 ? null
                 : await ctx.Users
                     .AsNoTracking()
+                    .TagWith("Name of the admin who made two-factor required, for the policy page")
                     .TagWithCallSite()
                     .Where(u => u.Id == company.TwoFactorRequiredByUserId)
                     .Select(u => (u.FirstName + " " + u.LastName).Trim())
@@ -120,6 +123,7 @@ public class TwoFactorPolicyService(
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
             Company? company = await ctx.Companies
+                .TagWith("The company whose two-factor requirement is being switched")
                 .TagWithCallSite()
                 .FirstOrDefaultAsync(x => x.Id == companyId.Data && x.IsActive);
 
@@ -218,6 +222,7 @@ public class TwoFactorPolicyService(
 
             bool hasTwoFactor = await ctx.Users
                 .AsNoTracking()
+                .TagWith("Whether the current user has two-factor enabled")
                 .TagWithCallSite()
                 .Where(u => u.Id == userId.Data)
                 .Select(u => u.TwoFactorEnabled)
@@ -248,6 +253,7 @@ public class TwoFactorPolicyService(
 
         bool isRequired = await ctx.Companies
             .AsNoTracking()
+            .TagWith("Whether the company requires two-factor, cached after the first check")
             .TagWithCallSite()
             .AnyAsync(x => x.Id == companyId && x.TwoFactorRequiredSince != null);
 

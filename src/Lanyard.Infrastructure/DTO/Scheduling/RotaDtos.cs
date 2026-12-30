@@ -24,6 +24,10 @@ public record RotaStaffRow(
 
     public TimeOffRequest? TimeOffOn(DateOnly day) => TimeOff.FirstOrDefault(x => x.Covers(day));
 
+    // Under 18 (or under school leaving age) at some point in the range, so the young worker limits
+    // apply - shown as a chip by their name. Never the dates themselves.
+    public bool IsYoungWorker { get; init; }
+
     // Their weekly availability (StaffAvailability), shown beside the shifts.
     public List<StaffAvailability> Availability { get; init; } = [];
 
@@ -46,6 +50,10 @@ public record RotaRangeView(
     // Shifts in the range with nobody on them yet (including open drafts).
     public List<Shift> OpenShifts { get; init; } = [];
 
+    // How many people have asked for each open shift and are waiting for an answer, keyed by shift
+    // id. Only shifts somebody has asked for are present.
+    public Dictionary<Guid, int> OpenShiftRequests { get; init; } = [];
+
     // Of UnpublishedChangeCount, how many are open shifts (they affect no one person).
     public int UnpublishedOpenShiftCount { get; init; }
 
@@ -55,6 +63,11 @@ public record RotaRangeView(
 
     public IReadOnlyList<TrainingGap> TrainingGapsFor(Shift shift) =>
         TrainingGapsByShift.TryGetValue(shift.Id, out List<TrainingGap>? gaps) ? gaps : [];
+
+    // The location's school holidays, bank holidays and closed days touching the range.
+    public List<RotaHoliday> Holidays { get; init; } = [];
+
+    public RotaHolidayDay HolidayOn(DateOnly day) => RotaHolidayRules.For(Holidays, day);
 }
 
 public record ShiftSaveResult(Shift Shift, List<string> Warnings);
