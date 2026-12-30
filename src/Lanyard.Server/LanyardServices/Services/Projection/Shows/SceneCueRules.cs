@@ -25,9 +25,10 @@ public static class SceneCueRules
     /// <summary>
     /// Whether a cue of this type fires. A scene that stays on screen as it comes round again (a
     /// one-scene show on repeat) hasn't started again, so nothing fires. Picking a show back up puts
-    /// the lights back, but doesn't play its sounds a second time.
+    /// the lights back, but doesn't play its sounds, or lights that run for a set time, again.
     /// </summary>
-    public static bool Fires(string actionType, SceneStart start, ShowScene? previous, ShowScene scene)
+    /// <param name="runsForSetTime">The cue's lights stop by themselves, such as a two-second strobe.</param>
+    public static bool Fires(string actionType, bool runsForSetTime, SceneStart start, ShowScene? previous, ShowScene scene)
     {
         if (!IsAllowed(actionType))
         {
@@ -37,14 +38,15 @@ public static class SceneCueRules
         return start switch
         {
             SceneStart.Asked => true,
-            SceneStart.PickedUp => actionType == AutomationActionTypes.DmxSceneControl,
+            SceneStart.PickedUp => actionType == AutomationActionTypes.DmxSceneControl && !runsForSetTime,
             _ => !ProjectionProgramRunnerService.RepeatsScene(previous, scene),
         };
     }
 
     /// <summary>
     /// Whether a screen may drive a kiosk. Shows belong to the whole company, so without this a show
-    /// playing at one location could change the lights at another.
+    /// playing at one location could change the lights at another. A kiosk with no location set isn't
+    /// limited, or cues would do nothing until every kiosk had one.
     /// </summary>
     public static bool CanReach(Guid screenKiosk, int? screenLocation, Guid targetKiosk, int? targetLocation) =>
         screenKiosk == targetKiosk || screenLocation is null || targetLocation is null || screenLocation == targetLocation;

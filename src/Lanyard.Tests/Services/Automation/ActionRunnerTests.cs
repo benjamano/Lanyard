@@ -66,7 +66,7 @@ public class ActionRunnerTests
         await using ApplicationDbContext ctx = new(_options);
         ctx.Clients.Add(new Client { Id = ids.Kiosk, CompanyId = companyId, Name = "Kiosk", MostRecentConnectionId = "connection" });
         ctx.Playlists.Add(new Playlist { Id = ids.Playlist, CompanyId = companyId, Name = "Playlist", CreateByUserId = "user" });
-        ctx.ProjectionPrograms.Add(new ProjectionProgram { Id = ids.Show, CompanyId = companyId, Name = "Show", Description = "" });
+        ctx.ProjectionPrograms.Add(new ProjectionProgram { Id = ids.Show, CompanyId = companyId, Name = "Show", Description = "", IsActive = true });
         ctx.DmxScenes.Add(new DmxScene { Id = ids.Scene, CompanyId = companyId, ClientId = ids.Kiosk, Name = "Scene", IsActive = true, CreateByUserId = "user" });
         ctx.AudioClips.Add(new AudioClip { Id = ids.Clip, CompanyId = companyId, Name = "Clip" });
         await ctx.SaveChangesAsync();
@@ -123,6 +123,29 @@ public class ActionRunnerTests
     public async Task RunAsync_AnotherCompanysPlaylistShowSceneOrClip_IsRefused(string actionType)
     {
         Result<bool> result = await Runner().RunAsync(new ActionRequest(actionType, Settings(_ours.Kiosk, _theirs), Ours, "Test"));
+
+        Assert.IsFalse(result.IsSuccess);
+        Assert.AreEqual(0, _spy.Ran.Count);
+    }
+
+    [TestMethod]
+    [DataRow(AutomationActionTypes.MusicControl)]
+    [DataRow(AutomationActionTypes.StartProjectionProgram)]
+    [DataRow(AutomationActionTypes.ProjectionProgramControl)]
+    [DataRow(AutomationActionTypes.DmxSceneControl)]
+    [DataRow(AutomationActionTypes.PlayAudioClip)]
+    public async Task RunAsync_DeletedPlaylistShowSceneOrClip_IsRefused(string actionType)
+    {
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            (await ctx.Playlists.SingleAsync(x => x.Id == _ours.Playlist)).DeleteDate = DateTime.UtcNow;
+            (await ctx.ProjectionPrograms.SingleAsync(x => x.Id == _ours.Show)).IsActive = false;
+            (await ctx.DmxScenes.SingleAsync(x => x.Id == _ours.Scene)).IsActive = false;
+            (await ctx.AudioClips.SingleAsync(x => x.Id == _ours.Clip)).DeleteDate = DateTime.UtcNow;
+            await ctx.SaveChangesAsync();
+        }
+
+        Result<bool> result = await Runner().RunAsync(new ActionRequest(actionType, Settings(_ours.Kiosk, _ours), Ours, "Test"));
 
         Assert.IsFalse(result.IsSuccess);
         Assert.AreEqual(0, _spy.Ran.Count);

@@ -70,7 +70,7 @@ public class ActionRunner(
     }
 
     // This context sees every company, so the company is part of every lookup. Something that isn't
-    // there and something of another company's get the same answer.
+    // there, something deleted and something of another company's get the same answer.
     private async Task<string?> CheckTargetAsync(AutomationActionTarget target, int companyId, CancellationToken ct)
     {
         if (target.ClientId == Guid.Empty)
@@ -97,16 +97,16 @@ public class ActionRunner(
             {
                 AutomationActionTargetKind.Playlist => await ctx.Playlists.AsNoTracking()
                     .TagWith("Whether the playlist an action plays belongs to the company running it").TagWithCallSite()
-                    .AnyAsync(x => x.Id == id && x.CompanyId == companyId, ct),
+                    .AnyAsync(x => x.Id == id && x.CompanyId == companyId && x.DeleteDate == null, ct),
                 AutomationActionTargetKind.ProjectionProgram => await ctx.ProjectionPrograms.AsNoTracking()
                     .TagWith("Whether the show an action plays belongs to the company running it").TagWithCallSite()
-                    .AnyAsync(x => x.Id == id && x.CompanyId == companyId, ct),
+                    .AnyAsync(x => x.Id == id && x.CompanyId == companyId && x.IsActive, ct),
                 AutomationActionTargetKind.DmxScene => await ctx.DmxScenes.AsNoTracking()
                     .TagWith("Whether the DMX scene an action runs belongs to the company running it").TagWithCallSite()
-                    .AnyAsync(x => x.Id == id && x.CompanyId == companyId, ct),
+                    .AnyAsync(x => x.Id == id && x.CompanyId == companyId && x.IsActive, ct),
                 AutomationActionTargetKind.AudioClip => await ctx.AudioClips.AsNoTracking()
                     .TagWith("Whether the audio clip an action plays belongs to the company running it").TagWithCallSite()
-                    .AnyAsync(x => x.Id == id && x.CompanyId == companyId, ct),
+                    .AnyAsync(x => x.Id == id && x.CompanyId == companyId && x.DeleteDate == null, ct),
                 _ => false,
             };
 
