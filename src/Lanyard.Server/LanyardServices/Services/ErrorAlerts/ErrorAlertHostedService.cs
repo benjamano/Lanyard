@@ -1,4 +1,5 @@
 using System.Globalization;
+using Lanyard.Application.Services.Common;
 using Lanyard.Application.Services.Email;
 using Lanyard.Application.Services.Notifications;
 using Lanyard.Infrastructure.DataAccess;
@@ -48,9 +49,9 @@ public class ErrorAlertHostedService(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        foreach (string setting in _options.Mistyped)
+        foreach (MistypedSetting setting in _options.Mistyped)
         {
-            _logger.LogWarning("The setting {Setting} can't be read, so its default is used", setting);
+            _logger.LogWarning("The setting {Setting} can't be read, so {Used} is used instead", setting.Name, setting.Used);
         }
 
         if (!_options.Enabled)

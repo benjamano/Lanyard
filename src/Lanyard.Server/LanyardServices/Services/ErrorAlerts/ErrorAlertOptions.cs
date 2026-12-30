@@ -24,8 +24,8 @@ public class ErrorAlertOptions
     /// <summary>How long after an alert before there can be another.</summary>
     public int QuietMinutes { get; set; } = 30;
 
-    /// <summary>Settings that couldn't be read, so have their default. Logged at start-up.</summary>
-    public IReadOnlyList<string> Mistyped { get; private set; } = [];
+    /// <summary>Settings that couldn't be read, and what is used instead. Logged at start-up.</summary>
+    public IReadOnlyList<MistypedSetting> Mistyped { get; private set; } = [];
 
     public void Read(IConfigurationSection section)
     {

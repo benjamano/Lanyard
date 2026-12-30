@@ -14,13 +14,14 @@ public class SiteHealthOptions
     /// </summary>
     public bool RequireRealCompany { get; set; }
 
-    /// <summary>Settings that couldn't be read, so have their default. Logged at the first check.</summary>
-    public IReadOnlyList<string> Mistyped { get; private set; } = [];
+    /// <summary>Settings that couldn't be read, and what is used instead. Logged at the first check.</summary>
+    public IReadOnlyList<MistypedSetting> Mistyped { get; private set; } = [];
 
     public void Read(IConfigurationSection section)
     {
         ForgivingSettings settings = new(section);
-        RequireRealCompany = settings.YesNo(nameof(RequireRealCompany), RequireRealCompany);
+        // Whoever typed something here wanted the check, and a working site passes it either way.
+        RequireRealCompany = settings.YesNo(nameof(RequireRealCompany), RequireRealCompany, whenMistyped: true);
         Mistyped = settings.Mistyped;
     }
 }
