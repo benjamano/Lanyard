@@ -295,11 +295,15 @@ public class ReadAheadMusicTests
         song.Answers.Reset();
         using ReadAheadMusic music = new(song);
 
-        Task<TimeSpan> reading = Task.Run(() =>
+        // Timed from when it's really reading: on a busy PC a task can be slow to start.
+        using ManualResetEventSlim started = new(false);
+        Task<TimeSpan> reading = Task.Factory.StartNew(() =>
         {
+            started.Set();
             music.Read(new float[100], 0, 100, out TimeSpan waited);
             return waited;
-        });
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        Assert.IsTrue(started.Wait(Plenty));
         Thread.Sleep(150);
         song.Answers.Set();
 
