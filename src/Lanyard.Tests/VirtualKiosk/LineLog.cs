@@ -99,6 +99,14 @@ internal sealed class LineLog : IDisposable
         }
     }
 
+    public int CountOf(string text)
+    {
+        lock (_lock)
+        {
+            return _lines.Count(x => x.Contains(text, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
     public string Tail(int lines = 15)
     {
         lock (_lock)

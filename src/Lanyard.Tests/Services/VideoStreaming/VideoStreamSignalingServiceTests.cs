@@ -555,6 +555,7 @@ namespace Lanyard.Tests.Services.VideoStreaming
             Assert.IsFalse((await CreateSessionAsync(clientId, viewingClientId, secondViewerMock.Object)).IsSuccess);
             firstViewerMock.Verify(v => v.SessionEndedAsync(first.Data, It.IsAny<string?>()), Times.Never);
 
+            _time.Pass(TimeSpan.FromMinutes(1));
             Assert.IsFalse((await CreateSessionAsync(clientId, viewingClientId, secondViewerMock.Object)).IsSuccess);
             firstViewerMock.Verify(v => v.SessionEndedAsync(first.Data, "Video source disconnected."), Times.Once);
 
@@ -720,6 +721,106 @@ namespace Lanyard.Tests.Services.VideoStreaming
             watchingMock.Verify(v => v.SessionEndedAsync(watching.Data, It.IsAny<string?>()), Times.Never);
         }
 
+        // Each call takes a minute to fail, and a viewer asks again after 45 seconds, before it has.
+        [TestMethod]
+        public async Task StuckCameraPage_IsReplaced_WhenAStartAskedForLaterIsLostToo()
+        {
+            Guid clientId = Guid.NewGuid();
+            (_, List<TaskCompletionSource> starts) = PageThatAnswersWhenTold(clientId);
+            Task<Result<Guid>> first = CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>());
+            _time.Pass(TimeSpan.FromSeconds(45));
+            Task<Result<Guid>> second = CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>());
+
+            starts[0].SetException(new TaskCanceledException());
+            Assert.IsFalse((await first.WaitAsync(TimeSpan.FromSeconds(5))).IsSuccess);
+            _clientServiceMock.Verify(c => c.StartVideoPublisherOnClientAsync(clientId, It.IsAny<string>()), Times.Never);
+            starts[1].SetException(new TaskCanceledException());
+            Assert.IsFalse((await second.WaitAsync(TimeSpan.FromSeconds(5))).IsSuccess);
+
+            await AssertNextViewerStartsANewPageAsync(clientId);
+        }
+
+        // Two moments away, with a picture started in between: the page isn't stuck.
+        [TestMethod]
+        public async Task CameraPageThatAnsweredSince_IsKept_WhenOlderStartsTurnOutLost()
+        {
+            Guid clientId = Guid.NewGuid();
+            (_, List<TaskCompletionSource> starts) = PageThatAnswersWhenTold(clientId);
+            Mock<IVideoViewerHandle> watchingMock = new();
+            Task<Result<Guid>> before = CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>());
+            _time.Pass(TimeSpan.FromSeconds(20));
+            Task<Result<Guid>> works = CreateSessionAsync(clientId, Guid.NewGuid(), watchingMock.Object);
+            starts[1].SetResult();
+            Result<Guid> watching = await works.WaitAsync(TimeSpan.FromSeconds(5));
+            _time.Pass(TimeSpan.FromSeconds(20));
+            Task<Result<Guid>> after = CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>());
+
+            starts[0].SetException(new TaskCanceledException());
+            Assert.IsFalse((await before.WaitAsync(TimeSpan.FromSeconds(5))).IsSuccess);
+            starts[2].SetException(new TaskCanceledException());
+            Assert.IsFalse((await after.WaitAsync(TimeSpan.FromSeconds(5))).IsSuccess);
+
+            Assert.IsTrue(watching.IsSuccess, watching.Error);
+            watchingMock.Verify(v => v.SessionEndedAsync(watching.Data, It.IsAny<string?>()), Times.Never);
+            Assert.AreEqual(1, _service.GetActiveSessionCount(clientId));
+        }
+
+        // Its screen gives up after 30 seconds, and the camera has to open in that time too.
+        [TestMethod]
+        public async Task ViewerWhoJoinedAWait_WaitsNoLongerThanAnyOther()
+        {
+            Guid clientId = Guid.NewGuid();
+            List<string> commands = KioskThatIsSlow(clientId);
+            Task<Result<Guid>> first = CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>());
+            _time.Pass(TimeSpan.FromSeconds(10));
+            Task<Result<Guid>> second = CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>());
+
+            _time.Pass(TimeSpan.FromSeconds(5));
+            Assert.IsFalse((await first.WaitAsync(TimeSpan.FromSeconds(5))).IsSuccess);
+            await UntilAsync(() => commands.Count == 2);
+            Assert.IsFalse(second.IsCompleted);
+
+            _time.Pass(TimeSpan.FromSeconds(10));
+            Assert.IsFalse((await second.WaitAsync(TimeSpan.FromSeconds(5))).IsSuccess);
+        }
+
+        private (Mock<IVideoPublisherHandle> Page, List<TaskCompletionSource> Starts) PageThatAnswersWhenTold(Guid clientId)
+        {
+            List<TaskCompletionSource> starts = [];
+            Mock<IVideoPublisherHandle> pageMock = CreatePublisherMock(clientId);
+            pageMock.Setup(p => p.StartSessionAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<int>(), It.IsAny<int>()))
+                .Returns(() =>
+                {
+                    starts.Add(new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+                    return starts[^1].Task;
+                });
+            RegisterPublisherWithToken(pageMock.Object);
+            return (pageMock, starts);
+        }
+
+        private async Task AssertNextViewerStartsANewPageAsync(Guid clientId)
+        {
+            Mock<IVideoPublisherHandle> newMock = CreatePublisherMock(clientId);
+            _clientServiceMock
+                .Setup(c => c.StartVideoPublisherOnClientAsync(clientId, It.IsAny<string>()))
+                .Callback<Guid, string>((_, token) => _service.RegisterPublisher(newMock.Object, token))
+                .ReturnsAsync(Result<bool>.Ok(true));
+
+            Result<Guid> next = await CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>()).WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.IsTrue(next.IsSuccess, next.Error);
+            newMock.Verify(p => p.StartSessionAsync(next.Data, "Webcam 1", false, 1920, 1080), Times.Once);
+        }
+
+        private static async Task UntilAsync(Func<bool> happened)
+        {
+            for (int i = 0; i < 100 && !happened(); i++)
+            {
+                await Task.Delay(20);
+            }
+
+            Assert.IsTrue(happened());
+        }
+
         // Each command to a kiosk opens its camera page again, in place of the one before.
         [TestMethod]
         public async Task ViewersWaitingForTheSameCameraPage_AskTheKioskOnce()
@@ -747,15 +848,12 @@ namespace Lanyard.Tests.Services.VideoStreaming
             Guid clientId = Guid.NewGuid();
             List<string> commands = KioskThatIsSlow(clientId);
             Task<Result<Guid>> first = CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>());
+            _time.Pass(TimeSpan.FromSeconds(10));
             Task<Result<Guid>> second = CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>());
 
-            _time.End(0);
+            _time.Pass(TimeSpan.FromSeconds(5));
             Assert.IsFalse((await first.WaitAsync(TimeSpan.FromSeconds(5))).IsSuccess);
-
-            for (int i = 0; i < 100 && commands.Count < 2; i++)
-            {
-                await Task.Delay(20);
-            }
+            await UntilAsync(() => commands.Count == 2);
 
             Assert.IsTrue(_service.RegisterPublisher(CreatePublisherMock(clientId).Object, commands[^1]));
             Result<Guid> result = await second.WaitAsync(TimeSpan.FromSeconds(5));
@@ -799,17 +897,67 @@ namespace Lanyard.Tests.Services.VideoStreaming
             return commands;
         }
 
-        // A wait only ends when the test says so.
+        // Stands still until the test moves it on.
         private sealed class HeldTime : TimeProvider
         {
-            private readonly List<Action> _waits = [];
+            private readonly List<Wait> _waits = [];
+            private long _now;
 
-            public void End(int index) => _waits[index]();
+            public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+            public override long GetTimestamp() => Interlocked.Read(ref _now);
+
+            public void Pass(TimeSpan time)
+            {
+                Wait[] over;
+
+                lock (_waits)
+                {
+                    long now = Interlocked.Add(ref _now, time.Ticks);
+                    over = [.. _waits.Where(x => x.Until <= now)];
+                    _waits.RemoveAll(x => x.Until <= now);
+                }
+
+                foreach (Wait wait in over)
+                {
+                    wait.End();
+                }
+            }
 
             public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
             {
-                _waits.Add(() => callback(state));
-                return base.CreateTimer(_ => { }, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+                Wait wait = new(_waits, () => callback(state));
+
+                lock (_waits)
+                {
+                    wait.Until = dueTime == Timeout.InfiniteTimeSpan ? long.MaxValue : GetTimestamp() + dueTime.Ticks;
+                    _waits.Add(wait);
+                }
+
+                return wait;
+            }
+
+            private sealed class Wait(List<Wait> waits, Action end) : ITimer
+            {
+                public long Until { get; set; }
+
+                public Action End { get; } = end;
+
+                public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+
+                public void Dispose()
+                {
+                    lock (waits)
+                    {
+                        waits.Remove(this);
+                    }
+                }
+
+                public ValueTask DisposeAsync()
+                {
+                    Dispose();
+                    return ValueTask.CompletedTask;
+                }
             }
         }
 

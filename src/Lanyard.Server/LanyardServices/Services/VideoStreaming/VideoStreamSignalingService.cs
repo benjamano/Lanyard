@@ -3,6 +3,7 @@ using Lanyard.Infrastructure.DTO;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 
 namespace Lanyard.Application.Services.VideoStreaming;
 
@@ -11,6 +12,9 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
     private static readonly TimeSpan PublisherStartTimeout = TimeSpan.FromSeconds(15);
 
     private static readonly TimeSpan GoneCheckInterval = TimeSpan.FromSeconds(1);
+
+    // Starts lost within this of each other can be one moment away: any longer and HasGone says so.
+    private static readonly TimeSpan OneMomentAway = TimeSpan.FromSeconds(10);
 
     // The browser's own words for a camera that won't open, from a publisher page still running
     // a cached copy of liveCapture.js from before it explained the error itself.
@@ -24,8 +28,7 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
     private readonly ConcurrentDictionary<Guid, IVideoPublisherHandle> _publishers = new();
     private readonly ConcurrentDictionary<Guid, PublisherLaunch> _launches = new();
 
-    // The page that never answered the last start it was given, for each client whose page didn't.
-    private readonly ConcurrentDictionary<Guid, IVideoPublisherHandle> _missedStarts = new();
+    private readonly ConditionalWeakTable<IVideoPublisherHandle, StartHistory> _starts = new();
 
     private readonly ConcurrentDictionary<Guid, SessionState> _sessions = new();
 
@@ -35,6 +38,45 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
     {
         public TaskCompletionSource<IVideoPublisherHandle> Registered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource<(IVideoPublisherHandle? Publisher, bool TimedOut)> Ended { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    // Tells a page that's stuck from one that was away for a moment. A lost start takes a minute to
+    // fail, so what matters is when each was asked for.
+    private sealed class StartHistory
+    {
+        private readonly Lock _lock = new();
+        private long? _answered;
+        private long? _firstLost;
+
+        public void Answered(long now)
+        {
+            lock (_lock)
+            {
+                _answered = now;
+                _firstLost = null;
+            }
+        }
+
+        // True when one asked for well before this was lost too, with nothing answered since.
+        public bool Lost(long asked, TimeProvider time)
+        {
+            lock (_lock)
+            {
+                if (_answered > asked)
+                {
+                    return false;
+                }
+
+                if (_firstLost is not long first)
+                {
+                    _firstLost = asked;
+                    return false;
+                }
+
+                _firstLost = Math.Min(first, asked);
+                return time.GetElapsedTime(_firstLost.Value, Math.Max(first, asked)) >= OneMomentAway;
+            }
+        }
     }
 
     private sealed class SessionState
@@ -90,7 +132,6 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
         // page must not be evicted by the old circuit's dispose. In one step, as it can be
         // registering right now.
         bool wasCurrent = _publishers.TryRemove(KeyValuePair.Create(publisher.ClientId, publisher));
-        _missedStarts.TryRemove(KeyValuePair.Create(publisher.ClientId, publisher));
 
         _logger.LogInformation("Video publisher unregistered for client {ClientId}", publisher.ClientId);
 
@@ -167,7 +208,7 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
             };
 
             _sessions[sessionId] = session;
-            bool missedTheLast = HasMissedAStart(publisher);
+            long asked = time.GetTimestamp();
 
             // One that registered just now couldn't see this session to tell it.
             if (_publishers.TryGetValue(sourceClientId, out IVideoPublisherHandle? latest) && !ReferenceEquals(latest, publisher))
@@ -203,14 +244,12 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
                 }
 
                 await starting;
-                _missedStarts.TryRemove(KeyValuePair.Create(sourceClientId, publisher));
+                _starts.GetOrCreateValue(publisher).Answered(time.GetTimestamp());
             }
-            // It can have been away too briefly to count as gone, with others still watching. Missing
-            // another start, asked for after this one failed, means it's stuck.
-            catch (OperationCanceledException ex) when (!publisher.HasGone && IsCurrent(publisher) && !(missedTheLast && HasMissedAStart(publisher)))
+            // It can have been away too briefly to count as gone, with others still watching.
+            catch (OperationCanceledException ex) when (!publisher.HasGone && IsCurrent(publisher) && !_starts.GetOrCreateValue(publisher).Lost(asked, time))
             {
                 _sessions.TryRemove(sessionId, out _);
-                _missedStarts[sourceClientId] = publisher;
                 _logger.LogWarning(ex, "Video publisher for client {ClientId} didn't answer the start of session {SessionId}; kept in case it was only away for a moment.", sourceClientId, sessionId);
 
                 // Not awaited: a stuck page would take another minute.
@@ -293,9 +332,6 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
     private bool IsCurrent(IVideoPublisherHandle publisher) =>
         _publishers.TryGetValue(publisher.ClientId, out IVideoPublisherHandle? current) && ReferenceEquals(current, publisher);
 
-    private bool HasMissedAStart(IVideoPublisherHandle publisher) =>
-        _missedStarts.TryGetValue(publisher.ClientId, out IVideoPublisherHandle? missed) && ReferenceEquals(missed, publisher);
-
     private async Task<IVideoPublisherHandle?> WaitForPublisherAsync(Guid sourceClientId, CancellationToken cancellationToken)
     {
         PublisherLaunch mine = new();
@@ -307,6 +343,19 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
             return (await mine.Ended.Task.WaitAsync(cancellationToken)).Publisher;
         }
 
+        // Its screen gives up on the camera before long, so joining doesn't make its own wait longer.
+        try
+        {
+            return await JoinLaunchAsync(sourceClientId, launch, cancellationToken).WaitAsync(PublisherStartTimeout, time);
+        }
+        catch (TimeoutException)
+        {
+            return PublisherOf(sourceClientId);
+        }
+    }
+
+    private async Task<IVideoPublisherHandle?> JoinLaunchAsync(Guid sourceClientId, PublisherLaunch launch, CancellationToken cancellationToken)
+    {
         (IVideoPublisherHandle? publisher, bool timedOut) = await launch.Ended.Task.WaitAsync(cancellationToken);
 
         if (publisher is not null || !timedOut)
@@ -314,8 +363,9 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
             return publisher;
         }
 
-        // It joined a wait that was already partly over, so it gets one more: its own, or shared
-        // with the others that joined.
+        // It joined a wait that was already partly over, so it stays for the next: its own, or
+        // shared with the others that joined.
+        PublisherLaunch mine = new();
         launch = _launches.GetOrAdd(sourceClientId, mine);
 
         if (ReferenceEquals(launch, mine))

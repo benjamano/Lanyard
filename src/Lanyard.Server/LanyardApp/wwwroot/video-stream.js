@@ -51,6 +51,7 @@ function attachIceDiagnostics(pc, report) {
 export const videoPublisher = (() => {
     let dotNetRef = null;
     const sessions = new Map(); // sessionId -> { pc, deviceKey, pendingCandidates, remoteDescSet }
+    const opening = new Set();  // sessionIds still waiting for their camera to open
     const streams = new Map();  // deviceKey -> { opening, stream, refCount } — one camera open shared by N viewers
 
     // Returns { stream, deviceKey } - the key actually held, which endSession must release.
@@ -142,6 +143,7 @@ export const videoPublisher = (() => {
     }
 
     function endSession(sessionId) {
+        opening.delete(sessionId);
         const session = sessions.get(sessionId);
         if (!session) return;
         sessions.delete(sessionId);
@@ -160,8 +162,16 @@ export const videoPublisher = (() => {
                 if (dotNetRef) dotNetRef.invokeMethodAsync('OnIceDiagnostic', sessionId, phase, detail);
             };
 
+            opening.add(sessionId);
+
             try {
                 const { stream, deviceKey } = await acquireShared(deviceName, enableAudio);
+
+                // Ended before its camera had opened, so there's nobody to show it to.
+                if (!opening.delete(sessionId)) {
+                    releaseShared(deviceKey);
+                    return;
+                }
 
                 const pc = new RTCPeerConnection({ iceServers: parseIceServers(iceServersJson) });
                 sessions.set(sessionId, { pc: pc, deviceKey: deviceKey, pendingCandidates: [], remoteDescSet: false });
@@ -286,6 +296,7 @@ export const videoPublisher = (() => {
         },
 
         disposeAll() {
+            opening.clear();
             for (const sessionId of Array.from(sessions.keys())) {
                 endSession(sessionId);
             }

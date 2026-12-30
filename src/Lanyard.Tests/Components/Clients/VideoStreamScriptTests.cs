@@ -265,6 +265,30 @@ public class VideoStreamScriptTests
         StringAssert.EndsWith(await RunAsync(TwoViewersAtOnce.Replace("SECOND_PART", ThenRefused)), "OnPublisherSessionError c, OnPublisherSessionError d, OnPublisherOffer e");
     }
 
+    // One of two viewers gives up while the camera is opening, then the only one does.
+    private const string LeftWhileOpening = """
+        said.length = 0;
+        const two = [start('c'), start('d')];
+        await settle();
+        videoPublisher.endSession('c');
+        await finish('open');
+        await Promise.all(two);
+        const onForTheOther = opened - stopped.length;
+        videoPublisher.endSession('d');
+        const alone = start('e');
+        await settle();
+        videoPublisher.endSession('e');
+        await finish('open');
+        await alone;
+        said.push(`${onForTheOther} on for the other, ${opened - stopped.length} at the end`);
+        """;
+
+    [TestMethod]
+    public async Task Publisher_ViewerLeavesWhileTheCameraOpens_LetsGoOfIt()
+    {
+        StringAssert.EndsWith(await RunAsync(TwoViewersAtOnce.Replace("SECOND_PART", LeftWhileOpening)), "; OnPublisherOffer d, 1 on for the other, 0 at the end");
+    }
+
     private static async Task<string> RunAsync(string script)
     {
         string folder = Directory.CreateTempSubdirectory("video-stream").FullName;

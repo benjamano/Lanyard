@@ -125,6 +125,28 @@ public class CameraScenario : VirtualKioskScenario
         KeepPicture(screen, "The camera is on, but the network blocks its video");
     });
 
+    [TestMethod(DisplayName = "Two places on screen want a camera that isn't on yet: the kiosk is asked for it once, and both show it")]
+    public Task TwoViewersOfACameraThatIsOff() => RunAsync(async () =>
+    {
+        KioskProcess kiosk = StartKiosk();
+        Guid clientId = await PairAsync(kiosk);
+        int soFar = ServerLogSoFar;
+
+        await ShowDashboardAsync(clientId, HalfOfTheScreen(clientId, 0), HalfOfTheScreen(clientId, 6));
+        await KioskOpensItsCameraPageAsync(clientId, soFar, TimeSpan.FromSeconds(60));
+
+        // A second command would close the page that's opening and start another.
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        Assert.AreEqual(1, kiosk.Output.CountOf("Received StartVideoPublisher"), "The kiosk should be told to start its camera once.");
+
+        // One picture alone would cover half of the screen.
+        await PlugInCameraAsync(clientId);
+        await SeeCameraAsync("The same camera, twice on one dashboard");
+    });
+
+    private static LiveCaptureWidget HalfOfTheScreen(Guid clientId, int column) =>
+        new() { ClientId = clientId, DeviceName = "fake_device_0", FillTile = true, GridX = column, GridW = 6, GridH = 6 };
+
     private async Task LosePowerAsync(FakeCamera camera, Guid clientId)
     {
         int soFar = ServerLogSoFar;
