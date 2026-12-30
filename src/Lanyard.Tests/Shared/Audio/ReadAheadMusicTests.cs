@@ -227,7 +227,6 @@ public class ReadAheadMusicTests
         Assert.IsFalse(music.PlayedToTheEnd);
     }
 
-    // Stop and skip let go of the song while the sound card may be waiting for the next piece.
     // The network dropping for a moment used to leave Play silent until somebody skipped the song.
     [TestMethod]
     public void SongThatCouldNotBeDecoded_IsTriedAgain_WhenReadAgain()
@@ -241,6 +240,7 @@ public class ReadAheadMusicTests
         AssertFrom(0, Read(music, 1));
     }
 
+    // Stop and skip let go of the song while the sound card may be waiting for the next piece.
     [TestMethod]
     public void Dispose_WakesTheSoundCard_EvenIfTheDecoderIsStuck()
     {

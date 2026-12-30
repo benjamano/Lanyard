@@ -385,7 +385,7 @@ public class MusicControlHandler : IDisposable
             }
         }
 
-        _logger.LogError("The song {SongName} ({SongId}) couldn't be played. Its file may be damaged, so upload it again", name ?? "with no known name", songId);
+        _logger.LogError("The song {SongName} ({SongId}) couldn't be played. If it keeps happening, its file may be damaged: upload it again", name ?? "with no known name", songId);
     }
 
     private NextSongAction FollowUpSongEnd()

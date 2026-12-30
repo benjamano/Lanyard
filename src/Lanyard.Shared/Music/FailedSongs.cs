@@ -37,8 +37,8 @@ public sealed class FailedSongs(TimeSpan? wait = null)
     private int _inARow;
     private long _choices;
 
-    /// <summary>A song played to its end.</summary>
-    public void PlayedThrough()
+    /// <summary>A song played to its end, or for at least <see cref="Heard"/> before it was changed.</summary>
+    public void MusicHeard()
     {
         lock (_lock)
         {

@@ -20,6 +20,10 @@ public class SongCacheService : ISongCacheService, IDisposable
     private long _cacheLimitBytes = 500L * 1024 * 1024;
     private Guid? _activeSongId;
 
+    // Songs whose saved copy wouldn't play. Deleted when next wanted, because the player may still
+    // have the file open until then.
+    private readonly ConcurrentDictionary<Guid, bool> _mayBeDamaged = new();
+
     // One download per song, shared by everyone who wants it (see SharedDownloads). Pre-caching
     // the next song takes this single slot; a song someone actually asked for never waits for it.
     private readonly SharedDownloads<string?> _downloads = new();
@@ -68,6 +72,11 @@ public class SongCacheService : ISongCacheService, IDisposable
     {
         string cachedPath = GetCachePath(songId);
 
+        if (_mayBeDamaged.TryRemove(songId, out _))
+        {
+            DeleteSavedCopy(songId, cachedPath);
+        }
+
         if (File.Exists(cachedPath))
         {
             _logger.LogInformation("SongCache: Cache hit for {SongId}", songId);
@@ -81,6 +90,33 @@ public class SongCacheService : ISongCacheService, IDisposable
 
         // Streamed by Media Foundation, which can't send headers: a media token goes in the URL.
         return downloaded ?? await KioskMediaTokens.AppendToAsync(BuildApiUrl(songId));
+    }
+
+    public void DownloadAgainNextTime(Guid songId) => _mayBeDamaged[songId] = true;
+
+    private void DeleteSavedCopy(Guid songId, string path)
+    {
+        try
+        {
+            FileInfo file = new(path);
+
+            if (!file.Exists)
+            {
+                return;
+            }
+
+            long size = file.Length;
+            file.Delete();
+            AddToCacheSize(-size);
+            _lastAccessed.TryRemove(songId, out _);
+            MarkMetadataDirty();
+
+            _logger.LogInformation("SongCache: Deleted the saved copy of {SongId}, which wouldn't play", songId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "SongCache: Failed to delete the saved copy of {SongId}, which wouldn't play", songId);
+        }
     }
 
     public void SetActiveSong(Guid songId)

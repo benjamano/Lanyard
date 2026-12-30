@@ -27,11 +27,11 @@ public class FailedSongsTests
     }
 
     [TestMethod]
-    public async Task SongThatPlaysThrough_StartsTheCountAgain()
+    public async Task MusicHeardInBetween_StartsTheCountAgain()
     {
         await _songs.FailedAsync(NotAtAll);
         await _songs.FailedAsync(NotAtAll);
-        _songs.PlayedThrough();
+        _songs.MusicHeard();
 
         Assert.AreEqual(AfterFailedSong.NextSong, await _songs.FailedAsync(NotAtAll));
         Assert.AreEqual(AfterFailedSong.NextSong, await _songs.FailedAsync(NotAtAll));

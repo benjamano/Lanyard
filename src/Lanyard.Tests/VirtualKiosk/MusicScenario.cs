@@ -47,6 +47,32 @@ public class MusicScenario : VirtualKioskScenario
             $"The song after the damaged ones should have played, but this was heard: {recording.Describe(TestSongs.LowTone, TestSongs.HighTone)}");
     });
 
+    [TestMethod(DisplayName = "The kiosk's saved copy of a song is damaged: it fetches a good one and plays it")]
+    public Task DamagedSavedCopy() => RunAsync(async () =>
+    {
+        TimeSpan songLength = TimeSpan.FromSeconds(15);
+        string saved = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), "LanyardCache");
+        IMusicPlayerService music = Server.Services.GetRequiredService<IMusicPlayerService>();
+
+        KioskProcess kiosk = StartKiosk();
+        Guid clientId = await PairAsync(kiosk);
+
+        using SoundRecorder recorder = SoundRecorder.Start();
+        await PlayAsync(clientId, songLength, TestSongs.LowTone, TestSongs.HighTone);
+
+        string playing = $"{music.GetCurrentSong(clientId)!.Id}.mp3";
+        string? next = null;
+        await WaitUntilAsync("the kiosk to save the second song", TimeSpan.FromSeconds(10), () =>
+        {
+            next = Directory.GetFiles(saved, "*.mp3").SingleOrDefault(x => Path.GetFileName(x) != playing);
+            return Task.FromResult(next is not null);
+        });
+        await File.WriteAllTextAsync(next!, "This isn't a song.");
+
+        await Task.Delay(songLength + TimeSpan.FromSeconds(5));
+        StopListening(recorder).AssertPlayedThrough(songLength, TestSongs.LowTone, TestSongs.HighTone);
+    });
+
     [TestMethod(DisplayName = "Every song's file is damaged: the server is told the music has stopped")]
     public Task EverySongDamaged() => RunAsync(async () =>
     {

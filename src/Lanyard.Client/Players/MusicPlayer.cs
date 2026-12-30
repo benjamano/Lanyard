@@ -18,12 +18,15 @@ public class MusicPlayer : IMusicPlayer, IDisposable
     public event Action<Guid>? SongFailed;
 
     // A song that "ends" sooner than this had nothing in it.
-    private static readonly TimeSpan _shortestSong = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _shortestSong = TimeSpan.FromMilliseconds(200);
 
     private readonly FailedSongs _failedSongs = new();
 
     // The song the last load found it couldn't open, if it was the file's fault.
     private Guid? _couldNotOpen;
+
+    // A song can still fail after it's paused, if the sound card was waiting for more of it.
+    private volatile bool _paused;
 
     private WaveOutEvent? _player;
     private ReadAheadSampleProvider? _song;
@@ -107,7 +110,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
             }
 
             _logger.LogInformation("MusicPlayer: Reached end of track {SongId}", QueueIndex);
-            _failedSongs.PlayedThrough();
+            _failedSongs.MusicHeard();
 
             // Rewind rather than dispose, so a later Play (or a Seek issued while stopped)
             // starts from a sane position instead of replaying the last moment of the track.
@@ -130,6 +133,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
             // First, so anything pressed from here on counts.
             Task<AfterFailedSong> next = _failedSongs.FailedAsync(played);
 
+            _cacheService.DownloadAgainNextTime(songId);
             SongFailed?.Invoke(songId);
 
             // Or the server goes on showing it as playing.
@@ -137,7 +141,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
 
             switch (await next)
             {
-                case AfterFailedSong.NextSong:
+                case AfterFailedSong.NextSong when !_paused:
                     SongEnded?.Invoke();
                     break;
 
@@ -161,6 +165,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
         catch
         {
             _couldNotOpen = songId;
+            _cacheService.DownloadAgainNextTime(songId);
             throw;
         }
     }
@@ -261,6 +266,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
         }
 
         _failedSongs.SomebodyChose();
+        _paused = false;
 
         // Resume from a pause without reloading, otherwise the track restarts from the beginning.
         if (_player.PlaybackState == PlaybackState.Paused && _song != null)
@@ -320,6 +326,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
         }
 
         _failedSongs.SomebodyChose();
+        _paused = true;
 
         if (_player.PlaybackState == PlaybackState.Playing)
         {
@@ -347,6 +354,11 @@ public class MusicPlayer : IMusicPlayer, IDisposable
         {
             song = _song;
             _song = null;
+
+            if (song?.Position >= FailedSongs.Heard)
+            {
+                _failedSongs.MusicHeard();
+            }
         }
 
         // Outside the lock: it may wait a moment for the decoder.
