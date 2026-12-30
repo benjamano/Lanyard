@@ -58,6 +58,8 @@ namespace Lanyard.Infrastructure.Models
         public string? AllergyNotes { get; set; }
         public string? Notes { get; set; }
 
+        public static bool SameAllergies(string? a, string? b) => (a ?? string.Empty).Trim() == (b ?? string.Empty).Trim();
+
         public decimal? TotalPrice { get; set; }
         public decimal? DepositAmount { get; set; }
         public DateTime? DepositPaidUtc { get; set; }

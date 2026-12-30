@@ -448,7 +448,34 @@ public class PartyBookingServiceTests
         Assert.AreEqual(string.Empty, saved.PartyType);
         Assert.IsNull(saved.EatTimeUtc);
         Assert.IsNull(saved.ChildAgeTurning);
+        Assert.AreEqual("Nuts", saved.AllergyNotes, "Only a person clears allergies.");
         Assert.AreEqual("Private hire: Laser tag only", saved.DisplayName);
+    }
+
+    [TestMethod]
+    public async Task SaveBookingAsync_AHiresAllergies_GoOnlyWhenSomebodyClearsThem()
+    {
+        DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
+        (_, Location location) = await SchedulingTestHelpers.SeedCompanyAsync(options);
+        PartyBooking party = await SeedBookingAsync(options, location, x => x.AllergyNotes = "Nuts");
+
+        async Task<string?> SaveAsync(Action<PartyBooking> change)
+        {
+            await using ApplicationDbContext before = new(options);
+            PartyBooking booking = await before.PartyBookings.AsNoTracking().SingleAsync(x => x.Id == party.Id);
+            change(booking);
+            Result<PartyBooking> result = await GetService(options).SaveBookingAsync(SchedulingTestHelpers.AdminScope, booking, ActingUser);
+            Assert.IsTrue(result.IsSuccess, result.Error);
+
+            await using ApplicationDbContext after = new(options);
+
+            return (await after.PartyBookings.AsNoTracking().SingleAsync(x => x.Id == party.Id)).AllergyNotes;
+        }
+
+        Assert.AreEqual("Nuts", await SaveAsync(x => x.HireKind = PrivateHireKind.PlayOnly), "made a hire");
+        Assert.AreEqual("Nuts", await SaveAsync(x => x.Notes = "Ring the bell"), "something else changed");
+        Assert.AreEqual("Nuts, egg", await SaveAsync(x => x.AllergyNotes = "Nuts, egg"), "changed");
+        Assert.IsNull(await SaveAsync(x => x.AllergyNotes = " "), "cleared");
     }
 
     [TestMethod]
