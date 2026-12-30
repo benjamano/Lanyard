@@ -189,6 +189,58 @@ public class KioskSelfTestExecutorTests
         Assert.HasCount(1, _alerts.Resolved);
     }
 
+    // Music is playing on the second night, so the beep that failed on the first isn't played.
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task AnotherFailureLater_DoesntHideTheFirstOne(bool isNightly)
+    {
+        const SelfTestParts everything = SpeakersAndCamera | SelfTestParts.Beep;
+        _beep = SelfTestOutcome.Fail;
+        await RunAsync(everything);
+
+        _beep = SelfTestOutcome.Skipped;
+        _camera = SelfTestOutcome.Fail;
+        await RunAsync(everything);
+
+        _camera = SelfTestOutcome.Pass;
+        await RunAsync(isNightly ? everything : SelfTestParts.Camera, isNightly);
+        Assert.HasCount(0, _alerts.Resolved, "The beep still hasn't been heard.");
+
+        _beep = SelfTestOutcome.Pass;
+        await RunAsync(SelfTestParts.Speakers | SelfTestParts.Beep, isNightly);
+        Assert.HasCount(1, _alerts.Resolved);
+    }
+
+    [TestMethod]
+    public async Task WhatFailed_CanPassInDifferentTests()
+    {
+        const SelfTestParts everything = SpeakersAndCamera | SelfTestParts.Beep;
+        _beep = SelfTestOutcome.Fail;
+        await RunAsync(everything);
+
+        _beep = SelfTestOutcome.Pass;
+        _camera = SelfTestOutcome.Fail;
+        await RunAsync(everything);
+
+        _camera = SelfTestOutcome.Pass;
+        await RunAsync(SelfTestParts.Camera, isNightly: false);
+
+        Assert.HasCount(1, _alerts.Resolved);
+    }
+
+    [TestMethod]
+    public async Task FailingAgainWhenTestedByHand_DoesntLetAnotherPassClearTheAlert()
+    {
+        _beep = SelfTestOutcome.Fail;
+        await RunAsync(SpeakersAndCamera | SelfTestParts.Beep);
+        await RunAsync(SelfTestParts.Speakers | SelfTestParts.Beep, isNightly: false);
+
+        await RunAsync(SelfTestParts.Camera, isNightly: false);
+
+        Assert.HasCount(0, _alerts.Resolved);
+    }
+
     [TestMethod]
     public async Task Nightly_WhatFailedIsNoLongerPicked_ClearsTheAlert()
     {
