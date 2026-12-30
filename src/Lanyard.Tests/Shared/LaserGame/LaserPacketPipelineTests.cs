@@ -54,6 +54,33 @@ public class LaserPacketPipelineTests
 
     private static byte[] Ascii(string text) => Encoding.Latin1.GetBytes(text);
 
+    // The box says the time about every 5 seconds, and can take about 15 to say the first one. Until then
+    // there's no time, so the last game's mustn't be sent as this one's.
+    [TestMethod]
+    [DataRow(true, DisplayName = "The last game's end was seen")]
+    [DataRow(false, DisplayName = "The last game's end was missed")]
+    public void ANewGame_HasNoTimeLeft_UntilTheBoxGivesOne(bool endSeen)
+    {
+        _pipeline.Process(LaserPacketSource.Live, GameStart);
+        _pipeline.Process(LaserPacketSource.Live, Timing);
+
+        if (endSeen)
+        {
+            _pipeline.Process(LaserPacketSource.Live, GameEnd);
+        }
+
+        _pipeline.Process(LaserPacketSource.Live, Ascii("4,@016,0"));
+        Assert.AreEqual(GameStatus.GetReady, _state.GetGameStatus());
+        Assert.AreEqual(0, _state.GetCurrentStatus().TimeRemainingSeconds, "Getting ready.");
+
+        _pipeline.Process(LaserPacketSource.Live, GameStart);
+        Assert.AreEqual(GameStatus.InGame, _state.GetGameStatus());
+        Assert.AreEqual(0, _state.GetCurrentStatus().TimeRemainingSeconds, "Started.");
+
+        _pipeline.Process(LaserPacketSource.Live, Timing);
+        Assert.AreEqual(600, _state.GetCurrentStatus().TimeRemainingSeconds);
+    }
+
     [TestMethod]
     public void AWholeGame_StartsScoresAndEnds()
     {
