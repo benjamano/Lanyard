@@ -611,18 +611,21 @@ public class AutomationRuleService(
         {
             await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            AppSetting? setting = await ctx.AppSettings
+            // Two first saves at the same moment each add one, and any that says "true" keeps the rules running.
+            List<AppSetting> settings = await ctx.AppSettings
                 .TagWith("Load the automation engine on/off setting to save the switch")
                 .TagWithCallSite()
-                .FirstOrDefaultAsync(s => s.Key == EngineEnabledKey);
+                .Where(s => s.Key == EngineEnabledKey)
+                .ToListAsync();
 
-            if (setting is null)
+            if (settings.Count == 0)
             {
-                setting = new AppSetting { Id = Guid.NewGuid(), Key = EngineEnabledKey, Value = string.Empty, CreateDate = DateTime.UtcNow };
-                ctx.AppSettings.Add(setting);
+                AppSetting added = new() { Id = Guid.NewGuid(), Key = EngineEnabledKey, Value = string.Empty, CreateDate = DateTime.UtcNow };
+                ctx.AppSettings.Add(added);
+                settings.Add(added);
             }
 
-            setting.Value = isEnabled ? "true" : "false";
+            settings.ForEach(setting => setting.Value = isEnabled ? "true" : "false");
             await ctx.SaveChangesAsync();
             _engineService.InvalidateRuleCache();
 
