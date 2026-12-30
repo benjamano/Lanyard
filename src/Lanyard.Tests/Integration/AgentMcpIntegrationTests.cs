@@ -120,6 +120,7 @@ public class AgentMcpIntegrationTests : AgentMcpTestBase
         Assert.AreEqual("Egg", await UpdateAsync(new { partyId = id, notes = "Ring the bell" }));
         Assert.AreEqual("Egg; Nuts", await UpdateAsync(new { partyId = id, addAllergy = "Nuts" }));
         Assert.IsNull(await UpdateAsync(new { partyId = id, allergyNotes = "" }));
+        Assert.AreEqual("Sesame", await UpdateAsync(new { partyId = id, addAllergy = "Sesame" }), "A hire with none can be given one.");
     }
 
     [TestMethod]
