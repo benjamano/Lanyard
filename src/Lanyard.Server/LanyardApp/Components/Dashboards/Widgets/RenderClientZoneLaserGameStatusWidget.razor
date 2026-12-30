@@ -17,11 +17,11 @@
                 @* A recording played back from Manage > Clients, not a game on the arena. *@
                 <LyBadge Tone="LyTone.Info" title="A recorded game being played back, not a real game">Replay</LyBadge>
             }
-            <LyBadge Tone="@StatusTone" Dot="@(!_outOfDate && _gameStatus?.Status == GameStatus.InGame)">@StatusText</LyBadge>
+            <LyBadge Tone="@StatusTone" Dot="@(!_game.OutOfDate && _gameStatus?.Status == GameStatus.InGame)">@StatusText</LyBadge>
         }
     </Aside>
     <ChildContent>
-        @if (Widget.ShowTimeLeft && _outOfDate)
+        @if (Widget.ShowTimeLeft && _game.OutOfDate)
         {
             <div class="ly-widget-time-left">
                 <span class="ly-widget-figure">-:--</span>
@@ -137,14 +137,14 @@
 
     private bool HasKiosk => Widget.ClientId is Guid id && id != Guid.Empty;
 
-    private LyTone StatusTone => _outOfDate ? LyTone.Warning : _gameStatus?.Status switch
+    private LyTone StatusTone => _game.OutOfDate ? LyTone.Warning : _gameStatus?.Status switch
     {
         GameStatus.GetReady => LyTone.Warning,
         GameStatus.InGame => LyTone.Success,
         _ => LyTone.Neutral
     };
 
-    private string StatusText => _outOfDate ? "Live scores unavailable" : _gameStatus?.Status switch
+    private string StatusText => _game.OutOfDate ? "Live scores unavailable" : _gameStatus?.Status switch
     {
         null => "No game status",
         GameStatus.NotStarted => "Not started",
@@ -204,14 +204,8 @@
     private static string? TeamScore(RecentGameDTO game, Team team) =>
         game.TeamTotals.FirstOrDefault(x => x.Team == team)?.TotalScore.ToString("N0", Uk);
 
-    private LaserGameStatusDTO? _gameStatus = null;
-
-    // The kiosk whose status this is, as the designer can point the widget at another one.
-    private Guid? _watching;
-
-    // The kiosk has disconnected, or gone quiet, part-way through a game.
-    private bool _disconnected;
-    private bool _outOfDate;
+    private LaserGameFollower _game = null!;
+    private LaserGameStatusDTO? _gameStatus => _game.Status;
 
     // The status store works this out, so this widget shows the same time on every dashboard.
     private int _displayedTimeRemainingSeconds;
@@ -227,8 +221,7 @@
     {
         _renderCoalescer = new RenderCoalescer(() => InvokeAsync(StateHasChanged));
 
-        LaserGameStatusStore.OnStatusUpdated += HandleStatusUpdated;
-        LaserGameStatusStore.OnStatusRemoved += HandleStatusRemoved;
+        _game = new LaserGameFollower(LaserGameStatusStore, InvokeAsync, OnGameChanged);
         LaserGameStatusStore.OnGameRecorded += OnGameRecorded;
 
         _progressBarTimer.Elapsed += (_, _) => _ = InvokeAsync(Tick);
@@ -236,49 +229,23 @@
 
     private void Tick()
     {
-        if (_disposed || _gameStatus is null)
+        if (_disposed || _gameStatus?.Status != GameStatus.InGame)
         {
             return;
         }
 
-        bool changed = CheckForSilence();
-        changed |= RefreshDisplayedTimeRemaining();
+        bool changed = RefreshDisplayedTimeRemaining();
+
+        if (_displayedTimeRemainingSeconds == 0)
+        {
+            // The next status starts it again.
+            _progressBarTimer.Stop();
+        }
 
         if (changed)
         {
             StateHasChanged();
         }
-    }
-
-    // The same limits as the arena screen: a game nobody is reporting on is out of date, then dropped. Only
-    // for a game, as the kiosk says "get ready" once and then nothing until it starts. The store forgets a
-    // disconnected kiosk, so a dashboard opened after that has no status to show. True if what's shown changed.
-    private bool CheckForSilence()
-    {
-        (LaserGameStatusDTO? statusBefore, bool outOfDateBefore) = (_gameStatus, _outOfDate);
-
-        if (_gameStatus is LaserGameStatusDTO status)
-        {
-            TimeSpan silence = DateTime.UtcNow - status.LastUpdateUtc;
-            bool inGame = status.Status == GameStatus.InGame;
-
-            if ((_disconnected && !inGame) || (inGame && silence >= ArenaScreenDirector.GiveUpAfter))
-            {
-                _gameStatus = null;
-            }
-
-            // A quiet start isn't a fault: the first time can take as long as this to arrive.
-            bool quiet = status.TimeRemainingSeconds > 0 && silence >= ArenaScreenDirector.StaleAfter;
-            _outOfDate = _gameStatus is not null && inGame && (_disconnected || quiet);
-        }
-        else
-        {
-            _outOfDate = false;
-        }
-
-        CheckToStartProgressBarTimer();
-
-        return _gameStatus != statusBefore || _outOfDate != outOfDateBefore;
     }
 
     // True if the figure changed.
@@ -292,14 +259,11 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (_watching != Widget.ClientId)
+        if (_game.Watch(Widget.ClientId))
         {
-            _watching = Widget.ClientId;
-            _gameStatus = null;
-            _disconnected = false;
             _history = [];
             _historyLoaded = false;
-            ReadCurrentStatus();
+            OnGameChanged();
         }
 
         // The designer edits this same Widget instance live, so a changed kiosk, count or switch
@@ -427,65 +391,13 @@
             : $"Ended {ended}.";
     }
 
-    private void ReadCurrentStatus()
-    {
-        if (HasKiosk && LaserGameStatusStore.TryGetStatus(Widget.ClientId!.Value, out LaserGameStatusDTO? status) && status is not null)
-        {
-            OnLaserGameStatusChanged(status);
-        }
-        else
-        {
-            CheckForSilence();
-        }
-    }
-
     private bool _disposed;
 
-    // Raised on the hub's thread.
-    private void HandleStatusUpdated(LaserGameStatusDTO status)
+    private void OnGameChanged()
     {
-        if (status.ClientId == Widget.ClientId)
-        {
-            _ = InvokeAsync(() => OnLaserGameStatusChanged(status));
-        }
-    }
-
-    // Raised on the hub's thread.
-    private void HandleStatusRemoved(Guid clientId)
-    {
-        _ = InvokeAsync(() =>
-        {
-            if (_disposed || clientId != _watching)
-            {
-                return;
-            }
-
-            _disconnected = true;
-
-            if (CheckForSilence())
-            {
-                StateHasChanged();
-            }
-        });
-    }
-
-    private void OnLaserGameStatusChanged(LaserGameStatusDTO status)
-    {
-        if (_disposed)
-        {
-            return;
-        }
-
-        if (status.ClientId == Widget.ClientId)
-        {
-            _gameStatus = status;
-            _disconnected = false;
-            RefreshDisplayedTimeRemaining();
-
-            CheckForSilence();
-
-            _renderCoalescer?.Request();
-        }
+        RefreshDisplayedTimeRemaining();
+        CheckToStartProgressBarTimer();
+        _renderCoalescer?.Request();
     }
 
     private void CheckToStartProgressBarTimer()
@@ -509,8 +421,7 @@
     public void Dispose()
     {
         _disposed = true;
-        LaserGameStatusStore.OnStatusUpdated -= HandleStatusUpdated;
-        LaserGameStatusStore.OnStatusRemoved -= HandleStatusRemoved;
+        _game.Dispose();
         LaserGameStatusStore.OnGameRecorded -= OnGameRecorded;
         _progressBarTimer.Dispose();
         _renderCoalescer?.Dispose();

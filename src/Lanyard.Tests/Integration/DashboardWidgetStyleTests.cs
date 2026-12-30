@@ -311,11 +311,15 @@ public class DashboardWidgetStyleTests
         private HtmlRootComponent _root;
         private Action _redraw = () => { };
 
-        public static async Task<OpenLaserWidget> OpenAsync(ClientZoneLaserGameStatusWidget widget)
+        public static Task<OpenLaserWidget> OpenAsync(ClientZoneLaserGameStatusWidget widget) => OpenAsync(widget, typeof(RenderClientZoneLaserGameStatusWidget));
+
+        public static Task<OpenLaserWidget> OpenAsync(ClientZoneLaserScoreboardWidget widget) => OpenAsync(widget, typeof(RenderClientZoneLaserScoreboardWidget));
+
+        private static async Task<OpenLaserWidget> OpenAsync(DashboardWidget widget, Type component)
         {
             AsyncServiceScope scope = _factory.Services.CreateAsyncScope();
             OpenLaserWidget open = new(scope, new HtmlRenderer(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>()));
-            Dictionary<string, object?> parameters = new() { ["Widget"] = widget, ["Ready"] = (Action<Action>)(redraw => open._redraw = redraw) };
+            Dictionary<string, object?> parameters = new() { ["Widget"] = widget, ["Component"] = component, ["Ready"] = (Action<Action>)(redraw => open._redraw = redraw) };
             open._root = await open.Renderer.Dispatcher.InvokeAsync(() => open.Renderer.RenderComponentAsync<Page>(ParameterView.FromDictionary(parameters)));
 
             return open;
@@ -335,14 +339,15 @@ public class DashboardWidgetStyleTests
 
         private sealed class Page : ComponentBase
         {
-            [Parameter] public ClientZoneLaserGameStatusWidget Widget { get; set; } = null!;
+            [Parameter] public Type Component { get; set; } = null!;
+            [Parameter] public DashboardWidget Widget { get; set; } = null!;
             [Parameter] public Action<Action> Ready { get; set; } = null!;
 
             protected override void OnInitialized() => Ready(StateHasChanged);
 
             protected override void BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder)
             {
-                builder.OpenComponent<RenderClientZoneLaserGameStatusWidget>(0);
+                builder.OpenComponent(0, Component);
                 builder.AddAttribute(1, "Widget", Widget);
                 builder.CloseComponent();
             }
@@ -358,7 +363,7 @@ public class DashboardWidgetStyleTests
     {
         Guid clientId = Guid.NewGuid();
         LaserStatuses.UpdateStatus(clientId, LaserStatus(GameStatus.InGame));
-        await using OpenLaserWidget screen = await OpenLaserWidget.OpenAsync(new() { ClientId = clientId, ShowTimeLeft = true });
+        await using OpenLaserWidget screen = await OpenLaserWidget.OpenAsync(new ClientZoneLaserGameStatusWidget { ClientId = clientId, ShowTimeLeft = true });
 
         LaserStatuses.RemoveStatus(clientId);
         await Task.Delay(300);
@@ -385,17 +390,18 @@ public class DashboardWidgetStyleTests
     [DataRow(GameStatus.InGame, 20, 300, "Live scores unavailable")]
     [DataRow(GameStatus.InGame, 80, 300, "No game status")]
     [DataRow(GameStatus.InGame, 20, 0, "In game", DisplayName = "Still waiting for the box's first time")]
+    [DataRow(GameStatus.InGame, 40, 0, "Live scores unavailable", DisplayName = "Never given a time")]
     [DataRow(GameStatus.GetReady, 200, 0, "Get ready", DisplayName = "A long briefing")]
     public async Task LaserGame_GoesOutOfDate_WhenAConnectedKioskSaysNothing(GameStatus state, int seconds, int left, string expected)
     {
         Guid clientId = Guid.NewGuid();
         LaserGameStatusDTO status = LaserStatus(state, left);
         LaserStatuses.UpdateStatus(clientId, status);
-        await using OpenLaserWidget screen = await OpenLaserWidget.OpenAsync(new() { ClientId = clientId, ShowTimeLeft = true });
+        await using OpenLaserWidget screen = await OpenLaserWidget.OpenAsync(new ClientZoneLaserGameStatusWidget { ClientId = clientId, ShowTimeLeft = true });
 
         // The widget holds this same status, and notices by itself.
         status.LastUpdateUtc = DateTime.UtcNow.AddSeconds(-seconds);
-        await Task.Delay(400);
+        await Task.Delay(700);
         string html = await screen.HtmlAsync();
 
         Assert.Contains(expected, html);
@@ -409,7 +415,7 @@ public class DashboardWidgetStyleTests
     {
         Guid clientId = Guid.NewGuid();
         LaserStatuses.UpdateStatus(clientId, LaserStatus(status, 0));
-        await using OpenLaserWidget screen = await OpenLaserWidget.OpenAsync(new() { ClientId = clientId, ShowTimeLeft = true });
+        await using OpenLaserWidget screen = await OpenLaserWidget.OpenAsync(new ClientZoneLaserGameStatusWidget { ClientId = clientId, ShowTimeLeft = true });
 
         LaserStatuses.RemoveStatus(clientId);
         await Task.Delay(300);
@@ -434,6 +440,73 @@ public class DashboardWidgetStyleTests
 
         Assert.Contains("No game status", html);
         Assert.DoesNotContain("ly-widget-time-left", html);
+    }
+
+    [TestMethod]
+    public async Task Scoreboard_SaysSo_WhenTheKioskGoesMidGame_AndCarriesOnWhenItIsBack()
+    {
+        Guid clientId = Guid.NewGuid();
+        LaserStatuses.UpdateStatus(clientId, LaserStatus(GameStatus.InGame));
+        await using OpenLaserWidget screen = await OpenLaserWidget.OpenAsync(new ClientZoneLaserScoreboardWidget { ClientId = clientId });
+        Assert.DoesNotContain("unavailable", await screen.HtmlAsync());
+
+        LaserStatuses.RemoveStatus(clientId);
+        await Task.Delay(300);
+        string html = await screen.HtmlAsync();
+        Assert.Contains("Live scores unavailable", html);
+        Assert.Contains("Last update ", html);
+
+        LaserStatuses.UpdateStatus(clientId, LaserStatus(GameStatus.InGame, 290));
+        await Task.Delay(300);
+        Assert.DoesNotContain("unavailable", await screen.HtmlAsync());
+    }
+
+    [TestMethod]
+    public async Task Scoreboard_KeepsAFinishedGamesScores_WhenTheKioskGoes()
+    {
+        Guid clientId = Guid.NewGuid();
+        LaserGameStatusDTO status = LaserStatus(GameStatus.NotStarted, 0);
+        (status.GameMode, status.ScoresGameMode) = (GameMode.FastSolo, GameMode.FastSolo);
+        LaserStatuses.UpdateStatus(clientId, status);
+        await using OpenLaserWidget screen = await OpenLaserWidget.OpenAsync(new ClientZoneLaserScoreboardWidget { ClientId = clientId });
+
+        LaserStatuses.RemoveStatus(clientId);
+        await Task.Delay(300);
+        await screen.RedrawAsync();
+        string html = await screen.HtmlAsync();
+
+        Assert.Contains("laser-scoreboard-solo", html);
+        Assert.DoesNotContain("unavailable", html);
+    }
+
+    // A solo game's layout shows whose game is up.
+    [TestMethod]
+    [DataRow(true, DisplayName = "Pointed at a kiosk with no status")]
+    [DataRow(false, DisplayName = "Nothing said for over a minute")]
+    public async Task Scoreboard_DropsAGameThatIsNoLongerItsOwn(bool anotherKiosk)
+    {
+        Guid clientId = Guid.NewGuid();
+        LaserGameStatusDTO status = LaserStatus(GameStatus.InGame);
+        (status.GameMode, status.ScoresGameMode, status.IsReplay) = (GameMode.FastSolo, GameMode.FastSolo, true);
+        LaserStatuses.UpdateStatus(clientId, status);
+        ClientZoneLaserScoreboardWidget widget = new() { ClientId = clientId };
+        await using OpenLaserWidget screen = await OpenLaserWidget.OpenAsync(widget);
+        Assert.Contains("laser-scoreboard-solo", await screen.HtmlAsync());
+
+        if (anotherKiosk)
+        {
+            widget.ClientId = Guid.NewGuid();
+            await screen.RedrawAsync();
+        }
+        else
+        {
+            status.LastUpdateUtc = DateTime.UtcNow.AddSeconds(-80);
+            await Task.Delay(700);
+        }
+
+        string html = await screen.HtmlAsync();
+        Assert.DoesNotContain("laser-scoreboard-solo", html);
+        Assert.DoesNotContain("laser-banner", html);
     }
 
     [TestMethod]

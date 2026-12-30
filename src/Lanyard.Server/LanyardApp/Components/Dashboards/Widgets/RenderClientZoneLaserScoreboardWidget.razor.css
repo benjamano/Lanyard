@@ -3,8 +3,8 @@
     height: 100%;
 }
 
-/* Over the bottom-right corner, so the team grids keep their full height. */
-.laser-replay-banner {
+/* Over the bottom-right corner, so a replay's team grids keep their full height. */
+.laser-banner {
     position: absolute;
     right: 8px;
     bottom: 8px;
@@ -19,4 +19,25 @@
     border: 1px solid var(--colorBrandStroke1);
     border-radius: var(--borderRadiusCircular);
     box-shadow: var(--shadow4);
+}
+
+/* Under the lists instead, where it can't cover a score. */
+.is-out-of-date {
+    display: flex;
+    flex-direction: column;
+}
+
+.is-out-of-date ::deep > * {
+    min-height: 0;
+}
+
+.is-out-of-date > .laser-banner {
+    position: static;
+    flex: none;
+    flex-wrap: wrap;
+    align-self: flex-end;
+    margin: 6px 8px;
+    border-color: var(--colorStatusWarningBorder2);
+    border-radius: var(--borderRadiusXLarge);
+    box-shadow: none;
 }

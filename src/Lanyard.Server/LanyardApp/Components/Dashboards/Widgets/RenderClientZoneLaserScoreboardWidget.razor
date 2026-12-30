@@ -7,7 +7,7 @@
 
 @inject ILaserGameStatusStore LaserGameStatusStore
 
-<div class="laser-scoreboard-wrap">
+<div class="laser-scoreboard-wrap @(_game.OutOfDate ? "is-out-of-date" : null)">
 <FluentCard Appearance="@CardAppearance.Subtle" Padding="@Padding.All0" Height="100%">
     @if (_isSolo)
     {
@@ -41,13 +41,20 @@
         </FluentGrid>
     }
 </FluentCard>
-    @if (_gameStatus?.IsReplay == true)
+    @if (_gameStatus is { } game && (game.IsReplay || _game.OutOfDate))
     {
-        @* A recording played back from Manage > Clients: say so, so nobody takes these for real scores.
-           Laid over the corner rather than above, so the tile's rows keep their room. *@
-        <div class="laser-replay-banner" role="status" title="A recorded game being played back, not a real one">
-            <FluentBadge Appearance="@BadgeAppearance.Filled" Color="@BadgeColor.Brand" Shape="@BadgeShape.Rounded">Replay</FluentBadge>
-            <span>Not a real game</span>
+        <div class="laser-banner" role="status" title="@(game.IsReplay ? "A recorded game being played back, not a real one" : null)">
+            @if (game.IsReplay)
+            {
+                @* A recording played back from Manage > Clients: say so, so nobody takes these for real scores. *@
+                <FluentBadge Appearance="@BadgeAppearance.Filled" Color="@BadgeColor.Brand" Shape="@BadgeShape.Rounded">Replay</FluentBadge>
+                <span>Not a real game</span>
+            }
+            @if (_game.OutOfDate)
+            {
+                <FluentBadge Appearance="@BadgeAppearance.Filled" Color="@BadgeColor.Warning" Shape="@BadgeShape.Rounded">Live scores unavailable</FluentBadge>
+                <span>Last update @Lanyard.Infrastructure.DTO.Scheduling.RotaFormat.LocalTime(game.LastUpdateUtc)</span>
+            }
         </div>
     }
 </div>
@@ -56,7 +63,8 @@
     [Parameter]
     public required ClientZoneLaserScoreboardWidget Widget { get; set; } 
 
-    private LaserGameStatusDTO? _gameStatus = null;
+    private LaserGameFollower _game = null!;
+    private LaserGameStatusDTO? _gameStatus => _game.Scores;
 
     // Built once per status update rather than in the markup, where a fresh
     // Where/OrderBy/AsQueryable per render made the grids refetch on every paint.
@@ -77,57 +85,37 @@
     // One status message arrives per hit; paint at most ~10 times a second.
     private RenderCoalescer? _renderCoalescer;
 
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
         _renderCoalescer = new RenderCoalescer(() => InvokeAsync(StateHasChanged));
+        _game = new LaserGameFollower(LaserGameStatusStore, InvokeAsync, OnGameChanged);
+    }
 
-        LaserGameStatusStore.OnStatusUpdated += OnLaserGameStatusChanged;
-
-        if (Widget.ClientId != null && Widget.ClientId != Guid.Empty)
+    protected override void OnParametersSet()
+    {
+        if (_game.Watch(Widget.ClientId))
         {
-            await GetCurrentGameStatusAsync();
+            OnGameChanged();
         }
     }
 
-    protected override async Task OnParametersSetAsync()
+    private void OnGameChanged()
     {
-        if (Widget.ClientId != null && Widget.ClientId != Guid.Empty)
-        {
-            await GetCurrentGameStatusAsync();
-        }
-    }
+        List<PlayerScoreDTO> scores = _gameStatus?.PlayerScores ?? [];
+        _redScores = scores.Where(x => x.Team == Team.Red).OrderByDescending(x => x.Score).ToList().AsQueryable();
+        _greenScores = scores.Where(x => x.Team == Team.Green).OrderByDescending(x => x.Score).ToList().AsQueryable();
 
-    private async Task GetCurrentGameStatusAsync()
-    {
-        if (Widget.ClientId != null && Widget.ClientId != Guid.Empty)
-        {
-            if (LaserGameStatusStore.TryGetStatus(Widget.ClientId ?? Guid.Empty, out LaserGameStatusDTO? status) && status != null)
-            {
-                OnLaserGameStatusChanged(status);
-            }
-        }
-    }
+        _isSolo = _gameStatus?.ModeOfScores() is GameMode mode && mode.IsSolo();
+        _soloScores = _isSolo
+            ? scores
+                .OrderByDescending(x => x.Score)
+                // Equal scores share a place (1, 1, 3), so ties aren't split arbitrarily.
+                .Select(x => new RankedScore(1 + scores.Count(y => y.Score > x.Score), x.GunId, x.GunName, x.Score))
+                .ToList()
+                .AsQueryable()
+            : null;
 
-    private void OnLaserGameStatusChanged(LaserGameStatusDTO status)
-    {
-        if (status.ClientId == Widget.ClientId)
-        {
-            _gameStatus = status;
-            _redScores = status.PlayerScores.Where(x => x.Team == Team.Red).OrderByDescending(x => x.Score).ToList().AsQueryable();
-            _greenScores = status.PlayerScores.Where(x => x.Team == Team.Green).OrderByDescending(x => x.Score).ToList().AsQueryable();
-
-            _isSolo = status.ModeOfScores() is GameMode mode && mode.IsSolo();
-            _soloScores = _isSolo
-                ? status.PlayerScores
-                    .OrderByDescending(x => x.Score)
-                    // Equal scores share a place (1, 1, 3), so ties aren't split arbitrarily.
-                    .Select(x => new RankedScore(1 + status.PlayerScores.Count(y => y.Score > x.Score), x.GunId, x.GunName, x.Score))
-                    .ToList()
-                    .AsQueryable()
-                : null;
-
-            _renderCoalescer?.Request();
-        }
+        _renderCoalescer?.Request();
     }
 
     private static RenderFragment HeaderBadge(string title, BadgeColor color, string? style) => __builder =>
@@ -187,7 +175,7 @@
 
     public void Dispose()
     {
-        LaserGameStatusStore.OnStatusUpdated -= OnLaserGameStatusChanged;
+        _game.Dispose();
         _renderCoalescer?.Dispose();
     }
 }
