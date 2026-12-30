@@ -53,6 +53,7 @@ public class SongCacheService : ISongCacheService, IDisposable
         _metadataFile = Path.Combine(_cacheDir, "cache-metadata.json");
 
         Directory.CreateDirectory(_cacheDir);
+        DeleteUnfinishedFiles();
         LoadMetadata();
         _cacheBytes = MeasureCacheSize();
 
@@ -112,10 +113,17 @@ public class SongCacheService : ISongCacheService, IDisposable
 
     private async Task DownloadReplacementAsync(Guid songId)
     {
+        string path = GetReplacementPath(songId);
+        string tempPath = path + ".tmp";
+
         try
         {
-            string path = GetReplacementPath(songId);
-            string tempPath = path + ".tmp";
+            if (!EnsureSpaceAvailable())
+            {
+                _replacedAt.TryRemove(songId, out _);
+                _logger.LogWarning("SongCache: Not enough space to download another copy of {SongId}, which wouldn't play", songId);
+                return;
+            }
 
             await DownloadAsync(songId, tempPath);
             File.Move(tempPath, path, overwrite: true);
@@ -126,6 +134,33 @@ public class SongCacheService : ISongCacheService, IDisposable
             // Tried again if the song fails again.
             _replacedAt.TryRemove(songId, out _);
             _logger.LogWarning(ex, "SongCache: Couldn't download another copy of {SongId}, which wouldn't play", songId);
+            TryDelete(tempPath);
+        }
+    }
+
+    // Left by a kiosk that was switched off during a download, or before a new copy was swapped in.
+    // Nothing else looks for them, and they don't count towards the cache's size. A new copy that's
+    // thrown away here is downloaded again if the old one still won't play.
+    private void DeleteUnfinishedFiles()
+    {
+        foreach (string file in Directory.GetFiles(_cacheDir))
+        {
+            if (file.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".new", StringComparison.OrdinalIgnoreCase))
+            {
+                TryDelete(file);
+            }
+        }
+    }
+
+    private void TryDelete(string file)
+    {
+        try
+        {
+            File.Delete(file);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "SongCache: Couldn't delete {File}", Path.GetFileName(file));
         }
     }
 
@@ -302,6 +337,7 @@ public class SongCacheService : ISongCacheService, IDisposable
                 File.Delete(path);
                 AddToCacheSize(-size);
                 _lastAccessed.TryRemove(id, out _);
+                TryDelete(GetReplacementPath(id));
                 _logger.LogInformation("SongCache: Evicted {SongId}", id);
             }
             catch (Exception ex)
