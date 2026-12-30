@@ -641,6 +641,40 @@ namespace Lanyard.Tests.Services.VideoStreaming
             viewerMock.Verify(v => v.SessionEndedAsync(old.Data, "Video source disconnected."), Times.Once);
         }
 
+        // The page drops off long enough for its start call to be lost, then the same page comes back.
+        [TestMethod]
+        public async Task CameraPageThatComesBack_KeepsItsViewers_WhenTheLostStartFails()
+        {
+            Guid clientId = Guid.NewGuid();
+            Mock<IVideoPublisherHandle> pageMock = CreatePublisherMock(clientId);
+            RegisterPublisherWithToken(pageMock.Object);
+            _clientServiceMock.Setup(c => c.StartVideoPublisherOnClientAsync(clientId, It.IsAny<string>())).ReturnsAsync(Result<bool>.Fail("Offline"));
+            Mock<IVideoViewerHandle> watchingMock = new();
+            Result<Guid> watching = await CreateSessionAsync(clientId, Guid.NewGuid(), watchingMock.Object);
+            TaskCompletionSource lost = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            Guid lostSessionId = Guid.Empty;
+            pageMock.Setup(p => p.StartSessionAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<int>(), It.IsAny<int>()))
+                .Callback((Guid sessionId, string _, bool _, int _, int _) => lostSessionId = sessionId)
+                .Returns(lost.Task);
+
+            Task<Result<Guid>> asked = CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>());
+            pageMock.Setup(p => p.HasGone).Returns(true);
+            Assert.IsFalse((await asked.WaitAsync(TimeSpan.FromSeconds(5))).IsSuccess);
+            pageMock.Setup(p => p.HasGone).Returns(false);
+            lost.SetException(new TaskCanceledException());
+            await Task.Delay(100);
+
+            watchingMock.Verify(v => v.SessionEndedAsync(watching.Data, It.IsAny<string?>()), Times.Never);
+            _events.Verify(x => x.CameraLost(It.IsAny<Guid>(), It.IsAny<string>()), Times.Never);
+            Assert.AreEqual(1, _service.GetActiveSessionCount(clientId));
+
+            // Only the answer may have been lost, with the camera open for nobody.
+            pageMock.Verify(p => p.EndSessionAsync(lostSessionId), Times.Once);
+
+            pageMock.Setup(p => p.StartSessionAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<int>(), It.IsAny<int>())).Returns(Task.CompletedTask);
+            Assert.IsTrue((await CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>())).IsSuccess);
+        }
+
         // Its viewer has a connection to the old page by now, and has to close that before the next.
         [TestMethod]
         public async Task NewCameraPage_AfterTheOldOneSentItsOffer_FailsTheStartStraightAway()
