@@ -158,6 +158,9 @@ internal static class TestSongs
     public const int LowTone = 440;
     public const int HighTone = 660;
 
+    // Always a second long, whatever the others are.
+    public const int Jingle = 880;
+
     // Not tones: files that aren't songs at all, as a bad upload or a failing disk leaves behind.
     public const int Damaged = -1;
     public const int AlsoDamaged = -2;
@@ -178,7 +181,7 @@ internal static class TestSongs
 
         // Windows' own MP3 encoder, so nothing extra has to be installed or kept in the repository.
         MediaFoundationApi.Startup();
-        MediaFoundationEncoder.EncodeToMp3(generator.Take(length).ToWaveProvider16(), path, 192000);
+        MediaFoundationEncoder.EncodeToMp3(generator.Take(tone == Jingle ? TimeSpan.FromSeconds(1) : length).ToWaveProvider16(), path, 192000);
 
         return path;
     }

@@ -20,9 +20,12 @@ public class SongCacheService : ISongCacheService, IDisposable
     private long _cacheLimitBytes = 500L * 1024 * 1024;
     private Guid? _activeSongId;
 
-    // Songs whose saved copy wouldn't play. Deleted when next wanted, because the player may still
-    // have the file open until then.
-    private readonly ConcurrentDictionary<Guid, bool> _mayBeDamaged = new();
+    // New copies of songs whose saved one wouldn't play. Swapped in when the song is next wanted,
+    // because the player may have the old file open until then.
+    private static readonly TimeSpan ReplacementWait = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan ReplaceAgainAfter = TimeSpan.FromHours(1);
+    private readonly ConcurrentDictionary<Guid, Task> _replacements = new();
+    private readonly ConcurrentDictionary<Guid, DateTime> _replacedAt = new();
 
     // One download per song, shared by everyone who wants it (see SharedDownloads). Pre-caching
     // the next song takes this single slot; a song someone actually asked for never waits for it.
@@ -72,10 +75,7 @@ public class SongCacheService : ISongCacheService, IDisposable
     {
         string cachedPath = GetCachePath(songId);
 
-        if (_mayBeDamaged.TryRemove(songId, out _))
-        {
-            DeleteSavedCopy(songId, cachedPath);
-        }
+        await UseReplacementAsync(songId, cancellationToken);
 
         if (File.Exists(cachedPath))
         {
@@ -92,32 +92,82 @@ public class SongCacheService : ISongCacheService, IDisposable
         return downloaded ?? await KioskMediaTokens.AppendToAsync(BuildApiUrl(songId));
     }
 
-    public void DownloadAgainNextTime(Guid songId) => _mayBeDamaged[songId] = true;
+    public void ReplaceSavedCopy(Guid songId)
+    {
+        // A song that was streamed has no saved copy to blame.
+        if (!File.Exists(GetCachePath(songId)))
+        {
+            return;
+        }
 
-    private void DeleteSavedCopy(Guid songId, string path)
+        // If the server's file is the damaged one, downloading it every time round won't help.
+        if (_replacedAt.TryGetValue(songId, out DateTime replacedAt) && DateTime.UtcNow - replacedAt < ReplaceAgainAfter)
+        {
+            return;
+        }
+
+        _replacedAt[songId] = DateTime.UtcNow;
+        _replacements[songId] = Task.Run(() => DownloadReplacementAsync(songId));
+    }
+
+    private async Task DownloadReplacementAsync(Guid songId)
     {
         try
         {
-            FileInfo file = new(path);
+            string path = GetReplacementPath(songId);
+            string tempPath = path + ".tmp";
 
-            if (!file.Exists)
+            await DownloadAsync(songId, tempPath);
+            File.Move(tempPath, path, overwrite: true);
+            _logger.LogInformation("SongCache: Downloaded another copy of {SongId}, which wouldn't play", songId);
+        }
+        catch (Exception ex)
+        {
+            // Tried again if the song fails again.
+            _replacedAt.TryRemove(songId, out _);
+            _logger.LogWarning(ex, "SongCache: Couldn't download another copy of {SongId}, which wouldn't play", songId);
+        }
+    }
+
+    private async Task UseReplacementAsync(Guid songId, CancellationToken cancellationToken)
+    {
+        if (_replacements.TryGetValue(songId, out Task? downloading))
+        {
+            // Not for long: with the network down it would be silence for nothing.
+            await Task.WhenAny(downloading, Task.Delay(ReplacementWait, cancellationToken));
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (!downloading.IsCompleted)
             {
                 return;
             }
 
-            long size = file.Length;
-            file.Delete();
-            AddToCacheSize(-size);
-            _lastAccessed.TryRemove(songId, out _);
-            MarkMetadataDirty();
+            _replacements.TryRemove(songId, out _);
+        }
 
-            _logger.LogInformation("SongCache: Deleted the saved copy of {SongId}, which wouldn't play", songId);
+        string replacement = GetReplacementPath(songId);
+
+        if (!File.Exists(replacement))
+        {
+            return;
+        }
+
+        try
+        {
+            FileInfo old = new(GetCachePath(songId));
+            long oldSize = old.Exists ? old.Length : 0;
+
+            File.Move(replacement, old.FullName, overwrite: true);
+            AddToCacheSize(new FileInfo(old.FullName).Length - oldSize);
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "SongCache: Failed to delete the saved copy of {SongId}, which wouldn't play", songId);
+            // Left where it is for next time.
+            _logger.LogWarning(ex, "SongCache: Couldn't swap in the new copy of {SongId}", songId);
         }
     }
+
+    private string GetReplacementPath(Guid songId) => GetCachePath(songId) + ".new";
 
     public void SetActiveSong(Guid songId)
     {
@@ -170,19 +220,8 @@ public class SongCacheService : ISongCacheService, IDisposable
                 return null;
             }
 
-            string url = BuildApiUrl(songId);
             string tempPath = cachedPath + ".tmp";
-
-            using HttpRequestMessage request = new(HttpMethod.Get, url);
-            KioskCredentials.ApplyTo(request);
-
-            using HttpResponseMessage response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
-            response.EnsureSuccessStatusCode();
-
-            await using (FileStream fs = File.Create(tempPath))
-            {
-                await response.Content.CopyToAsync(fs);
-            }
+            await DownloadAsync(songId, tempPath);
 
             File.Move(tempPath, cachedPath);
             AddToCacheSize(new FileInfo(cachedPath).Length);
@@ -196,6 +235,18 @@ public class SongCacheService : ISongCacheService, IDisposable
             _logger.LogError(ex, "SongCache: Failed to download {SongId}", songId);
             return null;
         }
+    }
+
+    private async Task DownloadAsync(Guid songId, string path)
+    {
+        using HttpRequestMessage request = new(HttpMethod.Get, BuildApiUrl(songId));
+        KioskCredentials.ApplyTo(request);
+
+        using HttpResponseMessage response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+        response.EnsureSuccessStatusCode();
+
+        await using FileStream file = File.Create(path);
+        await response.Content.CopyToAsync(file);
     }
 
     private bool EnsureSpaceAvailable()

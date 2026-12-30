@@ -25,6 +25,9 @@ public class MusicPlayer : IMusicPlayer, IDisposable
     // The song the last load found it couldn't open, if it was the file's fault.
     private Guid? _couldNotOpen;
 
+    // The loaded song failed part of the way through, so Play has to load it afresh.
+    private volatile bool _loadedSongFailed;
+
     // A song can still fail after it's paused, if the sound card was waiting for more of it.
     private volatile bool _paused;
 
@@ -97,6 +100,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
             // Only the song's own fault. With the sound card unplugged, every song would fail.
             if (e.Exception is SongDecodingException || nothingInIt)
             {
+                _loadedSongFailed = true;
                 _ = FollowFailedSongAsync(QueueIndex, song.Position);
                 return;
             }
@@ -110,7 +114,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
             }
 
             _logger.LogInformation("MusicPlayer: Reached end of track {SongId}", QueueIndex);
-            _failedSongs.MusicHeard();
+            TimeSpan played = song.Position;
 
             // Rewind rather than dispose, so a later Play (or a Seek issued while stopped)
             // starts from a sane position instead of replaying the last moment of the track.
@@ -118,11 +122,37 @@ public class MusicPlayer : IMusicPlayer, IDisposable
 
             UpdateServerPlaybackStatus();
 
+            if (played >= FailedSongs.Heard)
+            {
+                _failedSongs.MusicHeard();
+            }
+
+            if (played < FailedSongs.DefaultWait)
+            {
+                _ = FollowShortSongAsync(played);
+                return;
+            }
+
             SongEnded?.Invoke();
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "MusicPlayer: Failed to handle end of playback");
+        }
+    }
+
+    private async Task FollowShortSongAsync(TimeSpan played)
+    {
+        try
+        {
+            if (await _failedSongs.ShortSongEndedAsync(played))
+            {
+                SongEnded?.Invoke();
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "MusicPlayer: Failed to carry on after a short song");
         }
     }
 
@@ -133,7 +163,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
             // First, so anything pressed from here on counts.
             Task<AfterFailedSong> next = _failedSongs.FailedAsync(played);
 
-            _cacheService.DownloadAgainNextTime(songId);
+            _cacheService.ReplaceSavedCopy(songId);
             SongFailed?.Invoke(songId);
 
             // Or the server goes on showing it as playing.
@@ -165,7 +195,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
         catch
         {
             _couldNotOpen = songId;
-            _cacheService.DownloadAgainNextTime(songId);
+            _cacheService.ReplaceSavedCopy(songId);
             throw;
         }
     }
@@ -193,6 +223,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
         {
             Stop(false);
             _couldNotOpen = null;
+            _loadedSongFailed = false;
 
             _cacheService.SetActiveSong(songId);
 
@@ -283,11 +314,12 @@ public class MusicPlayer : IMusicPlayer, IDisposable
         // Stopped: reuse an already-loaded song so playback picks up from wherever it sits
         // (start of a finished track, or a position the server seeked to while stopped).
         // Reloading here would throw that position away and always restart from zero.
-        if (_song == null)
+        // One the server added by itself isn't in the queue, so it can't be loaded again here.
+        bool queued = SongAndPlaylistQueue.TryGetValue(QueueIndex, out Guid playlistId) && QueueIndex != Guid.Empty;
+
+        if (_song == null || (_loadedSongFailed && queued))
         {
-            // One the server added by itself isn't in the queue, so it can't be loaded again here.
-            bool queued = SongAndPlaylistQueue.TryGetValue(QueueIndex, out Guid playlistId);
-            Result<bool> loadResult = queued && QueueIndex != Guid.Empty
+            Result<bool> loadResult = queued
                 ? await Load(QueueIndex, playlistId)
                 : Result<bool>.Fail("No song loaded.");
 

@@ -48,6 +48,24 @@ public class MusicScenario : VirtualKioskScenario
             $"The song after the damaged ones should have played, but this was heard: {recording.Describe(TestSongs.LowTone, TestSongs.HighTone)}");
     });
 
+    // Too soon after the last song's end for the server to believe this one has ended too.
+    [TestMethod(DisplayName = "A jingle lasts only a second: the music goes on to the next song")]
+    public Task ShortSong() => RunAsync(async () =>
+    {
+        KioskProcess kiosk = StartKiosk();
+        Guid clientId = await PairAsync(kiosk);
+
+        using SoundRecorder recorder = SoundRecorder.Start();
+        await PlayAsync(clientId, TimeSpan.FromSeconds(10), TestSongs.LowTone, TestSongs.Jingle, TestSongs.HighTone);
+        await Task.Delay(TimeSpan.FromSeconds(20));
+
+        SoundRecording recording = StopListening(recorder);
+        int[] tones = [TestSongs.LowTone, TestSongs.Jingle, TestSongs.HighTone];
+        int?[] heard = [.. recording.Stretches(tones).Where(x => x.Tone is not null).Select(x => x.Tone).Take(3)];
+        CollectionAssert.AreEqual(new int?[] { TestSongs.LowTone, TestSongs.Jingle, TestSongs.HighTone }, heard,
+            $"The song after the jingle should have played, but this was heard: {recording.Describe(tones)}");
+    });
+
     [TestMethod(DisplayName = "The kiosk's saved copy of a song is damaged: it fetches a good one and plays it")]
     public Task DamagedSavedCopy() => RunAsync(async () =>
     {

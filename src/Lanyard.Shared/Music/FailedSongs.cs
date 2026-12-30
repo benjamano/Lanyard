@@ -37,7 +37,7 @@ public sealed class FailedSongs(TimeSpan? wait = null)
     private int _inARow;
     private long _choices;
 
-    /// <summary>A song played to its end, or for at least <see cref="Heard"/> before it was changed.</summary>
+    /// <summary>A song played for at least <see cref="Heard"/>, whether it ended or was changed.</summary>
     public void MusicHeard()
     {
         lock (_lock)
@@ -73,11 +73,33 @@ public sealed class FailedSongs(TimeSpan? wait = null)
             choices = _choices;
         }
 
-        await Task.Delay(_wait);
+        return await NothingChosenSinceAsync(choices, _wait) ? AfterFailedSong.NextSong : AfterFailedSong.Nothing;
+    }
+
+    /// <summary>
+    /// A good song that lasted only <paramref name="played"/> has ended. The server would take its end
+    /// for a repeat of the last one, so this waits until it won't.
+    /// </summary>
+    /// <returns>False if somebody stopped the music or chose something else meanwhile.</returns>
+    public Task<bool> ShortSongEndedAsync(TimeSpan played)
+    {
+        long choices;
 
         lock (_lock)
         {
-            return _choices == choices ? AfterFailedSong.NextSong : AfterFailedSong.Nothing;
+            choices = _choices;
+        }
+
+        return NothingChosenSinceAsync(choices, played < _wait ? _wait - played : TimeSpan.Zero);
+    }
+
+    private async Task<bool> NothingChosenSinceAsync(long choices, TimeSpan wait)
+    {
+        await Task.Delay(wait);
+
+        lock (_lock)
+        {
+            return _choices == choices;
         }
     }
 }

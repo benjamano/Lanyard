@@ -31,10 +31,11 @@ public interface ISongCacheService
     void SetActiveSong(Guid songId);
 
     /// <summary>
-    /// The song couldn't be played, so its saved copy may be the damaged one. It's downloaded again
-    /// the next time the song is wanted.
+    /// The song couldn't be played, so its saved copy may be the damaged one. Downloads another in
+    /// the background, and uses it the next time the song is wanted. The old copy stays until then,
+    /// in case the server can't be reached.
     /// </summary>
-    void DownloadAgainNextTime(Guid songId);
+    void ReplaceSavedCopy(Guid songId);
 
     Result<IEnumerable<CachedSongDTO>> GetCachedSongs();
 }
