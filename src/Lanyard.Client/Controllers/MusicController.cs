@@ -431,7 +431,8 @@ public class MusicControlHandler : IDisposable
         {
             if (_toldServerAt is long toldAt && NextSongChooser.BetweenSongEnds - Stopwatch.GetElapsedTime(toldAt) is { Ticks: > 0 } wait)
             {
-                await Task.Delay(wait);
+                // Rounded up: a wait of under a millisecond would be over at once, and asked for again.
+                await Task.Delay(wait + TimeSpan.FromMilliseconds(1));
 
                 // Asked again from the start: something may have followed the song meanwhile, or the
                 // connection may have gone or been replaced.

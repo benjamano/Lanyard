@@ -259,6 +259,30 @@ public class NextSongChooserTests
     }
 
     [TestMethod]
+    public void GoingOffline_BeforeTheChosenSongStarts_PlaysASavedSong()
+    {
+        NextSongChooser chooser = WaitingToTellServer();
+        chooser.SomethingChosen();
+        chooser.ServerNotTold();
+
+        Assert.IsTrue(chooser.GoOffline(playingNow: false));
+        Assert.AreEqual(NextSongAction.PlaySavedSong, chooser.Next(canTellServer: false));
+    }
+
+    [TestMethod]
+    public void TheEndOfAChosenSong_IsReportedAsUsual()
+    {
+        NextSongChooser chooser = new();
+        chooser.SongEnded();
+        chooser.SomethingChosen();
+        chooser.SongStarted();
+
+        chooser.SongEnded();
+
+        Assert.AreEqual(NextSongAction.TellServer, chooser.Next(canTellServer: true));
+    }
+
+    [TestMethod]
     public void AskingAgainAfterWaiting_WhenTheConnectionWasLostMeanwhile_TellsTheServerOnceItsBack()
     {
         NextSongChooser chooser = WaitingToTellServer();

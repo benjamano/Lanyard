@@ -54,6 +54,9 @@ public sealed class NextSongChooser
     private long _ended;
     private long _followed;
 
+    // How many had ended when the server last sent a song to load.
+    private long _chosenAfter;
+
     // The finished song the server is being told about now, and the one a saved song was last
     // asked for, so neither is done twice for the same song.
     private long? _telling;
@@ -98,8 +101,18 @@ public sealed class NextSongChooser
     /// <summary>The server stopped the music on purpose. A song that finished before that mustn't bring it back.</summary>
     public void StoppedOnPurpose() => NothingIsWaiting();
 
-    /// <summary>Somebody chose what plays next. It may take a while to download, and mustn't be skipped meanwhile.</summary>
-    public void SomethingChosen() => NothingIsWaiting();
+    /// <summary>
+    /// The server sent a song to load. It may take a while to download, and telling the server about
+    /// the last one meanwhile would skip it. If the kiosk goes offline before it starts, a saved song
+    /// still follows.
+    /// </summary>
+    public void SomethingChosen()
+    {
+        lock (_lock)
+        {
+            _chosenAfter = _ended;
+        }
+    }
 
     private void NothingIsWaiting()
     {
@@ -169,7 +182,7 @@ public sealed class NextSongChooser
                 return NextSongAction.PlaySavedSong;
             }
 
-            if (!canTellServer || _telling is not null)
+            if (!canTellServer || _telling is not null || _chosenAfter >= _ended)
             {
                 return NextSongAction.Nothing;
             }
