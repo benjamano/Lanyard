@@ -121,6 +121,14 @@ public class VirtualKioskReportTests
         StringAssert.StartsWith(await CommentAlreadyPassedAsync(existing), "updated 5 <!-- lanyard-virtual-kiosk -->\n## Virtual kiosk: already passed on exactly these files\n");
 
     [TestMethod]
+    public async Task AlreadyPassed_LeavesSomebodyElsesCopyOfTheCommentAlone()
+    {
+        const string Copy = @"\n## Virtual kiosk: all 2 passed\n[Pictures](https://example.com/run/7#artifacts) · abcdef0";
+
+        StringAssert.StartsWith(await CommentAlreadyPassedAsync(Copy, author: "a-stranger"), "created ");
+    }
+
+    [TestMethod]
     public void TheReason_IsWhatTheScenarioSaid()
     {
         AssertInconclusiveException skipped = Assert.ThrowsExactly<AssertInconclusiveException>(() => Assert.Inconclusive("Too close to midnight. Try later."));
@@ -157,9 +165,9 @@ public class VirtualKioskReportTests
         return result.Output;
     }
 
-    private static async Task<string> CommentAlreadyPassedAsync(string? existing)
+    private static async Task<string> CommentAlreadyPassedAsync(string? existing, string author = "github-actions[bot]")
     {
-        string comments = existing is null ? "[]" : $"[{{ id: 5, body: '<!-- lanyard-virtual-kiosk --> {existing}' }}]";
+        string comments = existing is null ? "[]" : $"[{{ id: 5, user: {{ login: '{author}' }}, body: '<!-- lanyard-virtual-kiosk --> {existing}' }}]";
 
         NodeResult result = await RunModuleAsync($$"""
             import { commentAlreadyPassed } from '{{ScriptUrl("comment.mjs")}}';

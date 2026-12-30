@@ -77,9 +77,10 @@ export const buildAlreadyPassed = ({ runUrl, branch, commit }) => [
     `To run the scenarios again anyway, use **Re-run all jobs** on this check.${commit ? ` · ${commit.slice(0, 7)}` : ''}`,
 ].join('\n');
 
+// Only our own: anybody can comment on a public pull request, and copy the marker.
 async function findComment({ github, owner, repo, issue_number }) {
     const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
-    return comments.find(comment => comment.body?.includes(marker));
+    return comments.find(comment => comment.user?.login === 'github-actions[bot]' && comment.body?.includes(marker));
 }
 
 async function leaveComment({ github, owner, repo, issue_number, existing, body }) {
