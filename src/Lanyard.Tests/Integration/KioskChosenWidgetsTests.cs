@@ -93,6 +93,27 @@ public class KioskChosenWidgetsTests
 
     }
 
+    // The widget only lists parties, so it can't say nothing is booked: there may be sessions.
+    [TestMethod]
+    [DataRow(false, "No parties today")]
+    [DataRow(true, "No parties left today")]
+    public async Task WhatsOnToday_WithNoPartyToList_SaysSo(bool hadOne, string expected)
+    {
+        DateTime now = DateTime.UtcNow;
+        List<WhatsOnItem> items = hadOne ? [new WhatsOnItem { Kind = WhatsOnKind.Party, Id = Guid.NewGuid(), Title = "Party", StartUtc = now.AddHours(-3), EndUtc = now.AddHours(-1) }] : [];
+        WhatsOnDay day = new(DateOnly.FromDateTime(now), items, [], WhatsOnTotals.Empty with { Items = items.Count })
+        {
+            Sessions = [new WhatsOnSession(Guid.NewGuid(), "Open play", now, now.AddHours(1), 4, 9, null, null)]
+        };
+        Mock<IWhatsOnService> whatsOn = new();
+        whatsOn.Setup(x => x.GetDashboardDayAsync(It.IsAny<LocationScope?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<DateOnly>())).ReturnsAsync(Result<WhatsOnDay>.Ok(day));
+        whatsOn.Setup(x => x.GetKioskDayAsync(It.IsAny<WhatsOnScreen>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<DateOnly>())).ReturnsAsync(Result<WhatsOnDay>.Ok(day));
+
+        string html = await RenderAsync(null, null, [(typeof(IWhatsOnService), whatsOn.Object)], new WhatsOnTodayWidget { LocationId = 1, GridW = 4, GridH = 2 });
+
+        StringAssert.Contains(html, expected);
+    }
+
     // What somebody ticked while signed in can be unticked there, by whoever is at the screen next.
     [TestMethod]
     [DataRow(ChecklistCompletionMethod.Kiosk, true)]

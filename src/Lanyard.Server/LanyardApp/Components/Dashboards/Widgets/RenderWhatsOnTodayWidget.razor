@@ -34,7 +34,7 @@
             <div class="ly-widget-rows ly-widget-parties" @ref="_listRef">
                 @if (window.Items.Count == 0)
                 {
-                    <div class="ly-widget-message">@(day.Totals.Items == 0 ? "Nothing booked today" : "Nothing else on today")</div>
+                    <div class="ly-widget-message">@(day.Totals.Items == 0 ? "No parties today" : "No parties left today")</div>
                 }
                 @foreach (WhatsOnItem item in window.Items)
                 {
