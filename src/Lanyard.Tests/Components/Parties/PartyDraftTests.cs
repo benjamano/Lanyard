@@ -447,7 +447,7 @@ public class PartyDraftTests
         PartyDraft draft = PartyDraft.From(saved);
         draft.Allergies = typed;
 
-        string? missed = draft.AllergiesMissed(now);
+        string? missed = draft.AllergiesMissed(now, null);
 
         if (says is null)
         {
@@ -456,19 +456,26 @@ public class PartyDraftTests
         }
 
         Assert.Contains(says, missed!);
-        Assert.IsNull(draft.AllergiesMissed(now), "Saving again is a choice.");
+        Assert.IsNull(draft.AllergiesMissed(now, null), "Saving again is a choice.");
         Assert.AreEqual(typed, draft.Onto(now, PartyPart.Allergies | PartyPart.Notes).ToBooking().AllergyNotes);
     }
 
     [TestMethod]
-    public void AllergiesMissed_WhenItWasTheParent_LeavesItToTheSave()
+    [DataRow(1, false)]
+    [DataRow(-1, true)]
+    public void AllergiesMissed_OnceTheParentHasConfirmed_LeavesItToTheSave(int minutesAfterOpening, bool warns)
     {
-        PartyBooking latest = Saved();
-        (latest.AllergyNotes, latest.UpdateByUserId) = ("Egg", PublicPartyPageService.ParentUserId);
-        PartyDraft draft = PartyDraft.From(Saved());
+        DateTime opened = new(2026, 8, 1, 12, 0, 0, DateTimeKind.Utc);
+        PartyBooking saved = Saved(), latest = Saved();
+        saved.UpdateDate = opened;
+        // Staff can have changed the party after the parent did, taking a deposit say.
+        (latest.AllergyNotes, latest.UpdateDate, latest.UpdateByUserId) = ("Egg", opened.AddMinutes(5), "someone-else");
+        PartyDraft draft = PartyDraft.From(saved);
         draft.Allergies = "Nuts";
 
-        Assert.IsNull(draft.AllergiesMissed(latest), "The save says to reload; saving again never works.");
+        string? missed = draft.AllergiesMissed(latest, opened.AddMinutes(minutesAfterOpening));
+
+        Assert.AreEqual(warns, missed is not null, "Once they have, the save says to reload; saving again never works.");
     }
 
     [TestMethod]

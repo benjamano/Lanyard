@@ -9,6 +9,7 @@
 @inject IPartyBookingService _partyBookingService
 @inject IPartySettingsService _partySettingsService
 @inject IPartyRequestService _partyRequestService
+@inject IPartyPageService _partyPageService
 @inject IPartyAutoRoomService _partyAutoRoomService
 
 <PageTitle>@(IsNew ? "Book a party" : Hire ? "Private hire" : "Party")</PageTitle>
@@ -379,7 +380,7 @@
     // As this form last saw them, which existing isn't once a payment has reloaded it.
     private string? openedAllergies;
 
-    // Kept beside the box until a save goes through, as saving again replaces what the other person wrote.
+    // Kept beside the box until the next save, as saving again replaces what the other person wrote.
     private string? allergiesMissed;
 
     private void SetHire(bool hire)
@@ -662,6 +663,7 @@
         booking.PartyHostUserId = string.IsNullOrEmpty(hostUserId) ? null : hostUserId;
 
         isBusy = true;
+        allergiesMissed = null;
 
         try
         {
@@ -677,7 +679,8 @@
                 }
 
                 string? saved = latest.Data.AllergyNotes;
-                string? missed = PartyDraft.AllergiesMissed(booking.AllergyNotes, openedAllergies, latest.Data);
+                DateTime? parentConfirmed = (await _partyPageService.GetLinkAsync(scope, existing.Id)).Data?.ConfirmedUtc;
+                string? missed = PartyDraft.AllergiesMissed(booking.AllergyNotes, openedAllergies, latest.Data, booking.UpdateDate, parentConfirmed);
 
                 if (PartyBooking.SameAllergies(booking.AllergyNotes, openedAllergies))
                 {
@@ -689,7 +692,7 @@
                 if (missed is not null)
                 {
                     allergiesMissed = missed;
-                    _toastService.ShowError(missed);
+                    _toastService.ShowError("Not saved: someone else has changed the allergies.");
                     return;
                 }
             }

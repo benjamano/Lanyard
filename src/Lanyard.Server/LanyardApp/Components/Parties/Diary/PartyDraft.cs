@@ -307,9 +307,9 @@ public sealed class PartyDraft
         .Aggregate(PartyPart.None, (all, x) => all | x);
 
     /// <summary>What to say when someone else has changed the allergies too, so saving would lose theirs. Said once: saving again is a choice.</summary>
-    public string? AllergiesMissed(PartyBooking latest)
+    public string? AllergiesMissed(PartyBooking latest, DateTime? parentConfirmedUtc)
     {
-        string? missed = AllergiesMissed(Allergies, _seenAllergies, latest);
+        string? missed = AllergiesMissed(Allergies, _seenAllergies, latest, _asOf, parentConfirmedUtc);
 
         if (missed is not null)
         {
@@ -319,9 +319,10 @@ public sealed class PartyDraft
         return missed;
     }
 
-    // Not when it was the parent on their page: that save is refused, with its own message.
-    public static string? AllergiesMissed(string? typed, string? seen, PartyBooking latest) =>
-        latest.UpdateByUserId == PublicPartyPageService.ParentUserId
+    // Not once the parent has confirmed on their page since the form was opened: that save is refused,
+    // with its own message.
+    public static string? AllergiesMissed(string? typed, string? seen, PartyBooking latest, DateTime? openedUtc, DateTime? parentConfirmedUtc) =>
+        parentConfirmedUtc > (openedUtc ?? DateTime.MinValue)
             || PartyBooking.SameAllergies(typed, seen) || PartyBooking.SameAllergies(latest.AllergyNotes, seen) || PartyBooking.SameAllergies(typed, latest.AllergyNotes) ? null
         : string.IsNullOrWhiteSpace(latest.AllergyNotes) ? "Someone else has cleared the allergies since you opened this. Check yours, then save again."
         : $"Someone else has changed the allergies to “{latest.AllergyNotes.Trim()}” since you opened this. Add what’s missing to yours, then save again.";

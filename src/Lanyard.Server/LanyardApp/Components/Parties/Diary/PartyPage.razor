@@ -5,6 +5,7 @@
 
 @inject IPartyBookingService _partyBookingService
 @inject IPartyRequestService _partyRequestService
+@inject IPartyPageService _partyPageService
 
 <PageTitle>@(_party is null ? "Party" : _party.DisplayName)</PageTitle>
 
@@ -518,10 +519,20 @@
             return;
         }
 
-        if (_parts.HasFlag(PartyPart.Allergies) && draft.AllergiesMissed(_party!) is string missed)
+        if (_parts.HasFlag(PartyPart.Allergies))
         {
-            _missed = missed;
-            return;
+            DateTime? parentConfirmed = (await _partyPageService.GetLinkAsync(_scope, _party!.Id)).Data?.ConfirmedUtc;
+
+            if (_draft != draft)
+            {
+                return;
+            }
+
+            if (draft.AllergiesMissed(_party!, parentConfirmed) is string missed)
+            {
+                _missed = missed;
+                return;
+            }
         }
 
         PartyDraft whole = draft.Onto(_party!, _parts);
