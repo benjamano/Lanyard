@@ -270,6 +270,20 @@ public class NextSongChooserTests
     }
 
     [TestMethod]
+    public void GoingOffline_BeforeTheChosenSongStarts_WithNoSavedSongs_TellsTheServerOnceItsBack()
+    {
+        NextSongChooser chooser = WaitingToTellServer();
+        chooser.SomethingChosen();
+        chooser.ServerNotTold();
+        chooser.GoOffline(playingNow: false);
+        chooser.Next(canTellServer: false);
+
+        chooser.BackOnline();
+
+        Assert.AreEqual(NextSongAction.TellServer, chooser.Next(canTellServer: true), "The music would stay off.");
+    }
+
+    [TestMethod]
     public void TheEndOfAChosenSong_IsReportedAsUsual()
     {
         NextSongChooser chooser = new();

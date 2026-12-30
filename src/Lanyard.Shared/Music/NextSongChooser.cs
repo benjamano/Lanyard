@@ -179,6 +179,9 @@ public sealed class NextSongChooser
 
                 _askedKioskFor = _ended;
 
+                // Takes the place of a song the server sent. If none starts, the server is told after all.
+                _chosenAfter = 0;
+
                 return NextSongAction.PlaySavedSong;
             }
 
