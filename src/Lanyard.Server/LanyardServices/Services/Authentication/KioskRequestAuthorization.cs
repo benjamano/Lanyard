@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Lanyard.Infrastructure.Models;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 
@@ -60,4 +61,11 @@ public static class KioskRequestAuthorization
 
     public static Guid? GetCredentialId(ClaimsPrincipal? principal) =>
         Guid.TryParse(principal?.FindFirstValue(KioskClaimTypes.CredentialId), out Guid credentialId) ? credentialId : null;
+
+    // All of it, or null unless the kiosk has a credential of its own.
+    public static KioskIdentity? GetIdentity(ClaimsPrincipal? principal) =>
+        GetClientId(principal) is Guid clientId && GetCredentialId(principal) is Guid credentialId
+            && int.TryParse(principal?.FindFirst(LocationClaimTypes.CompanyId)?.Value, out int companyId)
+            ? new KioskIdentity(clientId, companyId, credentialId)
+            : null;
 }

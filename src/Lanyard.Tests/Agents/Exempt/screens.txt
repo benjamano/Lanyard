@@ -154,3 +154,8 @@ IKioskSignInService.IssueQrCodeAsync | the code on a kiosk's own sign-in screen
 IKioskSignInService.SignInWithQrAsync | the person has to be standing at the kiosk
 IKioskSignInService.SignInWithPinAsync | the person has to be standing at the kiosk
 ILocationOpeningHoursService.GetCalendarAsync | works out today's hours for the Arena screen; lanyard_opening_hours_get and lanyard_rota_holidays_list give what it's made from
+IVideoStreamTokenService.ReadViewerToken | tokens for live video between a kiosk and a browser
+IKioskPageService.Open | keeps track of the pages open on kiosks
+IKioskPageService.Close | keeps track of the pages open on kiosks
+IKioskPageService.Used | keeps track of the pages open on kiosks
+IKioskPageService.CheckAsync | looks after the pages open on kiosks by itself

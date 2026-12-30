@@ -97,7 +97,7 @@ public abstract class VirtualKioskScenario
             _database = await PostgresTestDatabase.CreateAsync();
             _started.Add(_database);
 
-            _server = VirtualKioskServer.Start(_database, NewLog("server"));
+            _server = VirtualKioskServer.Start(_database, NewLog("server"), ChangeServices);
             _started.Add(_server);
 
             _cable = NetworkCable.To(_server.Port);
@@ -141,6 +141,9 @@ public abstract class VirtualKioskScenario
             WriteReport();
         }
     }
+
+    // Every server a scenario starts gets these.
+    private protected virtual void ChangeServices(IServiceCollection services) { }
 
     // The kiosk app on its own. Pass LanyardClient.Watchdog.exe to start it through the Watchdog, as
     // a venue PC does at logon.
@@ -209,7 +212,7 @@ public abstract class VirtualKioskScenario
         await old.DisposeAsync();
         _started.Remove(old);
 
-        _server = VirtualKioskServer.Start(_database!, NewLog("server"));
+        _server = VirtualKioskServer.Start(_database!, NewLog("server"), ChangeServices);
         _started.Insert(_started.IndexOf(Cable), _server);
 
         await untilItIsBack();
