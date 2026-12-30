@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Lanyard.Application.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -28,5 +29,70 @@ public class MusicScenario : VirtualKioskScenario
         await Task.Delay(TimeSpan.FromSeconds(5));
 
         StopListening(recorder).AssertPlayedThrough(songLength, TestSongs.LowTone, TestSongs.HighTone, TestSongs.LowTone);
+    });
+
+    // The PC at a venue holds everything up now and then. The song is decoded ahead of time so that
+    // isn't heard.
+    [TestMethod(DisplayName = "PC too busy for a second at a time: the music doesn't skip")]
+    public Task BusyPcKeepsPlaying() => RunAsync(async () =>
+    {
+        KioskProcess kiosk = StartKiosk();
+        Guid clientId = await PairAsync(kiosk);
+
+        using SoundRecorder recorder = SoundRecorder.Start();
+        await PlayAsync(clientId, TimeSpan.FromSeconds(60), TestSongs.LowTone);
+
+        for (int i = 0; i < 4; i++)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(4));
+            await BusyPc.ForAsync(TimeSpan.FromSeconds(1));
+        }
+
+        await Task.Delay(TimeSpan.FromSeconds(3));
+
+        SoundRecording heard = StopListening(recorder);
+        IReadOnlyList<SoundStretch> stretches = [.. heard.Stretches(TestSongs.LowTone).SkipWhile(x => x.Tone is null)];
+        Assert.HasCount(1, stretches, $"The song should have played without a break, but this was heard: {heard.Describe(TestSongs.LowTone)}");
+    });
+
+    // Several seconds of the song are always decoded already, none of which may be heard after these.
+    [TestMethod(DisplayName = "Moving along a song, and pausing it, are heard straight away")]
+    public Task SeekAndPause() => RunAsync(async () =>
+    {
+        TimeSpan songLength = TimeSpan.FromSeconds(40);
+        TimeSpan leftAfterSeek = TimeSpan.FromSeconds(3);
+        TimeSpan pausedFor = TimeSpan.FromSeconds(3);
+        IMusicPlayerService music = Server.Services.GetRequiredService<IMusicPlayerService>();
+
+        KioskProcess kiosk = StartKiosk();
+        Guid clientId = await PairAsync(kiosk);
+
+        using SoundRecorder recorder = SoundRecorder.Start();
+        Stopwatch playing = Stopwatch.StartNew();
+        await PlayAsync(clientId, songLength, TestSongs.LowTone, TestSongs.HighTone);
+        await Task.Delay(TimeSpan.FromSeconds(3));
+
+        Require(await music.Seek(clientId, (songLength - leftAfterSeek).TotalSeconds), "Moving along the song");
+        TimeSpan firstSongAtMost = playing.Elapsed + leftAfterSeek + TimeSpan.FromSeconds(1.5);
+
+        await WaitUntilAsync("the server to be told the second song is playing", TimeSpan.FromSeconds(15),
+            () => Task.FromResult(music.GetCurrentSong(clientId)?.Name == $"{TestSongs.HighTone} Hz"));
+        await Task.Delay(TimeSpan.FromSeconds(3));
+
+        Require(await music.Pause(clientId), "Pausing");
+        await Task.Delay(pausedFor);
+        Require(await music.Play(clientId), "Carrying on");
+        await Task.Delay(TimeSpan.FromSeconds(3));
+
+        SoundRecording recording = StopListening(recorder);
+        IReadOnlyList<SoundStretch> heard = recording.Stretches(TestSongs.LowTone, TestSongs.HighTone);
+        string butHeard = $"but this was heard: {recording.Describe(TestSongs.LowTone, TestSongs.HighTone)}";
+
+        SoundStretch first = heard.First(x => x.Tone == TestSongs.LowTone);
+        Assert.IsLessThan(firstSongAtMost.TotalSeconds, first.Length.TotalSeconds, $"The first song had {leftAfterSeek.TotalSeconds:0} seconds left after moving along it, {butHeard}");
+
+        SoundStretch quiet = heard.SkipWhile(x => x.Tone != TestSongs.HighTone).First(x => x.Tone is null);
+        Assert.AreEqual(pausedFor.TotalSeconds, quiet.Length.TotalSeconds, 1, $"It was paused for {pausedFor.TotalSeconds:0} seconds, {butHeard}");
+        Assert.AreEqual(TestSongs.HighTone, heard[^1].Tone, $"The second song should have carried on, {butHeard}");
     });
 }
