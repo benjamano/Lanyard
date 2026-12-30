@@ -190,6 +190,11 @@
         yield return @<span class="pdg-time"><span class="pdg-wide">@item.TimeRange()</span><span class="pdg-narrow">@RotaFormat.LocalTime(item.StartUtc)</span></span>;
         yield return @<strong><span class="pdg-wide">@item.Title</span><span class="pdg-narrow">@(item.ShortTitle ?? item.Title)</span></strong>;
 
+        if (item.IsCancelled)
+        {
+            yield return @<em>Cancelled</em>;
+        }
+
         // Before the rest, which a short booking has no room for.
         if (item.AllergyNotes is not null)
         {
@@ -204,11 +209,6 @@
         if (item.TakesWholeVenue)
         {
             yield return @<span class="pdg-wide">@(item.Subtitle is string what ? $"{what}, whole venue" : "Whole venue")</span>;
-        }
-
-        if (item.IsCancelled)
-        {
-            yield return @<em>Cancelled</em>;
         }
 
         if (item.IsProvisional)

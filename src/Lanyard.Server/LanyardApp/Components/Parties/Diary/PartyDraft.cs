@@ -309,7 +309,7 @@ public sealed class PartyDraft
     /// <summary>What to say when someone else has changed the allergies too, so saving would lose theirs. Said once: saving again is a choice.</summary>
     public string? AllergiesMissed(PartyBooking latest)
     {
-        string? missed = AllergiesMissed(Allergies, _seenAllergies, latest.AllergyNotes);
+        string? missed = AllergiesMissed(Allergies, _seenAllergies, latest);
 
         if (missed is not null)
         {
@@ -319,10 +319,12 @@ public sealed class PartyDraft
         return missed;
     }
 
-    public static string? AllergiesMissed(string? typed, string? seen, string? latest) =>
-        PartyBooking.SameAllergies(typed, seen) || PartyBooking.SameAllergies(latest, seen) || PartyBooking.SameAllergies(typed, latest) ? null
-        : string.IsNullOrWhiteSpace(latest) ? "Someone else has cleared the allergies since you opened this. Check yours, then save again."
-        : $"Someone else has changed the allergies to “{latest.Trim()}” since you opened this. Add what’s missing to yours, then save again.";
+    // Not when it was the parent on their page: that save is refused, with its own message.
+    public static string? AllergiesMissed(string? typed, string? seen, PartyBooking latest) =>
+        latest.UpdateByUserId == PublicPartyPageService.ParentUserId
+            || PartyBooking.SameAllergies(typed, seen) || PartyBooking.SameAllergies(latest.AllergyNotes, seen) || PartyBooking.SameAllergies(typed, latest.AllergyNotes) ? null
+        : string.IsNullOrWhiteSpace(latest.AllergyNotes) ? "Someone else has cleared the allergies since you opened this. Check yours, then save again."
+        : $"Someone else has changed the allergies to “{latest.AllergyNotes.Trim()}” since you opened this. Add what’s missing to yours, then save again.";
 
     // What was changed in these parts, on top of the party as it is now, so saving one card can't put
     // back what someone else has changed on another since the page was opened.

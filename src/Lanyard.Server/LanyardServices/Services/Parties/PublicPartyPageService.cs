@@ -21,7 +21,7 @@ public class PublicPartyPageService(
     TimeProvider timeProvider,
     ILogger<PublicPartyPageService> logger) : IPublicPartyPageService
 {
-    private const string ParentUserId = "parent-page";
+    public const string ParentUserId = "parent-page";
     private const string Closed = "Changes have closed.";
 
     private sealed record Found(PartyParentLink Link, PartyBooking Party, PartyPageVenue Venue, PartyLocationSettings Settings);

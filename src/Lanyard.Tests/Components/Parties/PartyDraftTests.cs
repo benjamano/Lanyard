@@ -461,6 +461,17 @@ public class PartyDraftTests
     }
 
     [TestMethod]
+    public void AllergiesMissed_WhenItWasTheParent_LeavesItToTheSave()
+    {
+        PartyBooking latest = Saved();
+        (latest.AllergyNotes, latest.UpdateByUserId) = ("Egg", PublicPartyPageService.ParentUserId);
+        PartyDraft draft = PartyDraft.From(Saved());
+        draft.Allergies = "Nuts";
+
+        Assert.IsNull(draft.AllergiesMissed(latest), "The save says to reload; saving again never works.");
+    }
+
+    [TestMethod]
     public void AllergiesTypedOnAParty_StayWhenItBecomesAHire()
     {
         PartyDraft draft = NewDraft();

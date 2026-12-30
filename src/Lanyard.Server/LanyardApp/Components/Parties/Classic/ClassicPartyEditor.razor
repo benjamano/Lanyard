@@ -239,6 +239,12 @@
                         <FluentNumberInput TValue="int?" @bind-Value="booking.ExpectedAdults" Label="Adults" Min="0" Max="500" Width="100%" />
                     </div>
 
+                    @if (allergiesMissed is not null)
+                    {
+                        <div class="party-full" role="alert">
+                            <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">@allergiesMissed</FluentMessageBar>
+                        </div>
+                    }
                     <FluentTextArea @bind-Value="booking.AllergyNotes" Label="Allergies or dietary needs" Rows="2" Maxlength="1000" Class="party-full" />
                     <FluentTextArea @bind-Value="booking.Notes" Label="Other notes" Rows="3" Maxlength="2000" Class="party-full" />
                 </section>
@@ -373,6 +379,9 @@
     // As this form last saw them, which existing isn't once a payment has reloaded it.
     private string? openedAllergies;
 
+    // Kept beside the box until a save goes through, as saving again replaces what the other person wrote.
+    private string? allergiesMissed;
+
     private void SetHire(bool hire)
     {
         booking.HireKind = hire ? booking.HireKind ?? PrivateHireKind.LaserTagAndPlay : null;
@@ -462,6 +471,7 @@
             existing = null;
             staffingAlert = null;
             booking = NewBooking();
+            allergiesMissed = null;
             locationId = LocationQuery is int requested && locationOptions.Any(l => l.Id == requested)
                 ? requested
                 : scope.LocationId is int own && locationOptions.Any(l => l.Id == own)
@@ -518,7 +528,7 @@
             PaymentNotes = saved.PaymentNotes,
             UpdateDate = saved.UpdateDate
         };
-        openedAllergies = saved.AllergyNotes;
+        (openedAllergies, allergiesMissed) = (saved.AllergyNotes, null);
 
         locationId = saved.LocationId;
 
@@ -667,7 +677,7 @@
                 }
 
                 string? saved = latest.Data.AllergyNotes;
-                string? missed = PartyDraft.AllergiesMissed(booking.AllergyNotes, openedAllergies, saved);
+                string? missed = PartyDraft.AllergiesMissed(booking.AllergyNotes, openedAllergies, latest.Data);
 
                 if (PartyBooking.SameAllergies(booking.AllergyNotes, openedAllergies))
                 {
@@ -678,6 +688,7 @@
 
                 if (missed is not null)
                 {
+                    allergiesMissed = missed;
                     _toastService.ShowError(missed);
                     return;
                 }
