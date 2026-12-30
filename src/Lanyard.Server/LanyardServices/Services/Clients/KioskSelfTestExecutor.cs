@@ -155,42 +155,55 @@ public class KioskSelfTestExecutor(
     {
         await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
 
+        // What failed before the last alert was resolved has been dealt with, whether or not it ever passed.
+        string alertKey = AlertKey(run.ClientId);
+        DateTime? dealtWithUtc = await ctx.OperationsAlerts
+            .TagWith("When a kiosk's last self-test alert was resolved, so failures from before it don't count")
+            .TagWithCallSite()
+            .Where(x => x.CompanyId == run.CompanyId && x.DedupKey == alertKey && x.Status == OperationsAlertStatus.Resolved)
+            .MaxAsync(x => x.ResolvedAtUtc);
+
         List<ClientSelfTestRun> runs = await ctx.ClientSelfTestRuns
             .AsNoTracking()
-            .TagWith("A kiosk's self-tests with what failed or was skipped, to see whether everything that failed has passed since")
+            .TagWith("A kiosk's self-tests since its last alert was resolved, to see whether everything that failed has passed since")
             .TagWithCallSite()
-            .Include(x => x.Checks.Where(c => c.Outcome == SelfTestOutcome.Fail || c.Outcome == SelfTestOutcome.Skipped))
-            .Where(x => x.ClientId == run.ClientId && x.Status != ClientSelfTestStatus.Skipped)
+            .Include(x => x.Checks)
+            .Where(x => x.ClientId == run.ClientId && x.Status != ClientSelfTestStatus.Skipped && (dealtWithUtc == null || x.CompletedAtUtc > dealtWithUtc))
             .OrderBy(x => x.RequestedAtUtc)
             .ToListAsync();
 
         List<int> failures = [.. Enumerable.Range(0, runs.Count).Where(i => RaisedAnAlert(runs[i]))];
 
-        return failures.Count == 0
-            ? run.IsNightly
-            : failures.All(i => HasPassed(runs[i], runs.Skip(i + 1)));
+        return failures.Count == 0 ? run.IsNightly : failures.All(i => HasPassedSince(runs, i));
     }
 
-    private static bool RaisedAnAlert(ClientSelfTestRun run) => run.IsNightly
-        && (run.Status == ClientSelfTestStatus.Completed ? Checks(run, SelfTestOutcome.Fail).Any() : run.Error is not (ServerRestarted or WentOffline));
+    private static bool RaisedAnAlert(ClientSelfTestRun run) => run.IsNightly && !Passed(run) && run.Error is not (ServerRestarted or WentOffline);
 
-    private static bool HasPassed(ClientSelfTestRun failed, IEnumerable<ClientSelfTestRun> since)
+    private static bool HasPassedSince(List<ClientSelfTestRun> runs, int failed)
     {
-        List<ClientSelfTestRun> later = [.. since.Where(x => x.Status == ClientSelfTestStatus.Completed)];
+        IEnumerable<int> later = Enumerable.Range(failed + 1, runs.Count - failed - 1).Where(i => runs[i].Status == ClientSelfTestStatus.Completed);
 
-        return failed.Status == ClientSelfTestStatus.Completed
-            ? Checks(failed, SelfTestOutcome.Fail).All(key => later.Any(x => PassedSince(x, key)))
-            : later.Any(x => x.IsNightly || Tested(x).HasFlag(Tested(failed)));
+        // One that never finished says nothing about what's wrong, so what a later one found has to have passed too.
+        return runs[failed].Status == ClientSelfTestStatus.Completed
+            ? runs[failed].Checks.Where(x => x.Outcome == SelfTestOutcome.Fail).All(x => later.Any(i => Clears(runs[i], x.Key)))
+            : later.Any(i => (runs[i].IsNightly || Tested(runs[i]).HasFlag(Tested(runs[failed]))) && HasPassedSince(runs, i));
     }
 
-    // The checks loaded are only the ones that failed or were skipped. A nightly test needn't cover what's no longer picked.
-    private static bool PassedSince(ClientSelfTestRun run, string key) =>
-        Tested(run).HasFlag(SelfTestPicks.PartOf(key)) ? !run.Checks.Any(x => x.Key == key) : run.IsNightly;
+    private static bool Clears(ClientSelfTestRun run, string key)
+    {
+        // A nightly test needn't cover what's no longer picked.
+        if (!Tested(run).HasFlag(SelfTestPicks.PartOf(key)))
+        {
+            return run.IsNightly;
+        }
+
+        // Checks that time out together are listed as one, so a missing one only counts if nothing failed.
+        return run.Checks.FirstOrDefault(x => x.Key == key) is ClientSelfTestCheck check
+            ? check.Outcome is not (SelfTestOutcome.Fail or SelfTestOutcome.Skipped)
+            : Passed(run);
+    }
 
     private static SelfTestParts Tested(ClientSelfTestRun run) => run.Parts ?? SelfTestParts.None;
-
-    private static IEnumerable<string> Checks(ClientSelfTestRun run, SelfTestOutcome outcome) =>
-        run.Checks.Where(x => x.Outcome == outcome).Select(x => x.Key);
 
     private async Task ResolveAsync(Client kiosk, string note)
     {
