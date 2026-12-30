@@ -229,7 +229,13 @@ public class DashboardDesignerTools(
 
         if (settings is not null)
         {
-            await CheckIdsAsync(widget, AgentWidgetSettings.Apply(widget, settings));
+            List<PropertyInfo> changed = AgentWidgetSettings.Apply(widget, settings);
+            await CheckIdsAsync(widget, changed);
+
+            if (widgetId is not null && changed.Any(IsLocation))
+            {
+                AgentWidgetSettings.StartScreenChoicesAgain(widget, settings);
+            }
         }
 
         if (kioskOwnsText && widget is TextAreaWidget { EditableOnKiosk: true } text && text.Content != textBefore)

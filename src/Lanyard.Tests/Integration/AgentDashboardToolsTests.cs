@@ -102,6 +102,50 @@ public class AgentDashboardToolsTests : AgentWorkTestBase
 
     // A new widget that stores an id needs a line in DashboardTools saying which ids it may have.
     [TestMethod]
+    [DataRow(nameof(WidgetType.WhatsOnToday), false)]
+    [DataRow(nameof(WidgetType.PartyDay), true)]
+    public async Task ChangingALocation_StartsTheScreenChoicesAgain(string type, bool hasAllergies)
+    {
+        (_, McpClient admin) = await SignInAsync("dashadmin", "Admin");
+        await using McpClient _a = admin;
+        Guid dashboard = Id(await CallAsync(admin, "lanyard_dashboards_create", new { name = "Office" }));
+
+        Dictionary<string, object> chosen = new() { ["locationId"] = Ipswich, ["showNames"] = true };
+
+        if (hasAllergies)
+        {
+            chosen["showAllergies"] = true;
+        }
+
+        JsonElement widget = Items(await CallAsync(admin, "lanyard_dashboards_save_widget", new { dashboardId = dashboard, type, settings = chosen }), "widgets").Single();
+        Guid id = Id(widget);
+
+        async Task<JsonElement> ChangeAsync(Dictionary<string, object> settings) =>
+            Items(await CallAsync(admin, "lanyard_dashboards_save_widget", new { dashboardId = dashboard, widgetId = id, title = "Today", settings }), "widgets").Single().GetProperty("settings");
+
+        static bool IsOn(JsonElement settings, string name) => settings.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.True;
+
+        // Staying at the same location keeps them.
+        JsonElement settings = await ChangeAsync(new() { ["locationId"] = Ipswich });
+        Assert.IsTrue(IsOn(settings, "showNames"));
+        Assert.AreEqual(hasAllergies, IsOn(settings, "showAllergies"));
+
+        settings = await ChangeAsync(new() { ["locationId"] = Wisbech });
+        Assert.AreEqual(Wisbech, settings.GetProperty("locationId").GetInt32());
+        Assert.IsFalse(IsOn(settings, "showNames"));
+        Assert.IsFalse(IsOn(settings, "showAllergies"));
+
+        // Chosen again for the new location, whichever order they're sent in. Only what was chosen comes back.
+        settings = await ChangeAsync(new() { ["showNames"] = true, ["locationId"] = Ipswich });
+        Assert.IsTrue(IsOn(settings, "showNames"));
+        Assert.IsFalse(IsOn(settings, "showAllergies"));
+
+        // Already on and sent again with the move, it was still chosen for the new location.
+        settings = await ChangeAsync(new() { ["locationId"] = Wisbech, ["showNames"] = true });
+        Assert.IsTrue(IsOn(settings, "showNames"));
+    }
+
+    [TestMethod]
     public void EveryIdAWidgetStores_IsOneTheToolCanCheck()
     {
         string[] unknown = [.. AgentWidgetSettings.All.Select(x => AgentWidgetSettings.Create(x).GetType())
