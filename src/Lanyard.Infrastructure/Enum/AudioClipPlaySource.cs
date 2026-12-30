@@ -9,5 +9,8 @@ public enum AudioClipPlaySource
     Automation = 3,
 
     /// <summary>Typed on the Announce page and spoken straight away, with no clip behind it.</summary>
-    Live = 4
+    Live = 4,
+
+    /// <summary>A show's scene.</summary>
+    Show = 5
 }

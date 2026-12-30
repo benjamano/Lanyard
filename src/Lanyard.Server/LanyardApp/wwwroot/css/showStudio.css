@@ -688,6 +688,124 @@
     font-size: 12px;
 }
 
+.filmstrip-cues {
+    display: inline-flex;
+    gap: 3px;
+    align-items: center;
+    color: var(--colorNeutralForeground3);
+}
+
+/* What a scene sets off when it starts. */
+.cue-list,
+.cue-add {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.cue-add {
+    align-items: flex-start;
+}
+
+.cue {
+    border: 1px solid var(--colorNeutralStroke2);
+    border-radius: 6px;
+}
+
+.cue-row {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr) 20px;
+    gap: 10px;
+    align-items: center;
+    width: 100%;
+    min-height: 52px;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: inherit;
+    background: none;
+    color: var(--colorNeutralForeground1);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.cue-row:hover {
+    background: var(--colorNeutralBackground1Hover);
+}
+
+.cue-row > .ly-icon {
+    color: var(--colorNeutralForeground3);
+}
+
+.cue-name {
+    display: block;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.cue-meta {
+    display: block;
+    color: var(--colorNeutralForeground3);
+    font-size: 12px;
+}
+
+.cue-bad {
+    display: flex;
+    gap: 6px;
+    align-items: flex-start;
+    margin-top: 2px;
+    color: var(--colorPaletteRedForeground1);
+    font-size: 12px;
+}
+
+.cue-bad .ly-icon {
+    flex: none;
+    margin-top: 1px;
+}
+
+.cue-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 4px 12px 12px;
+}
+
+.cue-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.cue-menu {
+    display: flex;
+    flex-direction: column;
+    min-width: 190px;
+    padding: 4px;
+    border: 1px solid var(--colorNeutralStroke1);
+    border-radius: 6px;
+    background: var(--colorNeutralBackground1);
+    box-shadow: var(--shadow8);
+}
+
+.cue-menu button {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    min-height: 40px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--colorNeutralForeground1);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.cue-menu button:hover {
+    background: var(--colorNeutralBackground1Hover);
+}
+
 /* New show: the starter gallery. */
 .new-show,
 .play-on-screen {
@@ -781,7 +899,9 @@ html[data-look="new"] .studio-show.is-selected {
 html[data-look="new"] .studio-show:focus-visible,
 html[data-look="new"] .filmstrip-select:focus-visible,
 html[data-look="new"] .layout-option:focus-visible,
-html[data-look="new"] .template-card:focus-visible {
+html[data-look="new"] .template-card:focus-visible,
+html[data-look="new"] .cue-row:focus-visible,
+html[data-look="new"] .cue-menu button:focus-visible {
     outline: 2px solid transparent;
     outline-offset: 2px;
     box-shadow: var(--ly-focus);
@@ -791,14 +911,17 @@ html[data-look="new"] .studio-empty,
 html[data-look="new"] .inspector-hint,
 html[data-look="new"] .token-text-hint,
 html[data-look="new"] .studio-status,
-html[data-look="new"] .template-description {
+html[data-look="new"] .template-description,
+html[data-look="new"] .cue-meta,
+html[data-look="new"] .cue-row > .ly-icon {
     color: var(--ly-text-2);
 }
 
 html[data-look="new"] .filmstrip-item,
 html[data-look="new"] .layout-option,
 html[data-look="new"] .template-card,
-html[data-look="new"] .slot-editor {
+html[data-look="new"] .slot-editor,
+html[data-look="new"] .cue {
     border-radius: var(--ly-r-md);
 }
 
@@ -809,7 +932,12 @@ html[data-look="new"] .template-card.is-selected {
     background: var(--ly-accent-soft);
 }
 
-html[data-look="new"] .studio-menu {
+html[data-look="new"] .cue-bad {
+    color: var(--ly-danger);
+}
+
+html[data-look="new"] .studio-menu,
+html[data-look="new"] .cue-menu {
     background: var(--ly-surface);
     border-color: var(--ly-border);
     border-radius: var(--ly-r-md);

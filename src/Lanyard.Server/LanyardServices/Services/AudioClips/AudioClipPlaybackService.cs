@@ -1,5 +1,6 @@
 using Lanyard.Application.Services.Features;
 using Lanyard.Application.Services.Projection.Bindings;
+using Lanyard.Application.Services.Projection.Shows;
 using Lanyard.Application.Services.Speech;
 using Lanyard.Application.SignalR;
 using Lanyard.Infrastructure.DataAccess;
@@ -579,7 +580,7 @@ public class AudioClipPlaybackService(
     }
 
     // The clips a kiosk should already have when it's asked to play them: those scheduled at its
-    // location, and those an enabled automation rule plays on it. A rule fires on a moment in a
+    // location, and those a show or an enabled automation rule plays on it. A rule fires on a moment in a
     // game ("2 minutes left"), so its clip mustn't wait for a download.
     private static async Task<List<AudioClipPlayCommand>> PrefetchCommandsAsync(ApplicationDbContext ctx, Guid clientId, int locationId, int companyId)
     {
@@ -604,6 +605,8 @@ public class AudioClipPlaybackService(
                 automated.UnionWith(target.References.Where(r => r.Kind == AutomationActionTargetKind.AudioClip).Select(r => r.Id));
             }
         }
+
+        automated.UnionWith(await SceneCueClips.ForKioskAsync(ctx, clientId, companyId));
 
         // The company check stays on the clips too: a rule's parameters are only text.
         List<AudioClip> clips = await ctx.AudioClips

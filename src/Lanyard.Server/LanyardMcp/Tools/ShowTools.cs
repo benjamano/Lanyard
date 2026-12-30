@@ -44,6 +44,15 @@ public record ShowCondition(
     string? Room = null,
     [property: Description("true for in a game, open or party on; false for the opposite.")] bool Holds = true);
 
+public record ShowCue(
+    [property: Description("Lights, Clip or Music.")] string Kind,
+    [property: Description("Where it happens. Leave out for the kiosk showing the scene; Lights always needs one.")] Guid? KioskId = null,
+    [property: Description("The id of the DMX scene (from the same kiosk), audio clip or playlist, from lanyard_shows_cue_options. Leave out to pause the music.")] Guid? ItemId = null,
+    [property: Description("Lights only: UntilNextCue, UntilSceneEnds or ForSeconds (seconds).")] string Runs = nameof(SceneCueLightsRun.UntilNextCue),
+    [property: Description("1 to 600, for ForSeconds.")] int? Seconds = null,
+    [property: Description("Music only: pause the music instead of playing a playlist.")] bool PauseMusic = false,
+    [property: Description("Keep the id lanyard_shows_get gave when changing a cue.")] Guid? Id = null);
+
 public record ShowSceneSpec(
     ShowLayerSpec[] Layers,
     string? Name = null,
@@ -60,11 +69,19 @@ public record ShowSceneSpec(
     double Seconds = 10,
     ShowGameWait? WaitForGame = null,
     [property: Description("Only show the scene when all of these are true. Leave out to always show it.")] ShowCondition[]? OnlyWhen = null,
-    [property: Description("Keep the id lanyard_shows_get gave when changing a scene.")] Guid? Id = null);
+    [property: Description("Keep the id lanyard_shows_get gave when changing a scene.")] Guid? Id = null,
+    [property: Description("Lights, audio clips and music the scene sets off in the venue each time it comes on. Up to 10. "
+        + "Lights go back when the show ends, unless someone has changed them. Music that's already playing carries on.")] ShowCue[]? Cues = null);
 
 public record ShowInfo(
     Guid Id, string Name, string Description, string? PublishedAt, bool UnpublishedChanges,
     [property: Description("Whether these are the published scenes screens play, or the draft.")] bool Published, List<ShowSceneSpec> Scenes);
+
+public record CueTested(Guid CueId, string Message);
+
+public record CueOption(Guid Id, string Name, [property: Description("For a DMX scene, the kiosk it runs on.")] Guid? KioskId = null);
+
+public record CueOptionList(CueOption[] Kiosks, CueOption[] DmxScenes, CueOption[] Clips, CueOption[] Playlists);
 
 public record ShowCamera(string VideoDevice, string KioskName, string Camera);
 
@@ -77,6 +94,7 @@ public class ShowTools(
     IProjectionProgramRunnerService runner,
     IClientService clients,
     ICompanyLocationService locations,
+    IShowCueService cues,
     AgentCaller caller,
     AgentKiosks kiosks)
 {
@@ -131,7 +149,7 @@ public class ShowTools(
 
     [McpServerTool(Name = "lanyard_shows_save_scenes", Title = "Change a show's scenes", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Replaces all the scenes in a show's draft. Get the show first and send back every scene you want to keep, with its id. "
-        + "Screens keep playing the published version until lanyard_shows_publish. Files and dashboards must be your company's.")]
+        + "Screens keep playing the published version until lanyard_shows_publish. Files, dashboards and whatever its cues use must be your company's.")]
     public async Task<ShowInfo> SaveScenesAsync(Guid showId, ShowSceneSpec[] scenes)
     {
         ShowDetails details = await LoadAsync(showId);
@@ -160,6 +178,29 @@ public class ShowTools(
         AgentCaller.Unwrap(await shows.SaveDraftAsync(showId, wanted));
 
         return await GetAsync(showId);
+    }
+
+    [McpServerTool(Name = "lanyard_shows_cue_options", Title = "What a show's cues can use", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("The kiosks, DMX scenes, audio clips and playlists a scene's cues can use.")]
+    public async Task<CueOptionList> GetCueOptionsAsync()
+    {
+        ShowCueOptions options = AgentCaller.Unwrap(await cues.GetOptionsAsync([]));
+
+        return new CueOptionList(Describe(options.Kiosks), Describe(options.DmxScenes), Describe(options.Clips), Describe(options.Playlists));
+    }
+
+    [McpServerTool(Name = "lanyard_shows_test_cue", Title = "Try out a show's cue", Destructive = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Runs one cue of a show's draft in the venue now: people there will see or hear it. Lights go back after a few seconds. "
+        + "A clip plays through, and music stays as the cue sets it. A cue for the kiosk showing the scene runs wherever the show is playing.")]
+    public async Task<CueTested> TestCueAsync(Guid showId, [Description("From lanyard_shows_get.")] Guid cueId)
+    {
+        ShowDetails details = await LoadAsync(showId);
+        SceneCue cue = details.Draft.Scenes.SelectMany(x => SceneCues.Parse(x.CuesJson)).FirstOrDefault(x => x.Id == cueId)
+            ?? throw new McpException("That show's draft has no such cue. See lanyard_shows_get.");
+
+        AgentCaller.Unwrap(await cues.TestCueAsync(showId, cue));
+
+        return new CueTested(cueId, "Done.");
     }
 
     [McpServerTool(Name = "lanyard_shows_publish", Title = "Publish a show", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
@@ -230,6 +271,7 @@ public class ShowTools(
             DurationMilliseconds = (int)Math.Round(x.Seconds * 1000),
             AdvanceSettingsJson = wait,
             ConditionsJson = await BuildConditionsAsync(x.OnlyWhen),
+            CuesJson = BuildCues(x.Cues),
             Layers = [.. (x.Layers ?? []).Select(layer => new ShowSceneLayer
             {
                 Id = layer.Id is Guid id && existing?.Layers.Any(l => l.Id == id) == true ? id : Guid.NewGuid(),
@@ -239,6 +281,17 @@ public class ShowTools(
             })]
         };
     }
+
+    private static string? BuildCues(ShowCue[]? wanted) => SceneCues.Serialize([.. (wanted ?? []).Select(x => new SceneCue
+    {
+        Id = x.Id ?? Guid.NewGuid(),
+        Kind = AgentCaller.ParseEnum<SceneCueKind>(x.Kind, "kind"),
+        KioskId = x.KioskId,
+        ItemId = x.PauseMusic ? null : x.ItemId,
+        LightsRun = AgentCaller.ParseEnum<SceneCueLightsRun>(x.Runs, "runs"),
+        Seconds = x.Seconds ?? new SceneCue().Seconds,
+        PausesMusic = x.PauseMusic
+    })]);
 
     // Read as the kind's own settings and written again, so what's stored is what the screen expects.
     private static string ReadSettings(ShowLayerSpec layer, int scene)
@@ -344,7 +397,14 @@ public class ShowTools(
         GameWaitSettings.ParseJson(x.AdvanceSettingsJson) is { IsSuccess: true, Data: GameWaitSettings wait }
             ? new ShowGameWait(wait.Event.ToString(), wait.KioskClientId, wait.SecondsLeft, wait.GiveUpAfterMinutes) : null,
         WidgetShowConditions.Parse(x.ConditionsJson) is { Count: > 0 } conditions ? [.. conditions.Select(Describe)] : null,
-        x.Id);
+        x.Id,
+        SceneCues.Parse(x.CuesJson) is { Count: > 0 } sceneCues ? [.. sceneCues.Select(Describe)] : null);
+
+    private static CueOption[] Describe(IReadOnlyList<CueItem> items) => [.. items.Select(x => new CueOption(x.Id, x.Name, x.KioskId))];
+
+    private static ShowCue Describe(SceneCue x) => new(
+        x.Kind.ToString(), x.KioskId, x.ItemId, x.LightsRun.ToString(),
+        x is { Kind: SceneCueKind.Lights, LightsRun: SceneCueLightsRun.ForSeconds } ? x.Seconds : null, x.PausesMusic, x.Id);
 
     private static JsonElement Settings(string json)
     {

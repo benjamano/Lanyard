@@ -34,6 +34,11 @@ public class DmxSceneRunnerService(
     {
         public required Guid ClientId { get; init; }
         public required CancellationTokenSource Cts { get; init; }
+
+        // Known once the scene has been loaded. Read and written under _lock.
+        public bool Loops;
+        public bool IsMomentary;
+        public DateTime? EndsAtUtc;
     }
 
     // Key: sceneId. Multiple scenes may run concurrently per client - the last
@@ -97,6 +102,13 @@ public class DmxSceneRunnerService(
             if (steps.Count == 0)
             {
                 return Result<bool>.Fail("Scene has no steps.");
+            }
+
+            lock (_lock)
+            {
+                run.Loops = scene.Loop;
+                run.IsMomentary = scene.IsMomentary;
+                run.EndsAtUtc = holdFor > TimeSpan.Zero ? DateTime.UtcNow + holdFor : null;
             }
 
             // Before the loop starts, while this method still owns the CTS.
@@ -388,6 +400,17 @@ public class DmxSceneRunnerService(
             return _runningScenes
                 .Where(kvp => kvp.Value.ClientId == clientId)
                 .Select(kvp => kvp.Key)
+                .ToList();
+        }
+    }
+
+    public List<RunningDmxScene> GetRunningScenes(Guid clientId)
+    {
+        lock (_lock)
+        {
+            return _runningScenes
+                .Where(kvp => kvp.Value.ClientId == clientId)
+                .Select(kvp => new RunningDmxScene(kvp.Key, kvp.Value.Loops, kvp.Value.IsMomentary, kvp.Value.EndsAtUtc))
                 .ToList();
         }
     }

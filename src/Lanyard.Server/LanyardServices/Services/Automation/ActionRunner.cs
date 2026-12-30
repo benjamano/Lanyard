@@ -40,12 +40,13 @@ public class ActionRunner(
             }
 
             // Never saved: it only carries the settings, and the company the DMX executor checks.
-            AutomationRuleAction action = new()
+            OneOffAction action = new()
             {
                 Id = Guid.NewGuid(),
                 ActionType = request.ActionType,
                 ParametersJson = request.ParametersJson,
                 IsActive = true,
+                ClipSource = request.ClipSource,
                 AutomationRule = new AutomationRule { Name = request.Source, CompanyId = request.CompanyId },
             };
 

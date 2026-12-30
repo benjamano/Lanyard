@@ -2,9 +2,11 @@
 @implements IDisposable
 @using Lanyard.App.Components.Kiosk
 @using Lanyard.Application.Services.Projection
+@using Lanyard.Application.Services.Projection.Shows
 
 @inject IProjectionProgramRunnerService _programRunner
 @inject IClientService _clientService
+@inject ISceneCueService _cues
 
 @{
     RenderFragment runList = @<text>
@@ -38,6 +40,14 @@
                         <FluentText Size="@TextSize.Size300">
                             @ShowRunText.SceneLine(run)
                         </FluentText>
+
+                        @foreach (SceneCueProblem problem in _cues.GetProblems(run.ClientId, run.DisplayIndex))
+                        {
+                            <div class="run-cue-problem" @key="problem.CueId">
+                                <LyIcon Name="triangle-exclamation-point" Size="15" />
+                                <span>@problem.Text</span>
+                            </div>
+                        }
 
                         @if (run.GameWait is { } gameWait)
                         {
@@ -152,6 +162,7 @@ else
         _programRunner.OnProgramStopped += HandleProgramChanged;
         _programRunner.OnProgramStepAdvanced += HandleStepAdvanced;
         _programRunner.OnProgramPauseChanged += HandlePauseChanged;
+        _cues.OnProblemsChanged += HandleCueProblems;
 
         Result<IEnumerable<ClientConnectedWithCapabilitiesDTO>> clientsResult = await _clientService.GetClientsWithCapabilitiesAsync();
 
@@ -215,6 +226,8 @@ else
     }
 
     private void HandleStepAdvanced(Guid clientId, int displayIndex, int stepIndex) => Reload();
+
+    private void HandleCueProblems(Guid clientId, int displayIndex) => Reload();
 
     private void HandlePauseChanged(Guid clientId, int displayIndex, bool isPaused) => Reload();
 
@@ -284,5 +297,6 @@ else
         _programRunner.OnProgramStopped -= HandleProgramChanged;
         _programRunner.OnProgramStepAdvanced -= HandleStepAdvanced;
         _programRunner.OnProgramPauseChanged -= HandlePauseChanged;
+        _cues.OnProblemsChanged -= HandleCueProblems;
     }
 }

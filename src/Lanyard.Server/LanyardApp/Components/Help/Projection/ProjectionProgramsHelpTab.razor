@@ -22,7 +22,9 @@
             To see it on a real screen first, select the <strong>…</strong> button, then <strong>Play on a screen…</strong>.
             Choose the kiosk and screen. <strong>Version</strong> is what's published, or <strong>The draft, with
             unpublished changes</strong>. <strong>How long</strong> is once, then hand the screen back, or until you stop
-            it on Projection control.
+            it on Projection control. <strong>Play its lights and sound too</strong> says whether its cues run (see
+            <strong>Lights, clips and music</strong> below). It starts off for a draft, so trying one out doesn't change the
+            venue's lights.
         </FluentText>
         <FluentText>
             Every change saves as you go, and <strong>Undo</strong> takes the last one back. Screens keep playing the
@@ -83,6 +85,34 @@
             <strong>Transition</strong> is how the scene comes on: Cut, Fade, Slide or Zoom, at the
             <strong>Speed</strong> you choose.
         </FluentText>
+    </HelpSection>
+
+    <HelpSection Title="Lights, clips and music">
+        <FluentText>
+            Under <strong>Cues</strong>, select <strong>Add cue</strong> to have a scene set something off in the venue each time
+            it comes on. A scene can have up to 10. Icons in the filmstrip show which scenes have them.
+        </FluentText>
+        <ul>
+            <li><strong>Lights</strong> run a <strong>DMX scene</strong> on the <strong>Kiosk</strong> you choose. Under
+                <strong>Runs</strong>, choose <strong>Until the next lights cue</strong>, <strong>Until this scene
+                ends</strong> or <strong>For a set time</strong>. Make the DMX scenes on DMX first.</li>
+            <li><strong>Audio clip</strong> plays a clip once, over the music.</li>
+            <li><strong>Music</strong> plays a playlist or pauses the music. If that playlist is already playing, it carries on,
+                so a show that repeats doesn't start it again. If it's paused, it carries on from where it was.</li>
+            <li>Clips and music play on <strong>@Lanyard.App.Components.Shows.SceneCueText.ShowingKiosk</strong> unless you choose
+                another kiosk.</li>
+            <li><strong>Test</strong> runs the cue in the venue straight away. Lights go back after a few seconds.</li>
+        </ul>
+        <FluentText>
+            When the show ends, the lights go back to how they were before it. If someone changed them during the show, on the DMX
+            desk for example, they stay as that person left them. Music stays as the show left it. If a show is interrupted and
+            then carries on, its lights come back, but its clips and music don't start again.
+        </FluentText>
+        <HelpNote>
+            A show only sets things off at the location of the screen it's playing on. If the same show is on several screens,
+            its cues run once, not once for each screen. A cue that couldn't run is listed on
+            <a href="/manage/projectioncontrol">Projection control</a>. Cues don't run while a kiosk has no connection to Lanyard.
+        </HelpNote>
     </HelpSection>
 
     <HelpSection Title="How screens play a show">

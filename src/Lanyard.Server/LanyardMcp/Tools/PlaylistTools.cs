@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Lanyard.Application.Services;
+using Lanyard.Application.Services.Projection.Shows;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Models;
 using Microsoft.AspNetCore.Authorization;
@@ -27,7 +28,7 @@ public record PlaylistAddResult(PlaylistInfo Playlist, List<Guid> Added, List<Gu
 // themselves, so the playlist is looked up first.
 [McpServerToolType]
 [Authorize(Roles = MusicRoles.Use)]
-public class PlaylistTools(IPlaylistService playlists, IMusicService library)
+public class PlaylistTools(IPlaylistService playlists, IMusicService library, IShowCueService showCues)
 {
     private const int MaxSongs = 200;
     private const int MaxAdded = 100;
@@ -98,9 +99,10 @@ public class PlaylistTools(IPlaylistService playlists, IMusicService library)
     [Authorize(Roles = MusicRoles.ManagePlaylists)]
     [Description("Deletes a playlist. This can't be undone. Its songs stay in the library, and a kiosk playing it carries on. "
         + "Refused while the music schedule or an automation rule uses it.")]
-    public async Task<PlaylistList> RemoveAsync(Guid playlistId)
+    public async Task<PlaylistList> RemoveAsync(Guid playlistId, [Description("Delete it although a show uses it. That cue stops working.")] bool evenIfUsed = false)
     {
         await LoadAsync(playlistId);
+        await showCues.RefuseIfUsedAsync(SceneCueKind.Music, playlistId, evenIfUsed);
         AgentCaller.Unwrap(await playlists.DeletePlaylistAsync(playlistId));
 
         return await ListAsync();

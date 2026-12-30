@@ -23,6 +23,8 @@
                 <FluentOption Value="@nameof(ShowTriggerRepeat.LoopUntilStopped)">Until it's stopped (on Projection control)</FluentOption>
             </FluentSelect>
 
+            <FluentSwitch Label="Play its lights and sound too" Value="@(_withCues ?? !_draft)" ValueChanged="@((bool v) => _withCues = v)" />
+
             @if (_error is not null)
             {
                 <div class="schedule-error" role="alert">@_error</div>
@@ -52,6 +54,9 @@
     private Guid? _clientId;
     private int? _display;
     private bool _draft;
+
+    // Null until it's chosen here: on for what's published, off for a draft.
+    private bool? _withCues;
     private ShowTriggerRepeat _repeat = ShowTriggerRepeat.Once;
     private string? _error;
     private bool _busy;
@@ -69,7 +74,7 @@
         _busy = true;
         _error = null;
 
-        Result<bool> played = await _projectionService.TriggerProjectionProgramAsync(ShowId, clientId, _display, _repeat, ShowTriggerPriority.Normal, _draft);
+        Result<bool> played = await _projectionService.TriggerProjectionProgramAsync(ShowId, clientId, _display, _repeat, ShowTriggerPriority.Normal, _draft, _withCues ?? !_draft);
 
         _busy = false;
 

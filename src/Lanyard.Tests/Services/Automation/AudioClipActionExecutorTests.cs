@@ -69,6 +69,17 @@ public class AudioClipActionExecutorTests
     }
 
     [TestMethod]
+    public async Task Execute_OneOff_SaysWhatPlayedIt()
+    {
+        (AudioClipActionExecutor executor, Mock<IAudioClipPlaybackService> playback, Guid kioskId, _) = await SetupAsync();
+        AutomationRuleAction ordinary = Action(kioskId, Guid.NewGuid());
+
+        await executor.ExecuteAsync(new OneOffAction { ActionType = ordinary.ActionType, ParametersJson = ordinary.ParametersJson, ClipSource = AudioClipPlaySource.Show }, Guid.NewGuid());
+
+        playback.Verify(p => p.PlayAsync(It.Is<AudioClipPlayRequest>(r => r.Source == AudioClipPlaySource.Show), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [TestMethod]
     public async Task Execute_ReportsWhyTheKioskDidntGetIt()
     {
         (AudioClipActionExecutor executor, _, Guid kioskId, _) = await SetupAsync(AudioClipPlayStatus.Offline);

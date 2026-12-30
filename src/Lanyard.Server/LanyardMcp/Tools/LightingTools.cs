@@ -1,8 +1,10 @@
 using System.ComponentModel;
 using Lanyard.Application.Services;
 using Lanyard.Application.Services.Dmx;
+using Lanyard.Application.Services.Projection.Shows;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.DTO.Dmx;
+using Lanyard.Infrastructure.Models;
 using Lanyard.Infrastructure.Models.Dmx;
 using Microsoft.AspNetCore.Authorization;
 using ModelContextProtocol;
@@ -31,7 +33,7 @@ public record SceneInfo(Guid Id, Guid KioskId, string Name, bool Running, bool L
 // is always Blind, as in the editor.
 [McpServerToolType]
 [Authorize(Roles = "Admin, CanManageDmxSystems")]
-public class LightingTools(IDmxDeskService desk, IDmxSceneService scenes, IDmxFixtureService fixtures, IClientService clients, AgentKiosks kiosks)
+public class LightingTools(IDmxDeskService desk, IDmxSceneService scenes, IDmxFixtureService fixtures, IClientService clients, IShowCueService showCues, AgentKiosks kiosks)
 {
     private const int MaxHoldSeconds = 60;
 
@@ -195,7 +197,7 @@ public class LightingTools(IDmxDeskService desk, IDmxSceneService scenes, IDmxFi
 
     [McpServerTool(Name = "lanyard_lighting_scenes_delete", Title = "Delete a lighting scene", Destructive = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Deletes a scene, and stops it if it's running. This can't be undone.")]
-    public async Task<RemovedItem> DeleteSceneAsync(Guid sceneId, [Description("Delete it although automations use it. They stop working.")] bool evenIfUsed = false)
+    public async Task<RemovedItem> DeleteSceneAsync(Guid sceneId, [Description("Delete it although automations or shows use it. They stop working.")] bool evenIfUsed = false)
     {
         AgentCaller.Unwrap(await scenes.GetSceneByIdAsync(sceneId));
         IReadOnlyList<string> rules = AgentCaller.Unwrap(await scenes.GetAutomationRulesUsingSceneAsync(sceneId));
@@ -204,6 +206,8 @@ public class LightingTools(IDmxDeskService desk, IDmxSceneService scenes, IDmxFi
         {
             throw new McpException($"These automations use it: {string.Join(", ", rules)}. Check with the person, then pass evenIfUsed true.");
         }
+
+        await showCues.RefuseIfUsedAsync(SceneCueKind.Lights, sceneId, evenIfUsed);
 
         AgentCaller.Unwrap(await scenes.DeleteSceneAsync(sceneId));
 

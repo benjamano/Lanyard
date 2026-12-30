@@ -18,6 +18,8 @@ public static partial class ShowValidator
     public const int MaxTransitionMilliseconds = 3000;
     public const int MaxTextLength = 500;
     public const int MaxSlideshowPictures = 50;
+    public const int MaxCues = 10;
+    public const int MaxCueSeconds = 600;
 
     [GeneratedRegex("^#[0-9a-fA-F]{6}$")]
     private static partial Regex HexColour();
@@ -134,8 +136,42 @@ public static partial class ShowValidator
             }
         }
 
-        return null;
+        return ValidateCues(scene.CuesJson);
     }
+
+    private static string? ValidateCues(string? cuesJson)
+    {
+        if (!SceneCues.TryParse(cuesJson, out List<SceneCue> cues))
+        {
+            return "its cues couldn't be read. Remove them and add them again.";
+        }
+
+        if (cues.Count > MaxCues)
+        {
+            return $"a scene can have at most {MaxCues} cues.";
+        }
+
+        if (cues.Any(c => c.Id == Guid.Empty) || cues.DistinctBy(c => c.Id).Count() != cues.Count)
+        {
+            return "two of its cues are the same one. Remove one of them.";
+        }
+
+        return cues.Select(ValidateCue).FirstOrDefault(e => e is not null);
+    }
+
+    /// <summary>What a cue still needs, or null. Reads on from the name of its scene.</summary>
+    public static string? ValidateCue(SceneCue cue) => cue.Kind switch
+    {
+        SceneCueKind.Lights when cue.KioskId is null => "choose the kiosk for its lights cue.",
+        SceneCueKind.Lights when cue.ItemId is null => "choose the DMX scene for its lights cue.",
+        SceneCueKind.Lights when !Enum.IsDefined(cue.LightsRun) => "choose how long its lights cue runs.",
+        SceneCueKind.Lights when cue.LightsRun == SceneCueLightsRun.ForSeconds && cue.Seconds is < 1 or > MaxCueSeconds =>
+            $"a lights cue can run for 1 to {MaxCueSeconds} seconds.",
+        SceneCueKind.Clip when cue.ItemId is null => "choose the audio clip for its cue.",
+        SceneCueKind.Music when !cue.PausesMusic && cue.ItemId is null => "choose the playlist for its music cue.",
+        SceneCueKind.Lights or SceneCueKind.Clip or SceneCueKind.Music => null,
+        _ => "one of its cues isn't a kind Lanyard knows.",
+    };
 
     private static string? ValidateLayer(ShowSceneLayer layer)
     {
@@ -215,15 +251,17 @@ public static partial class ShowValidator
             .FirstOrDefault(id => id is not null);
     }
 
-    public sealed record ShowReferences(HashSet<Guid> FileIds, HashSet<Guid> DashboardIds, HashSet<Guid> LaserKioskIds);
+    public sealed record ShowReferences(HashSet<Guid> FileIds, HashSet<Guid> DashboardIds, HashSet<Guid> LaserKioskIds, List<SceneCue> Cues);
 
-    /// <summary>Every file, dashboard and laser kiosk the scenes point at, for the company check.</summary>
+    /// <summary>Everything the scenes point at, for the company check.</summary>
     public static ShowReferences ReferencedIds(IEnumerable<ShowScene> scenes)
     {
-        ShowReferences refs = new([], [], []);
+        ShowReferences refs = new([], [], [], []);
 
         foreach (ShowScene scene in scenes.Where(s => s.IsActive))
         {
+            refs.Cues.AddRange(SceneCues.Parse(scene.CuesJson));
+
             if (scene.BackgroundKind is SceneBackgroundKind.Image or SceneBackgroundKind.Video && scene.BackgroundFileId is Guid bg)
             {
                 refs.FileIds.Add(bg);

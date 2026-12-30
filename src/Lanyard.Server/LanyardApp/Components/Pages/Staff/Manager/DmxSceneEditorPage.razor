@@ -12,6 +12,7 @@
 @implements IAsyncDisposable
 
 @inject IDmxDeskService _dmxDesk
+@inject Lanyard.Application.Services.Projection.Shows.IShowCueService _showCueService
 @inject IDmxFixtureService _dmxFixtureService
 @inject IDmxSceneService _dmxSceneService
 @inject IJSRuntime JS
@@ -710,6 +711,8 @@
         string message = ruleNames.Count == 0
             ? $"Delete “{scene!.Name}”? This can't be undone."
             : $"Delete “{scene!.Name}”? These automation rules run it and will stop working: {string.Join(", ", ruleNames)}.";
+
+        message += Lanyard.App.Components.Shows.SceneCueText.UsedBy((await _showCueService.GetShowsUsingAsync(SceneCueKind.Lights, SceneId)).Data);
 
         DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {

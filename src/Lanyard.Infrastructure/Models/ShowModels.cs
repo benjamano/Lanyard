@@ -94,6 +94,9 @@ public class ShowScene
     /// </summary>
     public string? ConditionsJson { get; set; }
 
+    /// <summary>What the scene sets off when it starts (a list of <see cref="SceneCue"/>, see <see cref="SceneCues"/>). Null for nothing.</summary>
+    public string? CuesJson { get; set; }
+
     public bool IsActive { get; set; } = true;
 
     public virtual List<ShowSceneLayer> Layers { get; set; } = [];

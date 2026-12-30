@@ -23,4 +23,10 @@ public interface IDmxSceneRunnerService
     Result<bool> StopScene(Guid sceneId);
     Result<bool> StopAllScenesForClient(Guid clientId);
     List<Guid> GetRunningSceneIds(Guid clientId);
+
+    /// <summary>What's running on a kiosk, with enough to start it again the same way.</summary>
+    List<RunningDmxScene> GetRunningScenes(Guid clientId);
 }
+
+/// <param name="EndsAtUtc">When it stops by itself, if it was started for a set time.</param>
+public sealed record RunningDmxScene(Guid SceneId, bool Loops, bool IsMomentary, DateTime? EndsAtUtc);

@@ -18,29 +18,44 @@ public enum SceneStart
 /// <summary>The rules for when a scene's cues fire. Pure, so they can be tested without a show running.</summary>
 public static class SceneCueRules
 {
-    /// <summary>A show can't start another show: two could set each other off for ever.</summary>
-    public static bool IsAllowed(string actionType) => actionType is
-        AutomationActionTypes.DmxSceneControl or AutomationActionTypes.PlayAudioClip or AutomationActionTypes.MusicControl;
+    /// <summary>
+    /// A scene that stays on screen as it comes round again (a one-scene show on repeat) hasn't
+    /// started again, so nothing about its cues changes.
+    /// </summary>
+    public static bool Starts(SceneStart start, ShowScene? previous, ShowScene scene) =>
+        start != SceneStart.Reached || !ProjectionProgramRunnerService.RepeatsScene(previous, scene);
 
     /// <summary>
-    /// Whether a cue of this type fires. A scene that stays on screen as it comes round again (a
-    /// one-scene show on repeat) hasn't started again, so nothing fires. Picking a show back up puts
-    /// the lights back, but doesn't play its sounds, or lights that run for a set time, again.
+    /// Whether a scene that has just started fires this cue. Picking a show back up puts the lights
+    /// back, but doesn't play its sounds, or lights that run for a set time, again.
     /// </summary>
-    /// <param name="runsForSetTime">The cue's lights stop by themselves, such as a two-second strobe.</param>
-    public static bool Fires(string actionType, bool runsForSetTime, SceneStart start, ShowScene? previous, ShowScene scene)
+    public static bool Fires(SceneCue cue, SceneStart start) =>
+        start != SceneStart.PickedUp || (cue.Kind == SceneCueKind.Lights && cue.LightsRun != SceneCueLightsRun.ForSeconds);
+
+    /// <summary>
+    /// For a show being picked up part-way: the lights an earlier scene set that should still be on,
+    /// for each kiosk the current scene doesn't set itself.
+    /// </summary>
+    /// <param name="hasLooped">The show has been right round, so the scenes after this one came before it too.</param>
+    public static List<SceneCue> LightsStillOn(IReadOnlyList<ShowScene> scenes, int index, bool hasLooped)
     {
-        if (!IsAllowed(actionType))
+        HashSet<Guid> settled = [.. Standing(scenes[index]).Select(c => c.KioskId!.Value)];
+        List<SceneCue> still = [];
+        int back = hasLooped ? scenes.Count - 1 : index;
+
+        for (int i = 1; i <= back; i++)
         {
-            return false;
+            ShowScene earlier = scenes[(index - i + scenes.Count) % scenes.Count];
+            List<SceneCue> news = [.. Standing(earlier).Where(c => !settled.Contains(c.KioskId!.Value))];
+
+            still.AddRange(news);
+            settled.UnionWith(news.Select(c => c.KioskId!.Value));
         }
 
-        return start switch
-        {
-            SceneStart.Asked => true,
-            SceneStart.PickedUp => actionType == AutomationActionTypes.DmxSceneControl && !runsForSetTime,
-            _ => !ProjectionProgramRunnerService.RepeatsScene(previous, scene),
-        };
+        return still;
+
+        static IEnumerable<SceneCue> Standing(ShowScene scene) => SceneCues.Parse(scene.CuesJson)
+            .Where(c => c is { Kind: SceneCueKind.Lights, LightsRun: SceneCueLightsRun.UntilNextCue, KioskId: not null });
     }
 
     /// <summary>

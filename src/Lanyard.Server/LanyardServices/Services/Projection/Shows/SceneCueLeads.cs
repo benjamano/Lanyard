@@ -7,7 +7,7 @@ namespace Lanyard.Application.Services.Projection.Shows;
 /// </summary>
 public sealed class SceneCueLeads
 {
-    private readonly Dictionary<(Guid ScreenKiosk, int Display), Guid> _runs = [];
+    private readonly Dictionary<(Guid ScreenKiosk, int Display), (Guid Id, long Order)> _runs = [];
     private readonly Dictionary<(Guid ShowId, Guid TargetKiosk), Guid> _leads = [];
     private readonly Lock _lock = new();
 
@@ -15,16 +15,25 @@ public sealed class SceneCueLeads
     /// A run has started on a screen. It replaces the run that was there, whose loop may not have
     /// finished yet, so a restarted show doesn't lose its first cues to its old self.
     /// </summary>
-    public void Start(Guid runId, Guid screenKiosk, int display)
+    /// <param name="order">Counts up with each run, so late word of a replaced run doesn't push out the new one.</param>
+    public void Start(Guid runId, long order, Guid screenKiosk, int display)
     {
         lock (_lock)
         {
-            if (_runs.TryGetValue((screenKiosk, display), out Guid replaced) && replaced != runId)
+            if (_runs.TryGetValue((screenKiosk, display), out (Guid Id, long Order) there))
             {
-                DropLeads(replaced);
+                if (there.Order > order)
+                {
+                    return;
+                }
+
+                if (there.Id != runId)
+                {
+                    DropLeads(there.Id);
+                }
             }
 
-            _runs[(screenKiosk, display)] = runId;
+            _runs[(screenKiosk, display)] = (runId, order);
         }
     }
 
@@ -33,7 +42,7 @@ public sealed class SceneCueLeads
     {
         lock (_lock)
         {
-            return _runs.ContainsValue(runId)
+            return _runs.Values.Any(x => x.Id == runId)
                 && (_leads.TryAdd((showId, targetKiosk), runId) || _leads[(showId, targetKiosk)] == runId);
         }
     }
@@ -54,7 +63,7 @@ public sealed class SceneCueLeads
         {
             DropLeads(runId);
 
-            foreach ((Guid, int) screen in _runs.Where(x => x.Value == runId).Select(x => x.Key).ToList())
+            foreach ((Guid, int) screen in _runs.Where(x => x.Value.Id == runId).Select(x => x.Key).ToList())
             {
                 _runs.Remove(screen);
             }

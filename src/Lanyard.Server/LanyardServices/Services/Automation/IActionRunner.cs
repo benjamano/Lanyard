@@ -1,4 +1,6 @@
 using Lanyard.Infrastructure.DTO;
+using Lanyard.Infrastructure.Enum;
+using Lanyard.Infrastructure.Models;
 
 namespace Lanyard.Application.Services;
 
@@ -10,7 +12,16 @@ namespace Lanyard.Application.Services;
 /// </param>
 /// <param name="Source">What asked for it, for the log ("Scene cue").</param>
 /// <param name="SourceClientId">The kiosk it came from, if any. Live announcements talk about its game.</param>
-public sealed record ActionRequest(string ActionType, string ParametersJson, int CompanyId, string Source, Guid? SourceClientId = null);
+/// <param name="ClipSource">What an audio clip's play log says played it.</param>
+public sealed record ActionRequest(
+    string ActionType, string ParametersJson, int CompanyId, string Source, Guid? SourceClientId = null,
+    AudioClipPlaySource ClipSource = AudioClipPlaySource.Automation);
+
+/// <summary>An action that belongs to no rule and is never saved, with what an ordinary one has no place for.</summary>
+public sealed class OneOffAction : AutomationRuleAction
+{
+    public AudioClipPlaySource ClipSource { get; init; }
+}
 
 /// <summary>
 /// Runs one automation action outside a rule, through the executor the rules use.

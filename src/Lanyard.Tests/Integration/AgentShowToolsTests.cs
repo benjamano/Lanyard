@@ -3,6 +3,7 @@ using Lanyard.Application.Services;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.Models;
+using Lanyard.Infrastructure.Models.Dmx;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using ModelContextProtocol.Client;
@@ -64,6 +65,47 @@ public class AgentShowToolsTests : AgentMcpTestBase
         StringAssert.Contains(await SaveAsync(new { layers = new[] { Text("Hi") }, onlyWhen = new[] { new { type = "ClientGameStatus", kioskId = theirs } } }), "no kiosk");
         StringAssert.Contains(await SaveAsync(new { layers = new[] { Text("Hi") }, onlyWhen = new[] { new { type = "DuringOpeningHours", locationId = 987654 } } }), "locations");
         StringAssert.Contains(await SaveAsync(new { layers = new[] { Text("Hi") }, advance = "GameEvent", waitForGame = new { @event = "GameStarts", kioskId = theirs } }), "laser kiosk");
+    }
+
+    [TestMethod]
+    public async Task AScenesCues_AreSavedAndTried_AndWhatTheyUseIsntDeletedByAccident()
+    {
+        await using McpClient client = await StartAsync("Manager", "CanUseAiAgents");
+        (Guid kiosk, Guid dmxScene, Guid clip) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await KioskTestSupport.RegisterKioskAsync(_factory, kiosk, ApplicationDbContext.SeedPlay2DayCompanyId, "Arena PC");
+
+        await using (ApplicationDbContext ctx = await _factory.Services.GetRequiredService<ISystemDbContextFactory>().CreateDbContextAsync())
+        {
+            ctx.DmxScenes.Add(new DmxScene { Id = dmxScene, CompanyId = ApplicationDbContext.SeedPlay2DayCompanyId, ClientId = kiosk, Name = "Red wash", IsActive = true, CreateByUserId = "user" });
+            ctx.AudioClips.Add(new AudioClip { Id = clip, CompanyId = ApplicationDbContext.SeedPlay2DayCompanyId, Name = "Horn" });
+            await ctx.SaveChangesAsync();
+        }
+
+        JsonElement options = await CallAsync(client, "lanyard_shows_cue_options");
+        JsonElement lights = options.GetProperty("dmxScenes").EnumerateArray().Single(x => x.GetProperty("id").GetGuid() == dmxScene);
+        Assert.AreEqual(kiosk, lights.GetProperty("kioskId").GetGuid());
+
+        Guid show = (await CallAsync(client, "lanyard_shows_add", new { name = "Birthday" })).GetProperty("id").GetGuid();
+        object[] cues =
+        [
+            new { kind = "Lights", kioskId = kiosk, itemId = dmxScene, runs = "ForSeconds", seconds = 8 },
+            new { kind = "Clip", itemId = clip },
+            new { kind = "Music", pauseMusic = true },
+        ];
+        JsonElement saved = (await CallAsync(client, "lanyard_shows_save_scenes", new { showId = show, scenes = new[] { new { layers = new[] { Text("Hi") }, cues } } })).GetProperty("scenes");
+        JsonElement[] given = [.. saved[0].GetProperty("cues").EnumerateArray()];
+        CollectionAssert.AreEqual(new[] { "Lights", "Clip", "Music" }, given.Select(x => x.GetProperty("kind").GetString()).ToArray());
+        Assert.AreEqual(8, given[0].GetProperty("seconds").GetInt32());
+
+        JsonElement again = (await CallAsync(client, "lanyard_shows_save_scenes", new { showId = show, scenes = saved })).GetProperty("scenes");
+        Assert.AreEqual(saved.GetRawText(), again.GetRawText());
+
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_shows_test_cue", new { showId = show, cueId = given[0].GetProperty("id").GetGuid() }), "Arena PC is offline");
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_shows_test_cue", new { showId = show, cueId = given[1].GetProperty("id").GetGuid() }), "No screen is playing this show");
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_shows_test_cue", new { showId = show, cueId = Guid.NewGuid() }), "no such cue");
+
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_lighting_scenes_delete", new { sceneId = dmxScene }), "Birthday");
+        await CallAsync(client, "lanyard_lighting_scenes_delete", new { sceneId = dmxScene, evenIfUsed = true });
     }
 
     [TestMethod]

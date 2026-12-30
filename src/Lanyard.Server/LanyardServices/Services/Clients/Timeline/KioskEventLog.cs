@@ -25,6 +25,10 @@ public interface IKioskEventLog
 
     void ScreenStarted(Guid clientId, int displayIndex, Guid showId);
     void ScreenStopped(Guid clientId, int displayIndex, Guid showId);
+
+    /// <summary>Lights, a clip or music that a show on this kiosk's screen should have set off didn't happen.</summary>
+    void CueFailed(Guid clientId, int displayIndex, Guid showId);
+
     void GameStarted(Guid clientId);
     void GameEnded(Guid clientId, int guns);
 }
@@ -134,6 +138,9 @@ public sealed class KioskEventLog(TimeProvider timeProvider, IHostApplicationLif
 
     public void ScreenStopped(Guid clientId, int displayIndex, Guid showId) =>
         Add(new KioskEvent { ClientId = clientId, Kind = KioskEventKind.ScreenStopped, DisplayIndex = displayIndex, ShowId = showId });
+
+    public void CueFailed(Guid clientId, int displayIndex, Guid showId) =>
+        Add(new KioskEvent { ClientId = clientId, Kind = KioskEventKind.CueFailed, DisplayIndex = displayIndex, ShowId = showId });
 
     public void GameStarted(Guid clientId) => Add(new KioskEvent { ClientId = clientId, Kind = KioskEventKind.GameStarted });
 

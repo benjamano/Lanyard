@@ -41,7 +41,7 @@ public class ShowRunnerTests
         _shows = new ShowService(factory.Object, conversion, locks, _events, NullLogger<ShowService>.Instance);
     }
 
-    private ProjectionProgramRunnerService CreateRunner(TimeSpan? orphanGrace = null) =>
+    private ProjectionProgramRunnerService CreateRunner(TimeSpan? orphanGrace = null, TimeSpan? restartGrace = null) =>
         new(
             _systemFactory.Object,
             new ProjectionBindingResolver([], Mock.Of<ILogger<ProjectionBindingResolver>>()),
@@ -51,6 +51,7 @@ public class ShowRunnerTests
             _events)
         {
             OrphanGrace = orphanGrace ?? TimeSpan.FromSeconds(60),
+            RestartGrace = restartGrace ?? TimeSpan.FromMinutes(3),
         };
 
     private static ShowScene TextScene(string text, int durationMs = 60000, SceneAdvanceKind advance = SceneAdvanceKind.AfterTime) => new()
@@ -301,6 +302,78 @@ public class ShowRunnerTests
 
         Assert.AreNotEqual(first, second);
         Assert.IsTrue(await WaitUntilAsync(() => runner.GetRunningState(clientId, 0) is { RunId: var id, CurrentStepIndex: 0, StepSequence: > 0 } && id == second));
+
+        runner.Stop(clientId, 0);
+    }
+
+    private static List<ShowSceneShown> Listen(ProjectionProgramRunnerService runner, List<Guid>? ended = null)
+    {
+        List<ShowSceneShown> shown = [];
+        runner.OnSceneShown += s => { lock (shown) { shown.Add(s); } };
+        runner.OnRunEnded += id => { lock (shown) { ended?.Add(id); } };
+        return shown;
+    }
+
+    [TestMethod]
+    public async Task SceneShown_SaysHowEachSceneCameOn_ThenThatTheRunEnded()
+    {
+        (Guid clientId, Guid showId) = await SeedPublishedShowAsync(TextScene("A"), TextScene("B", 200));
+        ProjectionProgramRunnerService runner = CreateRunner(restartGrace: TimeSpan.Zero);
+        List<Guid> ended = [];
+        List<ShowSceneShown> shown = Listen(runner, ended);
+
+        Guid runId = (await runner.StartAsync(clientId, 0, showId, true, 0, false)).Data;
+        Assert.IsTrue(await WaitUntilAsync(() => shown.Count == 1));
+        runner.SkipToNextStep(clientId, 0);
+        Assert.IsTrue(await WaitUntilAsync(() => shown.Count >= 3));
+        runner.Stop(clientId, 0);
+        Assert.IsTrue(await WaitUntilAsync(() => ended.Count == 1));
+
+        CollectionAssert.AreEqual(new[] { SceneStart.Reached, SceneStart.Asked, SceneStart.Reached }, shown.Take(3).Select(s => s.Start).ToArray());
+        CollectionAssert.AreEqual(new[] { 0, 1, 0 }, shown.Take(3).Select(s => s.SceneIndex).ToArray());
+        CollectionAssert.AreEqual(new[] { false, false, true }, shown.Take(3).Select(s => s.HasLooped).ToArray());
+        Assert.IsNull(shown[0].Previous);
+        Assert.AreEqual(shown[0].Scene!.Id, shown[1].Previous!.Id);
+        Assert.IsTrue(shown.All(s => s.WithCues && s.RunId == runId));
+        Assert.AreEqual(runId, ended.Single());
+    }
+
+    [TestMethod]
+    public async Task SceneShown_JustAfterTheServerStarted_IsPickedUp_ButATriggeredShowIsNot()
+    {
+        (Guid clientId, Guid showId) = await SeedPublishedShowAsync(TextScene("A"));
+        ProjectionProgramRunnerService runner = CreateRunner();
+        List<ShowSceneShown> shown = Listen(runner);
+
+        await runner.StartAsync(clientId, 0, showId, true, 0, false);
+        Assert.IsTrue(await WaitUntilAsync(() => shown.Count == 1));
+
+        runner.ExpectTrigger(clientId, 1, showId, ShowTriggerRepeat.LoopUntilStopped, ShowTriggerPriority.Normal);
+        await runner.StartAsync(clientId, 1, showId, false, 0, true);
+        Assert.IsTrue(await WaitUntilAsync(() => shown.Count == 2));
+
+        CollectionAssert.AreEqual(new[] { SceneStart.PickedUp, SceneStart.Reached }, shown.Select(s => s.Start).ToArray());
+
+        runner.Stop(clientId, 0);
+        runner.Stop(clientId, 1);
+    }
+
+    [TestMethod]
+    [DataRow(false, null, true)]
+    [DataRow(false, false, false)]
+    [DataRow(true, null, false)]
+    [DataRow(true, true, true)]
+    public async Task ATriggeredShow_SetsOffItsCues_UnlessItsADraftOrAskedNotTo(bool draft, bool? asked, bool expected)
+    {
+        (Guid clientId, Guid showId) = await SeedPublishedShowAsync(TextScene("A"));
+        ProjectionProgramRunnerService runner = CreateRunner();
+        List<ShowSceneShown> shown = Listen(runner);
+
+        runner.ExpectTrigger(clientId, 0, showId, ShowTriggerRepeat.LoopUntilStopped, ShowTriggerPriority.Normal, draft, asked);
+        await runner.StartAsync(clientId, 0, showId, false, 0, true);
+
+        Assert.IsTrue(await WaitUntilAsync(() => shown.Count == 1));
+        Assert.AreEqual(expected, shown[0].WithCues);
 
         runner.Stop(clientId, 0);
     }

@@ -24,5 +24,6 @@ public interface IProjectionProgramService
     /// Triggers a show, choosing how it repeats and whether it can be cut into. Fails without
     /// triggering when a higher-priority triggered show is playing on that display.
     /// </summary>
-    Task<Result<bool>> TriggerProjectionProgramAsync(Guid projectionProgramId, Guid selectedClientId, int? displayIndex, Lanyard.Shared.Projection.Shows.ShowTriggerRepeat repeat, Lanyard.Shared.Projection.Shows.ShowTriggerPriority priority, bool playDraft = false);
+    /// <param name="withCues">Set off its scenes' lights, clips and music. Null means yes, except for a draft.</param>
+    Task<Result<bool>> TriggerProjectionProgramAsync(Guid projectionProgramId, Guid selectedClientId, int? displayIndex, Lanyard.Shared.Projection.Shows.ShowTriggerRepeat repeat, Lanyard.Shared.Projection.Shows.ShowTriggerPriority priority, bool playDraft = false, bool? withCues = null);
 }
