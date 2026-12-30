@@ -5,7 +5,9 @@ using Lanyard.App;
 using Lanyard.App.Components;
 using Lanyard.Mcp;
 using Lanyard.Application.Services;
+using Lanyard.Application.Services.ErrorAlerts;
 using Lanyard.Application.Services.Feedback;
+using Lanyard.Application.Services.Health;
 using Lanyard.Application.Services.Themes;
 using Lanyard.Application.Services.Announcements;
 using Lanyard.Application.Services.AudioClips;
@@ -90,6 +92,9 @@ if (builder.Environment.IsDevelopment() == false)
     builder.WebHost.UseUrls($"http://0.0.0.0:{Environment.GetEnvironmentVariable("PORT") ?? "8080"}");
 }
 
+// Visitors don't need to know what serves the site.
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
+
 // The exporter reads its endpoint, protocol and headers from the standard OTEL_EXPORTER_OTLP_* variables
 // (Railway sets them when tracing is on). Railway's receiver takes traces only, so metrics and logs are
 // exported only when OTEL_METRICS_EXPORTER / OTEL_LOGS_EXPORTER are set to something other than "none".
@@ -100,7 +105,9 @@ var openTelemetry = builder.Services.AddOpenTelemetry()
         serviceInstanceId: Environment.MachineName))
     .WithTracing(tracing => tracing
         // A party page's address is its key, so it's never exported.
-        .AddAspNetCoreInstrumentation(options => options.Filter = context => !Lanyard.App.PartyPages.PartyPageEndpoints.IsPartyPage(context.Request.Path))
+        .AddAspNetCoreInstrumentation(options => options.Filter = context => !Lanyard.App.PartyPages.PartyPageEndpoints.IsPartyPage(context.Request.Path)
+            // Asked for all day long, and never interesting.
+            && !Lanyard.App.Health.HealthEndpoints.IsHealthPage(context.Request.Path))
         .AddHttpClientInstrumentation()
         // Kiosk hub calls get their own trace, with the database work they do nested under them.
         .AddSource(TraceNoiseFilterProcessor.SignalRServerSourceName)
@@ -286,6 +293,13 @@ builder.Services.AddHostedService<JustStepImportHostedService>();
 builder.Services.AddHostedService<BookingImportRetentionHostedService>();
 
 builder.Services.TryAddSingleton(TimeProvider.System);
+builder.Services.Configure<SiteHealthOptions>(builder.Configuration.GetSection(SiteHealthOptions.SectionName));
+builder.Services.AddSingleton<ISiteHealthService, SiteHealthService>();
+// Counts the errors everything else logs, and tells Platform Admins when they jump.
+builder.Services.Configure<ErrorAlertOptions>(builder.Configuration.GetSection(ErrorAlertOptions.SectionName));
+builder.Services.AddSingleton<ErrorTally>();
+builder.Services.AddSingleton<ILoggerProvider, ErrorTallyLoggerProvider>();
+builder.Services.AddHostedService<ErrorAlertHostedService>();
 builder.Services.AddSingleton<ITerminalEphemeralTokenService, TerminalEphemeralTokenService>();
 builder.Services.AddSingleton<ITerminalEventBus, TerminalEventBus>();
 builder.Services.AddSingleton<ITimeOffEventBus, TimeOffEventBus>();
@@ -876,6 +890,7 @@ if (app.Configuration.IsLanyardMcpEnabled())
 // The training help's old address, kept so bookmarks and links in emails still work.
 app.MapGet("/manage/training/help", () => Results.Redirect("/help/training")).AllowAnonymous();
 
+Lanyard.App.Health.HealthEndpoints.Map(app);
 Lanyard.App.LaserGames.SharedGameEndpoint.Map(app);
 Lanyard.App.PartyPages.PartyPageEndpoints.Map(app);
 
