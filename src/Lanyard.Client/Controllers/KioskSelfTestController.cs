@@ -13,6 +13,9 @@ public class KioskSelfTestController(KioskSelfTestRunner runner, ILogger<KioskSe
     private readonly KioskSelfTestRunner _runner = runner;
     private readonly ILogger<KioskSelfTestController> _logger = logger;
 
+    // With the slowest check this still leaves the server, which waits 20 seconds, time to hear back.
+    private static readonly TimeSpan _camerasTimeout = TimeSpan.FromSeconds(5);
+
     public void Register(HubConnection connection)
     {
         // A client result, like the other diagnostics: the server waits for the checklist, and a
@@ -27,7 +30,7 @@ public class KioskSelfTestController(KioskSelfTestRunner runner, ILogger<KioskSe
             {
                 try
                 {
-                    await SignalRClient.SendVideoDevicesAsync(connection);
+                    await SignalRClient.SendVideoDevicesAsync(connection).WaitAsync(_camerasTimeout);
                 }
                 catch (Exception ex)
                 {

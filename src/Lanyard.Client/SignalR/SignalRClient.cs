@@ -549,7 +549,8 @@ public class SignalRClient : ISignalRClient
         {
             _logger.LogInformation("Sending available video devices to server...");
 
-            List<ClientAvailableVideoDeviceDTO> devices = GetVideoDevices();
+            // Listed first, so a list that comes back late goes out on the connection there is by then.
+            List<ClientAvailableVideoDeviceDTO> devices = await _videoDevices.RunAsync();
 
             await _connection!.InvokeAsync("UpdateAvailableVideoDevices", devices);
         }
@@ -562,8 +563,11 @@ public class SignalRClient : ISignalRClient
     /// <summary>Tells the server which cameras are plugged in now. Also done before a self-test of them.</summary>
     public static async Task SendVideoDevicesAsync(HubConnection connection)
     {
-        await connection.InvokeAsync("UpdateAvailableVideoDevices", GetVideoDevices());
+        await connection.InvokeAsync("UpdateAvailableVideoDevices", await _videoDevices.RunAsync());
     }
+
+    // A camera that doesn't answer holds on to one thread, however often the cameras are listed.
+    private static readonly OneAtATime<List<ClientAvailableVideoDeviceDTO>> _videoDevices = new(GetVideoDevices);
 
     // A list rather than a query, which would ask each camera its name while the connection is
     // sending. A camera that didn't answer would then hold up everything else the kiosk sends.
