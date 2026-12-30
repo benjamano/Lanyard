@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.Logging;
 using Lanyard.Client.SignalR;
@@ -27,6 +28,11 @@ public class MusicControlHandler : IDisposable
     // that has just restarted doesn't know this kiosk's queue until then, so a "song ended" sent
     // any earlier would be dropped and the music would stay off.
     private volatile bool _serverHasStatus;
+
+    // The server ignores a "song ended" within two seconds of the last one, as the same one sent
+    // twice. After a very short song that would leave the music off, so they're sent further apart.
+    private static readonly TimeSpan _betweenSongEnds = TimeSpan.FromSeconds(3);
+    private long? _toldServerAt;
 
     // Load, play, pause and the rest run here, in order, off the connection's thread, so a song
     // that's still downloading doesn't hold up every other message to the kiosk (see
@@ -171,6 +177,10 @@ public class MusicControlHandler : IDisposable
         connection.On("Pause", () =>
         {
             _logger.LogInformation("Received PAUSE command");
+
+            // As with Stop: if a song has just finished, the next one mustn't start by itself.
+            _nextSong.StoppedOnPurpose();
+
             _commands.Enqueue("Pause", _ => PauseAsync());
         });
 
@@ -417,8 +427,20 @@ public class MusicControlHandler : IDisposable
     {
         try
         {
+            if (_toldServerAt is long toldAt && _betweenSongEnds - Stopwatch.GetElapsedTime(toldAt) is { Ticks: > 0 } wait)
+            {
+                await Task.Delay(wait);
+
+                if (!_nextSong.StillToTellServer())
+                {
+                    FollowUpSongEnd();
+                    return;
+                }
+            }
+
             _logger.LogInformation("Sending song ended");
             await connection.InvokeAsync("SongEnded");
+            _toldServerAt = Stopwatch.GetTimestamp();
         }
         catch (Exception ex)
         {

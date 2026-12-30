@@ -114,7 +114,7 @@ public class MusicPlayer : IMusicPlayer, IDisposable
             }
 
             _logger.LogInformation("MusicPlayer: Reached end of track {SongId}", QueueIndex);
-            TimeSpan played = song.Position;
+            _failedSongs.MusicHeard();
 
             // Rewind rather than dispose, so a later Play (or a Seek issued while stopped)
             // starts from a sane position instead of replaying the last moment of the track.
@@ -122,37 +122,11 @@ public class MusicPlayer : IMusicPlayer, IDisposable
 
             UpdateServerPlaybackStatus();
 
-            if (played >= FailedSongs.Heard)
-            {
-                _failedSongs.MusicHeard();
-            }
-
-            if (played < FailedSongs.DefaultWait)
-            {
-                _ = FollowShortSongAsync(played);
-                return;
-            }
-
             SongEnded?.Invoke();
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "MusicPlayer: Failed to handle end of playback");
-        }
-    }
-
-    private async Task FollowShortSongAsync(TimeSpan played)
-    {
-        try
-        {
-            if (await _failedSongs.ShortSongEndedAsync(played))
-            {
-                SongEnded?.Invoke();
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "MusicPlayer: Failed to carry on after a short song");
         }
     }
 
@@ -319,6 +293,9 @@ public class MusicPlayer : IMusicPlayer, IDisposable
 
         if (_song == null || (_loadedSongFailed && queued))
         {
+            // A song that failed carries on from where it was, or from where somebody has moved it to.
+            TimeSpan resumeAt = _song?.Position ?? TimeSpan.Zero;
+
             Result<bool> loadResult = queued
                 ? await Load(QueueIndex, playlistId)
                 : Result<bool>.Fail("No song loaded.");
@@ -331,6 +308,11 @@ public class MusicPlayer : IMusicPlayer, IDisposable
                 }
 
                 return loadResult;
+            }
+
+            if (resumeAt > TimeSpan.Zero)
+            {
+                Seek(resumeAt.TotalSeconds);
             }
         }
 

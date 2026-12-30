@@ -171,6 +171,25 @@ public sealed class NextSongChooser
         }
     }
 
+    /// <summary>
+    /// After waiting to tell the server: whether it still needs telling. False when something has
+    /// followed the song meanwhile, or the kiosk has gone offline and picks the next one itself.
+    /// </summary>
+    public bool StillToTellServer()
+    {
+        lock (_lock)
+        {
+            if (_telling is long telling && _followed < telling && !_kioskChooses)
+            {
+                return true;
+            }
+
+            _telling = null;
+
+            return false;
+        }
+    }
+
     /// <summary>The server has been told, so what plays next is up to it.</summary>
     public void ServerTold()
     {

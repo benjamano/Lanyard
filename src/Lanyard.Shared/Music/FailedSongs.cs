@@ -26,10 +26,7 @@ public sealed class FailedSongs(TimeSpan? wait = null)
     /// <summary>A song that got this far was heard, so it doesn't count towards giving up.</summary>
     public static readonly TimeSpan Heard = TimeSpan.FromSeconds(10);
 
-    /// <summary>
-    /// The server ignores a "song ended" within two seconds of the last one, as the same one sent
-    /// twice, so songs that fail at once have to be further apart than that.
-    /// </summary>
+    /// <summary>A pause between songs that fail at once, so they aren't raced through.</summary>
     public static readonly TimeSpan DefaultWait = TimeSpan.FromSeconds(3);
 
     private readonly TimeSpan _wait = wait ?? DefaultWait;
@@ -37,7 +34,7 @@ public sealed class FailedSongs(TimeSpan? wait = null)
     private int _inARow;
     private long _choices;
 
-    /// <summary>A song played for at least <see cref="Heard"/>, whether it ended or was changed.</summary>
+    /// <summary>A song played to its end, or for at least <see cref="Heard"/> before it was changed.</summary>
     public void MusicHeard()
     {
         lock (_lock)
@@ -73,33 +70,11 @@ public sealed class FailedSongs(TimeSpan? wait = null)
             choices = _choices;
         }
 
-        return await NothingChosenSinceAsync(choices, _wait) ? AfterFailedSong.NextSong : AfterFailedSong.Nothing;
-    }
-
-    /// <summary>
-    /// A good song that lasted only <paramref name="played"/> has ended. The server would take its end
-    /// for a repeat of the last one, so this waits until it won't.
-    /// </summary>
-    /// <returns>False if somebody stopped the music or chose something else meanwhile.</returns>
-    public Task<bool> ShortSongEndedAsync(TimeSpan played)
-    {
-        long choices;
+        await Task.Delay(_wait);
 
         lock (_lock)
         {
-            choices = _choices;
-        }
-
-        return NothingChosenSinceAsync(choices, played < _wait ? _wait - played : TimeSpan.Zero);
-    }
-
-    private async Task<bool> NothingChosenSinceAsync(long choices, TimeSpan wait)
-    {
-        await Task.Delay(wait);
-
-        lock (_lock)
-        {
-            return _choices == choices;
+            return _choices == choices ? AfterFailedSong.NextSong : AfterFailedSong.Nothing;
         }
     }
 }

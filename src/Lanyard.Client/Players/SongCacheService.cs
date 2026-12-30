@@ -24,8 +24,14 @@ public class SongCacheService : ISongCacheService, IDisposable
     // because the player may have the old file open until then.
     private static readonly TimeSpan ReplacementWait = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan ReplaceAgainAfter = TimeSpan.FromHours(1);
+    private static readonly TimeSpan ReplacementTimeout = TimeSpan.FromMinutes(5);
     private readonly ConcurrentDictionary<Guid, Task> _replacements = new();
     private readonly ConcurrentDictionary<Guid, DateTime> _replacedAt = new();
+
+    // Songs that won't play, with no room for another copy beside the saved one. That one is deleted
+    // when the song is next wanted, which makes room to download or stream it.
+    private readonly ConcurrentDictionary<Guid, bool> _noRoomToReplace = new();
+    private readonly object _evictLock = new();
 
     // One download per song, shared by everyone who wants it (see SharedDownloads). Pre-caching
     // the next song takes this single slot; a song someone actually asked for never waits for it.
@@ -121,11 +127,15 @@ public class SongCacheService : ISongCacheService, IDisposable
             if (!EnsureSpaceAvailable())
             {
                 _replacedAt.TryRemove(songId, out _);
+                _noRoomToReplace[songId] = true;
                 _logger.LogWarning("SongCache: Not enough space to download another copy of {SongId}, which wouldn't play", songId);
                 return;
             }
 
-            await DownloadAsync(songId, tempPath);
+            // A connection that dies part of the way through would otherwise be waited for for ever.
+            using CancellationTokenSource timeout = new(ReplacementTimeout);
+
+            await DownloadAsync(songId, tempPath, timeout.Token);
             File.Move(tempPath, path, overwrite: true);
             _logger.LogInformation("SongCache: Downloaded another copy of {SongId}, which wouldn't play", songId);
         }
@@ -166,9 +176,9 @@ public class SongCacheService : ISongCacheService, IDisposable
 
     private async Task UseReplacementAsync(Guid songId, CancellationToken cancellationToken)
     {
-        if (_replacements.TryGetValue(songId, out Task? downloading))
+        if (_replacements.TryRemove(songId, out Task? downloading))
         {
-            // Not for long: with the network down it would be silence for nothing.
+            // Not for long, and only once: with the network down it would be silence for nothing.
             await Task.WhenAny(downloading, Task.Delay(ReplacementWait, cancellationToken));
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -176,13 +186,12 @@ public class SongCacheService : ISongCacheService, IDisposable
             {
                 return;
             }
-
-            _replacements.TryRemove(songId, out _);
         }
 
         string replacement = GetReplacementPath(songId);
+        bool delete = _noRoomToReplace.TryRemove(songId, out _);
 
-        if (!File.Exists(replacement))
+        if (!File.Exists(replacement) && !delete)
         {
             return;
         }
@@ -191,6 +200,13 @@ public class SongCacheService : ISongCacheService, IDisposable
         {
             FileInfo old = new(GetCachePath(songId));
             long oldSize = old.Exists ? old.Length : 0;
+
+            if (!File.Exists(replacement))
+            {
+                old.Delete();
+                AddToCacheSize(-oldSize);
+                return;
+            }
 
             File.Move(replacement, old.FullName, overwrite: true);
             AddToCacheSize(new FileInfo(old.FullName).Length - oldSize);
@@ -239,10 +255,11 @@ public class SongCacheService : ISongCacheService, IDisposable
 
     private async Task<string?> DownloadToCache(Guid songId)
     {
+        string cachedPath = GetCachePath(songId);
+        string tempPath = cachedPath + ".tmp";
+
         try
         {
-            string cachedPath = GetCachePath(songId);
-
             if (File.Exists(cachedPath))
             {
                 UpdateAccessTime(songId);
@@ -255,8 +272,7 @@ public class SongCacheService : ISongCacheService, IDisposable
                 return null;
             }
 
-            string tempPath = cachedPath + ".tmp";
-            await DownloadAsync(songId, tempPath);
+            await DownloadAsync(songId, tempPath, CancellationToken.None);
 
             File.Move(tempPath, cachedPath);
             AddToCacheSize(new FileInfo(cachedPath).Length);
@@ -268,20 +284,23 @@ public class SongCacheService : ISongCacheService, IDisposable
         catch (Exception ex)
         {
             _logger.LogError(ex, "SongCache: Failed to download {SongId}", songId);
+
+            // Or it goes on using space that isn't counted.
+            TryDelete(tempPath);
             return null;
         }
     }
 
-    private async Task DownloadAsync(Guid songId, string path)
+    private async Task DownloadAsync(Guid songId, string path, CancellationToken cancellationToken)
     {
         using HttpRequestMessage request = new(HttpMethod.Get, BuildApiUrl(songId));
         KioskCredentials.ApplyTo(request);
 
-        using HttpResponseMessage response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+        using HttpResponseMessage response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         response.EnsureSuccessStatusCode();
 
         await using FileStream file = File.Create(path);
-        await response.Content.CopyToAsync(file);
+        await response.Content.CopyToAsync(file, cancellationToken);
     }
 
     private bool EnsureSpaceAvailable()
@@ -302,8 +321,16 @@ public class SongCacheService : ISongCacheService, IDisposable
             return true;
         }
 
-        EvictLru();
-        return CacheSize < _cacheLimitBytes;
+        // One at a time, or two downloads would each count the same deleted songs.
+        lock (_evictLock)
+        {
+            if (CacheSize >= _cacheLimitBytes)
+            {
+                EvictLru();
+            }
+
+            return CacheSize < _cacheLimitBytes;
+        }
     }
 
     private void EvictLru()

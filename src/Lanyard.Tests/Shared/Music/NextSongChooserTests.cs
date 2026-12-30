@@ -230,4 +230,42 @@ public class NextSongChooserTests
         Assert.IsFalse(chooser.SongEndWaiting);
         Assert.AreEqual(NextSongAction.Nothing, chooser.Next(canTellServer: true));
     }
+
+    // The report to the server waits a moment after a very short song.
+    [TestMethod]
+    public void WaitingToTellServer_StillTells_WhenNothingHasChanged()
+    {
+        NextSongChooser chooser = new();
+        chooser.SongEnded();
+        Assert.AreEqual(NextSongAction.TellServer, chooser.Next(canTellServer: true));
+
+        Assert.IsTrue(chooser.StillToTellServer());
+    }
+
+    [TestMethod]
+    public void WaitingToTellServer_LeavesIt_WhenStoppedOrAnotherSongStarted()
+    {
+        NextSongChooser chooser = new();
+        chooser.SongEnded();
+        chooser.Next(canTellServer: true);
+        chooser.StoppedOnPurpose();
+
+        Assert.IsFalse(chooser.StillToTellServer());
+
+        // The next song's end is reported as usual.
+        chooser.SongEnded();
+        Assert.AreEqual(NextSongAction.TellServer, chooser.Next(canTellServer: true));
+    }
+
+    [TestMethod]
+    public void WaitingToTellServer_WhenTheKioskGoesOffline_ASavedSongFollowsInstead()
+    {
+        NextSongChooser chooser = new();
+        chooser.SongEnded();
+        chooser.Next(canTellServer: true);
+
+        Assert.IsTrue(chooser.GoOffline(playingNow: false), "A song has ended that the server hasn't heard about.");
+        Assert.AreEqual(NextSongAction.PlaySavedSong, chooser.Next(canTellServer: false));
+        Assert.IsFalse(chooser.StillToTellServer(), "Both would start a song.");
+    }
 }

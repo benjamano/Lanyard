@@ -56,21 +56,4 @@ public class FailedSongsTests
 
         Assert.AreEqual(AfterFailedSong.Nothing, await next);
     }
-
-    [TestMethod]
-    public async Task ShortSong_IsFollowedByTheNext_UnlessSomebodyChose()
-    {
-        Assert.IsTrue(await _songs.ShortSongEndedAsync(TimeSpan.FromMilliseconds(5)));
-
-        Task<bool> next = _songs.ShortSongEndedAsync(TimeSpan.FromMilliseconds(5));
-        _songs.SomebodyChose();
-        Assert.IsFalse(await next);
-    }
-
-    // The server takes a second "song ended" within two seconds for the same one, and ignores it.
-    [TestMethod]
-    public void WaitsLongerThanTheServerIgnoresRepeatsFor()
-    {
-        Assert.IsGreaterThan(TimeSpan.FromSeconds(2), FailedSongs.DefaultWait);
-    }
 }
