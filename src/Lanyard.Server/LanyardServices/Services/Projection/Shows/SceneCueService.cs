@@ -12,6 +12,7 @@ using Lanyard.Infrastructure.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using NAudio.Wave;
 
 namespace Lanyard.Application.Services.Projection.Shows;
 
