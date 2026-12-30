@@ -50,7 +50,7 @@
             @if (Has(CompanyFeature.StaffScheduling))
             {
                 <FluentNavItem Href="/rota" IconRest="@(new Icons.Regular.Size20.CalendarLtr())"
-                               IconActive="@(new Icons.Filled.Size20.CalendarLtr())" Match="NavLinkMatch.All">
+                               IconActive="@(new Icons.Filled.Size20.CalendarLtr())" Match="@MyShiftsMatch">
                     My shifts
                 </FluentNavItem>
             }
@@ -106,7 +106,7 @@
                 @if (Has(CompanyFeature.StaffScheduling))
                 {
                     <FluentNavItem Href="/rota" IconRest="@(new Icons.Regular.Size20.CalendarLtr())"
-                                   IconActive="@(new Icons.Filled.Size20.CalendarLtr())" Match="NavLinkMatch.All">
+                                   IconActive="@(new Icons.Filled.Size20.CalendarLtr())" Match="@MyShiftsMatch">
                         My shifts
                     </FluentNavItem>
                     <FluentNavItem Href="/rota/time-off" IconRest="@(new Icons.Regular.Size20.CalendarPerson())"
@@ -433,6 +433,12 @@
 
     private bool Has(CompanyFeature feature) => !_hiddenFeatures.Contains(feature);
 
+    // My shifts' sections have addresses of their own. Time off is one too, but it has its own link.
+    private NavLinkMatch MyShiftsMatch =>
+        new Uri(NavigationManager.Uri).AbsolutePath.ToLowerInvariant() is "/rota/open" or "/rota/hours" or "/rota/availability" ? NavLinkMatch.Prefix : NavLinkMatch.All;
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(StateHasChanged);
+
     private MusicNavLinks MusicLinks =>
         MusicNavLinks.For(_canControlMusic, _canPlayAudioClips, Has(CompanyFeature.AudioClips), _isManager);
 
@@ -472,6 +478,8 @@
 
     protected override async Task OnInitializedAsync()
     {
+        NavigationManager.LocationChanged += OnLocationChanged;
+
         AuthenticationState state = await AuthStateProvider.GetAuthenticationStateAsync();
         System.Security.Claims.ClaimsPrincipal user = state.User;
 
@@ -627,6 +635,7 @@
 
     public void Dispose()
     {
+        NavigationManager.LocationChanged -= OnLocationChanged;
         TimeOffEventBus.OnChanged -= OnTimeOffChanged;
         ShiftClaimEventBus.OnChanged -= OnShiftClaimsChanged;
         ChatUnread.Changed -= OnChatUnreadChanged;
