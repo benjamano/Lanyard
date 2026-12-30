@@ -78,14 +78,17 @@ public static class PartyRoomRules
     public static bool GivesWholeVenue(string partyType, PrivateHireKind? hireKind, IReadOnlyList<PartyRoomPick> rules) =>
         hireKind == PrivateHireKind.LaserTagAndPlay || rules.FirstOrDefault(x => x.AllOthers || Matches(x, partyType, hireKind))?.WholeVenue == true;
 
+    /// <summary>The type a booking is saved with. A hire has none, but one from Just Step keeps the type it came with.</summary>
+    public static string SavedType(string? partyType, PrivateHireKind? hireKind, PartyBooking? saved) =>
+        hireKind is null ? partyType?.Trim() ?? string.Empty : saved is { ExternalRef: not null } ? saved.PartyType : string.Empty;
+
     /// <summary>
     /// Whether a party being booked or changed will have the whole venue whatever room is picked for it, so there's
     /// none to offer. <paramref name="saved"/> is the party as it was, or null for a new one.
     /// </summary>
     public static bool WillTakeWholeVenue(string? partyType, PrivateHireKind? hireKind, int locationId, DateTime startUtc, DateTime endUtc, PartyBooking? saved, PartyRoomSetup? setup, DateTime nowUtc)
     {
-        // A hire is saved without a party type.
-        string type = hireKind is null ? partyType?.Trim() ?? string.Empty : string.Empty;
+        string type = SavedType(partyType, hireKind, saved);
 
         if (setup is null || !GivesWholeVenue(type, hireKind, setup.Rules))
         {

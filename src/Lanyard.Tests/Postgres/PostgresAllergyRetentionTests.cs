@@ -89,7 +89,7 @@ public class PostgresAllergyRetentionTests
     public async Task Purge_ClearsAllergiesOfPartiesOver30DaysOld_AndNothingElse()
     {
         await using PostgresTestDatabase db = await PostgresTestDatabase.CreateAsync();
-        Guid recent, justUnder, justOver, old, cancelled, elsewhere, upcoming;
+        Guid recent, justUnder, justOver, old, cancelled, elsewhere, upcoming, hire;
 
         await using (ApplicationDbContext ctx = db.CreateContext())
         {
@@ -104,6 +104,7 @@ public class PostgresAllergyRetentionTests
             justOver = await AddAsync(ctx, here, Now.AddDays(-30).AddMinutes(-1), "Egg");
             old = await AddAsync(ctx, here, Now.AddYears(-2), "Egg; dairy");
             cancelled = await AddAsync(ctx, here, Now.AddDays(-31), "Egg", x => x.Status = PartyBookingStatus.Cancelled);
+            hire = await AddAsync(ctx, here, Now.AddDays(-31), "Egg", x => (x.HireKind, x.ChildName) = (PrivateHireKind.PlayOnly, string.Empty));
             elsewhere = await AddAsync(ctx, there, Now.AddDays(-31), "Egg");
             await AddAsync(ctx, here, Now.AddDays(-40), null);
         }
@@ -111,7 +112,7 @@ public class PostgresAllergyRetentionTests
         var before = await ReadAsync(db);
         AllergyRetentionHostedService service = new(new SystemDbContextFactory(db.Options), new TestClock(Now), NullLogger<AllergyRetentionHostedService>.Instance);
 
-        Assert.AreEqual(4, await service.PurgeAsync(CancellationToken.None));
+        Assert.AreEqual(5, await service.PurgeAsync(CancellationToken.None));
 
         var after = await ReadAsync(db);
         Assert.AreEqual(before.Others, after.Others, "Something other than the allergy notes changed.");
@@ -119,14 +120,14 @@ public class PostgresAllergyRetentionTests
         foreach (Dictionary<Guid, string?> notes in new[] { after.Notes, after.LinkNotes })
         {
             Assert.IsTrue(new[] { upcoming, recent, justUnder }.All(x => notes[x] == "Egg"), "A party under 30 days old lost its allergies.");
-            Assert.IsTrue(new[] { justOver, old, cancelled, elsewhere }.All(x => notes[x] is null), "Old allergies were kept.");
+            Assert.IsTrue(new[] { justOver, old, cancelled, elsewhere, hire }.All(x => notes[x] is null), "Old allergies were kept.");
         }
 
         await using (ApplicationDbContext ctx = db.CreateContext())
         {
             Dictionary<Guid, PartyBookingRequest> requests = await ctx.PartyBookingRequests.AsNoTracking().ToDictionaryAsync(x => x.PartyBookingId);
             Assert.IsTrue(new[] { upcoming, recent, justUnder }.All(x => requests[x].Text == "Egg" && requests[x].ReadUtc is not null), "A party under 30 days old lost its request.");
-            Assert.IsTrue(new[] { justOver, old, cancelled, elsewhere }.All(x => requests[x].Text is null && requests[x].ReadUtc is null), "Old requests were kept.");
+            Assert.IsTrue(new[] { justOver, old, cancelled, elsewhere, hire }.All(x => requests[x].Text is null && requests[x].ReadUtc is null), "Old requests were kept.");
         }
 
         Assert.AreEqual(0, await service.PurgeAsync(CancellationToken.None), "A second run has nothing left to do.");
