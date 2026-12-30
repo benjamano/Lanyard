@@ -149,7 +149,7 @@
                 </section>
 
                 <section class="py-card">
-                    <h2>@(_party.IsPrivateHire ? "Notes" : "Allergies and notes") @EditButton(Edit.Notes)</h2>
+                    <h2>@(HasOnlyNotes ? "Notes" : "Allergies and notes") @EditButton(Edit.Notes)</h2>
                     <p class="py-notes">@(_party.Notes ?? (_party.AllergyNotes is null ? _party.IsPrivateHire ? "No notes" : "No allergies or notes" : "No other notes"))</p>
                 </section>
 
@@ -263,6 +263,9 @@
 
     private bool Cancelled => _party?.Status == PartyBookingStatus.Cancelled;
 
+    // A hire is only about allergies when it has some.
+    private bool HasOnlyNotes => _party is { IsPrivateHire: true, AllergyNotes: null };
+
     private string CancelLabel => _party?.IsPrivateHire == true ? "Cancel hire" : "Cancel party";
 
     // Not once someone here has changed the food to something else.
@@ -298,7 +301,7 @@
     private string EditTitle(Edit part) => part switch
     {
         Edit.Party => _party!.IsPrivateHire ? "Edit hire" : "Edit party",
-        Edit.Notes => _party!.IsPrivateHire ? "Edit notes" : "Edit allergies and notes",
+        Edit.Notes => HasOnlyNotes ? "Edit notes" : "Edit allergies and notes",
         Edit.Payment => "Edit payment",
         _ => "Edit contact"
     };
