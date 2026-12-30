@@ -84,7 +84,7 @@ internal sealed class KioskSignInFixture
         await pins.SetOwnPinAsync(amy.Id, AmyPin);
         await pins.SetOwnPinAsync(ben.Id, BenPin);
 
-        VideoStreamTokenService viewerTokens = new(new EphemeralDataProtectionProvider(), clock);
+        VideoStreamTokenService viewerTokens = new(new EphemeralDataProtectionProvider(), clock, null);
         TerminalEphemeralTokenService tokens = new(clock);
         TerminalEventBus bus = new();
         KioskSessionService sessions = new(factory, viewerTokens, bus, clock, NullLogger<KioskSessionService>.Instance);

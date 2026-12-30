@@ -5,7 +5,7 @@
 @inject ILogger<KioskPageKeeper> Logger
 
 @* Draws nothing. Says the kiosk's page is on screen, for as long as it is, and puts a newer token in its
-   address when it's given one. *@
+   address when it's given one. Loads the page again from there when it's been open for weeks. *@
 
 @code {
     [Parameter, EditorRequired] public Guid ClientId { get; set; }
@@ -25,7 +25,7 @@
             return;
         }
 
-        _page = Pages.Open(ClientId, DisplayIndex, ViewerToken, ShowTokenAsync);
+        _page = Pages.Open(ClientId, DisplayIndex, ViewerToken, ShowTokenAsync, LoadAgainAsync);
 
         try
         {
@@ -63,6 +63,21 @@
         });
 
         return shown;
+    }
+
+    private async Task<bool> LoadAgainAsync()
+    {
+        bool loading = false;
+
+        await InvokeAsync(async () =>
+        {
+            if (_module is not null && !_disposed)
+            {
+                loading = await _module.InvokeAsync<bool>("loadAgain");
+            }
+        });
+
+        return loading;
     }
 
     [JSInvokable]

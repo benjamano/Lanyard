@@ -33,6 +33,13 @@ export function setToken(token) {
     return true;
 }
 
+// After answering, so the server hears that it worked.
+export function loadAgain() {
+    setTimeout(() => location.reload(), 100);
+
+    return true;
+}
+
 export function stop() {
     component = null;
     document.removeEventListener("pointerdown", used, true);

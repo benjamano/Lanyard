@@ -23,6 +23,7 @@ public class KioskCredentialService(
     ISystemDbContextFactory factory,
     IMemoryCache cache,
     TimeProvider timeProvider,
+    IKioskEnrolments enrolments,
     ILogger<KioskCredentialService> logger) : IKioskCredentialService
 {
     // A revoke evicts the entry at once (see Evict); the expiry only bounds how stale a
@@ -39,7 +40,11 @@ public class KioskCredentialService(
     // credential is invalid, so a database blip never makes a kiosk throw its credential away.
     public const string CheckUnavailableError = "The kiosk credential couldn't be checked right now.";
 
+    // On a credential that was changed for a new one (see KioskEnrolments).
+    public const string RenewedReason = "Rotated";
+
     private readonly ISystemDbContextFactory _factory = factory;
+    private readonly IKioskEnrolments _enrolments = enrolments;
     private readonly IMemoryCache _cache = cache;
     private readonly TimeProvider _timeProvider = timeProvider;
     private readonly ILogger<KioskCredentialService> _logger = logger;
@@ -193,6 +198,8 @@ public class KioskCredentialService(
                 Evict(_cache, old.Id);
             }
 
+            await _enrolments.ChangedAsync(clientId);
+
             _logger.LogInformation("Issued kiosk credential {CredentialId} for client {ClientId} ({Source}), replacing {ReplacedCount}", credential.Id, clientId, source, existing.Count);
 
             return Result<IssuedKioskCredential>.Ok(new IssuedKioskCredential(credential.Id, clientId, FormatToken(credential.Id, secret)));
@@ -285,7 +292,7 @@ public class KioskCredentialService(
 
             foreach (ClientCredential old in replaced)
             {
-                Revoke(old, now, rotatedByUserId, "Rotated");
+                Revoke(old, now, rotatedByUserId, RenewedReason);
             }
 
             pending.ActivatedUtc = now;
@@ -296,6 +303,8 @@ public class KioskCredentialService(
             {
                 Evict(_cache, old.Id);
             }
+
+            await _enrolments.ChangedAsync(pending.ClientId);
 
             _logger.LogInformation("Rotated kiosk {ClientId}'s credential to {CredentialId}", pending.ClientId, pending.Id);
 
@@ -360,6 +369,8 @@ public class KioskCredentialService(
             {
                 Evict(_cache, credential.Id);
             }
+
+            await _enrolments.ChangedAsync(clientId);
 
             _logger.LogInformation("Revoked {Count} credential(s) of kiosk {ClientId} by {UserId}: {Reason}", active.Count, clientId, revokedByUserId, reason);
 

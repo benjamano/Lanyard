@@ -23,6 +23,7 @@ public class KioskPageService : IKioskPageService
     private readonly ISystemDbContextFactory _factory;
     private readonly IVideoStreamTokenService _tokens;
     private readonly IKioskCredentialService _credentials;
+    private readonly IKioskEnrolments _enrolments;
     private readonly IKioskWindows _windows;
     private readonly IProjectionProgramRunnerService _shows;
     private readonly IKioskSessionService _signIns;
@@ -63,6 +64,7 @@ public class KioskPageService : IKioskPageService
         ISystemDbContextFactory factory,
         IVideoStreamTokenService tokens,
         IKioskCredentialService credentials,
+        IKioskEnrolments enrolments,
         IKioskWindows windows,
         IProjectionProgramRunnerService shows,
         IKioskSessionService signIns,
@@ -74,6 +76,7 @@ public class KioskPageService : IKioskPageService
         _factory = factory;
         _tokens = tokens;
         _credentials = credentials;
+        _enrolments = enrolments;
         _windows = windows;
         _shows = shows;
         _signIns = signIns;
@@ -90,20 +93,27 @@ public class KioskPageService : IKioskPageService
 
     private DateTime Now => _timeProvider.GetUtcNow().UtcDateTime;
 
-    public KioskOpenPage? Open(Guid clientId, int displayIndex, string? viewerToken, Func<string, Task<bool>> showToken)
+    public KioskOpenPage? Open(Guid clientId, int displayIndex, string? viewerToken, Func<string, Task<bool>> showToken, Func<Task<bool>> loadAgain)
     {
         if (_tokens.ReadViewerToken(clientId, viewerToken) is not ViewerTokenDetails details)
         {
             return null;
         }
 
-        KioskOpenPage page = new(new KioskScreenKey(clientId, displayIndex), viewerToken!, details.CredentialId, details.CompanyId, showToken);
+        KioskOpenPage page = new(new KioskScreenKey(clientId, displayIndex), viewerToken!, details.CredentialId, details.CompanyId, Now - details.Age, showToken, loadAgain);
         _pages[page] = true;
 
         return page;
     }
 
-    public void Close(KioskOpenPage page) => _pages.TryRemove(page, out _);
+    public void Close(KioskOpenPage page)
+    {
+        if (_pages.TryRemove(page, out _) && page.DueUtc is not null)
+        {
+            _usedUtc.TryRemove(page.Screen, out _);
+            _videoWaits.TryRemove(page.Screen, out _);
+        }
+    }
 
     public void Used(Guid clientId, int displayIndex)
     {
@@ -136,10 +146,24 @@ public class KioskPageService : IKioskPageService
         foreach (KioskOpenPage page in _pages.Keys)
         {
             KioskIdentity? enrolment = null;
+            page.Kept = false;
 
-            // Only while the enrolment the token came from still stands, and is still the same company's.
-            // Otherwise it isn't used, so it stops working a day later, as it would with no page open. Not
-            // closed here: the check also fails when the database can't be reached.
+            switch (_enrolments.Look(page.Screen.ClientId, page.CredentialId, page.GivenUtc))
+            {
+                case KioskEnrolmentStanding.Unknown:
+                    continue;
+
+                // The kiosk opens the page again under the enrolment it has now, if it has one.
+                case KioskEnrolmentStanding.Renewed or KioskEnrolmentStanding.Ended:
+                    Close(page);
+                    // Nothing was wrong with how it opened before.
+                    _tries.Remove(page.Screen);
+                    continue;
+            }
+
+            // Only while it's still the same company's. Otherwise its token isn't used, so it stops working
+            // a day later, as it would with no page open. Not closed here: the check also fails when the
+            // database can't be reached.
             if (page.CredentialId is Guid credentialId)
             {
                 enrolment = (await _credentials.ValidateByIdAsync(credentialId, cancellationToken)).Data;
@@ -150,18 +174,26 @@ public class KioskPageService : IKioskPageService
                 }
             }
 
-            bool works = _tokens.ValidateViewerToken(page.Screen.ClientId, page.Token);
+            if (!_tokens.ValidateViewerToken(page.Screen.ClientId, page.Token))
+            {
+                Close(page);
+                continue;
+            }
+
+            page.Kept = true;
 
             // The one in the address too. It isn't used until the page next loads, and would lapse before then.
             ViewerTokenDetails? address = _tokens.ReadViewerToken(page.Screen.ClientId, page.AddressToken);
 
-            if (!works)
-            {
-                Close(page);
-            }
-            else if (enrolment is not null && (address is null || address.Age >= _times.NewTokenAfter) && Now >= page.NextTokenUtc)
+            if (enrolment is not null && (address is null || address.Age >= _times.NewTokenAfter) && Now >= page.NextTokenUtc)
             {
                 await RenewAsync(page, enrolment, cancellationToken);
+            }
+
+            // Nothing newer to load again with, so the kiosk opens it again instead, while this one still works.
+            if (_tokens.ReadViewerToken(page.Screen.ClientId, page.AddressToken)?.Age >= _times.LoadAgainAfter)
+            {
+                Close(page);
             }
         }
     }
@@ -235,11 +267,74 @@ public class KioskPageService : IKioskPageService
             }
         }
 
+        // One of a kiosk's screens at a time.
+        HashSet<Guid> loading = [];
+
+        foreach (KioskOpenPage page in _pages.Keys)
+        {
+            if (!loading.Contains(page.Screen.ClientId) && await LoadAgainIfOldAsync(page, cancellationToken))
+            {
+                loading.Add(page.Screen.ClientId);
+            }
+        }
+
         if (Now >= _nextSummaryUtc)
         {
             _nextSummaryUtc = Now + SummaryEvery;
             _logger.LogInformation("{Working} of {Screens} screens on connected kiosks have a page with a working token", screens.Count(x => working.Contains(x.Key)), screens.Count);
         }
+    }
+
+    // Everything on a page goes on using the token it opened with, which only lasts so long. The kiosk's
+    // window stays open all the while. Says whether it was told to.
+    private async Task<bool> LoadAgainIfOldAsync(KioskOpenPage page, CancellationToken cancellationToken)
+    {
+        if (!page.Kept
+            || page.AddressToken == page.Token
+            || Now < page.NextLoadUtc
+            || _tokens.ReadViewerToken(page.Screen.ClientId, page.Token) is not ViewerTokenDetails details
+            || details.Age < _times.LoadAgainAfter
+            || !_tokens.ValidateViewerToken(page.Screen.ClientId, page.AddressToken))
+        {
+            return false;
+        }
+
+        if (page.DueUtc is not DateTime due)
+        {
+            page.DueUtc = due = Now;
+        }
+
+        _usedUtc.TryAdd(page.Screen, DateTime.MinValue);
+
+        if (Now - due < _times.NotUsedFor || ShouldWait(page.Screen, due, await IsGameOnAsync(page.Screen.ClientId, cancellationToken)))
+        {
+            return false;
+        }
+
+        _videoWaits.TryRemove(page.Screen, out _);
+        page.NextLoadUtc = Now + _times.NextTokenTryAfter;
+
+        string problem;
+
+        try
+        {
+            if (await page.LoadAgain().WaitAsync(ShowTokenWithin, cancellationToken))
+            {
+                _logger.LogInformation("Loaded the page on kiosk {ClientId} screen {DisplayIndex} again, as it had been open for {Days} days", page.Screen.ClientId, page.Screen.DisplayIndex, (int)details.Age.TotalDays);
+                return true;
+            }
+
+            problem = "its script isn't running";
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Never the exception's own words, which could have the address in them.
+            problem = ex.GetType().Name;
+        }
+
+        _logger.LogWarning("Couldn't load the page on kiosk {ClientId} screen {DisplayIndex} again ({Problem})", page.Screen.ClientId, page.Screen.DisplayIndex, problem);
+
+        return true;
     }
 
     // Every screen with a show, on a kiosk connected right now.
@@ -319,7 +414,7 @@ public class KioskPageService : IKioskPageService
 
         Say(key, working: false);
 
-        if (ShouldWait(key, missing, await IsGameOnAsync(key.ClientId, cancellationToken)) || _windows.ConnectedIds.Contains(screen.ConnectionId!) == false)
+        if (ShouldWait(key, missing.SinceUtc, await IsGameOnAsync(key.ClientId, cancellationToken)) || _windows.ConnectedIds.Contains(screen.ConnectionId!) == false)
         {
             return;
         }
@@ -374,12 +469,12 @@ public class KioskPageService : IKioskPageService
     }
 
     // Whatever is happening on the kiosk that a few seconds without this screen would spoil.
-    private bool ShouldWait(KioskScreenKey key, Missing missing, bool gameOn)
+    private bool ShouldWait(KioskScreenKey key, DateTime sinceUtc, bool gameOn)
     {
         if (gameOn
             || _signIns.OnKiosk(key.ClientId).Any(x => x.Screen == key)
             || _shows.GetRunningStates().Any(x => x.ClientId == key.ClientId && x.IsTemporaryTrigger)
-            || (_usedUtc.TryGetValue(key, out DateTime used) && Now - used < _times.NotUsedFor && Now - missing.SinceUtc < _times.UsePutsOffFor))
+            || (_usedUtc.TryGetValue(key, out DateTime used) && Now - used < _times.NotUsedFor && Now - sinceUtc < _times.UsePutsOffFor))
         {
             // Another video may be on by the time this is over, and that one is left to end too.
             _videoWaits.TryRemove(key, out _);

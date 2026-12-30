@@ -13,6 +13,7 @@ using Lanyard.Tests.Services.Scheduling;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 
@@ -86,7 +87,9 @@ public class KioskPageServiceTests
         public Guid[] ShowIds { get; } = [Guid.NewGuid(), Guid.NewGuid()];
         public KioskIdentity Enrolment { get; }
         public VideoStreamTokenService Tokens { get; private set; } = default!;
+        public KioskEnrolments Enrolments { get; private set; } = default!;
         public KioskPageService Pages { get; private set; } = default!;
+        public int LoadedAgain { get; private set; }
         public List<ProjectionRunState> Running { get; } = [];
         public List<string> Given { get; } = [];
 
@@ -128,6 +131,7 @@ public class KioskPageServiceTests
                 });
             }
 
+            ctx.ClientCredentials.Add(new ClientCredential { Id = kiosk.Enrolment.CredentialId, ClientId = kiosk.Id, ActivatedUtc = kiosk.Clock.Now.UtcDateTime });
             await ctx.SaveChangesAsync();
             kiosk.StartServer();
 
@@ -137,8 +141,9 @@ public class KioskPageServiceTests
         // Nothing in memory, the same keys and database.
         public void StartServer()
         {
-            Tokens = new VideoStreamTokenService(_keys, Clock);
-            Pages = new KioskPageService(SchedulingTestHelpers.GetFactory(Options), Tokens, _credentials.Object, Windows, Shows.Object, SignIns.Object, Games.Object,
+            Enrolments = new KioskEnrolments(SchedulingTestHelpers.GetFactory(Options), Clock, NullLogger<KioskEnrolments>.Instance);
+            Tokens = new VideoStreamTokenService(_keys, Clock, Enrolments);
+            Pages = new KioskPageService(SchedulingTestHelpers.GetFactory(Options), Tokens, _credentials.Object, Enrolments, Windows, Shows.Object, SignIns.Object, Games.Object,
                 new KioskPageTimes(), Clock, Log);
         }
 
@@ -154,7 +159,50 @@ public class KioskPageServiceTests
         {
             Given.Add(given);
             return Task.FromResult(true);
+        }, () =>
+        {
+            LoadedAgain++;
+            return Task.FromResult(true);
         });
+
+        // As a kiosk's page does: a new page with the token in the address, and the old one gone.
+        public void KeepOpen(int display, string token)
+        {
+            KioskOpenPage? page = null;
+            string address = token;
+            page = Pages.Open(Id, display, token, given =>
+            {
+                Given.Add(given);
+                address = given;
+                return Task.FromResult(true);
+            }, () =>
+            {
+                LoadedAgain++;
+                Pages.Close(page!);
+                KeepOpen(display, address);
+
+                return Task.FromResult(true);
+            });
+            Assert.IsNotNull(page);
+        }
+
+        public async Task EndEnrolmentAsync(string reason = "Retired", Guid? renewedAs = null)
+        {
+            await using ApplicationDbContext ctx = new(Options);
+
+            foreach (ClientCredential old in await ctx.ClientCredentials.Where(x => x.IsActive).ToListAsync())
+            {
+                (old.IsActive, old.RevokedUtc, old.RevokeReason) = (false, Clock.Now.UtcDateTime, reason);
+            }
+
+            if (renewedAs is Guid id)
+            {
+                ctx.ClientCredentials.Add(new ClientCredential { Id = id, ClientId = Id, ActivatedUtc = Clock.Now.UtcDateTime });
+            }
+
+            await ctx.SaveChangesAsync();
+            await Enrolments.ChangedAsync(Id);
+        }
 
         public async Task PassAsync(TimeSpan time, TimeSpan? step = null)
         {
@@ -187,12 +235,13 @@ public class KioskPageServiceTests
     {
         Kiosk kiosk = await Kiosk.CreateAsync();
         string first = kiosk.NewToken();
-        Assert.IsNotNull(kiosk.OpenPage(0, first));
-        Assert.IsNotNull(kiosk.OpenPage(1, kiosk.NewToken()));
+        kiosk.KeepOpen(0, first);
+        kiosk.KeepOpen(1, kiosk.NewToken());
 
         await kiosk.PassAsync(TimeSpan.FromDays(40), Hour);
 
-        Assert.IsTrue(kiosk.Tokens.ValidateViewerToken(kiosk.Id, first), "The page goes on using the one it opened with.");
+        Assert.IsFalse(kiosk.Tokens.ValidateViewerToken(kiosk.Id, first), "The one it opened with is long done with.");
+        Assert.AreEqual(2, kiosk.LoadedAgain, "Once each.");
         Assert.IsTrue(kiosk.Given.Count is >= 76 and <= 80, $"About one a day each, not {kiosk.Given.Count}.");
         Assert.IsTrue(kiosk.Tokens.ValidateViewerToken(kiosk.Id, kiosk.Given[^1]), "A reload uses the one in the address.");
         Assert.IsEmpty(kiosk.Windows.OpenedAgain);
@@ -222,7 +271,7 @@ public class KioskPageServiceTests
     {
         Kiosk kiosk = await Kiosk.CreateAsync();
         Assert.IsNull(kiosk.OpenPage(0, token));
-        Assert.IsNull(kiosk.Pages.Open(Guid.NewGuid(), 0, kiosk.NewToken(), _ => throw new AssertFailedException("Given a token.")), "Another kiosk's.");
+        Assert.IsNull(kiosk.Pages.Open(Guid.NewGuid(), 0, kiosk.NewToken(), _ => throw new AssertFailedException("Given a token."), () => Task.FromResult(true)), "Another kiosk's.");
 
         string lapsed = kiosk.NewToken();
         kiosk.Clock.Now += TimeSpan.FromHours(25);
@@ -245,7 +294,7 @@ public class KioskPageServiceTests
             kiosk.OpenPage(display, null);
             kiosk.OpenPage(display, "made-up");
             kiosk.Pages.Used(kiosk.Id, display);
-            kiosk.Pages.Open(Guid.NewGuid(), display, "made-up", _ => Task.FromResult(true));
+            kiosk.Pages.Open(Guid.NewGuid(), display, "made-up", _ => Task.FromResult(true), () => Task.FromResult(true));
         }
 
         await kiosk.PassAsync(TimeSpan.FromHours(6));
@@ -277,16 +326,193 @@ public class KioskPageServiceTests
     }
 
     [TestMethod]
-    public async Task ARevokedKiosksOpenPage_StopsWorkingADayLater()
+    public async Task APageWhoseEnrolmentEnded_StopsAtOnce_AndOpensAgainOnceTheresANewOne()
+    {
+        Kiosk kiosk = await Kiosk.CreateAsync();
+        string token = kiosk.NewToken();
+        kiosk.OpenPage(0, token);
+        kiosk.OpenPage(1, token);
+        await kiosk.PassAsync(TimeSpan.FromDays(3), Hour);
+
+        kiosk.Windows.Connected.Clear();
+        await kiosk.EndEnrolmentAsync();
+        Assert.IsFalse(kiosk.Tokens.ValidateViewerToken(kiosk.Id, token));
+        Assert.IsFalse(kiosk.Tokens.ValidateViewerToken(kiosk.Id, kiosk.Given[^1]));
+        await kiosk.PassAsync(Hour);
+        Assert.IsEmpty(kiosk.Windows.OpenedAgain);
+
+        await kiosk.EndEnrolmentAsync(renewedAs: Guid.NewGuid());
+        await kiosk.ConnectAsAsync("second");
+        await kiosk.PassAsync(TimeSpan.FromMinutes(30));
+        CollectionAssert.AreEquivalent(new[] { 0, 1 }, kiosk.Windows.OpenedAgain.Distinct().ToArray());
+    }
+
+    [TestMethod]
+    public async Task APageWhoseEnrolmentWasRenewed_IsOpenedAgainUnderTheNewOne_WhileItStillWorks()
+    {
+        Kiosk kiosk = await Kiosk.CreateAsync();
+        string token = kiosk.NewToken();
+        kiosk.OpenPage(0, token);
+        kiosk.OpenPage(1, token);
+        await kiosk.PassAsync(Hour);
+        Assert.IsEmpty(kiosk.Windows.OpenedAgain);
+        Guid renewed = Guid.NewGuid();
+        kiosk.Windows.OnOpenedAgain = display => kiosk.OpenPage(display, kiosk.Tokens.IssueViewerToken(kiosk.Id, kiosk.Enrolment with { CredentialId = renewed }));
+
+        await kiosk.EndEnrolmentAsync("Rotated", renewed);
+        kiosk.Enrolled(Result<KioskIdentity>.Ok(kiosk.Enrolment with { CredentialId = renewed }));
+        LaserGameStatusDTO game = kiosk.GameOn(kiosk.Id);
+        game.LastUpdateUtc += TimeSpan.FromHours(3);
+        await kiosk.PassAsync(TimeSpan.FromHours(2));
+        Assert.IsEmpty(kiosk.Windows.OpenedAgain, "Not during a game.");
+        Assert.IsTrue(kiosk.Tokens.ValidateViewerToken(kiosk.Id, token));
+
+        game.Status = GameStatus.NotStarted;
+        await kiosk.PassAsync(Hour);
+        CollectionAssert.AreEquivalent(new[] { 0, 1 }, kiosk.Windows.OpenedAgain);
+
+        await kiosk.PassAsync(TimeSpan.FromHours(23), Hour);
+        Assert.IsFalse(kiosk.Tokens.ValidateViewerToken(kiosk.Id, token));
+        CollectionAssert.AreEquivalent(new[] { 0, 1 }, kiosk.Windows.OpenedAgain);
+    }
+
+    // Pages from before tokens had the enrolment in them, on a kiosk that was paired again long ago.
+    [TestMethod]
+    [DataRow("Replaced by a new credential")]
+    [DataRow("Rotated")]
+    public async Task APageOpenAcrossTheRelease_GoesOnWorking(string howTheOldOneEnded)
+    {
+        Kiosk kiosk = await Kiosk.CreateAsync();
+        KioskIdentity now = kiosk.Enrolment with { CredentialId = Guid.NewGuid() };
+        await kiosk.EndEnrolmentAsync(howTheOldOneEnded, now.CredentialId);
+        kiosk.Enrolled(Result<KioskIdentity>.Ok(now));
+        kiosk.Clock.Now += TimeSpan.FromDays(9);
+        string token = kiosk.Tokens.IssueViewerToken(kiosk.Id);
+
+        kiosk.Clock.Now += TimeSpan.FromDays(3);
+        kiosk.StartServer();
+        Assert.IsTrue(kiosk.Tokens.ValidateViewerToken(kiosk.Id, token), "Before anything has been read.");
+        await kiosk.Enrolments.RefreshAsync();
+        Assert.IsNotNull(kiosk.OpenPage(0, token));
+        Assert.IsNotNull(kiosk.OpenPage(1, token));
+
+        await kiosk.PassAsync(TimeSpan.FromDays(17), Hour);
+        Assert.IsTrue(kiosk.Tokens.ValidateViewerToken(kiosk.Id, token));
+        Assert.IsEmpty(kiosk.Windows.OpenedAgain);
+    }
+
+    [TestMethod]
+    public async Task AKioskEnrolledAnewTwiceInADay_HasItsPagesOpenedAgainEachTime()
+    {
+        Kiosk kiosk = await Kiosk.CreateAsync();
+        KioskIdentity now = kiosk.Enrolment;
+        kiosk.Windows.OnOpenedAgain = display => Assert.IsNotNull(kiosk.OpenPage(display, kiosk.Tokens.IssueViewerToken(kiosk.Id, now)));
+        kiosk.OpenPage(0, kiosk.NewToken());
+        kiosk.OpenPage(1, kiosk.NewToken());
+        await kiosk.PassAsync(TimeSpan.FromMinutes(20));
+        Assert.IsEmpty(kiosk.Windows.OpenedAgain);
+
+        for (int time = 1; time <= 3; time++)
+        {
+            now = now with { CredentialId = Guid.NewGuid() };
+            await kiosk.EndEnrolmentAsync(renewedAs: now.CredentialId);
+            kiosk.Enrolled(Result<KioskIdentity>.Ok(now));
+            await kiosk.PassAsync(TimeSpan.FromMinutes(20));
+            Assert.HasCount(time * 2, kiosk.Windows.OpenedAgain);
+        }
+    }
+
+    [TestMethod]
+    public async Task APageThatIsntItsCompanysAnyMore_StopsWorkingADayLater()
     {
         Kiosk kiosk = await Kiosk.CreateAsync();
         string token = kiosk.NewToken();
         kiosk.OpenPage(0, token);
         await kiosk.PassAsync(TimeSpan.FromDays(3), Hour);
 
-        kiosk.Enrolled(Result<KioskIdentity>.Fail("Revoked."));
+        kiosk.Enrolled(Result<KioskIdentity>.Fail("The kiosk's company is not active."));
         await kiosk.PassAsync(TimeSpan.FromHours(25), Hour);
         Assert.IsFalse(kiosk.Tokens.ValidateViewerToken(kiosk.Id, token));
+        Assert.IsFalse(kiosk.Tokens.ValidateViewerToken(kiosk.Id, kiosk.Given[^1]));
+    }
+
+    [TestMethod]
+    [DataRow("nothing", true)]
+    [DataRow("game", false)]
+    [DataRow("signed in", false)]
+    [DataRow("started show", false)]
+    [DataRow("in use", false)]
+    public async Task APageOpenForThreeWeeks_IsLoadedAgainAtAQuietMoment(string happening, bool loads)
+    {
+        Kiosk kiosk = await Kiosk.CreateAsync();
+        kiosk.OpenPage(0, kiosk.NewToken());
+        await kiosk.PassAsync(TimeSpan.FromDays(20.9), Hour);
+        Assert.AreEqual(0, kiosk.LoadedAgain);
+
+        LaserGameStatusDTO? game = happening == "game" ? kiosk.GameOn(kiosk.Id) : null;
+
+        if (happening == "signed in")
+        {
+            kiosk.SignIns.Setup(x => x.OnKiosk(kiosk.Id)).Returns(new List<KioskSession> { new(Guid.NewGuid(), new KioskScreenKey(kiosk.Id, 0), Company, 1, "amy", "Amy C.", KioskSignInMethod.Pin, default, default) });
+        }
+        else if (happening == "started show")
+        {
+            kiosk.Running.Add(kiosk.Playing(1, triggered: true));
+        }
+
+        for (int minute = 0; minute < 5 * 60; minute++)
+        {
+            game?.LastUpdateUtc = kiosk.Clock.Now.UtcDateTime;
+
+            if (happening == "in use")
+            {
+                kiosk.Pages.Used(kiosk.Id, 0);
+            }
+
+            await kiosk.PassAsync(TimeSpan.FromMinutes(1));
+
+            if (kiosk.LoadedAgain > 0)
+            {
+                break;
+            }
+        }
+
+        Assert.AreEqual(loads ? 1 : 0, kiosk.LoadedAgain);
+        Assert.DoesNotContain(0, kiosk.Windows.OpenedAgain, "Its window stays open.");
+    }
+
+    [TestMethod]
+    public async Task PagesDueTogether_AreLoadedAgainOneAtATime()
+    {
+        Kiosk kiosk = await Kiosk.CreateAsync();
+        kiosk.KeepOpen(0, kiosk.NewToken());
+        kiosk.KeepOpen(1, kiosk.NewToken());
+        await kiosk.PassAsync(TimeSpan.FromDays(20.9), Hour);
+
+        for (int minute = 0; kiosk.LoadedAgain < 2; minute++)
+        {
+            int before = kiosk.LoadedAgain;
+            await kiosk.PassAsync(TimeSpan.FromMinutes(1));
+            Assert.IsLessThanOrEqualTo(1, kiosk.LoadedAgain - before);
+            Assert.IsLessThan(300, minute, "They weren't both loaded.");
+        }
+    }
+
+    [TestMethod]
+    public async Task APageThatDoesntLoadAgain_IsTriedOnceAnHour_AndOpenedAgainWhenItsTokenEnds()
+    {
+        Kiosk kiosk = await Kiosk.CreateAsync();
+        kiosk.OpenPage(0, kiosk.NewToken());
+        kiosk.KeepOpen(1, kiosk.NewToken());
+
+        await kiosk.PassAsync(TimeSpan.FromDays(21), Hour);
+        int before = kiosk.LoadedAgain;
+        await kiosk.PassAsync(TimeSpan.FromHours(6));
+        Assert.IsTrue(kiosk.LoadedAgain - before is >= 5 and <= 8, $"Not {kiosk.LoadedAgain - before} times.");
+        Assert.IsEmpty(kiosk.Windows.OpenedAgain);
+
+        await kiosk.PassAsync(TimeSpan.FromDays(10), Hour);
+        CollectionAssert.AreEqual(new[] { 0 }, kiosk.Windows.OpenedAgain.Distinct().ToArray());
     }
 
     [TestMethod]
@@ -298,7 +524,7 @@ public class KioskPageServiceTests
         {
             tried++;
             return Task.FromResult(false);
-        });
+        }, () => Task.FromResult(true));
 
         await kiosk.PassAsync(TimeSpan.FromHours(23), Hour);
         await kiosk.PassAsync(TimeSpan.FromHours(4));
@@ -313,9 +539,16 @@ public class KioskPageServiceTests
         string token = kiosk.Tokens.IssueViewerToken(kiosk.Id);
         kiosk.OpenPage(0, token);
 
-        await kiosk.PassAsync(TimeSpan.FromDays(3), Hour);
+        await kiosk.PassAsync(TimeSpan.FromDays(20), Hour);
         Assert.IsEmpty(kiosk.Given);
+        Assert.AreEqual(0, kiosk.LoadedAgain);
         Assert.IsTrue(kiosk.Tokens.ValidateViewerToken(kiosk.Id, token));
+
+        // Nothing newer for it, so the kiosk opens it again before it stops working.
+        kiosk.Windows.OnOpenedAgain = _ => Assert.IsTrue(kiosk.Tokens.ValidateViewerToken(kiosk.Id, token));
+        kiosk.OpenPage(1, kiosk.NewToken());
+        await kiosk.PassAsync(TimeSpan.FromDays(1.5), TimeSpan.FromMinutes(10));
+        Assert.Contains(0, kiosk.Windows.OpenedAgain);
     }
 
     [TestMethod]
@@ -551,7 +784,7 @@ public class KioskPageServiceTests
         {
             tokens.Add(x);
             throw new InvalidOperationException($"/kiosk/1/2?token={x}");
-        });
+        }, () => Task.FromResult(true));
 
         await kiosk.PassAsync(TimeSpan.FromDays(2), Hour);
 

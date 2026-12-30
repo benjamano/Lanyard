@@ -56,7 +56,7 @@ public class PageRenewalScenario : VirtualKioskScenario
     private protected override void ChangeServices(IServiceCollection services)
     {
         services.RemoveAll<IVideoStreamTokenService>();
-        services.AddSingleton<IVideoStreamTokenService>(x => new Tokens(new VideoStreamTokenService(x.GetRequiredService<IDataProtectionProvider>(), _clock), this));
+        services.AddSingleton<IVideoStreamTokenService>(x => new Tokens(new VideoStreamTokenService(x.GetRequiredService<IDataProtectionProvider>(), _clock, x.GetRequiredService<IKioskEnrolments>()), this));
 
         TimeSpan soon = TimeSpan.FromSeconds(5);
         services.RemoveAll<KioskPageTimes>();
@@ -112,13 +112,17 @@ public class PageRenewalScenario : VirtualKioskScenario
         Guid notesId = await ShowNotesAsync(clientId);
         int opened = kiosk.Output.Count;
 
+        // The page loads itself again after three weeks, in the kiosk's own window.
+        List<double> blinks = [];
+
         // Under a day at a time, as a page that's on screen uses its token all the while.
         for (int i = 0; i < 40; i++)
         {
             _clock.Ahead += TimeSpan.FromHours(20);
-            await Task.Delay(TimeSpan.FromSeconds(3));
+            await WatchAsync(TimeSpan.FromSeconds(3), blinks);
         }
 
+        Note($"Not all of the dashboard was on the screen {blinks.Count} times, for {string.Join(", ", blinks.Select(x => $"{x:0.0}"))} seconds.");
         Note($"{_given} tokens were given out over {_clock.Ahead.TotalDays:0} days.");
         await ReleaseNewServerAsync(away: TimeSpan.FromSeconds(10));
         await WaitUntilConnectedAsync(clientId);
@@ -129,6 +133,58 @@ public class PageRenewalScenario : VirtualKioskScenario
         await Task.Delay(TimeSpan.FromSeconds(20));
         Assert.IsFalse(kiosk.Output.Contains(PageOpened, opened), "The kiosk had to open its page again.");
     });
+
+    [TestMethod(DisplayName = "Kiosk given a new credential: it opens its page again under that one")]
+    public Task CredentialRenewed() => RunAsync(async () =>
+    {
+        KioskProcess kiosk = StartKiosk();
+        Guid clientId = await PairAsync(kiosk);
+        Guid notesId = await ShowNotesAsync(clientId);
+
+        Require(await Server.AsAdminAsync(services => services.GetRequiredService<IKioskSecurityService>().RotateAsync(clientId)), "Giving the kiosk a new credential");
+
+        await SeeItOpenAgainAsync(kiosk);
+        await WaitUntilConnectedAsync(clientId);
+
+        // Past the day the old one's page had left. The new one goes on.
+        for (int i = 0; i < 2; i++)
+        {
+            _clock.Ahead += TimeSpan.FromHours(20);
+            await Task.Delay(TimeSpan.FromSeconds(5));
+        }
+
+        int opened = kiosk.Output.Count;
+        await SaveTheNotesAsync(notesId, "The notes saved, under the new credential");
+        await Task.Delay(TimeSpan.FromSeconds(20));
+        Assert.IsFalse(kiosk.Output.Contains(PageOpened, opened), "The page opened again although it was working.");
+    });
+
+    // Notes how long each time the dashboard wasn't all there lasted.
+    private static async Task WatchAsync(TimeSpan time, List<double> blinks)
+    {
+        Stopwatch clock = Stopwatch.StartNew();
+        TimeSpan? gone = null;
+
+        while (clock.Elapsed < time || gone is not null)
+        {
+            using DesktopScreenshot screen = Desktop.TakeScreenshot();
+            bool drawn = screen.ShareOf(SKColors.White) is > 0.6 and < 0.998;
+            Assert.IsNull(Desktop.InFrontOf(KioskProfile.ClientProcessName), "What's behind the kiosk could be seen.");
+
+            if (!drawn)
+            {
+                gone ??= clock.Elapsed;
+                Assert.IsLessThan(30, (clock.Elapsed - gone.Value).TotalSeconds, "The dashboard didn't come back.");
+            }
+            else if (gone is not null)
+            {
+                blinks.Add((clock.Elapsed - gone.Value).TotalSeconds);
+                gone = null;
+            }
+
+            await Task.Delay(50);
+        }
+    }
 
     private async Task<Guid> ShowNotesAsync(Guid clientId)
     {

@@ -92,7 +92,7 @@ public class KioskEnrolmentServiceTests
         auth.Setup(x => x.GetAuthenticationStateAsync())
             .ReturnsAsync(new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity(claims, "Test"))));
 
-        KioskCredentialService credentials = new(Factory(), _cache, _clock, NullLogger<KioskCredentialService>.Instance);
+        KioskCredentialService credentials = new(Factory(), _cache, _clock, Mock.Of<IKioskEnrolments>(), NullLogger<KioskCredentialService>.Instance);
 
         return new KioskEnrolmentService(Factory(), credentials, _clientService.Object, tenant.Object, auth.Object, _cache, _clock, NullLogger<KioskEnrolmentService>.Instance);
     }
@@ -202,7 +202,7 @@ public class KioskEnrolmentServiceTests
         Assert.AreEqual(KioskEnrolmentState.Expired, second.Data!.State);
         Assert.IsNull(second.Data.Credential, "The credential was handed out twice.");
 
-        KioskCredentialService credentials = new(Factory(), _cache, _clock, NullLogger<KioskCredentialService>.Instance);
+        KioskCredentialService credentials = new(Factory(), _cache, _clock, Mock.Of<IKioskEnrolments>(), NullLogger<KioskCredentialService>.Instance);
         Result<KioskIdentity> identity = await credentials.ValidateAsync(first.Data.Credential);
 
         Assert.IsTrue(identity.IsSuccess, identity.Error);

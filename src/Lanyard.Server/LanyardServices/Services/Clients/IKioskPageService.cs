@@ -12,9 +12,10 @@ public interface IKioskPageService
     /// <summary>
     /// A page is on screen. Null when its token doesn't work: that page is never counted, never given a
     /// token, and never the reason a screen is opened again. <paramref name="showToken"/> puts a newer
-    /// token in the page's address and says whether it did.
+    /// token in the page's address and says whether it did. <paramref name="loadAgain"/> loads the page from
+    /// that address, and says whether it could.
     /// </summary>
-    KioskOpenPage? Open(Guid clientId, int displayIndex, string? viewerToken, Func<string, Task<bool>> showToken);
+    KioskOpenPage? Open(Guid clientId, int displayIndex, string? viewerToken, Func<string, Task<bool>> showToken, Func<Task<bool>> loadAgain);
 
     void Close(KioskOpenPage page);
 
@@ -25,7 +26,7 @@ public interface IKioskPageService
     Task CheckAsync(CancellationToken cancellationToken = default);
 }
 
-public sealed class KioskOpenPage(KioskScreenKey screen, string token, Guid? credentialId, int? companyId, Func<string, Task<bool>> showToken)
+public sealed class KioskOpenPage(KioskScreenKey screen, string token, Guid? credentialId, int? companyId, DateTime givenUtc, Func<string, Task<bool>> showToken, Func<Task<bool>> loadAgain)
 {
     public KioskScreenKey Screen => screen;
 
@@ -36,13 +37,24 @@ public sealed class KioskOpenPage(KioskScreenKey screen, string token, Guid? cre
     internal Guid? CredentialId => credentialId;
     internal int? CompanyId => companyId;
 
+    /// <summary>When the token was given out.</summary>
+    internal DateTime GivenUtc => givenUtc;
+
     /// <summary>When a newer one can next be tried, after the page didn't take the last.</summary>
     internal DateTime NextTokenUtc { get; set; }
 
     /// <summary>The token in the page's address, for when it next loads.</summary>
     internal string AddressToken { get; set; } = token;
 
+    /// <summary>Its token was used at the last check, as everything about it was in order.</summary>
+    internal bool Kept { get; set; }
+
+    /// <summary>Since when it's been due to load again, and when it can next be tried.</summary>
+    internal DateTime? DueUtc { get; set; }
+    internal DateTime NextLoadUtc { get; set; }
+
     internal Func<string, Task<bool>> ShowToken => showToken;
+    internal Func<Task<bool>> LoadAgain => loadAgain;
 }
 
 /// <summary>How long everything about kiosk pages waits. Tests shorten them.</summary>
@@ -50,6 +62,13 @@ public sealed record KioskPageTimes
 {
     /// <summary>How old the token in a page's address gets before it's given a newer one.</summary>
     public TimeSpan NewTokenAfter { get; init; } = TimeSpan.FromDays(1);
+
+    /// <summary>
+    /// How old the token a page opened with gets before the page is loaded again, to go on with the one in its
+    /// address. Rare, as a new release loads every page again too. It leaves over a week to find a quiet
+    /// moment before the first stops working.
+    /// </summary>
+    public TimeSpan LoadAgainAfter { get; init; } = TimeSpan.FromDays(21);
 
     /// <summary>After a page didn't take the newer token it was given.</summary>
     public TimeSpan NextTokenTryAfter { get; init; } = TimeSpan.FromHours(1);

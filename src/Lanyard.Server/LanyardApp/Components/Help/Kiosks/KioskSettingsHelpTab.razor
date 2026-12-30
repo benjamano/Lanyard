@@ -66,10 +66,11 @@
                     shows a warning rather than "no network traffic".</li>
             </ul>
         </li>
-        <li><strong>Security</strong>: how the kiosk signs in. <strong>Rotate</strong> gives it a new credential and retires the
-            old one, for example if you think the old one was copied. The kiosk must be connected, and reconnects by itself a
-            moment later. <strong>Revoke</strong> stops the kiosk connecting at once. It then shows a pairing code, and only
-            works again once an Admin pairs it with <strong>Add kiosk</strong>.</li>
+        <li><strong>Security</strong>: how the kiosk signs in. <strong>Rotate</strong> gives it a new credential, and the old
+            one can't connect any more. The kiosk must be connected, and reconnects by itself a moment later. Each of its
+            screens closes and opens again for a second, once nothing is happening on it. <strong>Revoke</strong> stops the
+            kiosk, and any copy of its credential, at once: use it if you think the credential was copied. The kiosk then
+            shows a pairing code, and only works again once an Admin pairs it with <strong>Add kiosk</strong>.</li>
         <li><strong>Updates</strong>: which version the kiosk runs (see Updates &amp; releases in the list of topics).</li>
         <li><strong>Timeline</strong>, <strong>Logs</strong> and <strong>Laser games</strong>: what happened to the kiosk. There's
             nothing to set in them (see Timeline, logs &amp; laser games in the list of topics).</li>

@@ -15,11 +15,11 @@ public class VideoStreamTokenService : IVideoStreamTokenService
     public static readonly TimeSpan ViewerTokenLifetime = TimeSpan.FromHours(24);
 
     /// <summary>
-    /// The longest a viewer token works after a server restart. Tokens are held in memory, but a
+    /// The longest a viewer token works, however much it's used. Tokens are held in memory, but a
     /// kiosk window keeps its token in its URL for as long as it stays open (the client leaves a
     /// running window alone when it reconnects), so viewer tokens are also signed with the app's
     /// persisted Data Protection keys. After a restart a signed token up to this old is taken back
-    /// and slides as before; an older one needs the kiosk window reopening.
+    /// and slides as before. A page that stays open longer is loaded again well before then (KioskPageService).
     /// </summary>
     public static readonly TimeSpan MaxViewerTokenAge = TimeSpan.FromDays(30);
 
@@ -38,21 +38,27 @@ public class VideoStreamTokenService : IVideoStreamTokenService
         public required DateTime ExpiresUtc { get; set; }
 
         // A signed viewer token: kept (lapsed) until this, so one left idle past its 24 hours
-        // can't come back through the restart path.
+        // can't come back through the restart path. However much it's used, it stops here too.
         public DateTime? SignedUntilUtc { get; init; }
+
+        // The enrolment a viewer token was given under, if the kiosk had one.
+        public Guid? CredentialId { get; init; }
     }
 
     private readonly ConcurrentDictionary<string, TokenEntry> _tokens = new();
     private readonly ITimeLimitedDataProtector _viewerProtector;
     private readonly TimeProvider _timeProvider;
+    private readonly IKioskEnrolments? _enrolments;
 
     // For tests and callers with no Data Protection: viewer tokens then don't outlive the instance.
-    public VideoStreamTokenService() : this(new EphemeralDataProtectionProvider(), TimeProvider.System)
+    public VideoStreamTokenService() : this(new EphemeralDataProtectionProvider(), TimeProvider.System, null)
     {
     }
 
-    public VideoStreamTokenService(IDataProtectionProvider dataProtectionProvider, TimeProvider timeProvider)
+    // Null enrolments, for tests: every token's stands.
+    public VideoStreamTokenService(IDataProtectionProvider dataProtectionProvider, TimeProvider timeProvider, IKioskEnrolments? enrolments)
     {
+        _enrolments = enrolments;
         _viewerProtector = dataProtectionProvider.CreateProtector(ViewerPurpose).ToTimeLimitedDataProtector();
         _timeProvider = timeProvider;
     }
@@ -106,7 +112,8 @@ public class VideoStreamTokenService : IVideoStreamTokenService
             ClientId = clientId,
             Purpose = TokenPurpose.Viewer,
             ExpiresUtc = Now.Add(ViewerTokenLifetime),
-            SignedUntilUtc = signedUntil
+            SignedUntilUtc = signedUntil,
+            CredentialId = enrolment?.ClientId == clientId ? enrolment.CredentialId : null
         };
 
         return token;
@@ -120,14 +127,15 @@ public class VideoStreamTokenService : IVideoStreamTokenService
         }
 
         // Not known here: a token this server issued before it restarted.
-        if (!_tokens.ContainsKey(token) && SignedViewerUntil(clientId, token) is DateTime signedUntil)
+        if (!_tokens.ContainsKey(token) && Unprotect(clientId, token) is (DateTime signedUntil, ViewerTokenDetails details))
         {
             _tokens.TryAdd(token, new TokenEntry
             {
                 ClientId = clientId,
                 Purpose = TokenPurpose.Viewer,
                 ExpiresUtc = Now.Add(ViewerTokenLifetime),
-                SignedUntilUtc = signedUntil
+                SignedUntilUtc = signedUntil,
+                CredentialId = details.CredentialId
             });
         }
 
@@ -137,9 +145,7 @@ public class VideoStreamTokenService : IVideoStreamTokenService
     public ViewerTokenDetails? ReadViewerToken(Guid clientId, string? token) =>
         ValidateViewerToken(clientId, token) ? Unprotect(clientId, token!)?.Details : null;
 
-    // When a signed viewer token for this kiosk stops working, or null if it isn't one.
-    private DateTime? SignedViewerUntil(Guid clientId, string token) => Unprotect(clientId, token)?.SignedUntilUtc;
-
+    // When a signed viewer token for this kiosk stops working and what's in it, or null if it isn't one.
     private (DateTime SignedUntilUtc, ViewerTokenDetails Details)? Unprotect(Guid clientId, string token)
     {
         try
@@ -197,6 +203,14 @@ public class VideoStreamTokenService : IVideoStreamTokenService
 
         if (purpose == TokenPurpose.Viewer)
         {
+            // Every viewer token has a signed limit, which is that long after it was given out.
+            if (entry.SignedUntilUtc is not DateTime signedUntil
+                || signedUntil <= now
+                || _enrolments?.Look(clientId, entry.CredentialId, signedUntil - MaxViewerTokenAge) is KioskEnrolmentStanding.Ended or KioskEnrolmentStanding.Unknown)
+            {
+                return false;
+            }
+
             entry.ExpiresUtc = now.Add(ViewerTokenLifetime);
         }
 

@@ -80,8 +80,8 @@ namespace Lanyard.Tests.Services.VideoStreaming
             Lanyard.Tests.Services.Scheduling.TestClock clock = new(DateTime.UtcNow);
             Guid clientId = Guid.NewGuid();
 
-            string token = new VideoStreamTokenService(keys, clock).IssueViewerToken(clientId);
-            VideoStreamTokenService restarted = new(keys, clock);
+            string token = new VideoStreamTokenService(keys, clock, null).IssueViewerToken(clientId);
+            VideoStreamTokenService restarted = new(keys, clock, null);
 
             Assert.IsFalse(restarted.ValidateViewerToken(Guid.NewGuid(), token), "Another kiosk can't use it.");
             Assert.IsTrue(restarted.ValidateViewerToken(clientId, token));
@@ -98,10 +98,10 @@ namespace Lanyard.Tests.Services.VideoStreaming
             Lanyard.Tests.Services.Scheduling.TestClock clock = new(DateTime.UtcNow);
             Guid clientId = Guid.NewGuid();
 
-            string token = new VideoStreamTokenService(keys, clock).IssueViewerToken(clientId);
+            string token = new VideoStreamTokenService(keys, clock, null).IssueViewerToken(clientId);
             clock.Advance(VideoStreamTokenService.MaxViewerTokenAge + TimeSpan.FromDays(1));
 
-            Assert.IsFalse(new VideoStreamTokenService(keys, clock).ValidateViewerToken(clientId, token));
+            Assert.IsFalse(new VideoStreamTokenService(keys, clock, null).ValidateViewerToken(clientId, token));
         }
 
         [TestMethod]
@@ -109,7 +109,7 @@ namespace Lanyard.Tests.Services.VideoStreaming
         {
             Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider keys = new();
             Lanyard.Tests.Services.Scheduling.TestClock clock = new(DateTime.UtcNow);
-            VideoStreamTokenService service = new(keys, clock);
+            VideoStreamTokenService service = new(keys, clock, null);
             Guid clientId = Guid.NewGuid();
 
             string token = service.IssueViewerToken(clientId);
@@ -124,7 +124,7 @@ namespace Lanyard.Tests.Services.VideoStreaming
         {
             Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider keys = new();
             Lanyard.Tests.Services.Scheduling.TestClock clock = new(DateTime.UtcNow);
-            VideoStreamTokenService service = new(keys, clock);
+            VideoStreamTokenService service = new(keys, clock, null);
             Guid clientId = Guid.NewGuid();
 
             string token = service.IssueViewerToken(clientId);
@@ -134,6 +134,25 @@ namespace Lanyard.Tests.Services.VideoStreaming
             Assert.IsTrue(service.ValidateViewerToken(clientId, token));
             clock.Advance(TimeSpan.FromHours(23));
             Assert.IsTrue(service.ValidateViewerToken(clientId, token));
+        }
+
+        [TestMethod]
+        public void ViewerToken_UsedEveryDay_StopsAfterAMonth()
+        {
+            Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider keys = new();
+            Lanyard.Tests.Services.Scheduling.TestClock clock = new(DateTime.UtcNow);
+            VideoStreamTokenService service = new(keys, clock, null);
+            Guid clientId = Guid.NewGuid();
+            string token = service.IssueViewerToken(clientId);
+
+            for (int day = 1; day <= 30; day++)
+            {
+                clock.Advance(TimeSpan.FromHours(23.9));
+                Assert.IsTrue(service.ValidateViewerToken(clientId, token), $"Day {day}.");
+            }
+
+            clock.Advance(TimeSpan.FromHours(4));
+            Assert.IsFalse(service.ValidateViewerToken(clientId, token));
         }
     }
 }

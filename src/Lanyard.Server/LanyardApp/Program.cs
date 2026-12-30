@@ -145,6 +145,8 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ISecurityService, SecurityService>();
 builder.Services.AddScoped<IGdprService, GdprService>();
 builder.Services.AddScoped<IAccountDeletionService, AccountDeletionService>();
+builder.Services.AddSingleton<IKioskEnrolments, KioskEnrolments>();
+builder.Services.AddHostedService<KioskEnrolmentsHostedService>();
 builder.Services.AddSingleton<IKioskCredentialService, KioskCredentialService>();
 builder.Services.AddSingleton<IKioskMediaTokenService, KioskMediaTokenService>();
 builder.Services.AddSingleton<ILoginAttemptThrottle, LoginAttemptThrottle>();

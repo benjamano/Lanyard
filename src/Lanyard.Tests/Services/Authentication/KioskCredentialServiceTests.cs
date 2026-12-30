@@ -1,10 +1,12 @@
 using Lanyard.Application.Services.Authentication;
+using Lanyard.Application.Services.VideoStreaming;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Tests.Services.Scheduling;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
@@ -22,6 +24,7 @@ public class KioskCredentialServiceTests
     private DbContextOptions<ApplicationDbContext> _options = null!;
     private TestClock _clock = null!;
     private MemoryCache _cache = null!;
+    private KioskEnrolments? _enrolments;
 
     private const int CompanyId = ApplicationDbContext.SeedPlay2DayCompanyId;
     private const int InactiveCompanyId = 2;
@@ -57,7 +60,9 @@ public class KioskCredentialServiceTests
         Mock<ISystemDbContextFactory> factory = new();
         factory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => new ApplicationDbContext(_options));
 
-        return new KioskCredentialService(factory.Object, _cache, _clock, NullLogger<KioskCredentialService>.Instance);
+        _enrolments ??= new KioskEnrolments(factory.Object, _clock, NullLogger<KioskEnrolments>.Instance);
+
+        return new KioskCredentialService(factory.Object, _cache, _clock, _enrolments, NullLogger<KioskCredentialService>.Instance);
     }
 
     private async Task<Guid> AddClientAsync(int companyId = CompanyId)
@@ -261,7 +266,7 @@ public class KioskCredentialServiceTests
         Mock<ISystemDbContextFactory> broken = new();
         broken.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("database is down"));
 
-        KioskCredentialService service = new(broken.Object, _cache, _clock, NullLogger<KioskCredentialService>.Instance);
+        KioskCredentialService service = new(broken.Object, _cache, _clock, Mock.Of<IKioskEnrolments>(), NullLogger<KioskCredentialService>.Instance);
 
         Result<KioskIdentity> result = await service.ValidateAsync(KioskCredentialService.FormatToken(Guid.NewGuid(), "secret"));
 
@@ -330,5 +335,189 @@ public class KioskCredentialServiceTests
         ClientCredential row = await ctx.ClientCredentials.SingleAsync();
         Assert.AreEqual("PC stolen", row.RevokeReason);
         Assert.AreEqual("admin-1", row.RevokedByUserId);
+    }
+
+    private static readonly DateTime Given = new(2026, 10, 19, 9, 0, 0, DateTimeKind.Utc);
+
+    private VideoStreamTokenService PageTokens() => new(new EphemeralDataProtectionProvider(), _clock, _enrolments);
+
+    [TestMethod]
+    public async Task PageToken_WorksWhileItsEnrolmentStands()
+    {
+        Guid clientId = await AddClientAsync();
+        KioskCredentialService service = GetService();
+        IssuedKioskCredential issued = await IssueAsync(clientId);
+        await _enrolments!.RefreshAsync();
+        VideoStreamTokenService tokens = PageTokens();
+        string token = tokens.IssueViewerToken(clientId, new KioskIdentity(clientId, CompanyId, issued.CredentialId));
+        Assert.IsTrue(tokens.ValidateViewerToken(clientId, token));
+
+        await service.RevokeAllAsync(clientId, "admin-1", "Retired");
+        Assert.IsFalse(tokens.ValidateViewerToken(clientId, token), "At once.");
+
+        IssuedKioskCredential again = await IssueAsync(clientId);
+        Assert.IsFalse(tokens.ValidateViewerToken(clientId, token), "Enrolling anew doesn't bring it back.");
+        Assert.IsTrue(tokens.ValidateViewerToken(clientId, tokens.IssueViewerToken(clientId, new KioskIdentity(clientId, CompanyId, again.CredentialId))));
+
+        await _enrolments.RefreshAsync();
+        Assert.IsFalse(tokens.ValidateViewerToken(clientId, token));
+    }
+
+    [TestMethod]
+    public async Task PageToken_WorksForADayMore_WhenTheCredentialIsRenewed()
+    {
+        Guid clientId = await AddClientAsync();
+        KioskCredentialService service = GetService();
+        IssuedKioskCredential issued = await IssueAsync(clientId);
+        await _enrolments!.RefreshAsync();
+        VideoStreamTokenService tokens = PageTokens();
+        string token = tokens.IssueViewerToken(clientId, new KioskIdentity(clientId, CompanyId, issued.CredentialId));
+        string withNone = tokens.IssueViewerToken(clientId);
+
+        for (int i = 0; i < 2; i++)
+        {
+            Guid pending = (await service.BeginRotationAsync(clientId, "admin-1")).Data!.CredentialId;
+            Assert.AreEqual(i == 0 ? KioskEnrolmentStanding.Stands : KioskEnrolmentStanding.Renewed, _enrolments.Look(clientId, issued.CredentialId, Given), "Not confirmed yet.");
+            Assert.IsTrue((await service.CompleteRotationAsync(pending, "admin-1")).IsSuccess);
+            Assert.AreEqual(KioskEnrolmentStanding.Stands, _enrolments.Look(clientId, pending, Given));
+            Assert.AreEqual(KioskEnrolmentStanding.Renewed, _enrolments.Look(clientId, issued.CredentialId, Given));
+            Assert.IsTrue(tokens.ValidateViewerToken(clientId, token));
+            Assert.IsTrue(tokens.ValidateViewerToken(clientId, withNone));
+            _clock.Advance(TimeSpan.FromHours(11));
+        }
+
+        Assert.IsTrue(tokens.ValidateViewerToken(clientId, token));
+        _clock.Advance(TimeSpan.FromHours(3));
+        Assert.IsFalse(tokens.ValidateViewerToken(clientId, token), "However much it's used, and whatever has been renewed since.");
+        Assert.IsFalse(tokens.ValidateViewerToken(clientId, withNone));
+    }
+
+    [TestMethod]
+    [DataRow("Retired")]
+    [DataRow("Rotated")]
+    public async Task PageToken_OfARenewedCredential_EndsWithTheNewOne(string reason)
+    {
+        Guid clientId = await AddClientAsync();
+        KioskCredentialService service = GetService();
+        IssuedKioskCredential issued = await IssueAsync(clientId);
+        await _enrolments!.RefreshAsync();
+        _clock.Advance(TimeSpan.FromHours(1));
+        Guid renewed = (await service.BeginRotationAsync(clientId, "admin-1")).Data!.CredentialId;
+        await service.CompleteRotationAsync(renewed, "admin-1");
+
+        _clock.Advance(TimeSpan.FromHours(1));
+        await service.RevokeAllAsync(clientId, "admin-1", reason);
+        Assert.AreEqual(KioskEnrolmentStanding.Ended, _enrolments.Look(clientId, issued.CredentialId, Given));
+        Assert.AreEqual(KioskEnrolmentStanding.Ended, _enrolments.Look(clientId, renewed, Given));
+
+        _clock.Advance(TimeSpan.FromHours(1));
+        await IssueAsync(clientId);
+        Assert.AreEqual(KioskEnrolmentStanding.Ended, _enrolments.Look(clientId, issued.CredentialId, Given));
+        Assert.AreEqual(KioskEnrolmentStanding.Ended, _enrolments.Look(clientId, renewed, Given));
+        Assert.AreEqual(KioskEnrolmentStanding.Ended, _enrolments.Look(clientId, null, Given));
+    }
+
+    [TestMethod]
+    public async Task PageToken_WithNoEnrolment_WorksUntilTheKioskHasHadOneEnd()
+    {
+        Guid clientId = await AddClientAsync();
+        KioskCredentialService service = GetService();
+        await _enrolments!.RefreshAsync();
+        VideoStreamTokenService tokens = PageTokens();
+        string token = tokens.IssueViewerToken(clientId);
+        Assert.IsTrue(tokens.ValidateViewerToken(clientId, token), "It never had one.");
+
+        await service.RevokeAllAsync(clientId, "admin-1", "Nothing to end");
+        Assert.IsTrue(tokens.ValidateViewerToken(clientId, token), "It still never had one.");
+
+        await IssueAsync(clientId);
+        Assert.IsTrue(tokens.ValidateViewerToken(clientId, token), "It has one now.");
+
+        await service.RevokeAllAsync(clientId, "admin-1", "Retired");
+        Assert.IsFalse(tokens.ValidateViewerToken(clientId, token));
+
+        await IssueAsync(clientId);
+        Assert.IsFalse(tokens.ValidateViewerToken(clientId, token), "Enrolling anew doesn't bring it back.");
+
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        string since = tokens.IssueViewerToken(clientId);
+        Assert.IsTrue(tokens.ValidateViewerToken(clientId, since), "One given out since then is as good as the enrolment the kiosk has.");
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        await service.RevokeAllAsync(clientId, "admin-1", "Retired");
+        Assert.IsFalse(tokens.ValidateViewerToken(clientId, since));
+    }
+
+    [TestMethod]
+    public async Task PageTokens_AskedAboutTogetherBeforeAnythingIsRead_AllWork()
+    {
+        Guid clientId = await AddClientAsync();
+        GetService();
+        IssuedKioskCredential issued = await IssueAsync(clientId);
+        VideoStreamTokenService tokens = PageTokens();
+        string token = tokens.IssueViewerToken(clientId, new KioskIdentity(clientId, CompanyId, issued.CredentialId));
+
+        bool[] work = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => tokens.ValidateViewerToken(clientId, token))));
+        Assert.IsTrue(work.All(x => x));
+    }
+
+    [TestMethod]
+    public async Task PageToken_WhenARevokeAndARenewalOverlapped_DoesntComeBack()
+    {
+        Guid clientId = await AddClientAsync();
+        KioskCredentialService service = GetService();
+        IssuedKioskCredential issued = await IssueAsync(clientId);
+        Guid renewed = (await service.BeginRotationAsync(clientId, "admin-1")).Data!.CredentialId;
+        _clock.Advance(TimeSpan.FromHours(1));
+        await service.CompleteRotationAsync(renewed, "admin-1");
+
+        // The revoke was a moment earlier, and only ended the new one.
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            ClientCredential row = await ctx.ClientCredentials.SingleAsync(x => x.Id == renewed);
+            (row.IsActive, row.RevokedUtc, row.RevokeReason) = (false, row.ActivatedUtc!.Value.AddMilliseconds(-1), "Retired");
+            await ctx.SaveChangesAsync();
+        }
+
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        await IssueAsync(clientId);
+        Assert.AreEqual(KioskEnrolmentStanding.Ended, _enrolments!.Look(clientId, issued.CredentialId, Given));
+        Assert.AreEqual(KioskEnrolmentStanding.Ended, _enrolments.Look(clientId, renewed, Given));
+    }
+
+    [TestMethod]
+    public async Task PageToken_ForAnEnrolmentNotReadYet_IsLookedUp()
+    {
+        Guid clientId = await AddClientAsync();
+        GetService();
+        IssuedKioskCredential issued = await IssueAsync(clientId);
+        VideoStreamTokenService tokens = PageTokens();
+
+        Assert.IsTrue(tokens.ValidateViewerToken(clientId, tokens.IssueViewerToken(clientId, new KioskIdentity(clientId, CompanyId, issued.CredentialId))));
+        Assert.IsFalse(tokens.ValidateViewerToken(clientId, tokens.IssueViewerToken(clientId, new KioskIdentity(clientId, CompanyId, Guid.NewGuid()))));
+    }
+
+    [TestMethod]
+    public async Task PageToken_WhenAChangeCantBeRead_IsRefusedUntilItCan()
+    {
+        Guid clientId = await AddClientAsync();
+        IssuedKioskCredential issued = await IssueAsync(clientId);
+        bool down = false;
+        Mock<ISystemDbContextFactory> factory = new();
+        factory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => down ? throw new InvalidOperationException("The database is down.") : new ApplicationDbContext(_options));
+        KioskEnrolments enrolments = new(factory.Object, _clock, NullLogger<KioskEnrolments>.Instance);
+        await enrolments.RefreshAsync();
+        Assert.AreEqual(KioskEnrolmentStanding.Stands, enrolments.Look(clientId, issued.CredentialId, Given));
+
+        down = true;
+        await enrolments.ChangedAsync(clientId);
+        Assert.AreEqual(KioskEnrolmentStanding.Unknown, enrolments.Look(clientId, issued.CredentialId, Given));
+        Assert.AreEqual(KioskEnrolmentStanding.Unknown, enrolments.Look(clientId, null, Given));
+        Assert.IsFalse(new VideoStreamTokenService(new EphemeralDataProtectionProvider(), _clock, enrolments) is { } tokens
+            && tokens.ValidateViewerToken(clientId, tokens.IssueViewerToken(clientId)));
+
+        down = false;
+        _clock.Advance(TimeSpan.FromSeconds(2));
+        Assert.AreEqual(KioskEnrolmentStanding.Stands, enrolments.Look(clientId, issued.CredentialId, Given));
     }
 }
