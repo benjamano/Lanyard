@@ -168,6 +168,88 @@ public class PartyDiaryPageTests
     }
 
     [TestMethod]
+    [DataRow(false, DisplayName = "Slow to load")]
+    [DataRow(true, DisplayName = "Couldn't load")]
+    public async Task APartyLeftOpen_Closes_WhenItsDayGoesFromTheScreen(bool fails)
+    {
+        TaskCompletionSource loads = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        HeldMoment moment = new();
+        WhatsOnItem party = SaturdayParty();
+        await using WebApplicationFactory<Program> app = App($"manage/parties?date={SaturdayText}", loads, party, moment, laterFails: fails);
+        await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
+        await using HtmlRenderer renderer = new(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+        (HtmlRootComponent root, PartyDiary page) = await ShowAsync(renderer, booking: false);
+        await renderer.Dispatcher.InvokeAsync(() => scope.ServiceProvider.GetRequiredService<NavigationManager>().NavigateTo($"/manage/parties?date={SundayText}"));
+        await renderer.Dispatcher.InvokeAsync(() => Private("Open").Invoke(page, [party]));
+
+        if (fails)
+        {
+            loads.SetResult();
+        }
+        else
+        {
+            moment.Pass();
+        }
+
+        await UntilAsync(async () => (await HtmlAsync(renderer, root)).Contains(fails ? "load parties" : "ly-skel-tr"));
+        string html = await HtmlAsync(renderer, root);
+        Assert.AreEqual(Long(Sunday), await HeadingAsync(renderer, root));
+        Assert.IsFalse(html.Contains("<aside"), "Saturday's party is still open.");
+        Assert.IsFalse(html.Contains("has-panel"));
+        loads.TrySetResult();
+    }
+
+    // Moving it to another room loads the day again.
+    [TestMethod]
+    public async Task APartyLeftOpen_Stays_WhileItsOwnDayLoadsAgain()
+    {
+        TaskCompletionSource loads = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        HeldMoment moment = new();
+        WhatsOnItem party = SaturdayParty();
+        await using WebApplicationFactory<Program> app = App($"manage/parties?date={SaturdayText}", loads, party, moment, saturdayAgain: loads);
+        await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
+        await using HtmlRenderer renderer = new(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+        (HtmlRootComponent root, PartyDiary page) = await ShowAsync(renderer, booking: false);
+        Task again = Task.CompletedTask;
+        await renderer.Dispatcher.InvokeAsync(() =>
+        {
+            Private("Open").Invoke(page, [party]);
+            again = (Task)Private("LoadAsync").Invoke(page, [])!;
+        });
+
+        moment.Pass();
+        await UntilAsync(async () => (await HtmlAsync(renderer, root)).Contains("ly-skel-tr"));
+        StringAssert.Contains(await HtmlAsync(renderer, root), "<aside");
+        loads.SetResult();
+        await again;
+    }
+
+    [TestMethod]
+    public async Task ABookingGivenUp_LeavesTheDayShown_WhileTheNextOneLoads()
+    {
+        TaskCompletionSource loads = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using WebApplicationFactory<Program> app = App($"manage/parties/new?date={SaturdayText}&time=11:00", loads);
+        await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
+        await using HtmlRenderer renderer = new(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+        (_, PartyDiary page) = await ShowAsync(renderer, booking: true);
+        FieldInfo shown = typeof(PartyDiary).GetField("_day", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        FieldInfo draft = typeof(PartyDiary).GetField("_draft", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        int Drawn() => shown.GetValue(page) is PartyDiaryLayout.Day day ? day.Whole.Count + day.Columns.Sum(x => x.Blocks.Count) : -1;
+        Assert.AreEqual(1, Drawn());
+
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            Task stepping = (Task)Private("ShowAsync").Invoke(page, [Sunday])!;
+            draft.SetValue(page, null);
+            Private("BuildDay").Invoke(page, []);
+            Assert.AreEqual(0, Drawn());
+
+            loads.SetResult();
+            await stepping;
+        });
+    }
+
+    [TestMethod]
     public async Task ChangingTheForm_LeavesTheDayShown_WhileTheNextOneLoads()
     {
         TaskCompletionSource loads = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -243,7 +325,7 @@ public class PartyDiaryPageTests
     }
 
     // Saturday and its week load at once, and anything later when the test says.
-    private static WebApplicationFactory<Program> App(string address, TaskCompletionSource laterLoads, WhatsOnItem? party = null, HeldMoment? moment = null)
+    private static WebApplicationFactory<Program> App(string address, TaskCompletionSource laterLoads, WhatsOnItem? party = null, HeldMoment? moment = null, bool laterFails = false, TaskCompletionSource? saturdayAgain = null)
     {
         LocationScope scope = SchedulingTestHelpers.AdminScope;
         Mock<ICurrentLocationContext> context = new();
@@ -253,6 +335,7 @@ public class PartyDiaryPageTests
         locations.Setup(x => x.GetUsersInLocationAsync(LocationId)).ReturnsAsync(Result<List<UserProfile>>.Ok([]));
         Mock<IPartyRoomService> rooms = new();
         rooms.Setup(x => x.GetRoomsAsync(It.IsAny<LocationScope>(), LocationId)).ReturnsAsync(Result<List<PartyRoom>>.Ok([new PartyRoom { LocationId = LocationId, Name = "Blue" }]));
+        int saturdays = 0;
         Mock<IWhatsOnService> whatsOn = new();
         whatsOn.Setup(x => x.GetRangeAsync(It.IsAny<LocationScope>(), LocationId, It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<bool>()))
             .Returns(async (LocationScope _, int _, DateOnly from, DateOnly to, bool _) =>
@@ -260,6 +343,15 @@ public class PartyDiaryPageTests
                 if (from > Saturday)
                 {
                     await laterLoads.Task;
+
+                    if (laterFails)
+                    {
+                        return Result<WhatsOnRange>.Fail("No connection");
+                    }
+                }
+                else if (++saturdays > 1 && saturdayAgain is not null)
+                {
+                    await saturdayAgain.Task;
                 }
 
                 return Result<WhatsOnRange>.Ok(new WhatsOnRange(LocationId, from, to, [new WhatsOnDay(from, from == Saturday && party is not null ? [party] : [], [], WhatsOnTotals.Empty)], []));

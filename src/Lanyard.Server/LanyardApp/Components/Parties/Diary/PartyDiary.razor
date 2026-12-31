@@ -467,6 +467,7 @@
 
         if (_loadError is not null)
         {
+            CloseADayLeftBehind();
             return;
         }
 
@@ -498,7 +499,17 @@
         {
             _loading = true;
             _loadError = null;
+            CloseADayLeftBehind();
             StateHasChanged();
+        }
+    }
+
+    // A party or the staff opened from the day before, which has gone from the screen.
+    private void CloseADayLeftBehind()
+    {
+        if (_date != _shownDate)
+        {
+            ClosePanel();
         }
     }
 
@@ -507,11 +518,13 @@
         if (_view != PartyDiaryView.Day)
         {
             _day = null;
+            return;
         }
-        // Until this day has loaded, the one before stays.
-        else if (_range?.Day(_date) is WhatsOnDay day)
+
+        // Until _date has loaded, the day before it stays.
+        if ((_range?.Day(_date) ?? ShownDay) is WhatsOnDay day)
         {
-            _day = PartyDiaryLayout.Build(_date, _draft?.Date == _date && _draft.ToItem() is WhatsOnItem draft ? [.. day.Items, draft] : day.Items, _rooms, MinuteNow(_date), _date < RotaTime.Today(DateTime.UtcNow));
+            _day = PartyDiaryLayout.Build(day.Date, _draft?.Date == day.Date && _draft.ToItem() is WhatsOnItem draft ? [.. day.Items, draft] : day.Items, _rooms, MinuteNow(day.Date), day.Date < RotaTime.Today(DateTime.UtcNow));
         }
     }
 
