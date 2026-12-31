@@ -201,6 +201,70 @@ public class VideoStreamScriptTests
         Assert.AreEqual("second, then null; stopped first, second, first", await RunAsync(ReplacedWhileOpening));
     }
 
+    // Two screens ask for the camera while it's still opening. A camera is often refused a second time, and
+    // one opened twice stays on after everybody has gone.
+    private const string TwoViewersAtOnce = """
+        import { videoPublisher } from './video-stream.js';
+
+        let opened = 0;
+        const stopped = [], said = [], opening = [];
+        const track = id => ({ kind: 'video', label: 'Webcam', stop: () => stopped.push(id) });
+        Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { mediaDevices: {
+            enumerateDevices: async () => [{ kind: 'videoinput', label: 'Webcam', deviceId: 'cam' }],
+            getUserMedia: () => new Promise((open, refuse) => {
+                const tracks = [track(++opened)];
+                opening.push({ open: () => open({ getVideoTracks: () => tracks, getTracks: () => tracks }), refuse: () => refuse(new Error('No camera')) });
+            })
+        } } });
+        globalThis.RTCPeerConnection = class {
+            addEventListener() { }
+            addTransceiver() { return { sender: { getParameters: () => ({}), setParameters: async () => { } } }; }
+            async createOffer() { return { sdp: 'offer' }; }
+            async setLocalDescription() { }
+            close() { }
+        };
+        const start = id => videoPublisher.startSession(id, 'Webcam', false, 1280, 720, '[]');
+        const settle = () => new Promise(done => setTimeout(done, 20));
+        const finish = async how => { await settle(); opening.splice(0).forEach(x => x[how]()); };
+        videoPublisher.init({ invokeMethodAsync: async (name, id) => { if (name !== 'OnIceDiagnostic') said.push(`${name} ${id}`); } });
+
+        const both = [start('a'), start('b')];
+        await finish('open');
+        await Promise.all(both);
+        const openedForBoth = opened;
+        videoPublisher.endSession('a');
+        const stoppedAfterOne = stopped.length;
+        videoPublisher.endSession('b');
+        const leftOn = opened - stopped.length;
+
+        SECOND_PART
+        console.log(`opened ${openedForBoth}, stopped ${stoppedAfterOne} after one left, ${leftOn} left on; ${said.join(', ')}`);
+        """;
+
+    [TestMethod]
+    public async Task Publisher_TwoViewersAtOnce_OpenTheCameraOnce_AndLetGoOfIt()
+    {
+        Assert.AreEqual("opened 1, stopped 0 after one left, 0 left on; OnPublisherOffer a, OnPublisherOffer b", await RunAsync(TwoViewersAtOnce.Replace("SECOND_PART", "")));
+    }
+
+    // Then the camera is refused to two at once, and works for the next one.
+    private const string ThenRefused = """
+        said.length = 0;
+        const refused = [start('c'), start('d')];
+        await finish('refuse');
+        while (said.length < 2) await finish('refuse');
+        await Promise.all(refused);
+        const next = start('e');
+        await finish('open');
+        await next;
+        """;
+
+    [TestMethod]
+    public async Task Publisher_CameraRefused_TellsEveryViewer_AndTheNextOneCanTryAgain()
+    {
+        StringAssert.EndsWith(await RunAsync(TwoViewersAtOnce.Replace("SECOND_PART", ThenRefused)), "OnPublisherSessionError c, OnPublisherSessionError d, OnPublisherOffer e");
+    }
+
     private static async Task<string> RunAsync(string script)
     {
         string folder = Directory.CreateTempSubdirectory("video-stream").FullName;

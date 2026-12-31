@@ -76,7 +76,7 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
     {
         // Only deregister if this exact instance is still current; a relaunched publisher
         // page must not be evicted by the old circuit's dispose.
-        bool wasCurrent = _publishers.TryGetValue(publisher.ClientId, out IVideoPublisherHandle? current) && ReferenceEquals(current, publisher);
+        bool wasCurrent = IsCurrent(publisher);
 
         if (wasCurrent)
         {
@@ -240,12 +240,34 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
             await starting;
             await session.Publisher.EndSessionAsync(session.SessionId);
         }
+        // The page can drop off just long enough to lose the call, and be showing its camera to others again.
+        catch (Exception ex) when (!session.Publisher.HasGone && IsCurrent(session.Publisher))
+        {
+            _logger.LogWarning(ex, "Video session {SessionId} never started, but the video publisher for client {ClientId} is back.", session.SessionId, session.SourceClientId);
+            await LetGoOfCameraAsync(session);
+        }
         catch (Exception ex)
         {
-            _logger.LogInformation(ex, "The old video publisher for client {ClientId} has gone.", session.SourceClientId);
+            _logger.LogWarning(ex, "The old video publisher for client {ClientId} has gone.", session.SourceClientId);
             UnregisterPublisher(session.Publisher);
         }
     }
+
+    // Only the page's answer may have been lost, leaving it with the camera open for a viewer that gave up.
+    private async Task LetGoOfCameraAsync(SessionState session)
+    {
+        try
+        {
+            await session.Publisher.EndSessionAsync(session.SessionId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Publisher for video session {SessionId} could not be notified of session end.", session.SessionId);
+        }
+    }
+
+    private bool IsCurrent(IVideoPublisherHandle publisher) =>
+        _publishers.TryGetValue(publisher.ClientId, out IVideoPublisherHandle? current) && ReferenceEquals(current, publisher);
 
     private async Task<IVideoPublisherHandle?> WaitForPublisherAsync(Guid sourceClientId, CancellationToken cancellationToken)
     {
