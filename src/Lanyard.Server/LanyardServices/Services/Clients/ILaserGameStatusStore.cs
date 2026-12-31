@@ -10,6 +10,11 @@ public interface ILaserGameStatusStore
     void UpdateStatus(Guid clientId, LaserGameStatusDTO status);
     bool TryGetStatus(Guid clientId, out LaserGameStatusDTO? status);
     IReadOnlyDictionary<Guid, LaserGameStatusDTO> GetAllStatuses();
+
+    // The time left, counted down smoothly between the box's reports, for a clock somebody watches.
+    // Rules, shows and announcements use the status's own TimeRemainingSeconds, which is what the box
+    // said, up to about 5 seconds ago. 0 for a kiosk that hasn't reported a game.
+    int GetSecondsLeft(Guid clientId);
     void RemoveStatus(Guid clientId);
 
     // The hub marks when it sees a kiosk's game go InGame, so the finished game can be saved with

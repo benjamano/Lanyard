@@ -1,6 +1,6 @@
 ---
 name: walkthrough-video
-description: Record a narrated walkthrough video of a Lanyard feature — a real browser session with a voice-over, burned-in subtitles, a visible cursor and highlighted controls, explaining what the feature is and taking the viewer through the steps to use it. Required on every PR that adds or changes UI (alongside the screenshots), and whenever the user asks for a walkthrough, demo, tutorial, explainer or "presentation" video.
+description: Record a narrated walkthrough video of a Lanyard feature — a real browser session with a voice-over, burned-in subtitles, a visible cursor and highlighted controls, explaining what the feature is and taking the viewer through the steps to use it. Required on a PR that adds a new feature people see or changes the steps they take to use one (alongside the screenshots), not for look-only changes, fixes or wording. Also use whenever the user asks for a walkthrough, demo, tutorial, explainer or "presentation" video.
 ---
 
 # Narrated walkthrough videos
@@ -9,9 +9,9 @@ description: Record a narrated walkthrough video of a Lanyard feature — a real
 
 ## When
 
-- **Every PR that adds or changes UI** gets one walkthrough of the feature, published to the PR next to the screenshots (see CLAUDE.md "UI screenshots go on the PR"). Desktop (1440x900) is enough by default; add a phone one when the feature is mainly used on a phone (My Shifts, chat, clocking in).
+- **A PR that adds a new feature people see, or changes the steps they take to use one,** gets one walkthrough of the feature, published to the PR next to the screenshots (see CLAUDE.md "UI screenshots go on the PR"). Desktop (1440x900) is enough by default; add a phone one when the feature is mainly used on a phone (My Shifts, chat, clocking in).
 - **On request**, for any existing feature ("make a walkthrough of rota publishing").
-- Not for internal refactors, test-only or dev-tooling changes, or pure bug fixes whose only visible effect is a before/after screenshot.
+- Not for look-only changes, fixes or wording: those get screenshots only. Nor for internal refactors, test-only or dev-tooling changes.
 
 ## One-time setup
 

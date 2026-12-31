@@ -60,7 +60,7 @@ public class LaserTagTools(IGameResultService results, IClientService clients, I
         {
             if (live.TryGetStatus(kiosk.Id, out LaserGameStatusDTO? status) && status is not null)
             {
-                now.Add(Describe(kiosk, status));
+                now.Add(Describe(kiosk, status, status.Status == GameStatus.InGame ? live.GetSecondsLeft(kiosk.Id) : status.TimeRemainingSeconds));
             }
         }
 
@@ -94,12 +94,9 @@ public class LaserTagTools(IGameResultService results, IClientService clients, I
             [.. AgentCaller.Unwrap(await results.GetTopTeamTotalsAsync(when, kioskId, companyId: null)).Select(x => new LaserTeamTotal(x.Team.ToString(), x.TotalScore, x.GameCount))]);
     }
 
-    private static LiveLaserGame Describe(Client kiosk, LaserGameStatusDTO x)
+    private static LiveLaserGame Describe(Client kiosk, LaserGameStatusDTO x, int secondsLeft)
     {
-        // The kiosk only reports now and then; the widgets count down from its last report too.
-        int since = x.Status == GameStatus.InGame ? (int)Math.Max(0, (DateTime.UtcNow - x.LastUpdateUtc).TotalSeconds) : 0;
-
-        return new LiveLaserGame(kiosk.Id, kiosk.Name, x.Status.ToString(), Math.Max(0, x.TimeRemainingSeconds - since), x.TotalTimeSeconds, x.PlayerCount,
+        return new LiveLaserGame(kiosk.Id, kiosk.Name, x.Status.ToString(), secondsLeft, x.TotalTimeSeconds, x.PlayerCount,
             x.GameMode?.ToString(), x.ModeOfScores()?.ToString(), AgentKiosks.Local(x.LastUpdateUtc), x.IsReplay,
             [.. x.PlayerScores.OrderByDescending(s => s.Score).Select(s => new LaserScore(s.GunId, s.GunName, s.Team?.ToString(), s.Score, s.Accuracy))]);
     }

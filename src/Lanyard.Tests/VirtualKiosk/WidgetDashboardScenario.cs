@@ -77,6 +77,21 @@ public class WidgetDashboardScenario : VirtualKioskScenario
             KeepPicture(game, "The time left in the game");
         }
 
+        // Scores repeat the last time the box gave, and mustn't put the clock back up to it.
+        await PublishAsync(clientId, GameStatus.InGame, left: 90, total: 100);
+        await Task.Delay(TimeSpan.FromSeconds(1));
+        double before = TimeLeftLine();
+
+        for (int score = 0; score < 15; score++)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(1));
+            await PublishAsync(clientId, GameStatus.InGame, left: 90, total: 100);
+        }
+
+        await Task.Delay(TimeSpan.FromSeconds(0.5));
+        double after = TimeLeftLine();
+        Assert.IsLessThan(before * 0.92, after, "15 seconds of scores should have left the line about a sixth shorter.");
+
         await PublishAsync(clientId, GameStatus.NotStarted);
         await WaitUntilAsync("the countdown to go when the game ends", TimeSpan.FromSeconds(30), () => Task.FromResult(!IsCountingDown()));
     });
@@ -113,24 +128,27 @@ public class WidgetDashboardScenario : VirtualKioskScenario
         KeepPicture(after, "The notes saved, and the music paused");
     });
 
-    private Task PublishAsync(Guid clientId, GameStatus status) => Server.AsAdminAsync(async services =>
+    private Task PublishAsync(Guid clientId, GameStatus status, int left = 880, int total = 900) => Server.AsAdminAsync(async services =>
     {
         await services.GetRequiredService<ILaserGameStatusIngestService>().IngestAsync(clientId, new LaserGameStatusDTO
         {
             ClientId = clientId,
             Status = status,
-            TotalTimeSeconds = 900,
-            TimeRemainingSeconds = status == GameStatus.InGame ? 880 : 0
+            TotalTimeSeconds = total,
+            TimeRemainingSeconds = status == GameStatus.InGame ? left : 0
         });
 
         return true;
     });
 
-    internal static bool IsCountingDown()
+    internal static bool IsCountingDown() => TimeLeftLine() > 0.002;
+
+    // How much of the screen the line takes up, which shrinks with the time left.
+    private static double TimeLeftLine()
     {
         using DesktopScreenshot screen = Desktop.TakeScreenshot();
 
-        return screen.ShareOf(SKColor.Parse("#4a4a52")) > 0.002;
+        return screen.ShareOf(SKColor.Parse("#4a4a52"));
     }
 
     // White tiles with something on them. Before the page has loaded it is all one colour.
