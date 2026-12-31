@@ -157,12 +157,23 @@ else
                 <EditForm Model="@passwordModel" OnValidSubmit="HandleChangePassword">
                     <DataAnnotationsValidator />
                     <FluentStack Orientation="Orientation.Vertical" VerticalGap="6" Class="user-editor-tab-content">
-                        <FluentTextInput @bind-Value="passwordModel.NewPassword" Label="New password" Required="true"
+                        @if (isOwnAccount)
+                        {
+                            <FluentTextInput Id="user-current-password" @bind-Value="passwordModel.CurrentPassword" Label="Current password" Required="true"
+                                             AutoComplete="current-password"
+                                             TextInputType="TextInputType.Password"
+                                             MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error">
+                                <FluentIcon Value="@(new Icons.Regular.Size16.LockClosed())" Slot="start" />
+                            </FluentTextInput>
+                        }
+                        <FluentTextInput Id="user-new-password" @bind-Value="passwordModel.NewPassword" Label="New password" Required="true"
+                                         AutoComplete="new-password"
                                          TextInputType="TextInputType.Password"
                                          MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error">
                             <FluentIcon Value="@(new Icons.Regular.Size16.Key())" Slot="start" />
                         </FluentTextInput>
-                        <FluentTextInput @bind-Value="passwordModel.ConfirmPassword" Label="Confirm password" Required="true"
+                        <FluentTextInput Id="user-confirm-password" @bind-Value="passwordModel.ConfirmPassword" Label="Confirm password" Required="true"
+                                         AutoComplete="new-password"
                                          TextInputType="TextInputType.Password"
                                          MessageCondition="@(f => !string.IsNullOrEmpty(f.Message))" MessageState="MessageState.Error">
                             <FluentIcon Value="@(new Icons.Regular.Size16.Key())" Slot="start" />
@@ -180,7 +191,7 @@ else
                 <FluentStack Orientation="Orientation.Vertical" VerticalGap="12" Class="user-editor-tab-content">
                     <FluentText>Status: <strong>@StatusText</strong></FluentText>
 
-                    @if (IsLockedOut)
+                    @if (IsLockedOut && !isOwnAccount)
                     {
                         <FluentButton Appearance="ButtonAppearance.Outline" IconStart="new Icons.Regular.Size20.LockOpen()"
                                       Disabled="@isUnlocking" OnClick="@UnlockAsync">
@@ -403,6 +414,7 @@ else
 
         user = result.Data;
         isOwnAccount = (await _securityService.GetCurrentUserIdAsync()).Data == user.Id;
+        passwordModel = NewPasswordModel();
 
         detailsModel.FirstName = user.FirstName ?? string.Empty;
         detailsModel.LastName = user.LastName ?? string.Empty;
@@ -549,9 +561,9 @@ else
         }
     }
 
-    private async Task HandleChangePassword()
+    private async Task HandleChangePassword(EditContext editContext)
     {
-        if (user is null)
+        if (user is null || isChangingPassword)
         {
             return;
         }
@@ -560,12 +572,16 @@ else
 
         try
         {
-            Result<bool> result = await _securityService.ChangePasswordAsync(user.Id, passwordModel.NewPassword);
+            Result<bool> result = await _securityService.ChangePasswordAsync(user.Id, passwordModel.NewPassword, isOwnAccount ? passwordModel.CurrentPassword : null);
 
             if (result.IsSuccess)
             {
                 ToastService.ShowSuccess($"Password changed for {user.GetName()}.");
-                passwordModel = new();
+                passwordModel = NewPasswordModel();
+            }
+            else if (result.Error == SecurityService.IncorrectCurrentPassword)
+            {
+                editContext.ShowFieldError(nameof(PasswordModel.CurrentPassword), result.Error);
             }
             else
             {
@@ -774,8 +790,20 @@ else
         public string? PhoneNumber { get; set; }
     }
 
+    private PasswordModel NewPasswordModel() => isOwnAccount ? new OwnPasswordModel() : new PasswordModel();
+
+    // Your own password also needs the current one.
+    private class OwnPasswordModel : PasswordModel
+    {
+        [Required(ErrorMessage = "Current password is required.")]
+        [DataType(DataType.Password)]
+        public override string CurrentPassword { get; set; } = string.Empty;
+    }
+
     private class PasswordModel
     {
+        public virtual string CurrentPassword { get; set; } = string.Empty;
+
         [Required(ErrorMessage = "New password is required.")]
         [StringLength(100, MinimumLength = 6, ErrorMessage = "Password must be at least 6 characters long.")]
         [DataType(DataType.Password)]

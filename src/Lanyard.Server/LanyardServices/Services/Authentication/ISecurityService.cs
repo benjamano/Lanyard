@@ -20,7 +20,8 @@ namespace Lanyard.Application.Services.Authentication
             string? welcomeEmailSubjectOverride = null, string? welcomeEmailBodyHtmlOverride = null);
         Task<Result<bool>> DeleteUserAsync(string userId);
         Task<Result<bool>> UnlockUserAsync(string userId);
-        Task<Result<bool>> ChangePasswordAsync(string userId, string newPassword);
+        /// <param name="currentPassword">Needed when <paramref name="userId"/> is the caller's own account.</param>
+        Task<Result<bool>> ChangePasswordAsync(string userId, string newPassword, string? currentPassword = null);
         Task<Result<bool>> SendSetPasswordLinkAsync(string userId);
         Task<Result<bool>> SetPasswordFromTokenAsync(string userId, string token, string newPassword);
         Task<Result<string>> GetUsernameForSetPasswordAsync(string userId);
