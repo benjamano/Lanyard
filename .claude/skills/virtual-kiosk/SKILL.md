@@ -66,6 +66,7 @@ What there is to use, all in `VirtualKioskScenario`:
 - A full-screen show behaves like a screen saver: it stays in front of everything until somebody uses the PC, and covers everything again two minutes after they stop. `Desktop.MoveTheMouse()` is somebody sitting down at the PC, so a scenario that needs something in front of the show has to call it first. `Desktop.PutAboveEverything(window)` makes another program's window always-on-top, which is as far forward as a program can put one by itself. `Desktop.PutOnTop(window)` only works on the kiosk app's own log window: Windows ignores it for a program nobody is using. `Desktop.CanBeSeen(window)` says whether a window has nothing in front of it.
 - `kiosk.Output.WaitForAsync("words from its log", timeout, after)` is for timing, not for proof. The log says what the kiosk thinks it did.
 - `PlugInCameraAsync(clientId)` gives the kiosk a pretend camera that shows plain grey (`FakeCamera.Colour`), through the real publisher page and WebRTC. It opens that page itself, so it doesn't test the kiosk app opening it.
+- `StuckLightingDriver()` gives the settings for `StartKiosk` that make the kiosk app find a pretend lighting driver which never answers (`.github/scripts/virtual-kiosk/stuck-lighting-driver.c`, built by the workflow). For checking that a hung piece of equipment doesn't take anything else with it.
 - `Note(...)` puts a measurement in the comment.
 
 Three rules keep scenarios worth having:

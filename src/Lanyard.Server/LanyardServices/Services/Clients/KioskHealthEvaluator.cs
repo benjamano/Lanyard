@@ -111,7 +111,7 @@ public static class KioskHealthEvaluator
 
         if (snapshot.DmxConfigured && !snapshot.DmxOpen)
         {
-            reasons.Add("DMX device not open");
+            reasons.Add("DMX device not sending");
         }
 
         if (snapshot.PreferredAudioDevicePresent == false)
