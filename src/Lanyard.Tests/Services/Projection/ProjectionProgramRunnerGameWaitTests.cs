@@ -428,6 +428,8 @@ public class ProjectionProgramRunnerGameWaitTests
 
         public IReadOnlyDictionary<Guid, LaserGameStatusDTO> GetAllStatuses() => _inner.GetAllStatuses();
 
+        public int GetSecondsLeft(Guid clientId) => _inner.GetSecondsLeft(clientId);
+
         public void RemoveStatus(Guid clientId) => _inner.RemoveStatus(clientId);
 
         public void MarkGameStarted(Guid clientId, DateTime startedAtUtc) => _inner.MarkGameStarted(clientId, startedAtUtc);

@@ -113,7 +113,7 @@ public class KioskHealthEvaluatorTests
     {
         KioskHealthView view = Evaluate(Snapshot(TimeSpan.Zero, s => { s.DmxConfigured = true; s.DmxOpen = false; }));
 
-        CollectionAssert.Contains(view.Reasons.ToList(), "DMX device not open");
+        CollectionAssert.Contains(view.Reasons.ToList(), "DMX device not sending");
     }
 
     [TestMethod]

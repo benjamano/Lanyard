@@ -3,6 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using FTD2XX_NET;
 using Lanyard.Shared.Dmx;
+using Lanyard.Shared.Kiosk;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
@@ -35,11 +36,16 @@ public class OpenDmxDevice : IDisposable
     // change is logged once rather than on every look.
     private bool? _driverFound;
 
+    // The driver has been seen never to answer this. It mustn't hold _ftdiLock meanwhile, which
+    // reopening the port also needs.
+    private readonly OneAtATime<FTDI.FT_DEVICE_INFO_NODE[]?> _deviceListing;
+
     private bool _disposed;
 
     public OpenDmxDevice(ILogger<OpenDmxDevice> logger)
     {
         _logger = logger;
+        _deviceListing = new OneAtATime<FTDI.FT_DEVICE_INFO_NODE[]?>(ReadDeviceNodes);
         _output = new DmxFrameOutput(
             () => new FtdiDmxPort(GetFtdiOrThrow()),
             message => _logger.LogWarning("{DmxMessage}", message));
@@ -54,6 +60,9 @@ public class OpenDmxDevice : IDisposable
     public DateTime? LastNonZeroFrameUtc => _output.LastNonZeroFrameUtc;
 
     public bool IsOpen => _output.IsOpen;
+
+    /// <summary>True while frames are reaching the interface; see <see cref="DmxFrameOutput.IsSending"/>.</summary>
+    public bool IsSending => _output.IsSending;
 
     private FTDI GetFtdiOrThrow() =>
         TryGetFtdi(out FTDI ftdi) ? ftdi : throw new InvalidOperationException("The FTDI driver interface isn't available.");
@@ -165,53 +174,34 @@ public class OpenDmxDevice : IDisposable
 
     /// <summary>
     /// The FTDI devices plugged in, without opening any, so it is safe while the port is in use.
-    /// False when the driver itself can't be loaded.
+    /// Null when the driver itself can't be loaded. May never finish, if the driver doesn't answer.
     /// </summary>
-    public bool TryListDevices(out List<(int Index, string? Description, string? SerialNumber)> devices)
+    public async Task<List<(int Index, string? Description, string? SerialNumber)>?> ListDevicesAsync()
     {
-        devices = [];
+        FTDI.FT_DEVICE_INFO_NODE[]? nodes = await _deviceListing.RunAsync();
 
-        if (!TryGetDeviceNodes(out FTDI.FT_DEVICE_INFO_NODE[]? nodes))
-        {
-            return false;
-        }
-
-        for (int i = 0; i < nodes.Length; i++)
-        {
-            // A device this process already has open reports blank strings; it is still there.
-            devices.Add((i, nodes[i]?.Description, nodes[i]?.SerialNumber));
-        }
-
-        return true;
+        // A device this process already has open reports blank strings; it is still there.
+        return nodes?.Select((node, index) => (index, (string?)node?.Description, (string?)node?.SerialNumber)).ToList();
     }
 
-    private bool TryGetDeviceNodes(out FTDI.FT_DEVICE_INFO_NODE[] nodes)
+    // Null when the driver can't be loaded.
+    private FTDI.FT_DEVICE_INFO_NODE[]? ReadDeviceNodes()
     {
-        nodes = [];
-
         if (!TryGetFtdi(out FTDI ftdi))
         {
-            return false;
+            return null;
         }
 
-        lock (_ftdiLock)
+        uint count = 0;
+
+        if (ftdi.GetNumberOfDevices(ref count) != FTDI.FT_STATUS.FT_OK || count == 0)
         {
-            uint count = 0;
-
-            if (ftdi.GetNumberOfDevices(ref count) != FTDI.FT_STATUS.FT_OK || count == 0)
-            {
-                return true;
-            }
-
-            FTDI.FT_DEVICE_INFO_NODE[] found = new FTDI.FT_DEVICE_INFO_NODE[count];
-
-            if (ftdi.GetDeviceList(found) == FTDI.FT_STATUS.FT_OK)
-            {
-                nodes = found;
-            }
-
-            return true;
+            return [];
         }
+
+        FTDI.FT_DEVICE_INFO_NODE[] found = new FTDI.FT_DEVICE_INFO_NODE[count];
+
+        return ftdi.GetDeviceList(found) == FTDI.FT_STATUS.FT_OK ? found : [];
     }
 
     public void Close() => _output.Close();
@@ -220,18 +210,13 @@ public class OpenDmxDevice : IDisposable
     /// Device names for the server's device list. The server matches saved devices by name, so the
     /// format is unchanged ("FTDI Device {id}"), but the id now comes from each device's own entry
     /// in the device list. It used to be read with GetDeviceID on a handle that wasn't open, which
-    /// reported the same (or a bogus) id for every device.
+    /// reported the same (or a bogus) id for every device. May never finish, if the driver doesn't answer.
     /// </summary>
-    public List<string> GetAvailableDevices()
+    public async Task<List<string>> GetAvailableDevicesAsync()
     {
         List<string> devices = [];
 
-        if (!TryGetDeviceNodes(out FTDI.FT_DEVICE_INFO_NODE[] nodes))
-        {
-            return devices;
-        }
-
-        foreach (FTDI.FT_DEVICE_INFO_NODE? node in nodes)
+        foreach (FTDI.FT_DEVICE_INFO_NODE? node in await _deviceListing.RunAsync() ?? [])
         {
             string name = $"FTDI Device {node?.ID ?? 0}";
 

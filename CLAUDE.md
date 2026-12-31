@@ -114,6 +114,9 @@ Plain `ILogger<T>` — no Serilog, no correlation-ID/trace-ID propagation anywhe
 ### Before marking a task complete
 Run `dotnet build LanyardApp.sln` and `dotnet test src/Lanyard.Tests/Lanyard.Tests.csproj` and confirm both pass. Nullable warnings fail the build, so fix them rather than suppress them. Then run `dotnet format whitespace --folder --exclude .claude` (CI's `format` job checks it).
 
+### Code review — before every PR, not optional
+Run `/code-review high` on the finished change before opening its PR, and fix what it finds. It is the only AI review a change gets: nothing on GitHub reviews a PR by itself. If you leave a finding unfixed, say which and why in the PR.
+
 ### Release notes — update whenever a change is user-noticeable
 If a change would be noticeable to a user (new feature, behaviour change, visible bug fix, new email, new UI element, etc. — not internal refactors, test-only changes, or dev-tooling tweaks), add an entry to `src/Lanyard.Server/LanyardServices/Services/ReleaseNotes/release-notes.json` describing it, and bump `<Version>` in `src/Lanyard.Server/LanyardApp/Lanyard.App.csproj` to match the new release-notes entry's `version`. Do this as part of the same piece of work — don't wait to be asked.
 
@@ -129,12 +132,12 @@ If a change is user-noticeable UI, its PR must carry the screenshots — phone (
 
 Inline-only screenshots are not enough. An image attached in chat lives solely in the transcript, and the transcript loses images — they disappear permanently, which is exactly the problem this script exists to solve.
 
-If the PR adds or changes UI, it also needs a **narrated walkthrough video**: a recording with a voice-over and subtitles that explains the feature and goes through the steps to use it. Make it with the `walkthrough-video` skill and publish it through the same manifest as the screenshots.
+A PR that adds a new feature people see, or changes the steps they take to use one, also needs a **narrated walkthrough video**: a recording with a voice-over and subtitles that explains the feature and goes through the steps to use it. Make it with the `walkthrough-video` skill and publish it through the same manifest as the screenshots. Look-only changes, fixes and wording get screenshots only.
 
 ### Virtual kiosk — add or update a scenario whenever a kiosk change isn't covered
 CI's "Virtual kiosk" check runs the real kiosk app on a Windows PC against the branch's own server and judges it by what its screen shows and what its speakers play. When a change alters what a kiosk shows, plays or does (the kiosk app in `src/Lanyard.Client`, its Watchdog, pairing, shows, music, offline mode, restarts, or the server code that drives a kiosk) and no scenario already checks it, add one under `src/Lanyard.Tests/VirtualKiosk/` or extend the closest one, in the same piece of work. Don't wait to be asked. See it fail once with your change taken out, so you know it checks something.
 
-The scenarios skip themselves anywhere but a Windows PC set up for them, so a passing `dotnet test` doesn't mean they ran. The proof is the "Virtual kiosk" check on the PR and the comment with pictures it leaves there. It isn't a required check, so a red one doesn't block merging: wait for it, read the comment, and fix what's red before calling the work done. Write "not tried on a real kiosk" in a PR only for what the virtual kiosk can't see. That list, and how to write a scenario, are in the `virtual-kiosk` skill.
+The scenarios skip themselves anywhere but a Windows PC set up for them, so a passing `dotnet test` doesn't mean they ran. The proof is the "Virtual kiosk" check on the PR and the comment with pictures it leaves there. It isn't a required check, so a red one doesn't block merging: wait for it, read the comment, and fix what's red before calling the work done. If the comment says the same files already passed in an earlier run, that run is the proof. Write "not tried on a real kiosk" in a PR only for what the virtual kiosk can't see. That list, and how to write a scenario, are in the `virtual-kiosk` skill.
 
 ### Merge authority -- dev yes, main never
 The installed Claude GitHub App (triggered by an `@claude` mention on a PR/issue comment) is allowed to merge a pull request into `dev` on its own, but ONLY once the required CI checks (`build-and-test`, `docker-build`) are passing -- that's enforced by a separate ruleset ("Dev Requires CI To Pass") the App has no bypass on, so it cannot merge a red PR regardless of what it believes about the change.
