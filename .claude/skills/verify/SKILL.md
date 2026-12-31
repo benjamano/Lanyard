@@ -71,7 +71,7 @@ gh pr create --base dev --body-file /tmp/pr-body.md
 
 Re-running on the same branch overwrites the same paths and rewrites the section in place, so the description always shows the current UI — no duplicated sections, and no stale images (URLs are cache-busted by commit SHA).
 
-**Narrated walkthrough.** A PR that adds or changes UI also needs a narrated walkthrough video (voice-over, subtitles, cursor, highlights). Record it with `.claude/scripts/record-video/walkthrough.mjs` (see the `walkthrough-video` skill) and add the `.mp4` to this manifest.
+**Narrated walkthrough.** A PR that adds a new feature people see, or changes the steps they take to use one, also needs a narrated walkthrough video (voice-over, subtitles, cursor, highlights). Look-only changes, fixes and wording get screenshots only. Record it with `.claude/scripts/record-video/walkthrough.mjs` (see the `walkthrough-video` skill) and add the `.mp4` to this manifest.
 
 **Silent clip.** Add `.mp4`/`.webm`/`.mov` entries to the same manifest for a flow a screenshot can't convey (short and compressed — a few seconds to ~1 minute, under ~10 MiB). It renders as a silent looping GIF preview, which the publish script makes with ffmpeg and which plays inline. The preview links to GitHub's own file viewer, where the real video plays. An inline `<video>` isn't possible: GitHub's sanitizer strips it unless GitHub hosts the file, and the PR page's CSP blocks media from `raw.githubusercontent.com`. There's no recording tool in this Playwright MCP config, so capturing the clip uses `.claude/scripts/record-video/record-video.mjs` instead: write a scenario file default-exporting `async function(page)` (normal Playwright calls -- goto, click, waitForTimeout, etc.), then run
 
