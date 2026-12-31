@@ -1,3 +1,4 @@
+using Lanyard.Application.Services.Common;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.Enum;
@@ -8,16 +9,13 @@ using Microsoft.Extensions.Options;
 
 namespace Lanyard.Application.Services.OperationsAlerts;
 
-public class OperationsAlertOptions
+/// <summary>
+/// How long a resolved alert is kept. Never less than the History tab's
+/// <see cref="OperationsAlertService.HistoryDays"/>. Unresolved alerts are never purged, however old.
+/// </summary>
+public class OperationsAlertOptions() : RetentionOptions(OperationsAlertService.HistoryDays)
 {
     public const string SectionName = "OperationsAlerts";
-
-    /// <summary>
-    /// How long a resolved alert is kept. Never less than the History tab's
-    /// <see cref="OperationsAlertService.HistoryDays"/>; zero or negative disables the purge.
-    /// Unresolved alerts are never purged, however old.
-    /// </summary>
-    public int RetentionDays { get; set; } = OperationsAlertService.HistoryDays;
 }
 
 /// <summary>
@@ -70,7 +68,7 @@ public class OperationsAlertRetentionHostedService(
     {
         int retentionDays = _options.Value.RetentionDays;
 
-        if (retentionDays <= 0)
+        if (_options.Value.KeepsEverything(_logger))
         {
             return 0;
         }

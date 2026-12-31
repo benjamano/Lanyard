@@ -1,3 +1,4 @@
+using Lanyard.Application.Services.Common;
 using Lanyard.Infrastructure.Enum;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -18,6 +19,8 @@ public sealed class DemoResetHostedService(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        logger.LogMistyped(demoOptions.Value.Mistyped);
+
         if (!demoOptions.Value.Enabled)
         {
             return;

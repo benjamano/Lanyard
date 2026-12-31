@@ -177,7 +177,7 @@ builder.Services.AddScoped<IMusicScheduleService, MusicScheduleService>();
 // Singleton: it remembers what it last applied to each kiosk between ticks.
 builder.Services.AddSingleton<IMusicScheduleEngine, MusicScheduleEngine>();
 builder.Services.AddSingleton<IAudioClipPlaybackService, AudioClipPlaybackService>();
-builder.Services.Configure<SpeechOptions>(builder.Configuration.GetSection(SpeechOptions.Section));
+builder.Services.Configure<SpeechOptions>(options => options.Read(builder.Configuration.GetSection(SpeechOptions.Section)));
 builder.Services.AddSingleton<PiperSpeechEngine>();
 builder.Services.AddSingleton<ISpeechEngine>(sp => sp.GetRequiredService<PiperSpeechEngine>());
 builder.Services.AddSingleton<ISpeechRenderService, SpeechRenderService>();
@@ -210,7 +210,7 @@ builder.Services.AddScoped<IKioskClientListService, KioskClientListService>();
 builder.Services.AddScoped<IKioskSettingsService, KioskSettingsService>();
 builder.Services.AddScoped<IKioskActions, KioskActions>();
 builder.Services.AddScoped<IKioskOfflineManifestService, KioskOfflineManifestService>();
-builder.Services.Configure<KioskHealthOptions>(builder.Configuration.GetSection(KioskHealthOptions.SectionName));
+builder.Services.Configure<KioskHealthOptions>(options => options.Read(builder.Configuration.GetSection(KioskHealthOptions.SectionName)));
 builder.Services.AddScoped<IProjectionProgramService, ProjectionProgramService>();
 builder.Services.AddSingleton<ShowLocks>();
 builder.Services.AddSingleton<IShowPublishEvents, ShowPublishEvents>();
@@ -288,7 +288,7 @@ builder.Services.AddHttpClient(JustStepClient.HttpClientName, client =>
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false });
 builder.Services.AddSingleton<IJustStepClient, JustStepClient>();
 builder.Services.AddScoped<IBookingImportService, BookingImportService>();
-builder.Services.Configure<BookingImportRetentionOptions>(builder.Configuration.GetSection(BookingImportRetentionOptions.SectionName));
+builder.Services.Configure<BookingImportRetentionOptions>(options => options.Read(builder.Configuration.GetSection(BookingImportRetentionOptions.SectionName)));
 builder.Services.AddHostedService<JustStepImportHostedService>();
 builder.Services.AddHostedService<BookingImportRetentionHostedService>();
 
@@ -309,7 +309,7 @@ builder.Services.AddSingleton<IClientEqualiserEventBus, ClientEqualiserEventBus>
 builder.Services.AddSingleton<IOperationsAlertEventBus, OperationsAlertEventBus>();
 builder.Services.AddSingleton<IOperationsAlertWriter, OperationsAlertWriter>();
 builder.Services.AddScoped<IOperationsAlertService, OperationsAlertService>();
-builder.Services.Configure<OperationsAlertOptions>(builder.Configuration.GetSection(OperationsAlertOptions.SectionName));
+builder.Services.Configure<OperationsAlertOptions>(options => options.Read(builder.Configuration.GetSection(OperationsAlertOptions.SectionName)));
 builder.Services.AddHostedService<OperationsAlertRetentionHostedService>();
 builder.Services.AddHostedService<MissedClockInAlertHostedService>();
 builder.Services.AddHostedService<ChecklistMissedAlertHostedService>();
@@ -364,7 +364,7 @@ builder.Services.AddSingleton(sp => VapidKeys.Create(
     sp.GetRequiredService<ILogger<VapidKeys>>()));
 builder.Services.AddHttpClient(WebPushSender.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
 // The iPhone and Android apps' notifications (Firebase / Apple); off until Push__Native__* is set.
-builder.Services.Configure<NativePushOptions>(builder.Configuration.GetSection(NativePushOptions.SectionName));
+builder.Services.Configure<NativePushOptions>(options => options.Read(builder.Configuration.GetSection(NativePushOptions.SectionName)));
 builder.Services.AddHttpClient(NativePushClient.FcmHttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddHttpClient(NativePushClient.ApnsHttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddSingleton<INativePushClient, NativePushClient>();
@@ -442,19 +442,19 @@ builder.Services.AddScoped<IAutomationRuleService, AutomationRuleService>();
 builder.Services.AddScoped<IAutomationLogService, AutomationLogService>();
 builder.Services.AddHostedService<AutomationEngineHostedService>();
 builder.Services.AddHostedService<GameDataTriggerHostedService>();
-builder.Services.Configure<AutomationExecutionLogOptions>(builder.Configuration.GetSection(AutomationExecutionLogOptions.SectionName));
+builder.Services.Configure<AutomationExecutionLogOptions>(options => options.Read(builder.Configuration.GetSection(AutomationExecutionLogOptions.SectionName)));
 builder.Services.AddHostedService<AutomationExecutionRetentionHostedService>();
-builder.Services.Configure<KioskSelfTestOptions>(builder.Configuration.GetSection(KioskSelfTestOptions.SectionName));
+builder.Services.Configure<KioskSelfTestOptions>(options => options.Read(builder.Configuration.GetSection(KioskSelfTestOptions.SectionName)));
 builder.Services.AddHostedService<KioskSelfTestRetentionHostedService>();
 builder.Services.AddSingleton<IKioskCameraCheck, KioskCameraCheck>();
 builder.Services.AddSingleton<IKioskSelfTestExecutor, KioskSelfTestExecutor>();
 builder.Services.AddHostedService<KioskNightlyTestHostedService>();
-builder.Services.Configure<KioskTimelineOptions>(builder.Configuration.GetSection(KioskTimelineOptions.SectionName));
+builder.Services.Configure<KioskTimelineOptions>(options => options.Read(builder.Configuration.GetSection(KioskTimelineOptions.SectionName)));
 builder.Services.AddSingleton<KioskEventLog>();
 builder.Services.AddSingleton<IKioskEventLog>(sp => sp.GetRequiredService<KioskEventLog>());
 builder.Services.AddHostedService<KioskEventHostedService>();
 builder.Services.AddScoped<IKioskTimelineService, KioskTimelineService>();
-builder.Services.Configure<KioskSignInOptions>(builder.Configuration.GetSection(KioskSignInOptions.SectionName));
+builder.Services.Configure<KioskSignInOptions>(options => options.Read(builder.Configuration.GetSection(KioskSignInOptions.SectionName)));
 builder.Services.AddHostedService<KioskSessionHostedService>();
 builder.Services.AddHostedService<IdleTriggerHostedService>();
 builder.Services.AddHostedService<ScheduledTriggerHostedService>();
@@ -520,7 +520,7 @@ builder.Services.AddCompanyTenancy();
 
 // The public demo company (off unless Demo__Enabled is set; see DemoOptions).
 builder.Services.Configure<PublicSiteOptions>(builder.Configuration.GetSection(PublicSiteOptions.SectionName));
-builder.Services.Configure<DemoOptions>(builder.Configuration.GetSection(DemoOptions.SectionName));
+builder.Services.Configure<DemoOptions>(options => options.Read(builder.Configuration.GetSection(DemoOptions.SectionName)));
 builder.Services.AddSingleton<IDemoDirectory, DemoDirectory>();
 builder.Services.AddScoped<IDemoGuard, DemoGuard>();
 builder.Services.AddScoped<Lanyard.App.Components.Demo.DemoBrandingState>();

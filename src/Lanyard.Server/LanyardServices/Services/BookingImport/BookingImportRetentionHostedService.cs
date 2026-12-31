@@ -1,3 +1,4 @@
+using Lanyard.Application.Services.Common;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Microsoft.EntityFrameworkCore;
@@ -7,12 +8,10 @@ using Microsoft.Extensions.Options;
 
 namespace Lanyard.Application.Services.BookingImport;
 
-public class BookingImportRetentionOptions
+// How long import run history is kept.
+public class BookingImportRetentionOptions() : RetentionOptions(90)
 {
     public const string SectionName = "BookingImport:Retention";
-
-    // How long import run history is kept. Zero or negative disables the purge.
-    public int RetentionDays { get; set; } = 90;
 }
 
 // Purges booking import run history past its retention, across every location. Runs as the system
@@ -60,7 +59,7 @@ public class BookingImportRetentionHostedService(
     {
         int retentionDays = _options.Value.RetentionDays;
 
-        if (retentionDays <= 0)
+        if (_options.Value.KeepsEverything(_logger))
         {
             return 0;
         }

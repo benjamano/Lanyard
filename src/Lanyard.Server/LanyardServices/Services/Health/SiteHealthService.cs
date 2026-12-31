@@ -59,10 +59,7 @@ public class SiteHealthService(
         // Only at the first check.
         if (_lastAnswer is null)
         {
-            foreach (MistypedSetting setting in _options.Mistyped)
-            {
-                _logger.LogWarning("The setting {Setting} can't be read, so {Used} is used instead", setting.Name, setting.Used);
-            }
+            _logger.LogMistyped(_options.Mistyped);
         }
 
         bool healthy = false;

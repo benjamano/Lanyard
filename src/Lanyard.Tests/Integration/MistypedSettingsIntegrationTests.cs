@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Net;
+using Lanyard.Application.Services.Demo;
 using Lanyard.Application.Services.ErrorAlerts;
+using Lanyard.Application.Services.Notifications;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,7 +12,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Lanyard.Tests.Integration;
 
-// A typo in a setting for watching the site must never be what takes it down.
+// A typo in a setting must never be what takes the site down.
 [TestClass]
 public class MistypedSettingsIntegrationTests
 {
@@ -59,13 +61,47 @@ public class MistypedSettingsIntegrationTests
             Assert.IsTrue(options.Enabled);
         }
 
-        // The alerts log theirs in the background, so it can come after the page has answered.
-        for (int tries = 0; tries < 100 && !log.Warnings.Any(x => x.Contains(setting, StringComparison.Ordinal)); tries++)
+        await WaitForWarningAsync(log, setting);
+        AssertWarned(log, setting, value, used);
+    }
+
+    // All at once, as each server takes seconds to start.
+    [TestMethod]
+    public async Task TyposElsewhere_DontStopTheAppOrItsPages()
+    {
+        string[] settings =
+        [
+            "Kiosks:Health:OfflineAfterMinutes", "Speech:MaxLoadedVoices", "OperationsAlerts:RetentionDays", "Automation:ExecutionLog:RetentionDays",
+            "BookingImport:Retention:RetentionDays", "Kiosks:SelfTest:RetentionDays", "Kiosks:Timeline:RetentionDays", "Kiosks:SignIn:RetentionDays",
+            "Demo:Enabled", "Demo:ResetTimeUk", "Push:Native:ApnsUseSandbox"
+        ];
+
+        Log log = new();
+        using CustomWebApplicationFactory factory = new();
+        using WebApplicationFactory<Program> app = factory.WithWebHostBuilder(x =>
         {
-            await Task.Delay(100);
+            foreach (string setting in settings)
+            {
+                x.UseSetting(setting, "oops");
+            }
+
+            x.ConfigureServices(services => services.AddSingleton<ILoggerProvider>(log));
+        });
+
+        Assert.AreEqual(HttpStatusCode.OK, (await app.CreateClient().GetAsync("/health")).StatusCode);
+        Assert.IsFalse(app.Services.GetRequiredService<IOptions<DemoOptions>>().Value.Enabled);
+
+        // Every signed-in page needs this one.
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            Assert.IsNotNull(scope.ServiceProvider.GetRequiredService<IPushSender>());
         }
 
-        AssertWarned(log, setting, value, used);
+        foreach (string setting in settings)
+        {
+            await WaitForWarningAsync(log, setting);
+            Assert.IsTrue(log.Warnings.Any(x => x.Contains(setting, StringComparison.Ordinal)), setting);
+        }
     }
 
     // A new install has nobody in it, so the check being on shows as "not ok".
@@ -95,6 +131,15 @@ public class MistypedSettingsIntegrationTests
         factory.WithWebHostBuilder(x => x
             .UseSetting(setting, value)
             .ConfigureServices(services => services.AddSingleton<ILoggerProvider>(log)));
+
+    // Background services log theirs in the background, so it can come after the page has answered.
+    private static async Task WaitForWarningAsync(Log log, string setting)
+    {
+        for (int tries = 0; tries < 100 && !log.Warnings.Any(x => x.Contains(setting, StringComparison.Ordinal)); tries++)
+        {
+            await Task.Delay(100);
+        }
+    }
 
     private static void AssertWarned(Log log, string setting, string value, string used)
     {

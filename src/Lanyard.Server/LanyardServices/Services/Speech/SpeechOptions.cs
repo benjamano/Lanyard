@@ -1,3 +1,6 @@
+using Lanyard.Application.Services.Common;
+using Microsoft.Extensions.Configuration;
+
 namespace Lanyard.Application.Services.Speech;
 
 /// <summary>The "Speech" configuration section.</summary>
@@ -19,4 +22,17 @@ public sealed class SpeechOptions
     public int IdleUnloadMinutes { get; set; } = 10;
 
     public int NumThreads { get; set; } = 2;
+
+    /// <summary>Settings that couldn't be read, and what is used instead. Logged at start-up.</summary>
+    public IReadOnlyList<MistypedSetting> Mistyped { get; private set; } = [];
+
+    public void Read(IConfigurationSection section)
+    {
+        ForgivingSettings settings = new(section);
+        VoicesPath = section[nameof(VoicesPath)];
+        MaxLoadedVoices = settings.Number(nameof(MaxLoadedVoices), MaxLoadedVoices);
+        IdleUnloadMinutes = settings.Number(nameof(IdleUnloadMinutes), IdleUnloadMinutes);
+        NumThreads = settings.Number(nameof(NumThreads), NumThreads);
+        Mistyped = settings.Mistyped;
+    }
 }

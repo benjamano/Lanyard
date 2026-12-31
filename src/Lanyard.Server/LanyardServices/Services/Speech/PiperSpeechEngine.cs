@@ -1,3 +1,4 @@
+using Lanyard.Application.Services.Common;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Enum;
 using Microsoft.Extensions.Logging;
@@ -54,6 +55,7 @@ public sealed class PiperSpeechEngine : ISpeechEngine, IDisposable
     {
         _options = options.Value;
         _logger = logger;
+        _logger.LogMistyped(_options.Mistyped);
         _idleTimer = new Timer(_ => UnloadIdleVoices(), null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
     }
 

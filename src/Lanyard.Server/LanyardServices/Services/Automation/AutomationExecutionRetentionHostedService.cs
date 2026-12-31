@@ -1,5 +1,6 @@
 #nullable enable
 
+using Lanyard.Application.Services.Common;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Microsoft.EntityFrameworkCore;
@@ -9,12 +10,10 @@ using Microsoft.Extensions.Options;
 
 namespace Lanyard.Application.Services;
 
-public class AutomationExecutionLogOptions
+/// <summary>How long execution-log rows are kept.</summary>
+public class AutomationExecutionLogOptions() : RetentionOptions(90)
 {
     public const string SectionName = "Automation:ExecutionLog";
-
-    /// <summary>How long execution-log rows are kept. Zero or negative disables the purge.</summary>
-    public int RetentionDays { get; set; } = 90;
 }
 
 /// <summary>
@@ -66,7 +65,7 @@ public class AutomationExecutionRetentionHostedService(
     {
         int retentionDays = _options.Value.RetentionDays;
 
-        if (retentionDays <= 0)
+        if (_options.Value.KeepsEverything(_logger))
         {
             return 0;
         }

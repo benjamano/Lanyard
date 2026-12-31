@@ -1,3 +1,6 @@
+using Lanyard.Application.Services.Common;
+using Microsoft.Extensions.Configuration;
+
 namespace Lanyard.Application.Services.Demo;
 
 // "Demo" section of configuration (Demo__Enabled etc. in the environment).
@@ -11,4 +14,15 @@ public class DemoOptions
 
     // When the demo company is wiped and reseeded each day, in UK time.
     public TimeOnly ResetTimeUk { get; set; } = new(4, 0);
+
+    /// <summary>Settings that couldn't be read, and what is used instead. Logged at start-up.</summary>
+    public IReadOnlyList<MistypedSetting> Mistyped { get; private set; } = [];
+
+    public void Read(IConfigurationSection section)
+    {
+        ForgivingSettings settings = new(section);
+        Enabled = settings.YesNo(nameof(Enabled), Enabled, whenMistyped: false);
+        ResetTimeUk = settings.Time(nameof(ResetTimeUk), ResetTimeUk);
+        Mistyped = settings.Mistyped;
+    }
 }

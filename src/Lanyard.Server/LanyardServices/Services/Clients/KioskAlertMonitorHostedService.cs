@@ -1,3 +1,4 @@
+using Lanyard.Application.Services.Common;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.Notifications;
 using Lanyard.Application.Services.OperationsAlerts;
@@ -55,6 +56,8 @@ public partial class KioskAlertMonitorHostedService(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        _logger.LogMistyped(_options.Mistyped);
+
         if (!_options.AlertsEnabled)
         {
             _logger.LogInformation("Kiosk alerts are turned off (Kiosks:Health:AlertsEnabled)");

@@ -1,3 +1,4 @@
+using Lanyard.Application.Services.Common;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Microsoft.EntityFrameworkCore;
@@ -7,12 +8,10 @@ using Microsoft.Extensions.Options;
 
 namespace Lanyard.Application.Services;
 
-public class KioskSelfTestOptions
+/// <summary>How long self-test results are kept.</summary>
+public class KioskSelfTestOptions() : RetentionOptions(90)
 {
     public const string SectionName = "Kiosks:SelfTest";
-
-    /// <summary>How long self-test results are kept. Zero or negative disables the purge.</summary>
-    public int RetentionDays { get; set; } = 90;
 }
 
 /// <summary>
@@ -62,7 +61,7 @@ public class KioskSelfTestRetentionHostedService(
     {
         int retentionDays = _options.Value.RetentionDays;
 
-        if (retentionDays <= 0)
+        if (_options.Value.KeepsEverything(_logger))
         {
             return 0;
         }

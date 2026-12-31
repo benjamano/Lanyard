@@ -1,3 +1,4 @@
+using Lanyard.Application.Services.Common;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.Enum;
@@ -9,12 +10,10 @@ using Microsoft.Extensions.Options;
 
 namespace Lanyard.Application.Services.Clients;
 
-public class KioskTimelineOptions
+/// <summary>How long a kiosk's timeline is kept.</summary>
+public class KioskTimelineOptions() : RetentionOptions(90)
 {
     public const string SectionName = "Kiosks:Timeline";
-
-    /// <summary>How long a kiosk's timeline is kept. Zero or negative disables the purge.</summary>
-    public int RetentionDays { get; set; } = 90;
 }
 
 /// <summary>
@@ -217,7 +216,7 @@ public class KioskEventHostedService(
     {
         int retentionDays = options.Value.RetentionDays;
 
-        if (retentionDays <= 0)
+        if (options.Value.KeepsEverything(logger))
         {
             return 0;
         }

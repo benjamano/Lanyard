@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Lanyard.Application.Services.Common;
 using Lib.Net.Http.WebPush;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -51,6 +52,7 @@ public sealed class NativePushClient : INativePushClient
         _httpClientFactory = httpClientFactory;
         _timeProvider = timeProvider;
         _logger = logger;
+        _logger.LogMistyped(_options.Mistyped);
 
         _fcm = FcmAccount.TryRead(_options.FcmServiceAccountJson, logger);
         _apnsKey = TryReadApnsKey(_options, logger);

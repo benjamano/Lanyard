@@ -1,3 +1,6 @@
+using Lanyard.Application.Services.Common;
+using Microsoft.Extensions.Configuration;
+
 namespace Lanyard.Application.Services.Notifications;
 
 public enum NativePushPlatform
@@ -104,4 +107,20 @@ public class NativePushOptions
     public string? ApnsPrivateKey { get; set; }
     public string ApnsBundleId { get; set; } = "uk.co.benjaminmercer.lanyard";
     public bool ApnsUseSandbox { get; set; }
+
+    // Settings that couldn't be read, and what is used instead. Logged when the sender is first needed.
+    public IReadOnlyList<MistypedSetting> Mistyped { get; private set; } = [];
+
+    // Every signed-in page needs the sender, so one that throws over a typo breaks them all.
+    public void Read(IConfigurationSection section)
+    {
+        ForgivingSettings settings = new(section);
+        FcmServiceAccountJson = section[nameof(FcmServiceAccountJson)];
+        ApnsKeyId = section[nameof(ApnsKeyId)];
+        ApnsTeamId = section[nameof(ApnsTeamId)];
+        ApnsPrivateKey = section[nameof(ApnsPrivateKey)];
+        ApnsBundleId = section[nameof(ApnsBundleId)] ?? ApnsBundleId;
+        ApnsUseSandbox = settings.YesNo(nameof(ApnsUseSandbox), ApnsUseSandbox);
+        Mistyped = settings.Mistyped;
+    }
 }

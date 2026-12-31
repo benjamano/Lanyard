@@ -49,10 +49,7 @@ public class ErrorAlertHostedService(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        foreach (MistypedSetting setting in _options.Mistyped)
-        {
-            _logger.LogWarning("The setting {Setting} can't be read, so {Used} is used instead", setting.Name, setting.Used);
-        }
+        _logger.LogMistyped(_options.Mistyped);
 
         if (!_options.Enabled)
         {

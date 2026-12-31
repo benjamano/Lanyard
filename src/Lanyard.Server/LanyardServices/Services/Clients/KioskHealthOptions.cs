@@ -1,3 +1,6 @@
+using Lanyard.Application.Services.Common;
+using Microsoft.Extensions.Configuration;
+
 namespace Lanyard.Application.Services.Clients;
 
 /// <summary>
@@ -29,6 +32,24 @@ public class KioskHealthOptions
 
     /// <summary>How long a kiosk has to stay degraded before anyone is told.</summary>
     public int NeedsAttentionAfterMinutes { get; set; } = 10;
+
+    /// <summary>Settings that couldn't be read, and what is used instead. Logged at start-up.</summary>
+    public IReadOnlyList<MistypedSetting> Mistyped { get; private set; } = [];
+
+    public void Read(IConfigurationSection section)
+    {
+        ForgivingSettings settings = new(section);
+        HeartbeatIntervalSeconds = settings.Number(nameof(HeartbeatIntervalSeconds), HeartbeatIntervalSeconds);
+        MissedBeatsBeforeUnresponsive = settings.Number(nameof(MissedBeatsBeforeUnresponsive), MissedBeatsBeforeUnresponsive);
+        OfflineAfterMinutes = settings.Number(nameof(OfflineAfterMinutes), OfflineAfterMinutes);
+        MinFreeDiskGb = settings.Decimal(nameof(MinFreeDiskGb), MinFreeDiskGb);
+        MinFreeDiskPercent = settings.Decimal(nameof(MinFreeDiskPercent), MinFreeDiskPercent);
+        HighCpuPercent = settings.Decimal(nameof(HighCpuPercent), HighCpuPercent);
+        HighMemoryPercent = settings.Decimal(nameof(HighMemoryPercent), HighMemoryPercent);
+        AlertsEnabled = settings.YesNo(nameof(AlertsEnabled), AlertsEnabled);
+        NeedsAttentionAfterMinutes = settings.Number(nameof(NeedsAttentionAfterMinutes), NeedsAttentionAfterMinutes);
+        Mistyped = settings.Mistyped;
+    }
 
     public TimeSpan NeedsAttentionAfter => TimeSpan.FromMinutes(NeedsAttentionAfterMinutes);
 
