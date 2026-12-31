@@ -24,11 +24,15 @@ on:
       - 'src/Lanyard.Server/LanyardServices/Services/Authentication/*Kiosk*'
       - 'src/Lanyard.Server/LanyardServices/Services/ClientReleases/**'
       - 'src/Lanyard.Server/LanyardServices/Services/Clients/**'
+      - 'src/Lanyard.Server/LanyardServices/Services/GameResults/**'
       - 'src/Lanyard.Server/LanyardServices/Services/LaserArena/**'
+      - 'src/Lanyard.Server/LanyardServices/Services/LaserGuns/**'
       - 'src/Lanyard.Server/LanyardServices/Services/MusicPlayer/**'
       - 'src/Lanyard.Server/LanyardServices/Services/Projection/**'
       - 'src/Lanyard.Server/LanyardServices/Services/VideoStreaming/**'
       - 'src/Lanyard.Server/LanyardServices/Services/WhatsOn/**'
+      - 'src/Lanyard.Infrastructure/Enum/HallOfFamePeriodExtensions.cs'
+      - 'src/Lanyard.Infrastructure/DTO/HallOfFameDTO.cs'
       - 'src/Lanyard.Infrastructure/DTO/WhatsOn/**'
       - 'src/Lanyard.Server/LanyardServices/Services/Parties/*PartyDay*'
       - 'src/Lanyard.Server/LanyardServices/Services/Parties/PartyScreen.cs'
@@ -45,6 +49,7 @@ on:
       - 'src/Lanyard.Server/LanyardServices/Services/Scheduling/PeopleAtLocation.cs'
       - 'src/Lanyard.Server/LanyardApp/wwwroot/js/blazorStart.js'
       - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderLaserArenaScreenWidget*'
+      - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderHallOfFameWidget*'
       - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderWhatsOnTodayWidget*'
       - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderPartyDayWidget*'
       - 'src/Lanyard.Server/LanyardApp/Components/Parties/OnTheDay/PartyDayText.cs'
@@ -73,6 +78,18 @@ on:
       - 'src/Lanyard.Tests/VirtualKiosk/**'
       - '.github/scripts/virtual-kiosk/**'
       - '.github/workflows/virtual-kiosk.yml'
+      # In the folders above, but nothing a kiosk shows, plays or does comes from them, and no
+      # scenario checks them.
+      # Alerts to staff, and clearing out old results
+      - '!src/Lanyard.Server/LanyardServices/Services/Clients/KioskAlertMonitorHostedService.cs'
+      - '!src/Lanyard.Server/LanyardServices/Services/Clients/KioskSelfTestRetentionHostedService.cs'
+      # What's new, and the version number in the menu
+      - '!src/Lanyard.Shared/DTO/AppDTO.cs'
+      - '!src/Lanyard.Shared/DTO/ReleaseNoteDTO.cs'
+      # Tests that CI runs with all the others
+      - '!src/Lanyard.Tests/VirtualKiosk/VirtualKioskHarnessTests.cs'
+      - '!src/Lanyard.Tests/VirtualKiosk/VirtualKioskReportTests.cs'
+      - '!src/Lanyard.Tests/VirtualKiosk/VirtualKioskServerTests.cs'
 
 permissions:
   contents: read
@@ -82,15 +99,60 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A release pull request holds the files dev has just passed on. Trying them again takes an hour.
+  already-passed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run-url: ${{ steps.look.outputs.run-url }}
+      branch: ${{ steps.look.outputs.branch }}
+    steps:
+      # If any of this goes wrong there's no run-url, and the scenarios run.
+      - uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          sparse-checkout: .github/scripts/virtual-kiosk
+          persist-credentials: false
+
+      - name: Look for a run that passed on exactly these files
+        id: look
+        continue-on-error: true
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { findPass } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/virtual-kiosk/already-passed.mjs`);
+            const run = await findPass({ github, context, core });
+
+            if (run) {
+              core.setOutput('run-url', run.url);
+              core.setOutput('branch', run.branch);
+              await core.summary.addRaw(`The scenarios didn't run: these exact files already passed in ${run.url}`).write();
+            }
+
+  # Skipped, not passed, when an earlier run stands in for it.
   kiosk:
+    needs: already-passed
+    if: ${{ !cancelled() && needs.already-passed.outputs.run-url == '' }}
     runs-on: windows-latest
     timeout-minutes: 75
     env:
       LANYARD_VIRTUAL_KIOSK_CLIENT: ${{ github.workspace }}\publish
       LANYARD_VIRTUAL_KIOSK_OUTPUT: ${{ github.workspace }}\virtual-kiosk
+      LANYARD_VIRTUAL_KIOSK_STUCK_DRIVER: ${{ github.workspace }}\stuck-driver
       LANYARD_TEST_POSTGRES: Host=127.0.0.1;Port=5432;Username=postgres;Password=root;Database=postgres
     steps:
       - uses: actions/checkout@v4
+
+      - name: Which files these are
+        id: files
+        shell: bash
+        run: |
+          tree="$(git rev-parse 'HEAD^{tree}')"
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          echo "$tree" > tree.txt
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
@@ -104,6 +166,12 @@ jobs:
       - name: Build the server and the scenarios
         run: dotnet build src/Lanyard.Tests/Lanyard.Tests.csproj -c Release
 
+      - name: Build a lighting driver that never answers
+        shell: bash
+        run: |
+          mkdir -p stuck-driver
+          gcc -shared -O2 -o stuck-driver/FTD2XX.DLL .github/scripts/virtual-kiosk/stuck-lighting-driver.c
+
       # After the builds, by which time Windows has finished starting and shown any notices it has.
       - name: Make this machine a venue PC
         shell: powershell
@@ -116,6 +184,7 @@ jobs:
 
       # Also fails the run if nothing was tested, which dotnet test counts as a pass.
       - name: Say how it went on the run's page
+        id: report
         if: ${{ !cancelled() }}
         shell: bash
         env:
@@ -131,8 +200,30 @@ jobs:
           path: virtual-kiosk
           if-no-files-found: ignore
 
+      # Last, so everything before them has passed or failed. already-passed.mjs looks for these by
+      # name. They expire because GitHub's Windows machines change, even when the files here don't.
+      - name: Remember that these files passed
+        if: ${{ steps.report.outputs.all-passed == 'true' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: virtual-kiosk-passed-${{ steps.files.outputs.tree }}
+          path: tree.txt
+          retention-days: 14
+          overwrite: true
+
+      - name: Remember that these files failed
+        if: ${{ failure() && steps.files.outputs.tree != '' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: virtual-kiosk-failed-${{ steps.files.outputs.tree }}
+          path: tree.txt
+          retention-days: 14
+          overwrite: true
+
   comment:
-    needs: kiosk
+    needs: [already-passed, kiosk]
     # A fork's pull request can't be given a token that can write. Its results are on the run's page.
     if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
@@ -142,13 +233,15 @@ jobs:
       pull-requests: write
     steps:
       # By name, because the screenshot script files the pictures under the branch that's checked out.
+      # With no pictures to publish, it's the same commit as the other jobs.
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.head_ref }}
+          ref: ${{ needs.already-passed.outputs.run-url == '' && github.head_ref || github.sha }}
           persist-credentials: false
 
       # There isn't one if the run stopped before the first scenario; the comment says so.
       - uses: actions/download-artifact@v4
+        if: ${{ needs.already-passed.outputs.run-url == '' }}
         continue-on-error: true
         with:
           name: virtual-kiosk
@@ -159,7 +252,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RESULT: ${{ needs.kiosk.result }}
+          PASSED_RUN: ${{ needs.already-passed.outputs.run-url }}
+          PASSED_BRANCH: ${{ needs.already-passed.outputs.branch }}
         with:
           script: |
-            const { commentOnPullRequest } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/virtual-kiosk/comment.mjs`);
+            const { commentOnPullRequest, commentAlreadyPassed } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/virtual-kiosk/comment.mjs`);
+
+            if (process.env.PASSED_RUN) {
+              await commentAlreadyPassed({ github, context, runUrl: process.env.PASSED_RUN, branch: process.env.PASSED_BRANCH });
+              return;
+            }
+
             await commentOnPullRequest({ github, context, core, exec, folder: 'virtual-kiosk', finished: process.env.RESULT === 'success' });

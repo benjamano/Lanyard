@@ -1,22 +1,34 @@
+using Lanyard.Application.Services.LaserArena;
 using Lanyard.Shared.DTO;
 using System.Collections.Concurrent;
 
 namespace Lanyard.Application.Services;
 
-public class LaserGameStatusStore : ILaserGameStatusStore
+public class LaserGameStatusStore(TimeProvider? time = null) : ILaserGameStatusStore
 {
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+
     public event Action<LaserGameStatusDTO>? OnStatusUpdated;
     public event Action<Guid>? OnGameRecorded;
     public event Action<Guid>? OnStatusRemoved;
 
     private readonly ConcurrentDictionary<Guid, LaserGameStatusDTO> _statusByClientId = new();
+
+    // Kept when a kiosk disconnects, so its game carries on from the right time when it's back.
+    private readonly ConcurrentDictionary<Guid, LaserGameClock> _clockByClientId = new();
     private readonly ConcurrentDictionary<Guid, DateTime> _gameStartedUtcByClientId = new();
     private readonly ConcurrentDictionary<Guid, SavedLaserGame> _lastSavedGameByClientId = new();
 
     public void UpdateStatus(Guid clientId, LaserGameStatusDTO status)
     {
         status.ClientId = clientId;
-        status.LastUpdateUtc = DateTime.UtcNow;
+        LaserGameClock clock = _clockByClientId.GetOrAdd(clientId, _ => new LaserGameClock(ease: true));
+
+        lock (clock)
+        {
+            status.LastUpdateUtc = _time.GetUtcNow().UtcDateTime;
+            clock.Follow(status, status.LastUpdateUtc);
+        }
 
         _statusByClientId.AddOrUpdate(clientId, status, (_, _) => status);
 
@@ -28,6 +40,19 @@ public class LaserGameStatusStore : ILaserGameStatusStore
         bool found = _statusByClientId.TryGetValue(clientId, out LaserGameStatusDTO? currentStatus);
         status = currentStatus;
         return found;
+    }
+
+    public int GetSecondsLeft(Guid clientId)
+    {
+        if (!_clockByClientId.TryGetValue(clientId, out LaserGameClock? clock))
+        {
+            return 0;
+        }
+
+        lock (clock)
+        {
+            return clock.Show(_time.GetUtcNow().UtcDateTime);
+        }
     }
 
     public IReadOnlyDictionary<Guid, LaserGameStatusDTO> GetAllStatuses()

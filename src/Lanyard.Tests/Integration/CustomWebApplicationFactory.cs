@@ -86,6 +86,11 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
             services.RemoveAll<IGitHubClientReleaseSource>();
             services.AddSingleton(GitHubReleases);
             services.AddSingleton<IGitHubClientReleaseSource>(sp => sp.GetRequiredService<FakeGitHubClientReleaseSource>());
+
+            // So that a disposed server leaves memory. An HTTP client's handler would otherwise keep it
+            // for two minutes.
+            services.AddHostedService<TestServerRelease>();
+            services.ConfigureHttpClientDefaults(x => x.SetHandlerLifetime(TimeSpan.FromSeconds(1)));
         });
     }
 }
