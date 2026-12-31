@@ -12,8 +12,9 @@ namespace Lanyard.Application.Services.OperationsAlerts;
 /// <summary>
 /// How long a resolved alert is kept. Never less than the History tab's
 /// <see cref="OperationsAlertService.HistoryDays"/>. Unresolved alerts are never purged, however old.
+/// Alerts can name staff, so a typo doesn't stop the purge.
 /// </summary>
-public class OperationsAlertOptions() : RetentionOptions(OperationsAlertService.HistoryDays)
+public class OperationsAlertOptions() : RetentionOptions(OperationsAlertService.HistoryDays, purgeAfterTypo: true)
 {
     public const string SectionName = "OperationsAlerts";
 }

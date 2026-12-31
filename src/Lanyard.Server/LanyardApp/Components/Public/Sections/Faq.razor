@@ -4,7 +4,7 @@
    which would replace the page's own (only the last HeadContent rendered is kept). *@
 
 @using System.Text.Json
-@inject IConfiguration Configuration
+@inject Microsoft.Extensions.Options.IOptions<Lanyard.Application.Services.Demo.DemoOptions> Demo
 
 <div class="faq">
     @((MarkupString)$"<script type=\"application/ld+json\">{StructuredData}</script>")
@@ -21,7 +21,7 @@
 @code {
     private sealed record Question(string Ask, string Answer);
 
-    private bool DemoEnabled => Configuration.GetValue<bool>("Demo:Enabled");
+    private bool DemoEnabled => Demo.Value.Enabled;
 
     private IEnumerable<Question> Questions => DemoEnabled ? [.. AllQuestions, TryItFirst] : AllQuestions;
 

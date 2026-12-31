@@ -3,8 +3,10 @@ using System.Net;
 using Lanyard.Application.Services.Demo;
 using Lanyard.Application.Services.ErrorAlerts;
 using Lanyard.Application.Services.Notifications;
+using Lanyard.Mcp;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -73,7 +75,7 @@ public class MistypedSettingsIntegrationTests
         [
             "Kiosks:Health:OfflineAfterMinutes", "Speech:MaxLoadedVoices", "OperationsAlerts:RetentionDays", "Automation:ExecutionLog:RetentionDays",
             "BookingImport:Retention:RetentionDays", "Kiosks:SelfTest:RetentionDays", "Kiosks:Timeline:RetentionDays", "Kiosks:SignIn:RetentionDays",
-            "Demo:Enabled", "Demo:ResetTimeUk", "Push:Native:ApnsUseSandbox"
+            "Demo:Enabled", "Demo:ResetTimeUk", "Push:Native:ApnsUseSandbox", "Mcp:Enabled"
         ];
 
         Log log = new();
@@ -88,8 +90,16 @@ public class MistypedSettingsIntegrationTests
             x.ConfigureServices(services => services.AddSingleton<ILoggerProvider>(log));
         });
 
-        Assert.AreEqual(HttpStatusCode.OK, (await app.CreateClient().GetAsync("/health")).StatusCode);
+        HttpClient visitor = app.CreateClient();
+        Assert.AreEqual(HttpStatusCode.OK, (await visitor.GetAsync("/health")).StatusCode);
         Assert.IsFalse(app.Services.GetRequiredService<IOptions<DemoOptions>>().Value.Enabled);
+
+        HttpResponseMessage homepage = await visitor.GetAsync("/");
+        Assert.AreEqual(HttpStatusCode.OK, homepage.StatusCode);
+        Assert.IsFalse((await homepage.Content.ReadAsStringAsync()).Contains("/api/auth/demo-login", StringComparison.Ordinal));
+
+        // Off after a typo: whoever set it was probably turning it off.
+        Assert.IsFalse(app.Services.GetRequiredService<IConfiguration>().IsLanyardMcpEnabled());
 
         // Every signed-in page needs this one.
         using (IServiceScope scope = app.Services.CreateScope())

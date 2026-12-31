@@ -1,5 +1,6 @@
 using System.Threading.RateLimiting;
 using Lanyard.Application.Services.Agents;
+using Lanyard.Application.Services.Common;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.RateLimiting;
@@ -12,11 +13,19 @@ namespace Lanyard.Mcp;
 public static class McpServiceCollectionExtensions
 {
     public const string Path = "/mcp";
-    public const string EnabledSetting = "Mcp:Enabled";
+    public const string SectionName = "Mcp";
     private const string RateLimitPolicy = "agent-mcp";
     internal const string OAuthRateLimitPolicy = "agent-oauth";
 
-    public static bool IsLanyardMcpEnabled(this IConfiguration configuration) => configuration.GetValue(EnabledSetting, true);
+    // Off after a typo: it's on unless somebody sets it, so they were probably turning it off.
+    public static bool IsLanyardMcpEnabled(this IConfiguration configuration, ILogger? logger = null)
+    {
+        ForgivingSettings settings = new(configuration.GetSection(SectionName));
+        bool enabled = settings.YesNo("Enabled", true, whenMistyped: false);
+        logger?.LogMistyped(settings.Mistyped);
+
+        return enabled;
+    }
 
     public static IServiceCollection AddLanyardMcp(this IServiceCollection services)
     {

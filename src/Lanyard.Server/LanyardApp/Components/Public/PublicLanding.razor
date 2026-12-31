@@ -4,7 +4,7 @@
    This file is the classic look's page and what both looks share (the title and the tags below);
    the preview look's page is NewLanding. *@
 
-@inject IConfiguration Configuration
+@inject Microsoft.Extensions.Options.IOptions<Lanyard.Application.Services.Demo.DemoOptions> Demo
 @inject IJSRuntime JS
 @inject Microsoft.Extensions.Options.IOptions<PublicSiteOptions> PublicSite
 
@@ -214,7 +214,7 @@ else
         "Venue operations for entertainment centres: staff rotas and clock-in, training, onboarding "
         + "and team chat, plus live control of music, DMX lighting, projection and laser tag scoring.";
 
-    private bool DemoEnabled => Configuration.GetValue<bool>("Demo:Enabled");
+    private bool DemoEnabled => Demo.Value.Enabled;
 
     private string ContactEmail => PublicSite.Value.ContactEmail.Trim();
 

@@ -127,6 +127,37 @@ public class ForgivingOptionsTests
         Assert.AreEqual(2, log.Warnings.Count(x => x.Contains("Kiosks:SignIn:RetentionDays", StringComparison.Ordinal) && x.Contains("so 90 is used", StringComparison.Ordinal)));
     }
 
+    // Alerts can name a staff member, and the help promises they go after 90 days.
+    [TestMethod]
+    public async Task OperationsAlerts_AreStillPurgedAfterATypo_WithAWarningEachTime()
+    {
+        OperationsAlertOptions options = new();
+        options.Read(Section("OperationsAlerts", ("RetentionDays", "90 days")));
+        Assert.AreEqual(90, options.RetentionDays);
+
+        ListLogger<OperationsAlertRetentionHostedService> log = new();
+        Mock<ISystemDbContextFactory> factory = new();
+        factory.Setup(x => x.CreateDbContextAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("It got as far as the database."));
+        using OperationsAlertRetentionHostedService service = new(factory.Object, Options.Create(options), TimeProvider.System, log);
+
+        for (int i = 0; i < 2; i++)
+        {
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => service.PurgeAsync(DateTime.UtcNow));
+        }
+
+        Assert.AreEqual(2, log.Warnings.Count(x => x.Contains("OperationsAlerts:RetentionDays", StringComparison.Ordinal) && x.Contains("so 90 is used", StringComparison.Ordinal)));
+    }
+
+    // More days than the calendar goes back would make every purge fail.
+    [TestMethod]
+    public void AHugeRetention_StillGivesADate()
+    {
+        KioskSignInOptions options = new();
+        options.Read(Section("Kiosks:SignIn", ("RetentionDays", "900000")));
+
+        Assert.IsTrue(DateTime.UtcNow.AddDays(-options.RetentionDays) < DateTime.UtcNow.AddYears(-50));
+    }
+
     [TestMethod]
     public void ARetentionThatCanBeRead_IsUsed()
     {
@@ -153,8 +184,6 @@ public class ForgivingOptionsTests
             (options, log) => new(factory, options, log), (service, ct) => service.PurgeAsync(DateTime.UtcNow, ct));
         await CheckAsync<BookingImportRetentionOptions, BookingImportRetentionHostedService>(BookingImportRetentionOptions.SectionName,
             (options, log) => new(factory, options, log), (service, ct) => service.PurgeAsync(DateTime.UtcNow, ct));
-        await CheckAsync<OperationsAlertOptions, OperationsAlertRetentionHostedService>(OperationsAlertOptions.SectionName,
-            (options, log) => new(factory, options, clock, log), (service, ct) => service.PurgeAsync(DateTime.UtcNow, ct));
         await CheckAsync<KioskTimelineOptions, KioskEventHostedService>(KioskTimelineOptions.SectionName,
             (options, log) => new(new KioskEventLog(clock, Mock.Of<IHostApplicationLifetime>()), Mock.Of<IProjectionProgramRunnerService>(), factory, options, clock, log),
             (service, ct) => service.PurgeAsync(DateTime.UtcNow, ct));

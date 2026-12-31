@@ -882,7 +882,7 @@ app.MapHub<SignalRControlHub>("/websocket")
 // kiosk warming its song cache burns through 25 requests in seconds.
 app.MapControllers();
 
-if (app.Configuration.IsLanyardMcpEnabled())
+if (app.Configuration.IsLanyardMcpEnabled(app.Logger))
 {
     app.MapLanyardMcp();
 }
