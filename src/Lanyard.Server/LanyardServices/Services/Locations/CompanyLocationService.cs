@@ -16,12 +16,13 @@ namespace Lanyard.Application.Services.Locations;
 //
 // Branding is read on every page, every new circuit and every logo request, so it is cached per
 // company (see BrandingCache) and evicted by every write in here that changes it.
-public class CompanyLocationService(IDbContextFactory<ApplicationDbContext> factory, IMemoryCache cache, ITenantContext? tenant = null) : ICompanyLocationService
+public class CompanyLocationService(IDbContextFactory<ApplicationDbContext> factory, IMemoryCache cache, IHallOfFameCache hallOfFameCache, ITenantContext? tenant = null) : ICompanyLocationService
 {
     private const string NoAccessToCompany = "You do not have access to that company.";
 
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
     private readonly IMemoryCache _cache = cache;
+    private readonly IHallOfFameCache _hallOfFameCache = hallOfFameCache;
     private readonly ITenantContext? _tenant = tenant;
 
     private int? ManageableCompanyId => _tenant?.ManageableCompanyId;
@@ -294,6 +295,12 @@ public class CompanyLocationService(IDbContextFactory<ApplicationDbContext> fact
             _cache.Remove(BrandingCache.LocationScope(target.Id));
             CompanyFeatureService.Evict(_cache, target.CompanyId);
 
+            // A kiosk with no location set is at the company's only one, and names its guns from there.
+            if (existing is null)
+            {
+                _hallOfFameCache.Invalidate(target.CompanyId);
+            }
+
             return Result<Location>.Ok(target);
         }
         catch (Exception ex)
@@ -327,6 +334,7 @@ public class CompanyLocationService(IDbContextFactory<ApplicationDbContext> fact
 
             _cache.Remove(BrandingCache.LocationScope(locationId));
             CompanyFeatureService.Evict(_cache, location.CompanyId);
+            _hallOfFameCache.Invalidate(location.CompanyId);
 
             return Result<bool>.Ok(true);
         }

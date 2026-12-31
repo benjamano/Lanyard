@@ -37,7 +37,7 @@ public record LaserLeaderboard(string Period, List<LaserRecord> TopScores, List<
 public class LaserTagTools(IGameResultService results, IClientService clients, ILaserGameStatusStore live, AgentKiosks kiosks)
 {
     private const int MaxGames = 50;
-    private const int MaxRecords = 20;
+    private const int MaxRecords = IGameResultService.MaxHallOfFamePlaces;
 
     [McpServerTool(Name = "lanyard_laser_games", Title = "Laser tag games", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Laser tag games being played now with their scores and, for one kiosk, its last finished games. Between games, the mode and total seconds are what the control box is set to for the next game, and the scores are the last game's, played in scoresMode.")]

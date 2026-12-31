@@ -1,9 +1,11 @@
 using Lanyard.Application.Services;
 using Lanyard.Infrastructure.DataAccess;
+using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.Enum;
+using Lanyard.Tests.Services.GameResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -25,7 +27,7 @@ public class PostgresGameResultQueryTests
         factory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(db.CreateContext);
 
-        return new GameResultService(factory.Object, NullLogger<GameResultService>.Instance);
+        return new GameResultService(factory.Object, new SystemDbContextFactory(db.Options), HallOfFameTestCache.Create(), TimeProvider.System, NullLogger<GameResultService>.Instance);
     }
 
     private static GameResultPlayerScore Player(int gunId, int score, Team? team, int accuracy = 50) => new()
@@ -116,7 +118,7 @@ public class PostgresGameResultQueryTests
         DateTime now = DateTime.UtcNow;
 
         // Just inside this month, so the test can't straddle a month boundary.
-        DateTime thisMonth = HallOfFamePeriod.ThisMonth.ToUtcLowerBound(DateTime.Now)!.Value.AddMinutes(1);
+        DateTime thisMonth = HallOfFamePeriod.ThisMonth.ToUtcLowerBound(DateTime.UtcNow)!.Value.AddMinutes(1);
 
         await AddGamesAsync(db,
             Game(s.CompanyA, s.KioskA, thisMonth, GameMode.StandardTeam,

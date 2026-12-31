@@ -7,41 +7,26 @@ public static class HallOfFamePeriodExtensions
     /// <see cref="HallOfFamePeriod.AllTime"/>.
     /// </summary>
     /// <remarks>
-    /// Deliberately a pure function of <paramref name="localNow"/> rather than reading the clock
-    /// itself, so boundary behaviour is unit-testable without sleeping or a DI-wide clock seam.
+    /// The windows start at midnight at the venue (RotaTime), not on the server, which runs in UTC:
+    /// on its clock a leaderboard would start again at 1am all through British Summer Time.
     ///
-    /// Boundaries are server-local, then converted back to UTC because rows store PlayedAtUtc.
-    /// Local is the right basis for a lobby screen: on UTC, a leaderboard would visibly reset at
-    /// 1am during British Summer Time, mid-shift. This matches the only other implicitly
-    /// server-local value in the app, Client.AutoRestartTimeOfDay.
+    /// Deliberately a pure function of <paramref name="utcNow"/> rather than reading the clock
+    /// itself, so boundary behaviour is unit-testable without sleeping.
     /// </remarks>
-    public static DateTime? ToUtcLowerBound(this HallOfFamePeriod period, DateTime localNow)
+    public static DateTime? ToUtcLowerBound(this HallOfFamePeriod period, DateTime utcNow)
     {
-        DateTime localStart;
+        DateOnly today = RotaTime.Today(utcNow);
 
-        switch (period)
+        return period switch
         {
-            case HallOfFamePeriod.Today:
-                localStart = localNow.Date;
-                break;
-
-            case HallOfFamePeriod.ThisWeek:
-                // Monday-start, hardcoded rather than culture-derived: the venue is UK, and a
-                // leaderboard that silently changed its week boundary with the server's culture
-                // would be worse than one that is simply always Monday.
-                int daysSinceMonday = ((int)localNow.DayOfWeek + 6) % 7;
-                localStart = localNow.Date.AddDays(-daysSinceMonday);
-                break;
-
-            case HallOfFamePeriod.ThisMonth:
-                localStart = new DateTime(localNow.Year, localNow.Month, 1, 0, 0, 0, DateTimeKind.Unspecified);
-                break;
-
-            case HallOfFamePeriod.AllTime:
-            default:
-                return null;
-        }
-
-        return DateTime.SpecifyKind(localStart, DateTimeKind.Local).ToUniversalTime();
+            HallOfFamePeriod.Today => RotaTime.StartOfDayUtc(today),
+            HallOfFamePeriod.ThisWeek => RotaTime.StartOfDayUtc(RotaTime.GetWeekStart(today)),
+            HallOfFamePeriod.ThisMonth => RotaTime.StartOfDayUtc(new DateOnly(today.Year, today.Month, 1)),
+            _ => null
+        };
     }
+
+    /// <summary>How long until midnight at the venue, which is when any of the windows can start again.</summary>
+    public static TimeSpan UntilNextRollover(DateTime utcNow) =>
+        RotaTime.StartOfDayUtc(RotaTime.Today(utcNow).AddDays(1)) - utcNow;
 }

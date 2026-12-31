@@ -393,6 +393,7 @@ builder.Services.AddSingleton<IOflCatalogueService, OflCatalogueService>();
 
 builder.Services.AddSingleton<ILaserGameStatusStore, LaserGameStatusStore>();
 builder.Services.AddSingleton<IClientDiagnosticsStore, ClientDiagnosticsStore>();
+builder.Services.AddSingleton<IHallOfFameCache, HallOfFameCache>();
 builder.Services.AddSingleton<IPacketCaptureStore, PacketCaptureStore>();
 builder.Services.AddSingleton<IKioskHistoryExchange, KioskHistoryExchange>();
 builder.Services.AddScoped<IGameResultService, GameResultService>();
