@@ -1,7 +1,9 @@
+using Lanyard.Application.Services;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Models;
+using Lanyard.Tests.Services.GameResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -17,13 +19,34 @@ public class CompanyLocationServiceTests
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
 
-    private static CompanyLocationService GetService(DbContextOptions<ApplicationDbContext> options)
+    private static CompanyLocationService GetService(DbContextOptions<ApplicationDbContext> options, IHallOfFameCache? hallOfFame = null)
     {
         Mock<IDbContextFactory<ApplicationDbContext>> factoryMock = new();
         factoryMock.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => new ApplicationDbContext(options));
 
-        return new CompanyLocationService(factoryMock.Object, new MemoryCache(new MemoryCacheOptions()));
+        return new CompanyLocationService(factoryMock.Object, new MemoryCache(new MemoryCacheOptions()), hallOfFame ?? HallOfFameTestCache.Create());
+    }
+
+    // A kiosk with no location set is at its company's only one, and so are the names of its guns.
+    [TestMethod]
+    public async Task OpeningOrClosingALocation_ClearsTheHallOfFame_ButRenamingOneDoesNot()
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        (Company company, Location location) = await SeedCompanyAndLocationAsync(options);
+        HallOfFameCache hallOfFame = HallOfFameTestCache.Create();
+        List<int> cleared = [];
+        hallOfFame.Changed += cleared.Add;
+        CompanyLocationService service = GetService(options, hallOfFame);
+
+        await service.SaveLocationAsync(new Location { Id = location.Id, CompanyId = company.Id, Name = "Renamed" });
+        Assert.IsEmpty(cleared);
+
+        Location second = (await service.SaveLocationAsync(new Location { CompanyId = company.Id, Name = "Wisbech" })).Data!;
+        CollectionAssert.AreEqual(new[] { company.Id }, cleared);
+
+        await service.DeactivateLocationAsync(second.Id);
+        CollectionAssert.AreEqual(new[] { company.Id, company.Id }, cleared);
     }
 
     private static async Task<(Company company, Location location)> SeedCompanyAndLocationAsync(

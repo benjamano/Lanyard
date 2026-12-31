@@ -8,6 +8,7 @@ using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.Contracts;
 using Lanyard.Tests.Services.Scheduling;
 using Microsoft.AspNetCore.SignalR;
+using Lanyard.Tests.Services.GameResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -77,7 +78,7 @@ public class KioskClientListServiceTests
                 NullLogger<ClientService>.Instance,
                 new MemoryCache(new MemoryCacheOptions()),
                 Bus,
-                new ClientEqualiserEventBus());
+                new ClientEqualiserEventBus(), HallOfFameTestCache.Create());
 
             return new TestableKioskClientListService(clientService, Cache, tenant, () => ConnectedIds.ToList());
         }
@@ -196,7 +197,7 @@ public class KioskClientListServiceTests
         factoryMock.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => new ApplicationDbContext(fixture.Options));
         await new ClientService(factoryMock.Object, Mock.Of<IHubContext<SignalRControlHub>>(), NullLogger<ClientService>.Instance,
-            new MemoryCache(new MemoryCacheOptions()), fixture.Bus, new ClientEqualiserEventBus()).UpdateClientAsync(client);
+            new MemoryCache(new MemoryCacheOptions()), fixture.Bus, new ClientEqualiserEventBus(), HallOfFameTestCache.Create()).UpdateClientAsync(client);
 
         CollectionAssert.AreEqual(new[] { "Renamed in settings" }, await NamesAsync(service));
     }

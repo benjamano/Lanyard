@@ -38,6 +38,17 @@ public class BookingImportDisplayTests
         Assert.AreEqual("Nothing changed", BookingImportDisplay.Counts(Run(seen: 10)));
     }
 
+    // Bookings that couldn't be read are only counted, so there's no message of their own to show.
+    [TestMethod]
+    [DataRow(BookingImportRunStatus.PartialSuccess, null, BookingImportTone.Caution, "Import partly finished: 3 new, 2 couldn't be imported.")]
+    [DataRow(BookingImportRunStatus.PartialSuccess, "9 parties are missing.", BookingImportTone.Caution, "Import partly finished: 3 new, 2 couldn't be imported. 9 parties are missing.")]
+    [DataRow(BookingImportRunStatus.Success, null, BookingImportTone.Positive, "Import finished: 3 new, 2 couldn't be imported.")]
+    [DataRow(BookingImportRunStatus.LoginFailed, "Wrong password.", BookingImportTone.Negative, "Import sign-in failed: Wrong password.")]
+    public void Finished_WarnsWhenOnlySomeCameIn(BookingImportRunStatus status, string? error, BookingImportTone tone, string text)
+    {
+        Assert.AreEqual((tone, text), BookingImportDisplay.Finished(Run(imported: 3, failed: 2, seen: 5) with { Status = status, Error = error }));
+    }
+
     [TestMethod]
     public void Ago_ReadsAsRelativeTime()
     {

@@ -1,9 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Claims;
+using Lanyard.Application.Services.Authentication;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Models;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -123,6 +126,48 @@ public class LoginLockoutIntegrationTests
         Assert.AreEqual(unknown, wrong);
         Assert.AreEqual(unknown, locked);
         StringAssert.Contains(unknown, "Invalid username or password");
+    }
+
+    // As an open account page would: the app's own services, signed in as the seeded admin.
+    private async Task<Result<bool>> ChangeOwnPasswordAsync(string newPassword, string? currentPassword)
+    {
+        using IServiceScope scope = _factory.Services.CreateScope();
+        SignInManager<UserProfile> signIn = scope.ServiceProvider.GetRequiredService<SignInManager<UserProfile>>();
+        UserProfile admin = (await signIn.UserManager.FindByNameAsync("admin"))!;
+        ClaimsPrincipal principal = await signIn.CreateUserPrincipalAsync(admin);
+        ((IHostEnvironmentAuthenticationStateProvider)scope.ServiceProvider.GetRequiredService<AuthenticationStateProvider>())
+            .SetAuthenticationState(Task.FromResult(new AuthenticationState(principal)));
+
+        return await scope.ServiceProvider.GetRequiredService<ISecurityService>().ChangePasswordAsync(admin.Id, newPassword, currentPassword);
+    }
+
+    [TestMethod]
+    public async Task ChangingYourOwnPassword_NeedsTheCurrentOne_ThenOnlyTheNewOneSignsIn()
+    {
+        const string newPassword = "Chosen-Myself-1!";
+
+        Assert.IsFalse((await ChangeOwnPasswordAsync(newPassword, null)).IsSuccess);
+        Assert.IsFalse((await ChangeOwnPasswordAsync(newPassword, WrongPassword)).IsSuccess);
+        Assert.IsFalse((await LoginAsync("203.0.113.40", "admin", newPassword)).IsSuccessStatusCode);
+        Assert.IsTrue((await LoginAsync("203.0.113.41", "admin", CustomWebApplicationFactory.SeedAdminPassword)).IsSuccessStatusCode);
+
+        Result<bool> changed = await ChangeOwnPasswordAsync(newPassword, CustomWebApplicationFactory.SeedAdminPassword);
+
+        Assert.IsTrue(changed.IsSuccess, changed.Error);
+        Assert.IsFalse((await LoginAsync("203.0.113.42", "admin", CustomWebApplicationFactory.SeedAdminPassword)).IsSuccessStatusCode);
+        Assert.IsTrue((await LoginAsync("203.0.113.43", "admin", newPassword)).IsSuccessStatusCode);
+    }
+
+    [TestMethod]
+    public async Task WrongCurrentPasswords_LockTheAccountForSignInToo()
+    {
+        for (int i = 0; i < 5; i++)
+        {
+            await ChangeOwnPasswordAsync("Chosen-Myself-1!", WrongPassword);
+        }
+
+        Assert.IsTrue(await IsLockedOutAsync("admin"));
+        Assert.IsFalse((await LoginAsync("203.0.113.44", "admin", CustomWebApplicationFactory.SeedAdminPassword)).IsSuccessStatusCode);
     }
 
     private sealed class TestRemoteIpStartupFilter : IStartupFilter

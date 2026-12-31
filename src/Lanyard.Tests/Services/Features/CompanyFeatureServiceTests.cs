@@ -8,6 +8,7 @@ using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Tests.Services.Scheduling;
 using Lanyard.Tests.TestUtilities;
+using Lanyard.Tests.Services.GameResults;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
@@ -290,7 +291,7 @@ public class CompanyFeatureServiceTests
 
         Assert.AreEqual(2, (await service.GetFeatureGridAsync(company.Id)).Data!.Locations.Count);
 
-        CompanyLocationService locations = new(SchedulingTestHelpers.GetFactory(options), cache: cache);
+        CompanyLocationService locations = new(SchedulingTestHelpers.GetFactory(options), cache, HallOfFameTestCache.Create());
         Result<Location> added = await locations.SaveLocationAsync(new Location { CompanyId = company.Id, Name = "Norwich" });
         Assert.IsTrue(added.IsSuccess, added.Error);
 

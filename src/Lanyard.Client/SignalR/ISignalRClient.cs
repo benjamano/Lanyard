@@ -18,11 +18,11 @@ public interface ISignalRClient
     event Action<bool>? ConnectionStateChanged;
 
     /// <summary>
-    /// Raised each time the kiosk has finished sending its status (screens, devices, what the
-    /// music is doing) on a new connection. Only from then does a server that has just restarted
-    /// know this kiosk's music queue.
+    /// Raised each time the server has acknowledged what the music is doing on a new connection.
+    /// Only from then does a server that has just restarted know this kiosk's music queue. Doesn't
+    /// wait for the lists of screens and devices, any of which can get stuck.
     /// </summary>
-    event Action? StatusSent;
+    event Action? MusicStatusSent;
 
     /// <summary>Sends a heartbeat. True when the server stored it.</summary>
     Task<bool> ReportKioskHealthAsync(KioskHealthReportDTO report);

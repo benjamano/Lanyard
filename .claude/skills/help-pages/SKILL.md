@@ -47,7 +47,7 @@ description: How LanyardApp's in-app help works. Covers the /help hub, HelpRegis
    ```
    Each tab `Id` must be `help-<topic key>`, which is what `HelpTopic.TabId` produces. Every tab after the first gets `Deferred="true"`.
 4. **Link it.** Put a `HelpButton` in the header row of the area's main pages, usually in a `FluentStack` with `HorizontalAlignment.SpaceBetween` and `Wrap="true"`. On pages with tabs, choose `Topic` from the active tab, the way `TrainingDashboard.HelpTopicForActiveTab` does.
-5. Add a release-notes entry and version bump, then screenshots and a walkthrough, as for any UI change.
+5. Add a release-notes entry and version bump, then screenshots, as for any UI change. A help page on its own doesn't need a walkthrough video; the feature it describes does if it's new or its steps changed.
 
 ## Writing help content
 

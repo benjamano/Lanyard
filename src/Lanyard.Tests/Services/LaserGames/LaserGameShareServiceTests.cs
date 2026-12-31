@@ -4,6 +4,7 @@ using Lanyard.Application.Services.LaserGames;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
+using Lanyard.Tests.Services.GameResults;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
@@ -53,7 +54,7 @@ public class LaserGameShareServiceTests
 
     private async Task<GameResult> RecordAsync(params PlayerScoreDTO[] players)
     {
-        GameResultService results = new(SchedulingTestHelpers.GetFactory(_options), NullLogger<GameResultService>.Instance);
+        GameResultService results = new(SchedulingTestHelpers.GetFactory(_options), new SystemDbContextFactory(_options), HallOfFameTestCache.Create(), TimeProvider.System, NullLogger<GameResultService>.Instance);
         Result<Guid?> saved = await results.RecordCompletedGameAsync(_clientId, new LaserGameStatusDTO { TotalTimeSeconds = 600, GameMode = GameMode.FastTeam, PlayerScores = [.. players] });
 
         await using ApplicationDbContext ctx = new(_options);

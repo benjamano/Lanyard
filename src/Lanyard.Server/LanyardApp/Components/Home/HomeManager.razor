@@ -206,7 +206,12 @@ else
                     && status is { Status: GameStatus.InGame, IsReplay: false, TimeRemainingSeconds: > 0 }
                     && status.LastUpdateUtc > DateTime.UtcNow - _staleGame)
                 {
-                    DateTime end = status.LastUpdateUtc.AddSeconds(status.TimeRemainingSeconds);
+                    DateTime end = DateTime.UtcNow.AddSeconds(_laserGameStatusStore.GetSecondsLeft(kiosk));
+                    DateTime latest = status.LastUpdateUtc.AddSeconds(status.TimeRemainingSeconds);
+
+                    // A kiosk that goes quiet leaves the clock at 0, and the end mustn't move on with the time.
+                    end = end < latest ? end : latest;
+
                     DateTime start = _laserGameStatusStore.TryGetGameStart(kiosk, out DateTime started)
                         ? started
                         : end.AddSeconds(-Math.Max(status.TotalTimeSeconds, status.TimeRemainingSeconds));
