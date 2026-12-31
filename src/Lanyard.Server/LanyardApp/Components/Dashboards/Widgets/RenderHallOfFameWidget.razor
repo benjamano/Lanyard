@@ -3,6 +3,8 @@
 @implements IDisposable
 
 @inject IGameResultService _gameResultService
+@inject IHallOfFameCache _hallOfFameCache
+@inject ILogger<RenderHallOfFameWidget> _logger
 
 @* The laser system knows guns, not people, so entries are listed by gun. *@
 
@@ -94,9 +96,13 @@
     [Parameter]
     public int? CompanyId { get; set; }
 
-    // Leaderboard rows only change when a game finishes, so this polls on a slow interval rather
-    // than subscribing to the live status store the way the scoreboard widget does.
-    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(60);
+    // HallOfFameCache.Changed says when a game finishes or a gun is renamed. The timer catches the
+    // period rolling over (midnight, Monday, the 1st) on a day nobody plays, and it reads through the
+    // shared cache, so it costs next to nothing otherwise.
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromMinutes(5);
+
+    // While it says it couldn't load, as nobody is at a kiosk to try again.
+    private static readonly TimeSpan RetryInterval = TimeSpan.FromMinutes(1);
 
     private const int TakeCount = 3;
 
@@ -111,6 +117,19 @@
     private CancellationTokenSource? _refreshCancellation;
     private bool _isRefreshing;
     private bool _reloadRequested;
+    private bool _isDisposed;
+
+    // Just after midnight when that comes first, so a new day's board isn't late.
+    private TimeSpan NextRefresh
+    {
+        get
+        {
+            TimeSpan usual = _hasError ? RetryInterval : RefreshInterval;
+            TimeSpan rollover = HallOfFamePeriodExtensions.UntilNextRollover(DateTime.UtcNow) + TimeSpan.FromSeconds(1);
+
+            return rollover < usual ? rollover : usual;
+        }
+    }
 
     // The config dialog mutates this same Widget instance live, so a changed period or client has
     // to trigger a reload rather than waiting for the next poll.
@@ -127,10 +146,18 @@
         _loadedClientId = Widget.ClientId;
         _loadedCompanyId = CompanyId;
 
+        _hallOfFameCache.Changed += OnHallOfFameChanged;
+
         await LoadAsync();
 
+        // Closed while that was loading: Dispose has run, so nothing would ever stop the timer.
+        if (_isDisposed)
+        {
+            return;
+        }
+
         _refreshCancellation = new CancellationTokenSource();
-        _refreshTimer = new PeriodicTimer(RefreshInterval);
+        _refreshTimer = new PeriodicTimer(NextRefresh);
 
         CancellationToken token = _refreshCancellation.Token;
 
@@ -140,8 +167,7 @@
             {
                 while (await _refreshTimer.WaitForNextTickAsync(token))
                 {
-                    await LoadAsync();
-                    await InvokeAsync(StateHasChanged);
+                    await InvokeAsync(ReloadAndRenderAsync);
                 }
             }
             catch (OperationCanceledException)
@@ -149,6 +175,35 @@
                 // Expected when the component is disposed.
             }
         });
+    }
+
+    private void OnHallOfFameChanged(int companyId)
+    {
+        // Raised on the recording kiosk's hub call, not this circuit. Another company's change is
+        // ignored; an unsaved editor dashboard (no company) just reloads, which for anyone else's
+        // is a cache hit.
+        if (CompanyId is > 0 && CompanyId != companyId)
+        {
+            return;
+        }
+
+        _ = InvokeAsync(ReloadAndRenderAsync);
+    }
+
+    private async Task ReloadAndRenderAsync()
+    {
+        try
+        {
+            await LoadAsync();
+
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            // Fire-and-forget from an event or the timer: an exception here would otherwise go
+            // unobserved, or take the circuit down.
+            _logger.LogWarning(ex, "Hall of Fame widget failed to refresh");
+        }
     }
 
     protected override async Task OnParametersSetAsync()
@@ -165,7 +220,7 @@
     {
         // A config change landing mid-poll cannot just be dropped: OnParametersSetAsync will not
         // fire again for it, so without this the widget would sit on the old period's rows until
-        // the next 60s tick. Hand the request to the in-flight load instead.
+        // the next tick. Hand the request to the in-flight load instead.
         if (_isRefreshing)
         {
             _reloadRequested = true;
@@ -189,20 +244,15 @@
                 int? requestedCompanyId = CompanyId;
                 int? companyId = requestedCompanyId is > 0 ? requestedCompanyId : null;
 
-                Result<IReadOnlyList<HallOfFameEntryDTO>> scoresResult =
-                    await _gameResultService.GetTopScoresAsync(period, TakeCount, clientId, companyId);
+                Result<HallOfFameSnapshotDTO> result =
+                    await _gameResultService.GetHallOfFameAsync(period, TakeCount, clientId, companyId);
 
-                Result<IReadOnlyList<HallOfFameEntryDTO>> accuracyResult =
-                    await _gameResultService.GetTopAccuracyAsync(period, TakeCount, clientId, companyId);
+                _hasError = !result.IsSuccess;
 
-                Result<IReadOnlyList<HallOfFameTeamTotalDTO>> teamResult =
-                    await _gameResultService.GetTopTeamTotalsAsync(period, clientId, companyId);
-
-                _hasError = !scoresResult.IsSuccess || !accuracyResult.IsSuccess || !teamResult.IsSuccess;
-
-                _topScores = scoresResult.Data?.ToList() ?? new List<HallOfFameEntryDTO>();
-                _topAccuracy = accuracyResult.Data?.ToList() ?? new List<HallOfFameEntryDTO>();
-                _teamTotals = teamResult.Data?.ToList() ?? new List<HallOfFameTeamTotalDTO>();
+                // Copies: the snapshot is shared with every other circuit through the cache.
+                _topScores = result.Data?.TopScores.ToList() ?? new List<HallOfFameEntryDTO>();
+                _topAccuracy = result.Data?.TopAccuracy.ToList() ?? new List<HallOfFameEntryDTO>();
+                _teamTotals = result.Data?.TeamTotals.ToList() ?? new List<HallOfFameTeamTotalDTO>();
 
                 _hasAnyResults = _topScores.Count > 0 || _topAccuracy.Count > 0 || _teamTotals.Count > 0;
 
@@ -215,6 +265,12 @@
         finally
         {
             _isRefreshing = false;
+        }
+
+        // Every load, not only a timed one: a failure after a settings change wants the short wait too.
+        if (_refreshTimer is not null && !_isDisposed)
+        {
+            _refreshTimer.Period = NextRefresh;
         }
     }
 
@@ -231,6 +287,8 @@
 
     public void Dispose()
     {
+        _isDisposed = true;
+        _hallOfFameCache.Changed -= OnHallOfFameChanged;
         _refreshCancellation?.Cancel();
         _refreshTimer?.Dispose();
         _refreshCancellation?.Dispose();

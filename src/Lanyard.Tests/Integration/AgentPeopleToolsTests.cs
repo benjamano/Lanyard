@@ -129,7 +129,9 @@ public class AgentPeopleToolsTests : AgentStaffTestBase
         string hash = (await HashAsync(userId))!;
         Assert.IsFalse((await CallAsync(manager, "lanyard_people_get", new { userId })).ToString().Contains(hash, StringComparison.Ordinal));
 
+        string? ownHash = await HashAsync(managerId);
         await RefusalAsync(manager, "lanyard_people_set_password", new { userId = managerId, newPassword = "Chosen-Pw1!" });
+        Assert.AreEqual(ownHash, await HashAsync(managerId));
         await RefusalAsync(manager, "lanyard_people_delete", new { userId = managerId });
         await CallAsync(manager, "lanyard_people_delete", new { userId });
         Assert.IsNull(await HashAsync(userId));

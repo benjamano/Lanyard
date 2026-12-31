@@ -31,7 +31,8 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
     ILogger<ClientService> logger,
     IMemoryCache cache,
     IKioskFleetEventBus fleetEvents,
-    IClientEqualiserEventBus equaliserEvents) : IClientService
+    IClientEqualiserEventBus equaliserEvents,
+    IHallOfFameCache hallOfFameCache) : IClientService
 {
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
     private readonly IHubContext<SignalRControlHub> _hubContext = hubContext;
@@ -39,6 +40,7 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
     private readonly IMemoryCache _cache = cache;
     private readonly IKioskFleetEventBus _fleetEvents = fleetEvents;
     private readonly IClientEqualiserEventBus _equaliserEvents = equaliserEvents;
+    private readonly IHallOfFameCache _hallOfFameCache = hallOfFameCache;
 
     public async Task<Result<Client?>> GetClientFromIdAsync(Guid clientId)
     {
@@ -903,6 +905,9 @@ public class ClientService(IDbContextFactory<ApplicationDbContext> factory,
             client.LocationId = locationId;
 
             await ctx.SaveChangesAsync();
+
+            // Its scores, old ones included, take the names of the guns where it is now.
+            _hallOfFameCache.Invalidate(client.CompanyId);
 
             _logger.LogInformation("Set location of client {ClientId} to {LocationId}", clientId, locationId);
 

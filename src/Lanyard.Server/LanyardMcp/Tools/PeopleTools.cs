@@ -114,7 +114,7 @@ public class PeopleTools(
     }
 
     [McpServerTool(Name = "lanyard_people_unlock", Title = "Unlock someone's account", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Lets someone sign in again after too many wrong passwords.")]
+    [Description("Lets someone else sign in again after too many wrong passwords. It can't unlock your own user's account.")]
     public async Task<bool> UnlockAsync([Description(PersonHelp)] string userId)
     {
         await caller.RequirePersonAsync(userId);
