@@ -1839,5 +1839,13 @@
       "A kiosk now needs attention when it stops sending to the lights, even if its DMX device is still open. The alert says \"DMX device not sending\".",
       "Fixed: the time left on the Laser game widget and on Home jumped back up when somebody scored. It now counts down steadily."
     ]
+  },
+  {
+    "version": "1.5.11",
+    "releaseDate": "2026-12-31",
+    "summary": "Problems with Lanyard get noticed sooner, and other small improvements.",
+    "details": [
+      "New: Platform Admins get a push notification when Lanyard logs a lot of errors in a few minutes. It says how many and what kind, and nothing about people or bookings. It needs notifications turned on in Lanyard on your phone."
+    ]
   }
 ]
