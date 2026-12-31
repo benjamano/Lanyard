@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using Lanyard.App.Components.Parties.Diary;
@@ -43,9 +44,11 @@ public class PartyDiaryPageTests
         await using HtmlRenderer renderer = new(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
         (HtmlRootComponent root, _) = await ShowAsync(renderer, booking: false);
         CollectionAssert.AreEqual(new[] { SaturdayText }, await GapDatesAsync(renderer, root));
+        Assert.AreEqual(Long(Saturday), await HeadingAsync(renderer, root));
 
         await renderer.Dispatcher.InvokeAsync(() => scope.ServiceProvider.GetRequiredService<NavigationManager>().NavigateTo($"/manage/parties?date={SundayText}"));
         CollectionAssert.AreEqual(new[] { SaturdayText }, await GapDatesAsync(renderer, root));
+        Assert.AreEqual(Long(Saturday), await HeadingAsync(renderer, root), "The heading is for the parties under it.");
 
         loads.SetResult();
 
@@ -55,6 +58,62 @@ public class PartyDiaryPageTests
         }
 
         CollectionAssert.AreEqual(new[] { SundayText }, await GapDatesAsync(renderer, root));
+        Assert.AreEqual(Long(Sunday), await HeadingAsync(renderer, root));
+    }
+
+    [TestMethod]
+    public async Task PressingNextQuickly_LandsOnTheLastDayAskedFor_AndShowsItsLoadingIfThatIsSlow()
+    {
+        TaskCompletionSource loads = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        HeldMoment moment = new();
+        await using WebApplicationFactory<Program> app = App($"manage/parties?date={SaturdayText}", loads, moment: moment);
+        await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
+        await using HtmlRenderer renderer = new(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+        (HtmlRootComponent root, PartyDiary page) = await ShowAsync(renderer, booking: false);
+        Task NextAsync() => renderer.Dispatcher.InvokeAsync(() => ((EventCallback)Private("Step").Invoke(page, [1])!).InvokeAsync());
+
+        await NextAsync();
+        await NextAsync();
+        Assert.AreEqual(Long(Saturday), await HeadingAsync(renderer, root));
+        CollectionAssert.AreEqual(new[] { SaturdayText }, await GapDatesAsync(renderer, root));
+
+        // Longer than a moment since the first press, with nothing loaded yet.
+        moment.Pass();
+        await UntilAsync(async () => (await HtmlAsync(renderer, root)).Contains("ly-skeleton"));
+        Assert.AreEqual(Long(Saturday.AddDays(2)), await HeadingAsync(renderer, root));
+        Assert.IsEmpty(await GapDatesAsync(renderer, root));
+
+        await NextAsync();
+        Assert.AreEqual(Long(Saturday.AddDays(3)), await HeadingAsync(renderer, root));
+        Assert.IsEmpty(await GapDatesAsync(renderer, root), "The day left behind doesn't come back.");
+
+        loads.SetResult();
+        string last = Saturday.AddDays(3).ToString("yyyy-MM-dd");
+        await UntilAsync(async () => (await GapDatesAsync(renderer, root)).Contains(last));
+        CollectionAssert.AreEqual(new[] { last }, await GapDatesAsync(renderer, root));
+        Assert.AreEqual(Long(Saturday.AddDays(3)), await HeadingAsync(renderer, root));
+
+        // Nothing is loading any more, so there's nothing to say.
+        moment.Pass();
+        await Task.Delay(50);
+        Assert.IsFalse((await HtmlAsync(renderer, root)).Contains("ly-skeleton"));
+    }
+
+    [TestMethod]
+    public async Task TheWeeksHeading_ChangesWithItsParties()
+    {
+        TaskCompletionSource loads = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using WebApplicationFactory<Program> app = App($"manage/parties?view=week&date={SaturdayText}", loads);
+        await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
+        await using HtmlRenderer renderer = new(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+        (HtmlRootComponent root, PartyDiary page) = await ShowAsync(renderer, booking: false);
+        string first = await HeadingAsync(renderer, root);
+
+        await renderer.Dispatcher.InvokeAsync(() => ((EventCallback)Private("Step").Invoke(page, [1])!).InvokeAsync());
+        Assert.AreEqual(first, await HeadingAsync(renderer, root));
+
+        loads.SetResult();
+        await UntilAsync(async () => await HeadingAsync(renderer, root) != first);
     }
 
     [TestMethod]
@@ -159,15 +218,32 @@ public class PartyDiaryPageTests
         return (root, page!);
     }
 
+    private static string Long(DateOnly date) => date.ToString("dddd d MMMM yyyy", CultureInfo.GetCultureInfo("en-GB"));
+
+    private static async Task UntilAsync(Func<Task<bool>> happened)
+    {
+        for (int i = 0; i < 100 && !await happened(); i++)
+        {
+            await Task.Delay(20);
+        }
+
+        Assert.IsTrue(await happened());
+    }
+
+    private static Task<string> HtmlAsync(HtmlRenderer renderer, HtmlRootComponent root) => renderer.Dispatcher.InvokeAsync(root.ToHtmlString);
+
+    private static async Task<string> HeadingAsync(HtmlRenderer renderer, HtmlRootComponent root) =>
+        Regex.Match(await HtmlAsync(renderer, root), "ly-bar-period-long\"[^>]*>([^<]*)<").Groups[1].Value;
+
     private static async Task<string[]> GapDatesAsync(HtmlRenderer renderer, HtmlRootComponent root)
     {
-        string html = await renderer.Dispatcher.InvokeAsync(root.ToHtmlString);
+        string html = await HtmlAsync(renderer, root);
 
         return [.. Regex.Matches(html, "class=\"pdg-gap\"[^>]*href=\"[^\"]*date=([0-9-]+)").Select(x => x.Groups[1].Value).Distinct()];
     }
 
-    // Saturday loads at once and Sunday when the test says.
-    private static WebApplicationFactory<Program> App(string address, TaskCompletionSource sundayLoads, params WhatsOnItem[] saturday)
+    // Saturday and its week load at once, and anything later when the test says.
+    private static WebApplicationFactory<Program> App(string address, TaskCompletionSource laterLoads, WhatsOnItem? party = null, HeldMoment? moment = null)
     {
         LocationScope scope = SchedulingTestHelpers.AdminScope;
         Mock<ICurrentLocationContext> context = new();
@@ -181,12 +257,12 @@ public class PartyDiaryPageTests
         whatsOn.Setup(x => x.GetRangeAsync(It.IsAny<LocationScope>(), LocationId, It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<bool>()))
             .Returns(async (LocationScope _, int _, DateOnly from, DateOnly to, bool _) =>
             {
-                if (from == Sunday)
+                if (from > Saturday)
                 {
-                    await sundayLoads.Task;
+                    await laterLoads.Task;
                 }
 
-                return Result<WhatsOnRange>.Ok(new WhatsOnRange(LocationId, from, to, [new WhatsOnDay(from, from == Saturday ? [.. saturday] : [], [], WhatsOnTotals.Empty)], []));
+                return Result<WhatsOnRange>.Ok(new WhatsOnRange(LocationId, from, to, [new WhatsOnDay(from, from == Saturday && party is not null ? [party] : [], [], WhatsOnTotals.Empty)], []));
             });
 
         return new CustomWebApplicationFactory().WithWebHostBuilder(host => host.ConfigureTestServices(services =>
@@ -196,8 +272,46 @@ public class PartyDiaryPageTests
             services.AddScoped(_ => rooms.Object);
             services.AddScoped(_ => whatsOn.Object);
             services.AddScoped(_ => Mock.Of<IBookingImportService>());
+            services.AddSingleton<TimeProvider>(moment ?? new HeldMoment());
             services.AddScoped<NavigationManager>(_ => new Address(address));
         }));
+    }
+
+    // The moment a day is given to load before the page says it's loading, over only when the test says.
+    private sealed class HeldMoment : TimeProvider
+    {
+        private readonly List<Action> _waits = [];
+
+        public void Pass()
+        {
+            Action[] over;
+
+            lock (_waits)
+            {
+                over = [.. _waits];
+                _waits.Clear();
+            }
+
+            foreach (Action end in over)
+            {
+                end();
+            }
+        }
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            if (dueTime != TimeSpan.FromMilliseconds(500))
+            {
+                return base.CreateTimer(callback, state, dueTime, period);
+            }
+
+            lock (_waits)
+            {
+                _waits.Add(() => callback(state));
+            }
+
+            return base.CreateTimer(_ => { }, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        }
     }
 
     private sealed class Address : NavigationManager

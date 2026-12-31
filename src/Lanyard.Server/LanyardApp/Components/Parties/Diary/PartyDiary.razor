@@ -7,6 +7,7 @@
 @inject IPartyBookingService _partyBookingService
 @inject IPartyRoomService _partyRoomService
 @inject Lanyard.Application.Services.BookingImport.IBookingImportService _bookingImportService
+@inject TimeProvider _time
 
 <div class="pd @(_picked is not null || _showStaff || _draft is not null ? "has-panel" : null)">
     <LyPageBar Name="Parties" Period="@Period" PeriodLong="@PeriodLong" Place="@Place" Filtered="@Filtered"
@@ -150,7 +151,7 @@
                 </div>
             }
 
-            <PartyDayGrid Day="@_day" NowMinute="@NowMinute" Selected="@_picked?.Id" OnPick="@Pick" GapHref="@((room, gap) => NewHref(gap.Start, room, _day.Date))"
+            <PartyDayGrid Day="@_day" NowMinute="@NowMinute" Selected="@_picked?.Id" OnPick="@Pick" GapHref="@((room, gap) => NewHref(gap.Start, room))"
                           Booking="@Booking" OnGap="@UseGap" />
 
             @if (_rooms.Count == 0 && !Booking)
@@ -179,6 +180,9 @@
 
 @code {
     private const string AnyPayment = "all";
+
+    // How long the days on screen stay up while others load, before the page says it's loading.
+    private static readonly TimeSpan SlowAfter = TimeSpan.FromMilliseconds(500);
 
     // How far each way the list looks. A year covers how far ahead parties are realistically booked.
     private const int RangeDays = 365;
@@ -224,10 +228,14 @@
     private string? _loadError;
     private (int? Location, DateOnly Date, PartyDiaryView View)? _loaded;
     private int _load;
+    private int _finishedLoad;
 
     private List<string> _rooms = [];
     private Dictionary<string, int> _holds = [];
     private WhatsOnRange? _range;
+
+    // What _date was when that loaded.
+    private DateOnly _shownDate;
 
     // Who is booked into sessions on the days shown. Null with nobody booked, or with sessions switched off.
     private SessionTotals? _sessions;
@@ -245,23 +253,27 @@
     private Guid? _pickId;
     private Timer? _clock;
 
-    private DateOnly WeekStart => RotaTime.GetWeekStart(_date);
+    // The day or week on screen. It's the one before _date while that loads, so the heading always
+    // goes with the parties under it.
+    private DateOnly ShownDate => _loading || _loadError is not null ? _date : _shownDate;
+
+    private DateOnly ShownWeek => RotaTime.GetWeekStart(ShownDate);
 
     private string? Period => _view switch
     {
-        PartyDiaryView.Day => _date.ToString("ddd d MMM", RotaFormat.Uk),
-        PartyDiaryView.Week => PartyDiaryText.WeekLabel(WeekStart, "MMM"),
+        PartyDiaryView.Day => ShownDate.ToString("ddd d MMM", RotaFormat.Uk),
+        PartyDiaryView.Week => PartyDiaryText.WeekLabel(ShownWeek, "MMM"),
         _ => null
     };
 
     private string? PeriodLong => _view switch
     {
-        PartyDiaryView.Day => _date.ToString("dddd d MMMM yyyy", RotaFormat.Uk),
-        PartyDiaryView.Week => $"{PartyDiaryText.WeekLabel(WeekStart, "MMMM")} {WeekStart.AddDays(6).Year}",
+        PartyDiaryView.Day => ShownDate.ToString("dddd d MMMM yyyy", RotaFormat.Uk),
+        PartyDiaryView.Week => $"{PartyDiaryText.WeekLabel(ShownWeek, "MMMM")} {ShownWeek.AddDays(6).Year}",
         _ => null
     };
 
-    private string? Place => _date == _today && _view == PartyDiaryView.Day
+    private string? Place => ShownDate == _today && _view == PartyDiaryView.Day
         ? _locations.Count > 1 ? $"Today, {LocationName}" : "Today"
         : LocationName;
 
@@ -271,7 +283,6 @@
 
     private int StaffCount => ShownDay?.Staff.Select(x => x.UserId).Distinct().Count() ?? 0;
 
-    // The day on screen, which is the one before _date while that loads.
     private WhatsOnDay? ShownDay => _day is null ? null : _range?.Day(_day.Date);
 
     private int? NowMinute => _day is null ? null : MinuteNow(_day.Date);
@@ -315,7 +326,7 @@
     };
 
     // Party day is only ever about today.
-    private bool ShowsPartyDay => !Booking && _view == PartyDiaryView.Day && _date == _today;
+    private bool ShowsPartyDay => !Booking && _view == PartyDiaryView.Day && ShownDate == _today;
 
     private string PartyDayHref => _locationId is int id ? $"/party-day?location={id}" : "/party-day";
 
@@ -403,7 +414,7 @@
         }
 
         // The day before stays up while the next one loads; a different shape of page doesn't.
-        _loading = _loaded is null || _loaded.Value.View != _view || _loaded.Value.Location != _locationId;
+        _loading = _loading || _loaded is null || _loaded.Value.View != _view || _loaded.Value.Location != _locationId;
         _loaded = (_locationId, _date, _view);
         ClosePanel();
         await LoadAsync();
@@ -417,7 +428,14 @@
         }
 
         // Stepping quickly through the days: only the last one asked for is shown.
+        bool waiting = _finishedLoad < _load;
         int load = ++_load;
+
+        if (!waiting)
+        {
+            _ = SayIfSlowAsync(load);
+        }
+
         (DateOnly date, PartyDiaryView view) = (_date, _view);
 
         Result<List<PartyRoom>> rooms = await _partyRoomService.GetRoomsAsync(_scope, location);
@@ -431,7 +449,7 @@
         }
         else
         {
-            (DateOnly from, DateOnly to) = view == PartyDiaryView.Week ? (WeekStart, WeekStart.AddDays(6)) : (date, date);
+            (DateOnly from, DateOnly to) = view == PartyDiaryView.Week ? (RotaTime.GetWeekStart(date), RotaTime.GetWeekStart(date).AddDays(6)) : (date, date);
             range = await _whatsOnService.GetRangeAsync(_scope, location, from, to, _includeCancelled);
         }
 
@@ -443,6 +461,7 @@
             return;
         }
 
+        _finishedLoad = load;
         _loading = false;
         _loadError = rooms.IsSuccess ? parties?.Error ?? range?.Error : rooms.Error;
 
@@ -455,6 +474,7 @@
         _holds = PartyRoomRules.Holds(rooms.Data ?? []);
         _parties = parties?.Data ?? [];
         _range = range?.Data;
+        _shownDate = date;
         _sessions = sessionsOn ? sessions : null;
 
         // The open party moves with its new room, and closes if it's no longer on this day.
@@ -467,6 +487,19 @@
         }
 
         BuildDay();
+    }
+
+    // Counted from the first of several quick steps, however many follow it.
+    private async Task SayIfSlowAsync(int load)
+    {
+        await Task.Delay(SlowAfter, _time);
+
+        if (_finishedLoad < load && !_loading)
+        {
+            _loading = true;
+            _loadError = null;
+            StateHasChanged();
+        }
     }
 
     private void BuildDay()
@@ -511,17 +544,16 @@
 
     private string SessionsHref => _navigationManager.GetUriWithQueryParameters("/manage/sessions", new Dictionary<string, object?>
     {
-        ["date"] = _date == _today ? null : _date.ToString("yyyy-MM-dd"),
+        ["date"] = ShownDate == _today ? null : ShownDate.ToString("yyyy-MM-dd"),
         ["view"] = _view == PartyDiaryView.Week ? "week" : null,
         ["location"] = _locationId
     });
 
-    // day: the one a space is on. While the next day loads, the one before is still shown.
-    private string NewHref(int? minute = null, string? room = null, DateOnly? day = null) => _navigationManager.GetUriWithQueryParameters("/manage/parties/new", new Dictionary<string, object?>
+    private string NewHref(int? minute = null, string? room = null) => _navigationManager.GetUriWithQueryParameters("/manage/parties/new", new Dictionary<string, object?>
     {
         ["location"] = _locationId,
         // From a day someone chose, or a space on it; otherwise the form asks.
-        ["date"] = _view == PartyDiaryView.Day && (minute is not null || _date > _today) ? (day ?? _date).ToString("yyyy-MM-dd") : null,
+        ["date"] = _view == PartyDiaryView.Day && (minute is not null || ShownDate > _today) ? ShownDate.ToString("yyyy-MM-dd") : null,
         ["time"] = minute is int at ? $"{at / 60:00}:{at % 60:00}" : null,
         ["room"] = room
     });
@@ -561,7 +593,7 @@
             return;
         }
 
-        _loading = _locationId != _draft.LocationId;
+        _loading = _loading || _locationId != _draft.LocationId;
         (_locationId, _date) = (_draft.LocationId, date);
         _loaded = (_locationId, _date, _view);
         await LoadAsync();
@@ -571,7 +603,7 @@
     {
         if (_draft is not null)
         {
-            _draft.Date = _day?.Date ?? _date;
+            _draft.Date = ShownDate;
             _draft.SetStart(new TimeOnly(gap.Minute / 60, gap.Minute % 60));
             _draft.Room = gap.Room ?? _draft.Room;
             await DraftChangedAsync();
