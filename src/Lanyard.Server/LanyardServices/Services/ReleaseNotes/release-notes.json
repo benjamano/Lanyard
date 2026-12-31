@@ -1847,7 +1847,9 @@
     "details": [
       "New: Platform Admins get a push notification when Lanyard logs a lot of errors in a few minutes. It says how many and what kind, and nothing about people or bookings. It needs notifications turned on in Lanyard on your phone.",
       "The Hall of Fame widget shows a finished game straight away, instead of up to a minute later. Its scores and the Arena screen's also change as soon as you rename a gun.",
-      "Fixed: in summer, the Hall of Fame's day, week and month started at 1am. They now start at midnight."
+      "Fixed: in summer, the Hall of Fame's day, week and month started at 1am. They now start at midnight.",
+      "Changing your own password now asks for your current one. Setting a first password and Forgot password work as before.",
+      "Fixed: unlocking someone's account, or setting their password, could fail if their page had been open a while."
     ]
   }
 ]
