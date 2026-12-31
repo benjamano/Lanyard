@@ -44,6 +44,9 @@ public sealed class DmxFrameOutput : IDisposable
     public static readonly TimeSpan ReopenInterval = TimeSpan.FromSeconds(2);
     public const int FailuresBeforeReopen = 10;
 
+    /// <summary>No whole frame for this long means the lights aren't being driven, open port or not.</summary>
+    public static readonly TimeSpan NotSendingAfter = TimeSpan.FromSeconds(5);
+
     private readonly Func<IDmxPort> _createPort;
     private readonly Action<string> _warn;
     private readonly TimeProvider _time;
@@ -58,16 +61,22 @@ public sealed class DmxFrameOutput : IDisposable
     // Serialises Open/Close/Dispose. Held while joining the frame thread, which never takes it.
     private readonly object _lifecycleLock = new();
 
-    // Port state, shared with the frame thread; only ever held briefly.
+    // Guards the port. Held while the driver opens or closes it, which can take minutes on a
+    // faulty adapter or never finish, so nothing that only wants to know the state may wait for it.
     private readonly object _stateLock = new();
     private IDmxPort? _port;
-    private uint? _wantedIndex;
-    private bool _isOpen;
+
+    // Written under _stateLock, read without it.
+    private long _wantedIndex = NoIndex;
+    private volatile bool _isOpen;
+
+    private const long NoIndex = -1;
     private Thread? _thread;
     private volatile bool _stopRequested;
     private bool _disposed;
 
     private long _framesWritten;
+    private long _lastGoodFrameTicks;
     private volatile string? _lastWriteError;
     private DateTime? _lastNonZeroFrameUtc;
     private int _consecutiveFailures;
@@ -87,26 +96,22 @@ public sealed class DmxFrameOutput : IDisposable
         _frame[0] = 0x00;
     }
 
-    public bool IsOpen
-    {
-        get
-        {
-            lock (_stateLock)
-            {
-                return _isOpen;
-            }
-        }
-    }
+    public bool IsOpen => _isOpen;
+
+    /// <summary>
+    /// True while frames are reaching the interface. A driver that stops answering part-way through
+    /// a frame leaves <see cref="IsOpen"/> true for good.
+    /// </summary>
+    public bool IsSending =>
+        _isOpen && _time.GetUtcNow().UtcTicks - Interlocked.Read(ref _lastGoodFrameTicks) < NotSendingAfter.Ticks;
 
     /// <summary>The USB index the output is driving (or trying to reopen), or null.</summary>
     public uint? DeviceIndex
     {
         get
         {
-            lock (_stateLock)
-            {
-                return _wantedIndex;
-            }
+            long index = Interlocked.Read(ref _wantedIndex);
+            return index == NoIndex ? null : (uint)index;
         }
     }
 
@@ -134,16 +139,20 @@ public sealed class DmxFrameOutput : IDisposable
     /// </summary>
     public bool Open(uint deviceIndex)
     {
+        // Before any lock: the server asks again on every reconnect, and whoever is opening it
+        // now may be stuck in the driver.
+        if (DeviceIndex == deviceIndex)
+        {
+            return _isOpen;
+        }
+
         lock (_lifecycleLock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
-            lock (_stateLock)
+            if (DeviceIndex == deviceIndex)
             {
-                if (_wantedIndex == deviceIndex)
-                {
-                    return _isOpen;
-                }
+                return _isOpen;
             }
 
             StopThreadAndClosePort(blackout: false);
@@ -152,7 +161,7 @@ public sealed class DmxFrameOutput : IDisposable
 
             lock (_stateLock)
             {
-                _wantedIndex = deviceIndex;
+                Interlocked.Exchange(ref _wantedIndex, deviceIndex);
                 opened = TryOpenPort(deviceIndex);
             }
 
@@ -196,6 +205,7 @@ public sealed class DmxFrameOutput : IDisposable
         }
 
         _port = port;
+        Interlocked.Exchange(ref _lastGoodFrameTicks, _time.GetUtcNow().UtcTicks);
         _isOpen = true;
         _consecutiveFailures = 0;
         _lastWriteError = null;
@@ -392,7 +402,7 @@ public sealed class DmxFrameOutput : IDisposable
         {
             if (!_isOpen)
             {
-                if (_wantedIndex is uint index && _time.GetUtcNow().UtcDateTime >= _nextReopenUtc)
+                if (DeviceIndex is uint index && _time.GetUtcNow().UtcDateTime >= _nextReopenUtc)
                 {
                     TryOpenPort(index);
                 }
@@ -423,6 +433,7 @@ public sealed class DmxFrameOutput : IDisposable
         if (error == null)
         {
             Interlocked.Increment(ref _framesWritten);
+            Interlocked.Exchange(ref _lastGoodFrameTicks, _time.GetUtcNow().UtcTicks);
             _consecutiveFailures = 0;
             _lastWriteError = null;
 
@@ -498,7 +509,7 @@ public sealed class DmxFrameOutput : IDisposable
             }
 
             _isOpen = false;
-            _wantedIndex = null;
+            Interlocked.Exchange(ref _wantedIndex, NoIndex);
         }
     }
 

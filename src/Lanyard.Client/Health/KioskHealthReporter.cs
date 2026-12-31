@@ -124,7 +124,7 @@ public class KioskHealthReporter(
             SystemDriveFreeBytes = freeBytes,
             SystemDriveTotalBytes = totalBytes,
             DmxConfigured = _dmxController.IsConfigured,
-            DmxOpen = _dmxController.IsDeviceOpen,
+            DmxOpen = _dmxController.IsSending,
             PreferredAudioDevicePresent = _audioDeviceService.PreferredDevicePresent,
             PacketCaptureConfigured = _packetSniffer.IsConfigured,
             PacketCaptureRunning = _packetSniffer.IsCapturing,
