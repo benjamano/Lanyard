@@ -740,6 +740,30 @@ namespace Lanyard.Tests.Services.VideoStreaming
             await AssertNextViewerStartsANewPageAsync(clientId);
         }
 
+        // When a network just goes quiet the server takes up to 30 seconds to notice, so nothing says the page went.
+        [TestMethod]
+        public async Task CameraPageOutOfTouch_IsKept_WhenEveryStartFromThatTimeIsLost()
+        {
+            Guid clientId = Guid.NewGuid();
+            (_, List<TaskCompletionSource> starts) = PageThatAnswersWhenTold(clientId);
+            Mock<IVideoViewerHandle> watchingMock = new();
+            Task<Result<Guid>> works = CreateSessionAsync(clientId, Guid.NewGuid(), watchingMock.Object);
+            starts[0].SetResult();
+            Result<Guid> watching = await works.WaitAsync(TimeSpan.FromSeconds(5));
+            _time.Pass(TimeSpan.FromSeconds(60));
+            Task<Result<Guid>> one = CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>());
+            _time.Pass(TimeSpan.FromSeconds(25));
+            Task<Result<Guid>> two = CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>());
+
+            starts[1].SetException(new TaskCanceledException());
+            Assert.IsFalse((await one.WaitAsync(TimeSpan.FromSeconds(5))).IsSuccess);
+            starts[2].SetException(new TaskCanceledException());
+            Assert.IsFalse((await two.WaitAsync(TimeSpan.FromSeconds(5))).IsSuccess);
+
+            watchingMock.Verify(v => v.SessionEndedAsync(watching.Data, It.IsAny<string?>()), Times.Never);
+            Assert.AreEqual(1, _service.GetActiveSessionCount(clientId));
+        }
+
         // Two moments away, with a picture started in between: the page isn't stuck.
         [TestMethod]
         public async Task CameraPageThatAnsweredSince_IsKept_WhenOlderStartsTurnOutLost()
@@ -752,7 +776,7 @@ namespace Lanyard.Tests.Services.VideoStreaming
             Task<Result<Guid>> works = CreateSessionAsync(clientId, Guid.NewGuid(), watchingMock.Object);
             starts[1].SetResult();
             Result<Guid> watching = await works.WaitAsync(TimeSpan.FromSeconds(5));
-            _time.Pass(TimeSpan.FromSeconds(20));
+            _time.Pass(TimeSpan.FromSeconds(60));
             Task<Result<Guid>> after = CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>());
 
             starts[0].SetException(new TaskCanceledException());
@@ -777,7 +801,7 @@ namespace Lanyard.Tests.Services.VideoStreaming
 
             _time.Pass(TimeSpan.FromSeconds(5));
             Assert.IsFalse((await first.WaitAsync(TimeSpan.FromSeconds(5))).IsSuccess);
-            await UntilAsync(() => commands.Count == 2);
+            Assert.HasCount(1, commands);
             Assert.IsFalse(second.IsCompleted);
 
             _time.Pass(TimeSpan.FromSeconds(10));
@@ -842,22 +866,40 @@ namespace Lanyard.Tests.Services.VideoStreaming
             Assert.IsTrue(result.IsSuccess, result.Error);
         }
 
+        // The kiosk is slow, and a second command would close the page it's opening.
         [TestMethod]
-        public async Task ViewerWhoJoinedAWaitThatRanOut_StillGetsAPageThatComesAfterIt()
+        public async Task ViewerWhoJoinedAWaitThatRanOut_GetsThePageItWasFor()
         {
             Guid clientId = Guid.NewGuid();
             List<string> commands = KioskThatIsSlow(clientId);
             Task<Result<Guid>> first = CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>());
-            _time.Pass(TimeSpan.FromSeconds(10));
+            _time.Pass(TimeSpan.FromSeconds(3));
             Task<Result<Guid>> second = CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>());
 
-            _time.Pass(TimeSpan.FromSeconds(5));
+            _time.Pass(TimeSpan.FromSeconds(12));
             Assert.IsFalse((await first.WaitAsync(TimeSpan.FromSeconds(5))).IsSuccess);
-            await UntilAsync(() => commands.Count == 2);
+            await Task.Delay(50);
+            Assert.HasCount(1, commands);
 
-            Assert.IsTrue(_service.RegisterPublisher(CreatePublisherMock(clientId).Object, commands[^1]));
+            Assert.IsTrue(_service.RegisterPublisher(CreatePublisherMock(clientId).Object, commands[0]));
             Result<Guid> result = await second.WaitAsync(TimeSpan.FromSeconds(5));
             Assert.IsTrue(result.IsSuccess, result.Error);
+        }
+
+        // The command may have been lost, so the next to ask sends another.
+        [TestMethod]
+        public async Task CameraPageThatNeverCame_IsAskedForAgainByTheNextViewer()
+        {
+            Guid clientId = Guid.NewGuid();
+            List<string> commands = KioskThatIsSlow(clientId);
+            Task<Result<Guid>> first = CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>());
+            _time.Pass(TimeSpan.FromSeconds(15));
+            Assert.IsFalse((await first.WaitAsync(TimeSpan.FromSeconds(5))).IsSuccess);
+
+            Task<Result<Guid>> next = CreateSessionAsync(clientId, Guid.NewGuid(), Mock.Of<IVideoViewerHandle>());
+            await UntilAsync(() => commands.Count == 2);
+            Assert.IsTrue(_service.RegisterPublisher(CreatePublisherMock(clientId).Object, commands[1]));
+            Assert.IsTrue((await next.WaitAsync(TimeSpan.FromSeconds(5))).IsSuccess);
         }
 
         // The old page goes at the very moment the new one arrives.

@@ -13,8 +13,9 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
 
     private static readonly TimeSpan GoneCheckInterval = TimeSpan.FromSeconds(1);
 
-    // Starts lost within this of each other can be one moment away: any longer and HasGone says so.
-    private static readonly TimeSpan OneMomentAway = TimeSpan.FromSeconds(10);
+    // Starts lost within this of each other can be from one time out of touch. The server can take 30
+    // seconds to notice a page has dropped off, and HasGone says so 10 seconds after that.
+    private static readonly TimeSpan OneTimeAway = TimeSpan.FromSeconds(40);
 
     // The browser's own words for a camera that won't open, from a publisher page still running
     // a cached copy of liveCapture.js from before it explained the error itself.
@@ -28,6 +29,9 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
     private readonly ConcurrentDictionary<Guid, IVideoPublisherHandle> _publishers = new();
     private readonly ConcurrentDictionary<Guid, PublisherLaunch> _launches = new();
 
+    // The next camera page to register for each client that a viewer is, or was, waiting for.
+    private readonly ConcurrentDictionary<Guid, TaskCompletionSource<IVideoPublisherHandle>> _arrivals = new();
+
     private readonly ConditionalWeakTable<IVideoPublisherHandle, StartHistory> _starts = new();
 
     private readonly ConcurrentDictionary<Guid, SessionState> _sessions = new();
@@ -36,8 +40,8 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
     // a second command would open it again, in place of the first.
     private sealed class PublisherLaunch
     {
-        public TaskCompletionSource<IVideoPublisherHandle> Registered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource<(IVideoPublisherHandle? Publisher, bool TimedOut)> Ended { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Completes when the kiosk couldn't be told, so there's no page to wait for.
+        public TaskCompletionSource Failed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     // Tells a page that's stuck from one that was away for a moment. A lost start takes a minute to
@@ -74,7 +78,7 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
                 }
 
                 _firstLost = Math.Min(first, asked);
-                return time.GetElapsedTime(_firstLost.Value, Math.Max(first, asked)) >= OneMomentAway;
+                return time.GetElapsedTime(_firstLost.Value, Math.Max(first, asked)) > OneTimeAway;
             }
         }
     }
@@ -113,10 +117,12 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
 
         _logger.LogInformation("Video publisher registered for client {ClientId}", publisher.ClientId);
 
-        if (_launches.TryRemove(publisher.ClientId, out PublisherLaunch? launch))
+        if (_arrivals.TryRemove(publisher.ClientId, out TaskCompletionSource<IVideoPublisherHandle>? arrival))
         {
-            launch.Registered.TrySetResult(publisher);
+            arrival.TrySetResult(publisher);
         }
+
+        _launches.TryRemove(publisher.ClientId, out _);
 
         foreach (SessionState session in _sessions.Values.Where(x => x.SourceClientId == publisher.ClientId && !ReferenceEquals(x.Publisher, publisher)))
         {
@@ -332,83 +338,63 @@ public class VideoStreamSignalingService(IServiceScopeFactory scopeFactory, IVid
     private bool IsCurrent(IVideoPublisherHandle publisher) =>
         _publishers.TryGetValue(publisher.ClientId, out IVideoPublisherHandle? current) && ReferenceEquals(current, publisher);
 
+    // Everyone waits as long, from when they asked, whoever's command it is. Their screens give up
+    // before long, and the camera has to open in that time too.
     private async Task<IVideoPublisherHandle?> WaitForPublisherAsync(Guid sourceClientId, CancellationToken cancellationToken)
     {
+        Task<IVideoPublisherHandle> arrival = _arrivals.GetOrAdd(sourceClientId, _ => new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+
+        // One may have registered since the viewer looked.
+        if (PublisherOf(sourceClientId) is IVideoPublisherHandle already)
+        {
+            return already;
+        }
+
         PublisherLaunch mine = new();
         PublisherLaunch launch = _launches.GetOrAdd(sourceClientId, mine);
 
         if (ReferenceEquals(launch, mine))
         {
-            _ = LaunchPublisherAsync(sourceClientId, mine);
-            return (await mine.Ended.Task.WaitAsync(cancellationToken)).Publisher;
+            _ = LaunchPublisherAsync(sourceClientId, mine, arrival);
         }
 
-        // Its screen gives up on the camera before long, so joining doesn't make its own wait longer.
         try
         {
-            return await JoinLaunchAsync(sourceClientId, launch, cancellationToken).WaitAsync(PublisherStartTimeout, time);
+            await Task.WhenAny(arrival, launch.Failed.Task).WaitAsync(PublisherStartTimeout, time, cancellationToken);
         }
         catch (TimeoutException)
         {
-            return PublisherOf(sourceClientId);
-        }
-    }
-
-    private async Task<IVideoPublisherHandle?> JoinLaunchAsync(Guid sourceClientId, PublisherLaunch launch, CancellationToken cancellationToken)
-    {
-        (IVideoPublisherHandle? publisher, bool timedOut) = await launch.Ended.Task.WaitAsync(cancellationToken);
-
-        if (publisher is not null || !timedOut)
-        {
-            return publisher;
+            _logger.LogWarning("Timed out waiting for video publisher on client {ClientId}", sourceClientId);
         }
 
-        // It joined a wait that was already partly over, so it stays for the next: its own, or
-        // shared with the others that joined.
-        PublisherLaunch mine = new();
-        launch = _launches.GetOrAdd(sourceClientId, mine);
-
-        if (ReferenceEquals(launch, mine))
-        {
-            _ = LaunchPublisherAsync(sourceClientId, mine);
-        }
-
-        return (await launch.Ended.Task.WaitAsync(cancellationToken)).Publisher;
+        return arrival.IsCompleted ? await arrival : PublisherOf(sourceClientId);
     }
 
     // Not tied to the viewer that asked first, who can leave while others wait. Never throws.
-    private async Task LaunchPublisherAsync(Guid sourceClientId, PublisherLaunch launch)
+    private async Task LaunchPublisherAsync(Guid sourceClientId, PublisherLaunch launch, Task arrival)
     {
-        IVideoPublisherHandle? publisher = null;
-        bool timedOut = false;
-
         try
         {
-            // One may have registered since the viewer looked.
-            publisher = PublisherOf(sourceClientId);
-
-            if (publisher is null && await SendStartCommandAsync(sourceClientId))
+            if (await SendStartCommandAsync(sourceClientId))
             {
-                publisher = await launch.Registered.Task.WaitAsync(PublisherStartTimeout, time);
+                await arrival.WaitAsync(PublisherStartTimeout, time);
+            }
+            else
+            {
+                launch.Failed.TrySetResult();
             }
         }
         catch (TimeoutException)
         {
-            publisher = PublisherOf(sourceClientId);
-            timedOut = publisher is null;
-
-            if (timedOut)
-            {
-                _logger.LogWarning("Timed out waiting for video publisher on client {ClientId}", sourceClientId);
-            }
+            // The command may have been lost, so the next viewer to ask sends another.
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Couldn't request video publisher on client {ClientId}", sourceClientId);
+            launch.Failed.TrySetResult();
         }
 
         _launches.TryRemove(KeyValuePair.Create(sourceClientId, launch));
-        launch.Ended.TrySetResult((publisher, timedOut));
     }
 
     private IVideoPublisherHandle? PublisherOf(Guid clientId) =>
