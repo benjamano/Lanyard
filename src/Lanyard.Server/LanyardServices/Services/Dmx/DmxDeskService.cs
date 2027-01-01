@@ -121,7 +121,7 @@ public class DmxDeskService(
                 return Result<bool>.Fail(KioskNotFound);
             }
 
-            await _dmxService.UpdateChannelValuesAsync(clientId, channels);
+            await _dmxService.SetByHandAsync(clientId, channels);
 
             return Result<bool>.Ok(true);
         }

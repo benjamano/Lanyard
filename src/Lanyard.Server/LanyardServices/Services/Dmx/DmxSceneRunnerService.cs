@@ -35,6 +35,9 @@ public class DmxSceneRunnerService(
         public required Guid ClientId { get; init; }
         public required CancellationTokenSource Cts { get; init; }
 
+        // What a momentary run shows its values as, over the lights underneath.
+        public Guid OverlayId { get; } = Guid.NewGuid();
+
         // Known once the scene has been loaded. Read and written under _lock.
         public bool Loops;
         public bool IsMomentary;
@@ -122,7 +125,7 @@ public class DmxSceneRunnerService(
             Raise(OnSceneStarted, h => h(clientId, sceneId));
 
             loopStarted = true;
-            _ = Task.Run(() => RunSceneLoopAsync(run, sceneId, scene.IsMomentary, scene.Loop, scene.BpmSyncEnabled, steps));
+            _ = Task.Run(() => RunSceneLoopAsync(run, sceneId, scene.Loop, scene.BpmSyncEnabled, steps));
 
             return Result<bool>.Ok(true);
         }
@@ -145,7 +148,7 @@ public class DmxSceneRunnerService(
         }
     }
 
-    private async Task RunSceneLoopAsync(SceneRun run, Guid sceneId, bool isMomentary, bool loop, bool bpmSyncEnabled, List<DmxSceneStep> steps)
+    private async Task RunSceneLoopAsync(SceneRun run, Guid sceneId, bool loop, bool bpmSyncEnabled, List<DmxSceneStep> steps)
     {
         Guid clientId = run.ClientId;
         CancellationToken token = run.Cts.Token;
@@ -198,13 +201,13 @@ public class DmxSceneRunnerService(
 
                     if (fade > TimeSpan.Zero)
                     {
-                        await FadeToStepAsync(clientId, step, fade, token);
+                        await FadeToStepAsync(run, step, fade, token);
                     }
                     else
                     {
                         // One batched write per step: a single change notification for any open desk
                         // and (coalesced) a single kiosk message.
-                        await _dmxService.UpdateChannelValuesAsync(clientId, ToChannelBatch(step.ChannelValues));
+                        await WriteAsync(run, ToChannelBatch(step.ChannelValues));
                     }
 
                     TimeSpan remaining = delay - Stopwatch.GetElapsedTime(stepStarted);
@@ -228,8 +231,7 @@ public class DmxSceneRunnerService(
         finally
         {
             // Restarted rather than stopped: a newer run of this scene already owns the slot.
-            // Zeroing here would land on top of that run's first step and black it out, and
-            // raising Stopped would tell desks a running scene had ended.
+            // Raising Stopped would tell desks a running scene had ended.
             bool superseded;
 
             lock (_lock)
@@ -237,25 +239,17 @@ public class DmxSceneRunnerService(
                 superseded = _runningScenes.TryGetValue(sceneId, out SceneRun? current) && current != run;
             }
 
-            if (isMomentary && !superseded)
+            if (run.IsMomentary)
             {
-                // Momentary scenes must not leave a channel stuck at its last value once
-                // playback stops for any reason (release, holdFor expiry, scene edited/
-                // deleted while running, or an unexpected fault mid-loop).
-                List<DmxChannel> resetBatch = steps
-                    .SelectMany(s => s.ChannelValues)
-                    .Select(cv => cv.ChannelNumber)
-                    .Distinct()
-                    .Select(channel => new DmxChannel { Address = channel, Value = 0 })
-                    .ToList();
-
+                // However it ended (release, holdFor, edited, a fault), the lights go back to what is
+                // underneath. A newer run of this scene has an overlay of its own.
                 try
                 {
-                    await _dmxService.UpdateChannelValuesAsync(clientId, resetBatch);
+                    await _dmxService.RemoveOverlayAsync(clientId, run.OverlayId);
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Error resetting {ChannelCount} channels to 0 after momentary DMX scene {SceneId} stopped for client {ClientId}", resetBatch.Count, sceneId, clientId);
+                    _logger.LogError(ex, "Error putting the lights back after momentary DMX scene {SceneId} stopped for client {ClientId}", sceneId, clientId);
                 }
             }
 
@@ -277,9 +271,12 @@ public class DmxSceneRunnerService(
 
     // Crossfades from what the lights show now to the step, one frame every ~25 ms, sending only
     // channels whose level moved since the last frame. The engine coalesces sends to the kiosk too.
-    private async Task FadeToStepAsync(Guid clientId, DmxSceneStep step, TimeSpan fade, CancellationToken token)
+    private async Task FadeToStepAsync(SceneRun run, DmxSceneStep step, TimeSpan fade, CancellationToken token)
     {
-        Result<IEnumerable<DmxChannel>>? current = await _dmxService.GetDmxChannelsAsync(clientId);
+        // A momentary scene over this one doesn't change where this one's own fade starts.
+        Result<IEnumerable<DmxChannel>>? current = run.IsMomentary
+            ? await _dmxService.GetDmxChannelsAsync(run.ClientId)
+            : await _dmxService.GetLevelsUnderneathAsync(run.ClientId);
         Dictionary<int, byte> from = current?.Data?.ToDictionary(c => c.Address, c => c.Value) ?? [];
 
         List<(int Address, byte From, byte To)> channels = step.ChannelValues
@@ -296,7 +293,7 @@ public class DmxSceneRunnerService(
 
             if (frame.Count > 0)
             {
-                await _dmxService.UpdateChannelValuesAsync(clientId, frame);
+                await WriteAsync(run, frame);
             }
 
             if (progress >= 1)
@@ -308,6 +305,10 @@ public class DmxSceneRunnerService(
             await Task.Delay(DmxFade.FrameInterval, token);
         }
     }
+
+    private Task WriteAsync(SceneRun run, IReadOnlyList<DmxChannel> channels) => run.IsMomentary
+        ? _dmxService.SetOverlayAsync(run.ClientId, run.OverlayId, channels)
+        : _dmxService.UpdateChannelValuesAsync(run.ClientId, channels);
 
     private void ReleaseRun(Guid sceneId, SceneRun run)
     {

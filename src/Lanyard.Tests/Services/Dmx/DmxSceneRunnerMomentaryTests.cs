@@ -84,20 +84,11 @@ public class DmxSceneRunnerMomentaryTests
         return (clientId, sceneId);
     }
 
-    // Momentary release is a single batched write (one hub message to the kiosk) containing
-    // every channel the scene touched, each set to 0 - not one call per channel.
-    private static void VerifyResetBatchSentOnce(Mock<IDmxService> dmxServiceMock, Guid clientId, params int[] expectedChannels)
+    // What it showed is taken away once, and it never wrote over the lights underneath.
+    private static void VerifyOverlayRemovedOnce(Mock<IDmxService> dmxServiceMock, Guid clientId)
     {
-        dmxServiceMock.Verify(
-            d => d.UpdateChannelValuesAsync(
-                clientId,
-                It.Is<IReadOnlyList<DmxChannel>>(batch =>
-                    batch.Count == expectedChannels.Length
-                    && batch.All(c => c.Value == 0)
-                    && expectedChannels.All(ch => batch.Any(c => c.Address == ch)))),
-            Times.Once);
-
-        dmxServiceMock.Verify(d => d.UpdateChannelValue(clientId, It.IsAny<int>(), It.IsAny<byte>()), Times.Never);
+        dmxServiceMock.Verify(d => d.RemoveOverlayAsync(clientId, It.IsAny<Guid>()), Times.Once);
+        dmxServiceMock.Verify(d => d.UpdateChannelValuesAsync(clientId, It.IsAny<IReadOnlyList<DmxChannel>>()), Times.Never);
     }
 
     private static async Task WaitForSceneToStopAsync(DmxSceneRunnerService runner, Guid clientId)
@@ -113,7 +104,7 @@ public class DmxSceneRunnerMomentaryTests
     }
 
     [TestMethod]
-    public async Task RunScene_Momentary_StopScene_ResetsAllChannelsToZero()
+    public async Task RunScene_Momentary_StopScene_TakesItsOverlayAway()
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
 
@@ -137,11 +128,11 @@ public class DmxSceneRunnerMomentaryTests
 
         await WaitForSceneToStopAsync(runner, clientId);
 
-        VerifyResetBatchSentOnce(dmxServiceMock, clientId, 1, 2, 3);
+        VerifyOverlayRemovedOnce(dmxServiceMock, clientId);
     }
 
     [TestMethod]
-    public async Task RunScene_Momentary_HoldForExpiry_ResetsChannels()
+    public async Task RunScene_Momentary_HoldForExpiry_TakesItsOverlayAway()
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
 
@@ -160,11 +151,11 @@ public class DmxSceneRunnerMomentaryTests
 
         await WaitForSceneToStopAsync(runner, clientId);
 
-        VerifyResetBatchSentOnce(dmxServiceMock, clientId, 1, 2, 3);
+        VerifyOverlayRemovedOnce(dmxServiceMock, clientId);
     }
 
     [TestMethod]
-    public async Task RunScene_NonMomentary_StopScene_DoesNotResetChannels()
+    public async Task RunScene_NonMomentary_StopScene_LeavesTheLightsAsTheyAre()
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
 
@@ -194,7 +185,7 @@ public class DmxSceneRunnerMomentaryTests
     }
 
     [TestMethod]
-    public async Task RunScene_Momentary_NonLooping_CompletesNaturally_ResetsChannels()
+    public async Task RunScene_Momentary_NonLooping_CompletesNaturally_TakesItsOverlayAway()
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
 
@@ -213,6 +204,6 @@ public class DmxSceneRunnerMomentaryTests
 
         await WaitForSceneToStopAsync(runner, clientId);
 
-        VerifyResetBatchSentOnce(dmxServiceMock, clientId, 1, 2, 3);
+        VerifyOverlayRemovedOnce(dmxServiceMock, clientId);
     }
 }

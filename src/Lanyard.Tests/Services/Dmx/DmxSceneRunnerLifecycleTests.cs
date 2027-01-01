@@ -88,8 +88,6 @@ public class DmxSceneRunnerLifecycleTests
         }
     }
 
-    private static bool IsResetBatch(IReadOnlyList<DmxChannel> batch) => batch.All(c => c.Value == 0);
-
     [TestMethod]
     public async Task StopScene_WhileTheStartIsStillLoading_CancelsIt()
     {
@@ -136,15 +134,18 @@ public class DmxSceneRunnerLifecycleTests
     }
 
     [TestMethod]
-    public async Task Restart_OfARunningMomentaryScene_DoesNotBlackOutTheNewRun()
+    public async Task Restart_OfARunningMomentaryScene_KeepsTheNewRunShowing()
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
         (Guid clientId, Guid sceneId) = await SeedSceneAsync(options, isMomentary: true, loop: true, TimeSpan.FromSeconds(5));
 
-        List<IReadOnlyList<DmxChannel>> sent = [];
+        HashSet<Guid> showing = [];
         Mock<IDmxService> dmx = new();
-        dmx.Setup(d => d.UpdateChannelValuesAsync(clientId, It.IsAny<IReadOnlyList<DmxChannel>>()))
-            .Callback((Guid _, IReadOnlyList<DmxChannel> batch) => { lock (sent) { sent.Add(batch); } })
+        dmx.Setup(d => d.SetOverlayAsync(clientId, It.IsAny<Guid>(), It.IsAny<IReadOnlyList<DmxChannel>>()))
+            .Callback((Guid _, Guid overlay, IReadOnlyList<DmxChannel> _) => { lock (showing) { showing.Add(overlay); } })
+            .Returns(Task.CompletedTask);
+        dmx.Setup(d => d.RemoveOverlayAsync(clientId, It.IsAny<Guid>()))
+            .Callback((Guid _, Guid overlay) => { lock (showing) { showing.Remove(overlay); } })
             .Returns(Task.CompletedTask);
 
         DmxSceneRunnerService runner = GetRunner(GetFactoryMock(options), dmx);
@@ -156,9 +157,9 @@ public class DmxSceneRunnerLifecycleTests
         await runner.StartSceneAsync(clientId, sceneId);
         await Task.Delay(150);
 
-        lock (sent)
+        lock (showing)
         {
-            Assert.IsFalse(sent.Any(IsResetBatch), "The replaced run must not zero the channels the new run is driving.");
+            Assert.HasCount(1, showing, "The replaced run must only take its own values away.");
         }
 
         Assert.AreEqual(0, stopped, "A restart isn't a stop.");
@@ -167,9 +168,9 @@ public class DmxSceneRunnerLifecycleTests
         runner.StopScene(sceneId);
         await WaitUntilAsync(() => runner.GetRunningSceneIds(clientId).Count == 0 && Volatile.Read(ref stopped) == 1);
 
-        lock (sent)
+        lock (showing)
         {
-            Assert.AreEqual(1, sent.Count(IsResetBatch));
+            Assert.IsEmpty(showing);
         }
 
         Assert.AreEqual(1, stopped);

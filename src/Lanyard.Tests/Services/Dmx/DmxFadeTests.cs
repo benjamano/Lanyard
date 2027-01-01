@@ -62,26 +62,31 @@ public class DmxFadeTests
         return (clientId, sceneId);
     }
 
-    private static (DmxSceneRunnerService runner, List<byte> sent) Runner(DbContextOptions<ApplicationDbContext> options, Guid clientId)
+    private static (DmxSceneRunnerService Runner, List<byte> Sent, Mock<IDmxService> Dmx) Runner(DbContextOptions<ApplicationDbContext> options, Guid clientId)
     {
         Mock<ISystemDbContextFactory> factory = new();
         factory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => new ApplicationDbContext(options));
 
         List<byte> sent = [];
         Mock<IDmxService> dmx = new();
-        dmx.Setup(d => d.GetDmxChannelsAsync(clientId))
+        dmx.Setup(d => d.GetLevelsUnderneathAsync(clientId))
             .ReturnsAsync(Result<IEnumerable<DmxChannel>>.Ok(Enumerable.Range(1, 512).Select(a => new DmxChannel { Address = a, Value = 0 }).ToList()));
-        dmx.Setup(d => d.UpdateChannelValuesAsync(clientId, It.IsAny<IReadOnlyList<DmxChannel>>()))
-            .Callback((Guid _, IReadOnlyList<DmxChannel> batch) =>
+        void Sent(IReadOnlyList<DmxChannel> batch)
+        {
+            lock (sent)
             {
-                lock (sent)
-                {
-                    sent.AddRange(batch.Where(c => c.Address == 1).Select(c => c.Value));
-                }
-            })
+                sent.AddRange(batch.Where(c => c.Address == 1).Select(c => c.Value));
+            }
+        }
+
+        dmx.Setup(d => d.UpdateChannelValuesAsync(clientId, It.IsAny<IReadOnlyList<DmxChannel>>()))
+            .Callback((Guid _, IReadOnlyList<DmxChannel> batch) => Sent(batch))
+            .Returns(Task.CompletedTask);
+        dmx.Setup(d => d.SetOverlayAsync(clientId, It.IsAny<Guid>(), It.IsAny<IReadOnlyList<DmxChannel>>()))
+            .Callback((Guid _, Guid _, IReadOnlyList<DmxChannel> batch) => Sent(batch))
             .Returns(Task.CompletedTask);
 
-        return (new DmxSceneRunnerService(factory.Object, dmx.Object, Mock.Of<IBeatClockService>(), NullLogger<DmxSceneRunnerService>.Instance), sent);
+        return (new DmxSceneRunnerService(factory.Object, dmx.Object, Mock.Of<IBeatClockService>(), NullLogger<DmxSceneRunnerService>.Instance), sent, dmx);
     }
 
     private static async Task WaitStoppedAsync(DmxSceneRunnerService runner, Guid clientId)
@@ -99,7 +104,7 @@ public class DmxFadeTests
     {
         DbContextOptions<ApplicationDbContext> options = new DbContextOptionsBuilder<ApplicationDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
         (Guid clientId, Guid sceneId) = await SeedAsync(options, TimeSpan.FromMilliseconds(600), TimeSpan.FromMilliseconds(300));
-        (DmxSceneRunnerService runner, List<byte> sent) = Runner(options, clientId);
+        (DmxSceneRunnerService runner, List<byte> sent, _) = Runner(options, clientId);
 
         await runner.StartSceneAsync(clientId, sceneId);
         await WaitStoppedAsync(runner, clientId);
@@ -118,7 +123,7 @@ public class DmxFadeTests
     {
         DbContextOptions<ApplicationDbContext> options = new DbContextOptionsBuilder<ApplicationDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
         (Guid clientId, Guid sceneId) = await SeedAsync(options, TimeSpan.FromMilliseconds(200), TimeSpan.FromSeconds(10));
-        (DmxSceneRunnerService runner, List<byte> sent) = Runner(options, clientId);
+        (DmxSceneRunnerService runner, List<byte> sent, _) = Runner(options, clientId);
 
         System.Diagnostics.Stopwatch elapsed = System.Diagnostics.Stopwatch.StartNew();
         await runner.StartSceneAsync(clientId, sceneId);
@@ -133,11 +138,11 @@ public class DmxFadeTests
     }
 
     [TestMethod]
-    public async Task Runner_StoppedMidFade_StopsCleanly_AndAMomentarySceneStillResets()
+    public async Task Runner_StoppedMidFade_StopsCleanly_AndAMomentarySceneIsTakenAway()
     {
         DbContextOptions<ApplicationDbContext> options = new DbContextOptionsBuilder<ApplicationDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
         (Guid clientId, Guid sceneId) = await SeedAsync(options, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(4), momentary: true);
-        (DmxSceneRunnerService runner, List<byte> sent) = Runner(options, clientId);
+        (DmxSceneRunnerService runner, List<byte> sent, Mock<IDmxService> dmx) = Runner(options, clientId);
 
         await runner.StartSceneAsync(clientId, sceneId);
         await Task.Delay(300);
@@ -148,8 +153,9 @@ public class DmxFadeTests
 
         lock (sent)
         {
-            Assert.IsTrue(sent.Take(sent.Count - 1).All(v => v < 200), "Didn't reach the step's level before it was stopped");
-            Assert.AreEqual((byte)0, sent[^1], "Momentary reset after the fade was cut short");
+            Assert.IsTrue(sent.Count > 0 && sent.All(v => v < 200), "Didn't reach the step's level before it was stopped");
         }
+
+        dmx.Verify(d => d.RemoveOverlayAsync(clientId, It.IsAny<Guid>()), Times.Once);
     }
 }

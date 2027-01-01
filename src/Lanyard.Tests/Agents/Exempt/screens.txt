@@ -55,10 +55,14 @@ IDmxSceneRunnerService.StopScene | runs scenes for the desk and automations with
 IDmxSceneService.SaveSceneStepChannelValueAsync | one channel at a time; lanyard_lighting_steps_save saves any number
 IDmxSceneService.StopAllScenesForClientAsync | given by lanyard_lighting_stop_scenes
 IDmxService.GetDmxChannelsAsync | drives the lights for the desk and scenes without checking whose they are; the lanyard_lighting tools go through IDmxDeskService
+IDmxService.GetLevelsUnderneathAsync | drives the lights for the desk and scenes without checking whose they are; the lanyard_lighting tools go through IDmxDeskService
 IDmxService.GetOutputStateAsync | drives the lights for the desk and scenes without checking whose they are; the lanyard_lighting tools go through IDmxDeskService
 IDmxService.RefreshPatchAsync | keeps the running light output and open pages up to date
+IDmxService.RemoveOverlayAsync | drives the lights for the desk and scenes without checking whose they are; the lanyard_lighting tools go through IDmxDeskService
 IDmxService.SetBlackoutAsync | drives the lights for the desk and scenes without checking whose they are; the lanyard_lighting tools go through IDmxDeskService
+IDmxService.SetByHandAsync | drives the lights for the desk and scenes without checking whose they are; the lanyard_lighting tools go through IDmxDeskService
 IDmxService.SetGrandMasterAsync | drives the lights for the desk and scenes without checking whose they are; the lanyard_lighting tools go through IDmxDeskService
+IDmxService.SetOverlayAsync | drives the lights for the desk and scenes without checking whose they are; the lanyard_lighting tools go through IDmxDeskService
 IDmxService.SubscribeToClient | keeps the running light output and open pages up to date
 IDmxService.UpdateChannelValue | drives the lights for the desk and scenes without checking whose they are; the lanyard_lighting tools go through IDmxDeskService
 IDmxService.UpdateChannelValuesAsync | drives the lights for the desk and scenes without checking whose they are; the lanyard_lighting tools go through IDmxDeskService

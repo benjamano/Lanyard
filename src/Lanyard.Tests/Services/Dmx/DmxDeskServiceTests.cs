@@ -86,7 +86,7 @@ public class DmxDeskServiceTests
         Result<bool> result = await harness.Service(MyCompany).SetChannelsAsync(mine, channels);
 
         Assert.IsTrue(result.IsSuccess, result.Error);
-        harness.Dmx.Verify(d => d.UpdateChannelValuesAsync(mine, channels), Times.Once);
+        harness.Dmx.Verify(d => d.SetByHandAsync(mine, channels), Times.Once);
     }
 
     [TestMethod]

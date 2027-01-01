@@ -73,8 +73,12 @@ public class DmxService(ISystemDbContextFactory factory,
     {
         public Guid ClientId { get; } = clientId;
 
-        // Index = channel address; slot 0 unused so addresses index directly. Programmed levels.
+        // Index = channel address; slot 0 unused so addresses index directly. Programmed levels, and
+        // all that is saved: what momentary scenes show over them is in Overlays.
         public byte[] Values { get; } = new byte[UniverseSize + 1];
+
+        // In the order they started, so the last one using a channel is the one that shows.
+        public List<Overlay> Overlays { get; } = [];
         public bool[] Dirty { get; } = new bool[UniverseSize + 1];
         public int DirtyCount { get; set; }
         public long LastSendTimestamp { get; set; }
@@ -107,8 +111,21 @@ public class DmxService(ISystemDbContextFactory factory,
         // Guards every field above except the two gates.
         public object Lock { get; } = new();
 
+        public byte LevelAt(int address)
+        {
+            for (int i = Overlays.Count - 1; i >= 0; i--)
+            {
+                if (Overlays[i].Levels.TryGetValue(address, out byte level))
+                {
+                    return level;
+                }
+            }
+
+            return Values[address];
+        }
+
         public byte OutputAt(int address) =>
-            DmxDimmableChannels.Output(Values[address], Dimmable[address], GrandMaster, IsBlackout);
+            DmxDimmableChannels.Output(LevelAt(address), Dimmable[address], GrandMaster, IsBlackout);
 
         public void MarkDirty(int address)
         {
@@ -118,6 +135,11 @@ public class DmxService(ISystemDbContextFactory factory,
                 DirtyCount++;
             }
         }
+    }
+
+    private sealed record Overlay(Guid Id)
+    {
+        public Dictionary<int, byte> Levels { get; } = [];
     }
 
     private static bool[] AllDimmable()
@@ -214,7 +236,96 @@ public class DmxService(ISystemDbContextFactory factory,
         return UpdateChannelValuesAsync(clientId, [new DmxChannel { Address = channelAddress, Value = value }]);
     }
 
-    public async Task UpdateChannelValuesAsync(Guid clientId, IReadOnlyList<DmxChannel> channels)
+    public Task UpdateChannelValuesAsync(Guid clientId, IReadOnlyList<DmxChannel> channels) =>
+        WriteAsync(clientId, channels, state => SetLevels(state, channels));
+
+    public Task SetByHandAsync(Guid clientId, IReadOnlyList<DmxChannel> channels) =>
+        WriteAsync(clientId, channels, state =>
+        {
+            foreach (Overlay overlay in state.Overlays)
+            {
+                foreach (DmxChannel channel in channels)
+                {
+                    overlay.Levels.Remove(channel.Address);
+                }
+            }
+
+            SetLevels(state, channels);
+        });
+
+    private static void SetLevels(ClientDmxState state, IReadOnlyList<DmxChannel> channels)
+    {
+        foreach (DmxChannel channel in channels.Where(IsInUniverse))
+        {
+            state.Values[channel.Address] = channel.Value;
+        }
+
+        state.PersistDirty = true;
+    }
+
+    public Task SetOverlayAsync(Guid clientId, Guid overlayId, IReadOnlyList<DmxChannel> channels) =>
+        WriteAsync(clientId, channels, state =>
+        {
+            Overlay? overlay = state.Overlays.Find(o => o.Id == overlayId);
+
+            if (overlay == null)
+            {
+                overlay = new Overlay(overlayId);
+                state.Overlays.Add(overlay);
+            }
+
+            foreach (DmxChannel channel in channels.Where(IsInUniverse))
+            {
+                overlay.Levels[channel.Address] = channel.Value;
+            }
+        });
+
+    public async Task RemoveOverlayAsync(Guid clientId, Guid overlayId)
+    {
+        if (!_stateByClientId.TryGetValue(clientId, out ClientDmxState? state))
+        {
+            return;
+        }
+
+        List<DmxChannel> uncovered;
+        bool sendNow;
+
+        lock (state.Lock)
+        {
+            Overlay? overlay = state.Overlays.Find(o => o.Id == overlayId);
+
+            if (overlay == null)
+            {
+                return;
+            }
+
+            state.Overlays.Remove(overlay);
+            uncovered = Show(state, overlay.Levels.Keys);
+            sendNow = IsQuiet(state);
+        }
+
+        if (uncovered.Count > 0)
+        {
+            Notify(state, uncovered);
+            await SendOrScheduleAsync(state, sendNow);
+        }
+    }
+
+    // Marks channels to send, and says what each shows now. Caller holds the lock.
+    private static List<DmxChannel> Show(ClientDmxState state, IEnumerable<int> addresses)
+    {
+        List<DmxChannel> showing = [];
+
+        foreach (int address in addresses)
+        {
+            state.MarkDirty(address);
+            showing.Add(new DmxChannel { Address = address, Value = state.LevelAt(address) });
+        }
+
+        return showing;
+    }
+
+    private async Task WriteAsync(Guid clientId, IReadOnlyList<DmxChannel> channels, Action<ClientDmxState> write)
     {
         if (clientId == Guid.Empty || channels.Count == 0)
         {
@@ -229,24 +340,20 @@ public class DmxService(ISystemDbContextFactory factory,
         }
 
         ClientDmxState state = await GetLoadedStateAsync(clientId);
+        List<DmxChannel> showing;
         bool sendNow;
 
         lock (state.Lock)
         {
-            foreach (DmxChannel channel in valid)
-            {
-                state.Values[channel.Address] = channel.Value;
-                state.MarkDirty(channel.Address);
-            }
-
+            write(state);
+            showing = Show(state, valid.Select(c => c.Address));
             state.HasUniverse = true;
-            state.PersistDirty = true;
             sendNow = IsQuiet(state);
         }
 
         // After the write, outside the lock, each subscriber isolated: a desk that throws can't
         // stop the kiosk send or the other desks.
-        Notify(state, valid);
+        Notify(state, showing);
 
         await SendOrScheduleAsync(state, sendNow);
     }
@@ -269,13 +376,15 @@ public class DmxService(ISystemDbContextFactory factory,
     private bool IsQuiet(ClientDmxState state) =>
         state.LastSendTimestamp == 0 || Stopwatch.GetElapsedTime(state.LastSendTimestamp) >= CoalesceWindow;
 
+    private static bool IsInUniverse(DmxChannel channel) => channel.Address is >= 1 and <= UniverseSize;
+
     private List<DmxChannel> Validate(Guid clientId, IReadOnlyList<DmxChannel> channels)
     {
         List<DmxChannel> valid = new(channels.Count);
 
         foreach (DmxChannel channel in channels)
         {
-            if (channel.Address is >= 1 and <= UniverseSize)
+            if (IsInUniverse(channel))
             {
                 valid.Add(channel);
             }
@@ -800,7 +909,13 @@ public class DmxService(ISystemDbContextFactory factory,
         Notify(state, [new DmxChannel { Address = channelAddress, Value = value }]);
     }
 
-    public async Task<Result<IEnumerable<DmxChannel>>> GetDmxChannelsAsync(Guid clientId)
+    public Task<Result<IEnumerable<DmxChannel>>> GetDmxChannelsAsync(Guid clientId) =>
+        ReadAsync(clientId, (state, address) => state.LevelAt(address));
+
+    public Task<Result<IEnumerable<DmxChannel>>> GetLevelsUnderneathAsync(Guid clientId) =>
+        ReadAsync(clientId, (state, address) => state.Values[address]);
+
+    private async Task<Result<IEnumerable<DmxChannel>>> ReadAsync(Guid clientId, Func<ClientDmxState, int, byte> read)
     {
         try
         {
@@ -823,7 +938,7 @@ public class DmxService(ISystemDbContextFactory factory,
             {
                 for (int address = 1; address <= UniverseSize; address++)
                 {
-                    channels.Add(new DmxChannel { Address = address, Value = state.Values[address] });
+                    channels.Add(new DmxChannel { Address = address, Value = read(state, address) });
                 }
             }
 

@@ -49,9 +49,10 @@ This used to be the single biggest gotcha comparing the two systems, and it's wo
 
 ## Momentary scenes and restart-by-`sceneId` semantics
 
-- Momentary scenes force their channels back to 0 in a `finally` block regardless of how playback ends (natural completion, cancellation, error) — so cleanup always happens.
+- A momentary scene never writes the kiosk's levels: it shows over them as an overlay (`IDmxService.SetOverlayAsync`), one per run, taken away in a `finally` however playback ends. Its channels then go to whatever is underneath *now*: a scene that carried on unseen, the last look of one that stopped, a level somebody set on the desk, or 0. Only what is underneath is saved, so a server restart never leaves a strobe's levels on.
+- Two over the same channel: the one started last shows, and neither ends up bringing the other back. A level set by hand (`SetByHandAsync`, used by the desk) shows through an overlay until the momentary scene next writes that channel.
 - A run is registered **before** `StartSceneAsync` awaits the database, so a `StopScene` that lands while the scene is still loading (a quick tap of a flash button) cancels it instead of finding nothing and leaving it on forever.
-- On a restart, the replaced run sees a newer run owns the slot and skips both its momentary zero-reset and `OnSceneStopped` (zeroing would black out the new run's first step). Each run owns and alone disposes its CTS.
+- On a restart, the replaced run sees a newer run owns the slot and skips `OnSceneStopped`; it only takes its own overlay away. Each run owns and alone disposes its CTS.
 - Events are raised outside the lock, one subscriber at a time in try/catch. `OnSceneFailed(clientId, sceneId, reason)` fires before `OnSceneStopped` when playback faulted. `OnSceneStepAdvanced` carries the 1-based *position*, not `StepNumber`.
 - Every step waits at least `MinimumStepDelay` (25 ms), so a 0 s step can't spin the loop. `DmxSceneService` also refuses durations of 0 or over an hour, and renumbers steps 1..N after a delete.
 - Scenes are keyed by `sceneId`, not a per-run instance id. Starting an already-running scene **cancels and replaces** the existing run rather than running two instances — meaning two different clients/requests can never run the same scene concurrently.
