@@ -154,7 +154,7 @@
         <LyTextField Label="Email (optional)" Type="email" Value="@Draft.ContactEmail" ValueChanged="@(v => SetAsync(() => Draft.ContactEmail = v))" Error="@Error(nameof(Draft.ContactEmail))" maxlength="200" autocomplete="off" />
     }
 
-    @if (Shows(PartyPart.Allergies) && Draft.ShowsAllergies)
+    @if (Shows(PartyPart.Allergies))
     {
         @Area("Allergies or dietary needs", Draft.Allergies, 1000, v => Draft.Allergies = v)
     }
@@ -180,7 +180,7 @@
 
     @if (Shows(PartyPart.Notes))
     {
-        @Area(Shows(PartyPart.Allergies) && Draft.ShowsAllergies ? "Other notes" : "Notes", Draft.Notes, 2000, v => Draft.Notes = v)
+        @Area(Shows(PartyPart.Allergies) ? "Other notes" : "Notes", Draft.Notes, 2000, v => Draft.Notes = v)
     }
 </div>
 
