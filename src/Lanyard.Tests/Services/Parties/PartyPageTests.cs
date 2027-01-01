@@ -344,6 +344,23 @@ public class PartyPageTests
     }
 
     [TestMethod]
+    public async Task ABookingFormOpenedBeforeTheParentAnswered_CanStillChangeSomethingElse()
+    {
+        PartyBooking opened = (await Bookings.GetBookingAsync(Scope, _party)).Data!;
+        PartyBooking mine = opened.Copy();
+        PartyLinkView link = await SendAsync();
+        await Public.ConfirmAsync(link.ParentToken, Answers(allergies: true, text: "Egg", agrees: true));
+
+        mine.ContactPhone = "07700 900999";
+        Result<PartyBooking> saved = await Bookings.SaveBookingAsync(Scope, mine, Manager, opened);
+
+        Assert.IsTrue(saved.IsSuccess, saved.Error);
+        PartyBooking now = await ChangeAsync();
+        Assert.AreEqual("07700 900999", now.ContactPhone);
+        Assert.AreEqual("Sesame; Egg", now.AllergyNotes);
+    }
+
+    [TestMethod]
     [DataRow(null, null, "Egg", "Egg")]
     [DataRow("Egg", "Egg", null, null)]
     [DataRow("Egg; Sesame", "Egg", "Nuts", "Sesame; Nuts")]

@@ -363,6 +363,13 @@ public sealed class PartyDraft
             () => (draft.ContactName, draft.ContactPhone, draft.ContactEmail) = (ContactName, ContactPhone, ContactEmail));
         Take(PartyPart.Food, x => x.Menu, () => draft.Menu = Menu);
         Take(PartyPart.Host, x => x.HostUserId, () => draft.HostUserId = HostUserId);
+
+        // A host works at one location, so one chosen since at the old location doesn't move with the party.
+        if (draft.LocationId != latest.LocationId)
+        {
+            draft.HostUserId = HostUserId;
+        }
+
         Take(PartyPart.Price, x => (x.Price, x.Deposit), () => (draft.Price, draft.Deposit) = (Price, Deposit));
         Take(PartyPart.Price, x => Text(x.PaymentNotes), () => draft.PaymentNotes = PaymentNotes);
         Take(PartyPart.Notes, x => Text(x.Notes), () => draft.Notes = Notes);

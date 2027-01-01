@@ -1045,7 +1045,7 @@ public sealed class BookingImportService : IBookingImportService
                         resizedDays.Add(RotaTime.LocalDate(booking.StartUtc));
                     }
 
-                    booking.UpdateDate = now;
+                    booking.UpdateDate = _timeProvider.GetUtcNow().UtcDateTime;
                     booking.UpdateByUserId = ImportUserId;
                     booking.ExternalLastImportedUtc = now;
                     run.Updated++;
@@ -1198,7 +1198,7 @@ public sealed class BookingImportService : IBookingImportService
         {
             requests.GetValueOrDefault(booking.Id)?.SetText(null);
             booking.Status = PartyBookingStatus.Cancelled;
-            booking.UpdateDate = now;
+            booking.UpdateDate = _timeProvider.GetUtcNow().UtcDateTime;
             booking.UpdateByUserId = ImportUserId;
             booking.ExternalLastImportedUtc = now;
         }

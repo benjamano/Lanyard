@@ -74,6 +74,30 @@ public class PartyBookingMergeTests
         Assert.AreEqual(PartyDetails.None, PartyBookingMerge.Merge(mine, opened, latest).Both);
     }
 
+    [TestMethod]
+    public void MovingLocation_LeavesBehindAHostSomeoneChoseAtTheOldOne()
+    {
+        PartyBooking mine = Booking(), latest = Booking();
+        mine.LocationId = 2;
+        latest.PartyHostUserId = "sam";
+
+        (PartyBooking merged, PartyDetails both) = PartyBookingMerge.Merge(mine, Booking(), latest);
+
+        Assert.AreEqual(2, merged.LocationId);
+        Assert.IsNull(merged.PartyHostUserId);
+        Assert.AreEqual(PartyDetails.None, both);
+    }
+
+    [TestMethod]
+    public void CorrectingTheCapitalsInARoom_IsAChange()
+    {
+        PartyBooking opened = Booking(), mine = Booking();
+        (opened.Room, opened.RoomSource) = ("party room 1", PartyRoomSource.Person);
+        (mine.Room, mine.RoomSource) = ("Party Room 1", PartyRoomSource.Person);
+
+        Assert.AreEqual("Party Room 1", PartyBookingMerge.Merge(mine, opened, opened.Copy()).Merged.Room);
+    }
+
     private static void Move(PartyBooking booking, int days, int hours)
     {
         TimeSpan by = new(days, hours, 0, 0);

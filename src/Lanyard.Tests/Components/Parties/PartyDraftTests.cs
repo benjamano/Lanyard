@@ -287,6 +287,21 @@ public class PartyDraftTests
     }
 
     [TestMethod]
+    public void Onto_MovingLocation_LeavesBehindAHostSomeoneChoseAtTheOldOne()
+    {
+        PartyBooking opened = Saved(), latest = Saved();
+        opened.PartyHostUserId = null;
+        latest.PartyHostUserId = "sam";
+        PartyDraft draft = PartyDraft.From(opened);
+        draft.MoveTo(2);
+
+        PartyBooking saved = draft.Onto(latest, PartyPart.All).ToBooking();
+
+        Assert.AreEqual(2, saved.LocationId);
+        Assert.IsNull(saved.PartyHostUserId);
+    }
+
+    [TestMethod]
     public void Onto_RemembersWhenItWasOpened_OnlyForWhatAParentCanAnswer()
     {
         PartyBooking opened = Saved(), latest = Saved();

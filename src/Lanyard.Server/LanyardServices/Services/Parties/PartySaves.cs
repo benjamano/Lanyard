@@ -24,6 +24,10 @@ internal static class PartySaves
             {
                 await Task.Delay(Random.Shared.Next(20, 80) * attempt, cancellationToken);
             }
+            catch (DbUpdateConcurrencyException ex)
+            {
+                throw new InvalidOperationException("Someone else is changing the same bookings. Try again.", ex);
+            }
         }
     }
 }

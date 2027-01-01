@@ -76,6 +76,8 @@ public class BookingImportDetailsTests
     private readonly List<(DateOnly From, DateOnly To)> _bookedAsked = [];
     private DateOnly _bookedFailsFrom = DateOnly.MaxValue;
 
+    private TimeSpan _readingTakes;
+
     private ExternalBookingDto Booking(string reference = "8388", int inDays = 30, string type = "Play Party", ImportedPartyFood? food = null, string? request = null, string? email = null) =>
         new(reference, DateOnly.FromDateTime(_clock.Now.UtcDateTime).AddDays(inDays), new TimeOnly(11, 30), new TimeOnly(13, 30), type,
             "Alex Carter", "07700900001", "Robin", new DateOnly(2020, 1, 1), 10, 180m, 50m, 130m, false)
@@ -91,6 +93,7 @@ public class BookingImportDetailsTests
     private async Task<BookingImportRunView> ImportAsync(params ExternalBookingDto[] bookings)
     {
         _client.Setup(c => c.FetchBookingsAsync(It.IsAny<JustStepVisit>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .Callback(() => _clock.Now += _readingTakes)
             .ReturnsAsync(Result<IReadOnlyList<ExternalBookingDto>>.Ok(bookings));
         _client.Setup(c => c.FetchBookedDatesAsync(It.IsAny<JustStepVisit>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
             .Callback((JustStepVisit _, DateOnly from, DateOnly to, CancellationToken _) => _bookedAsked.Add((from, to)))
@@ -132,6 +135,18 @@ public class BookingImportDetailsTests
         Assert.IsNull(party.ContactEmail);
         Assert.IsNull(await RequestAsync());
         _client.Verify(c => c.FetchBookingsAsync(It.IsAny<JustStepVisit>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), true, It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // A form compares it with when the parent confirmed, which can be while Just Step is being read.
+    [TestMethod]
+    public async Task AChangedParty_SaysWhenItWasSaved_NotWhenTheRunBegan()
+    {
+        await ImportAsync(Booking());
+        _readingTakes = TimeSpan.FromSeconds(40);
+
+        await ImportAsync(Booking(inDays: 31));
+
+        Assert.AreEqual(_clock.Now.UtcDateTime, (await PartyAsync()).UpdateDate);
     }
 
     // In summer, so venue time is an hour ahead.

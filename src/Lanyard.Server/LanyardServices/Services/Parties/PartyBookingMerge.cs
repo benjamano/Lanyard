@@ -76,13 +76,19 @@ public static class PartyBookingMerge
             }
         }
 
+        // A host works at one location, so one chosen since at the old location doesn't move with the party.
+        if (merged.LocationId != latest.LocationId)
+        {
+            merged.PartyHostUserId = mine.PartyHostUserId;
+        }
+
         return (merged, both);
     }
 
     // Lanyard moves a party between rooms by itself, which isn't anybody's change.
     private static string? ChosenRoom(PartyBooking booking)
     {
-        string? room = PartyRooms.Normalise(booking.Room)?.ToUpperInvariant();
+        string? room = PartyRooms.Normalise(booking.Room);
 
         return booking.RoomSource == PartyRoomSource.Person ? room ?? string.Empty
             : booking.RoomSource == PartyRoomSource.NotChosen ? room
