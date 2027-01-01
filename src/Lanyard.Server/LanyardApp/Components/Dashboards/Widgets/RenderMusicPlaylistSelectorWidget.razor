@@ -6,6 +6,7 @@
 
 @inject IPlaylistService PlaylistService
 @inject IMusicPlayerService _player
+@inject WidgetPressCheck PressCheck
 
 <FluentCard Height="100%">
     @if (Widget.ClientId == null || Widget.ClientId == Guid.Empty)
@@ -49,11 +50,11 @@
                 </FluentStack>
             </div>
 
-            <MusicScheduleStatusChip ClientId="Widget.ClientId" AllowResume="AllowTrigger" />
+            <MusicScheduleStatusChip ClientId="Widget.ClientId" AllowResume="@(AllowTrigger && _mayPress)" />
 
             <FluentButton Appearance="@ButtonAppearance.Primary"
                           IconStart="@(new Icons.Regular.Size20.Play())"
-                          Disabled="@(!AllowTrigger || _selectedPlaylistId == null || _isStartingPlayback)"
+                          Disabled="@(!AllowTrigger || !_mayPress || _selectedPlaylistId == null || _isStartingPlayback)"
                           OnClick="PlaySelectedAsync">
                 Play
             </FluentButton>
@@ -71,10 +72,15 @@
     [CascadingParameter]
     public KioskWidgetAccess? Access { get; set; }
 
+    // Set when the dashboard is shown on a kiosk (see KioskScreen).
+    [CascadingParameter]
+    public KioskScreen? Kiosk { get; set; }
+
     private List<Playlist>? _playlists;
     private Guid? _selectedPlaylistId;
     private Guid? _currentlyPlayingPlaylistId;
     private bool _isStartingPlayback;
+    private bool _mayPress;
 
     protected override async Task OnInitializedAsync()
     {
@@ -82,6 +88,7 @@
         _player.OnPlaybackStatusChanged += HandlePlaybackStatusChanged;
 
         RefreshCurrentlyPlayingPlaylist();
+        _mayPress = await PressCheck.AllowsAsync(Kiosk);
 
         Result<IEnumerable<Playlist>> playlistsResult = await PlaylistService.GetActivePlaylistSummariesAsync();
 
@@ -152,7 +159,9 @@
 
         try
         {
-            if (!await Access.AllowsAsync())
+            _mayPress = await PressCheck.AllowsPressAsync(Kiosk);
+
+            if (!_mayPress || !await Access.AllowsAsync())
             {
                 return;
             }

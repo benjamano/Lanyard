@@ -5,7 +5,7 @@
 
 @inject IMusicPlayerService _player
 @inject IMusicService _musicService
-@inject Lanyard.Application.Services.VideoStreaming.IVideoStreamTokenService _viewerTokens
+@inject WidgetPressCheck PressCheck
 
 @* Every kiosk's music at once. Pause all asks first, inline, because a kiosk screen has no
    dialog host. Pausing counts as a change by hand, so the schedule holds off, as on the Music page. *@
@@ -187,7 +187,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        CanControl = AllowTrigger && (Kiosk is null || _viewerTokens.ValidateViewerToken(Kiosk.ClientId, Kiosk.ViewerToken));
+        CanControl = AllowTrigger && await MayPressAsync();
         await LoadAsync(force: false);
     }
 
@@ -298,6 +298,15 @@
         _busy = true;
         try
         {
+            CanControl = await MayPressAsync();
+
+            if (!CanControl)
+            {
+                _confirming = null;
+                ShowMessage(WidgetPressCheck.WhyNot(Kiosk));
+                return;
+            }
+
             if (!await Access.AllowsAsync())
             {
                 return;
@@ -322,6 +331,10 @@
         RefreshSnapshots();
     }
 
+    // Every kiosk at once, so on a kiosk's screen it has to be that kiosk whoever is signed in.
+    private async Task<bool> MayPressAsync() =>
+        (Kiosk is null || PressCheck.IsKiosk(Kiosk)) && await PressCheck.AllowsAsync(Kiosk);
+
     private void Ask(MasterAction action)
     {
         _message = null;
@@ -338,6 +351,15 @@
         _busy = true;
         try
         {
+            CanControl = await MayPressAsync();
+
+            if (!CanControl)
+            {
+                _confirming = null;
+                ShowMessage(WidgetPressCheck.WhyNot(Kiosk));
+                return;
+            }
+
             if (!await Access.AllowsAsync())
             {
                 return;

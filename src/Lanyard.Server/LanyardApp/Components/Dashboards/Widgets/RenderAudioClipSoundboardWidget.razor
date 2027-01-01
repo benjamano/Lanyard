@@ -6,7 +6,7 @@
 @inject IAudioClipPlaybackService _playback
 @inject IClientService _clientService
 @inject IMusicPlayerService _player
-@inject Lanyard.Application.Services.VideoStreaming.IVideoStreamTokenService _viewerTokens
+@inject WidgetPressCheck PressCheck
 
 @* A button per clip. The kiosk plays it with the clip's own volume and ducking, the same as the
    Play button on the Audio clips page. Results show in the widget: a kiosk screen has no toasts. *@
@@ -118,7 +118,7 @@
 
     // A kiosk screen is signed out, so it has to be the real kiosk (its viewer token), not just
     // anyone who opened the kiosk page's address in a browser.
-    private bool CanPress => AllowTrigger && (Kiosk is null || _viewerTokens.ValidateViewerToken(Kiosk.ClientId, Kiosk.ViewerToken));
+    private bool CanPress => AllowTrigger && (Kiosk is null || PressCheck.IsKiosk(Kiosk));
 
     private int Columns => Math.Clamp(Widget.Columns, AudioClipSoundboardWidget.MinColumns, AudioClipSoundboardWidget.MaxColumns);
 
@@ -234,7 +234,7 @@
 
     private async Task PlayAsync(AudioClip clip)
     {
-        if (_busy || !CanPress || TargetClientId is not Guid clientId)
+        if (_busy || !AllowTrigger || TargetClientId is not Guid clientId)
         {
             return;
         }
@@ -242,6 +242,12 @@
         _busy = true;
         try
         {
+            if (!CanPress || !await PressCheck.AllowsAsync(Kiosk))
+            {
+                ShowMessage(WidgetPressCheck.WhyNot(Kiosk), isError: true);
+                return;
+            }
+
             if (!await Access.AllowsAsync())
             {
                 return;
@@ -293,7 +299,7 @@
 
     private async Task StopAsync()
     {
-        if (_busy || !CanPress || TargetClientId is not Guid clientId)
+        if (_busy || !AllowTrigger || TargetClientId is not Guid clientId)
         {
             return;
         }
@@ -301,6 +307,12 @@
         _busy = true;
         try
         {
+            if (!CanPress || !await PressCheck.AllowsAsync(Kiosk))
+            {
+                ShowMessage(WidgetPressCheck.WhyNot(Kiosk), isError: true);
+                return;
+            }
+
             if (!await Access.AllowsAsync())
             {
                 return;

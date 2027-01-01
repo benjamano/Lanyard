@@ -1,11 +1,15 @@
 @using Lanyard.App.Components.Kiosk
 @using Lanyard.App.Components.Dashboards
 
+@implements IDisposable
+
 @inject IDashboardService DashboardService
+@inject IClientService ClientService
 
 @if (_dashboard != null)
 {
-    <CascadingValue Value="_screen" IsFixed="true">
+    @* Fixed, so a widget isn't drawn again each time this is. Keyed, so it's drawn afresh when the screen changes. *@
+    <CascadingValue @key="_screen" Value="_screen" IsFixed="true">
         <CascadingValue Value="@_kiosk" IsFixed="false">
             <DashboardGrid Widgets="_dashboard.Widgets"
                            CompanyId="_dashboard.CompanyId"
@@ -15,6 +19,11 @@
                            PreviewMode="true" />
         </CascadingValue>
     </CascadingValue>
+
+    @if (_said is string said)
+    {
+        <div class="ly-widget-said" role="alert">@said</div>
+    }
 }
 
 @code {
@@ -31,10 +40,27 @@
     private KioskScreen? _screen;
     private KioskViewContext? _kiosk;
 
-    protected override void OnInitialized()
+    private static readonly TimeSpan SaidShowsFor = TimeSpan.FromSeconds(5);
+
+    private string? _said;
+    private int _saidCount;
+    private bool _disposed;
+
+    private void Say(string why) => _ = InvokeAsync(async () =>
     {
-        _screen = new KioskScreen(ClientId, ViewerToken);
-    }
+        int count = ++_saidCount;
+        _said = why;
+        StateHasChanged();
+        await Task.Delay(SaidShowsFor);
+
+        if (count == _saidCount && !_disposed)
+        {
+            _said = null;
+            StateHasChanged();
+        }
+    });
+
+    public void Dispose() => _disposed = true;
 
     private Dashboard? _dashboard;
     private string? _loadedDashboardId;
@@ -54,6 +80,12 @@
         // and every widget got brand-new objects to re-initialise from.
         if (string.Equals(dashboardId, _loadedDashboardId, StringComparison.Ordinal))
         {
+            // Couldn't be read last time.
+            if (_dashboard is not null && !_companyKnown)
+            {
+                await ReadScreenAsync(_dashboard);
+            }
+
             return;
         }
 
@@ -63,6 +95,7 @@
 
             if (result.IsSuccess && result.Data != null)
             {
+                await ReadScreenAsync(result.Data);
                 _dashboard = result.Data;
                 _loadedDashboardId = dashboardId;
             }
@@ -76,5 +109,16 @@
             _dashboard = null;
             _loadedDashboardId = null;
         }
+    }
+
+    private bool _companyKnown;
+
+    // A kiosk's token is for its own company's dashboards.
+    private async Task ReadScreenAsync(Dashboard dashboard)
+    {
+        Result<Client?> kiosk = ClientId == Guid.Empty ? Result<Client?>.Ok(null) : await ClientService.GetClientFromIdAsync(ClientId);
+
+        _companyKnown = kiosk.IsSuccess;
+        _screen = new KioskScreen(ClientId, kiosk.Data?.CompanyId == dashboard.CompanyId ? ViewerToken : null) { Say = Say };
     }
 }

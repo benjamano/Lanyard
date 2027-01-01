@@ -271,6 +271,7 @@ builder.Services.AddScoped<IWhatsOnService, WhatsOnService>();
 builder.Services.AddScoped<IKioskPlaceService, KioskPlaceService>();
 builder.Services.AddSingleton<IKioskSessionService, KioskSessionService>();
 builder.Services.AddScoped<IKioskSignInLogService, KioskSignInLogService>();
+builder.Services.AddScoped<Lanyard.App.Components.Dashboards.WidgetPressCheck>();
 builder.Services.AddSingleton<IKioskPinThrottle, KioskPinThrottle>();
 builder.Services.AddSingleton<IKioskQrCodes, KioskQrCodes>();
 builder.Services.AddScoped<IKioskSignInService, KioskSignInService>();
