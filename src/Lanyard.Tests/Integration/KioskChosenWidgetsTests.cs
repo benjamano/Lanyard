@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.RegularExpressions;
 using Lanyard.App.Components.Dashboards;
 using Lanyard.App.Components.Dashboards.Widgets;
 using Lanyard.App.Components.Kiosk;
@@ -91,6 +92,32 @@ public class KioskChosenWidgetsTests
         whatsOn.Verify(x => x.GetDashboardDayAsync(It.IsNotNull<LocationScope>(), It.IsAny<int>(), 1, It.IsAny<DateOnly>()), asAdmin);
 
 
+    }
+
+    private sealed class AtTheKiosk : NavigationManager
+    {
+        public AtTheKiosk() => Initialize("https://lanyard.example/", "https://lanyard.example/kiosk");
+    }
+
+    // kiosk-sign-in.css sizes the code from this, so each of its squares is a whole number of screen pixels.
+    [TestMethod]
+    public async Task TheCodeToScan_SaysHowManySquaresItHas()
+    {
+        KioskSignInFixture f = await KioskSignInFixture.CreateAsync();
+        await f.AllowQrAsync(hasInput: false);
+
+        await using AsyncServiceScope scope = _factory.Services.CreateAsyncScope();
+        await using HtmlRenderer renderer = new(
+            new WithServices(scope.ServiceProvider, (typeof(IKioskSignInService), f.SignIn), (typeof(IKioskQrCodes), f.QrCodes), (typeof(NavigationManager), new AtTheKiosk())),
+            scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+
+        string html = await renderer.Dispatcher.InvokeAsync(async () => (await renderer.RenderComponentAsync<KioskQrCode>(
+            ParameterView.FromDictionary(new Dictionary<string, object?> { [nameof(KioskQrCode.Page)] = f.Page() }))).ToHtmlString());
+
+        StringAssert.Contains(html, "data:image/png;base64,");
+        // 17 and 4 more per size up, with a border of 4 either side.
+        int squares = int.Parse(Regex.Match(html, @"--ks-squares: (\d+)").Groups[1].Value);
+        Assert.IsTrue(squares > 29 && (squares - 8 - 17) % 4 == 0, $"{squares} squares");
     }
 
     // The widget only lists parties, so it can't say nothing is booked: there may be sessions.

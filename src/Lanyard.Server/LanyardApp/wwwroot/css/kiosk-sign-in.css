@@ -180,7 +180,7 @@ body[data-theme="dark"] .ks-idle .ks-btn { background: rgba(0, 0, 0, 0.09); }
     font-weight: 600;
 }
 
-.ks-strip .ks-qr { --ks-qr: 132px; gap: 6px; }
+.ks-strip .ks-qr { --ks-qr: 155px; gap: 6px; }
 .ks-strip .ks-qr-none { font-size: 13px; font-weight: 400; }
 .ks-in:has(> .ks-strip) > .ks-show { --dashboard-fit-height: calc(100dvh - 168px); }
 
@@ -300,10 +300,20 @@ body[data-theme="dark"] .ks-scrim { background: rgba(0, 0, 0, 0.62); }
 .ks-dialog--both .ks-phone { flex: none; width: 340px; border-left: 1px solid var(--ly-border); }
 .ks-pick { display: flex; flex-direction: column; min-height: 0; }
 
-.ks-qr { --ks-qr: 260px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
-.ks-qr img { width: var(--ks-qr); height: var(--ks-qr); border: 1px solid var(--ly-border); border-radius: 12px; background: #ffffff; image-rendering: pixelated; }
+/* --ks-qr is the most room the code may take, and --ks-side what it does take: the largest size that gives each of its
+   squares a whole number of screen pixels (--ks-pixel is one). Squares of uneven sizes make some codes unreadable. */
+.ks-qr { --ks-qr: 290px; --ks-pixel: 1px; --ks-side: var(--ks-qr); display: flex; flex-direction: column; align-items: center; gap: 16px; }
+@supports (width: round(down, 2px, 1px)) { .ks-qr { --ks-side: round(down, var(--ks-qr), calc(var(--ks-squares) * var(--ks-pixel))); } }
+@media (resolution: 1.25dppx) { .ks-qr { --ks-pixel: calc(1px / 1.25); } }
+@media (resolution: 1.5dppx) { .ks-qr { --ks-pixel: calc(1px / 1.5); } }
+@media (resolution: 1.75dppx) { .ks-qr { --ks-pixel: calc(1px / 1.75); } }
+@media (resolution: 2dppx) { .ks-qr { --ks-pixel: calc(1px / 2); } }
+@media (resolution: 2.25dppx) { .ks-qr { --ks-pixel: calc(1px / 2.25); } }
+@media (resolution: 2.5dppx) { .ks-qr { --ks-pixel: calc(1px / 2.5); } }
+@media (resolution: 3dppx) { .ks-qr { --ks-pixel: calc(1px / 3); } }
+.ks-qr img { box-sizing: content-box; width: var(--ks-side); height: var(--ks-side); border: 1px solid var(--ly-border); border-radius: 12px; background: #ffffff; image-rendering: pixelated; }
 .ks-qr-none { display: grid; place-items: center; width: var(--ks-qr); height: var(--ks-qr); font-size: 16px; text-align: center; color: var(--ly-text-2); }
-.ks-qr-left { width: var(--ks-qr); height: 4px; border-radius: 2px; background: var(--ly-border-strong); overflow: hidden; }
+.ks-qr-left { width: var(--ks-side); height: 4px; border-radius: 2px; background: var(--ly-border-strong); overflow: hidden; }
 .ks-qr-left i { display: block; height: 100%; background: var(--ly-text-2); transform-origin: left; animation: ks-qr-left linear forwards; }
 @keyframes ks-qr-left { to { transform: scaleX(0); } }
 .ks-scan { font-size: 16px; font-weight: 600; }

@@ -8,7 +8,7 @@
 
 @* The code to scan with a phone, changed every half minute and once a phone has taken it. Scanning it signs in on this page only. *@
 
-<div class="ks-qr">
+<div class="ks-qr" style="--ks-squares: @_squares">
     @if (_image is not null)
     {
         <img src="@_image" alt="QR code for signing in with your phone" />
@@ -26,6 +26,7 @@
     private readonly PeriodicTimer _timer = new(RotatingCodes<KioskPage>.ShownFor);
     private bool _disposed;
     private string? _image;
+    private int _squares = 1;
     private string? _problem;
 
     protected override async Task OnInitializedAsync()
@@ -39,7 +40,15 @@
     {
         Result<string> code = await _signIn.IssueQrCodeAsync(Page);
 
-        _image = code.Data is string issued ? QrCodeDataUri.Create($"{_navigation.BaseUri}kiosk-sign-in/{issued}", 8) : null;
+        if (code.Data is string issued)
+        {
+            (_image, _squares) = QrCodeDataUri.CreateForScreen($"{_navigation.BaseUri}kiosk-sign-in/{issued}");
+        }
+        else
+        {
+            _image = null;
+        }
+
         _problem = code.IsSuccess ? null : code.Error;
     }
 
