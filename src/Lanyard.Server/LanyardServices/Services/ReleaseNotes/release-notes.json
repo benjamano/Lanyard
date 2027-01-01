@@ -1859,7 +1859,10 @@
       "Fixed: in the classic menu, My shifts wasn't highlighted on Open shifts, My hours and Availability.",
       "Fixed: an AI agent could say moving a party to another room had failed when the party had moved.",
       "Names on party screens and invitations: when it isn't clear which part of a booking's name is the first name, no name is shown.",
-      "When an AI agent moves a widget to another location, the widget's choices for kiosk screens start again, as they do in the dashboard editor."
+      "When an AI agent moves a widget to another location, the widget's choices for kiosk screens start again, as they do in the dashboard editor.",
+      "Every private hire now has a box for allergies or dietary needs, when you book it and when you edit it.",
+      "If someone else changes a booking's allergies while you're changing them too, Lanyard shows you theirs before it saves yours.",
+      "In the Parties diary, allergies come straight after the name, so they're less likely to be cut off on a short booking."
     ]
   }
 ]
