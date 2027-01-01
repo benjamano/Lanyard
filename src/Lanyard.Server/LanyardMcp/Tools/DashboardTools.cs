@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text.Json;
 using Lanyard.Application.Services;
 using Lanyard.Application.Services.Checklists;
+using Lanyard.Application.Services.Dmx;
 using Lanyard.Application.Services.Features;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Enum;
@@ -37,8 +38,27 @@ public record DashboardDone(string Message);
 // The dashboards list and a dashboard's view page, which are open to everyone in the company.
 [McpServerToolType]
 [Authorize]
-public class DashboardTools(IDashboardService dashboards, AgentCaller caller)
+public class DashboardTools(IDashboardService dashboards, IDmxSceneButtonService sceneButtons, AgentCaller caller)
 {
+    [McpServerTool(Name = "lanyard_dashboards_press_scene", Title = "Press a lighting scene on a dashboard", Destructive = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Starts or stops a scene on a LightingScenes widget, or stops every scene on its kiosk, on the lights in the venue. Starting one stops any it shares a light with; a momentary one runs over the top for the widget's momentarySeconds.")]
+    public async Task<DashboardDone> PressSceneAsync(
+        Guid widgetId,
+        [Description("One of the widget's sceneIds. Leave out to stop every scene.")] Guid? sceneId = null,
+        [Description("False stops it.")] bool on = true)
+    {
+        WidgetPress press = new(widgetId);
+
+        if (sceneId is not Guid scene)
+        {
+            AgentCaller.Unwrap(await sceneButtons.StopAllAsync(press));
+            return new DashboardDone("Stopped every scene. The lights stay as they are.");
+        }
+
+        AgentCaller.Unwrap(await sceneButtons.PressAsync(press, scene, on));
+        return new DashboardDone(on ? "Started the scene." : "Stopped the scene.");
+    }
+
     [McpServerTool(Name = "lanyard_dashboards_list", Title = "List dashboards", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("The company's dashboards, which shows put them on a kiosk screen, and which one is everyone's or your home screen.")]
     public async Task<DashboardList> ListAsync()
@@ -106,7 +126,7 @@ public class DashboardTools(IDashboardService dashboards, AgentCaller caller)
 [McpServerToolType]
 [Authorize(Roles = "Admin,Manager")]
 public class DashboardDesignerTools(
-    IDashboardService dashboards, IChecklistService checklists, IAutomationRuleService rules, AgentCaller caller, AgentLookups lookups)
+    IDashboardService dashboards, IChecklistService checklists, IAutomationRuleService rules, IDmxSceneService scenes, AgentCaller caller, AgentLookups lookups)
 {
     private const int MaxNameLength = 100;
     private const int MaxDescriptionLength = 500;
@@ -373,6 +393,14 @@ public class DashboardDesignerTools(
             {
                 await CheckClipsAsync(board);
             }
+            else if (widget is LightingScenesWidget && setting.Name == nameof(LightingScenesWidget.ClientId) && !changed.Exists(x => x.Name == nameof(LightingScenesWidget.SceneIds)))
+            {
+                throw new McpException("Scenes belong to one kiosk. Pass sceneIds for the new one too.");
+            }
+            else if (widget is LightingScenesWidget lights && setting.Name == nameof(LightingScenesWidget.SceneIds))
+            {
+                await CheckScenesAsync(lights);
+            }
             else if (setting.GetValue(widget) is int location && IsLocation(setting))
             {
                 await caller.ResolveLocationAsync(location);
@@ -386,14 +414,24 @@ public class DashboardDesignerTools(
 
     private async Task CheckClipsAsync(AudioClipSoundboardWidget board)
     {
-        List<Guid> clips = board.GetClipIds();
-        HashSet<Guid> allowed = await lookups.GetAudioClipIdsAsync();
-
-        if (clips.Count != (board.ClipIds ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length || !clips.All(allowed.Contains))
+        if (!AreIds(board.ClipIds, board.GetClipIds(), await lookups.GetAudioClipIdsAsync()))
         {
             throw new McpException("clipIds must be the ids of audio clips you can use, separated by commas, each once.");
         }
     }
+
+    private async Task CheckScenesAsync(LightingScenesWidget widget)
+    {
+        HashSet<Guid> allowed = widget.ClientId is Guid kiosk ? [.. AgentCaller.Unwrap(await scenes.GetScenesForClientAsync(kiosk)).Select(x => x.Id)] : [];
+
+        if (!AreIds(widget.SceneIds, widget.GetSceneIds(), allowed))
+        {
+            throw new McpException("sceneIds must be the ids of scenes on the widget's kiosk, separated by commas, each once.");
+        }
+    }
+
+    private static bool AreIds(string? given, List<Guid> read, HashSet<Guid> allowed) =>
+        read.Count == (given ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length && read.All(allowed.Contains);
 
     public static bool IsLocation(PropertyInfo setting) => setting.Name == "LocationId";
 
@@ -417,6 +455,8 @@ public class DashboardDesignerTools(
         "AutomationRuleId" => "an automation rule's id",
         "ChecklistCardChecklistId" => "a checklist's id",
         "ClipIds" => "audio clip ids, separated by commas",
+        "SceneIds" => "ids of lighting scenes on the kiosk, separated by commas",
+        "MomentarySeconds" => "a whole number, 1 to 60",
         "LocationId" => "a location's id",
         "Content" => "HTML",
         "ShowNames" => "true or false. True puts children's first names (and, on Party day, ages) on kiosk screens, so only for a screen customers can't see, and only when the person asks",

@@ -550,6 +550,9 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                 case AudioClipSoundboardWidget existingBoard when widget is AudioClipSoundboardWidget incomingBoard:
                     CopySoundboard(incomingBoard, existingBoard);
                     break;
+                case LightingScenesWidget existingScenes when widget is LightingScenesWidget incomingScenes:
+                    CopyLightingScenes(incomingScenes, existingScenes);
+                    break;
                 case MusicSongSearchWidget existingSearch when widget is MusicSongSearchWidget incomingSearch:
                     existingSearch.ClientId = incomingSearch.ClientId;
                     existingSearch.PlaylistId = incomingSearch.PlaylistId;
@@ -995,6 +998,7 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                 ShowVolumeAndEq = timelineWidget.ShowVolumeAndEq
             },
             AudioClipSoundboardWidget boardWidget => CopySoundboard(boardWidget, new AudioClipSoundboardWidget()),
+            LightingScenesWidget scenesWidget => CopyLightingScenes(scenesWidget, new LightingScenesWidget()),
             MusicScheduleTodayWidget scheduleWidget => new MusicScheduleTodayWidget { LocationId = scheduleWidget.LocationId },
             MusicBeatPulseWidget pulseWidget => new MusicBeatPulseWidget
             {
@@ -1246,6 +1250,11 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             CopySoundboard(sourceBoard, targetBoard);
         }
 
+        if (target is LightingScenesWidget targetScenes && source is LightingScenesWidget sourceScenes)
+        {
+            CopyLightingScenes(sourceScenes, targetScenes);
+        }
+
         if (target is MusicSongSearchWidget targetSearch && source is MusicSongSearchWidget sourceSearch)
         {
             targetSearch.ClientId = sourceSearch.ClientId;
@@ -1393,6 +1402,15 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
         target.PlayOnScreenKiosk = source.PlayOnScreenKiosk;
         target.SetClipIds(source.GetClipIds());
         target.Columns = Math.Clamp(source.Columns, AudioClipSoundboardWidget.MinColumns, AudioClipSoundboardWidget.MaxColumns);
+        return target;
+    }
+
+    private static LightingScenesWidget CopyLightingScenes(LightingScenesWidget source, LightingScenesWidget target)
+    {
+        target.ClientId = source.ClientId;
+        target.SetSceneIds(source.GetSceneIds());
+        target.Columns = Math.Clamp(source.Columns, LightingScenesWidget.MinColumns, LightingScenesWidget.MaxColumns);
+        target.MomentarySeconds = Math.Clamp(source.MomentarySeconds, LightingScenesWidget.MinMomentarySeconds, LightingScenesWidget.MaxMomentarySeconds);
         return target;
     }
 

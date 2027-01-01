@@ -341,7 +341,8 @@ public class WidgetDispatchCoverageTests
         WidgetType.MusicKiosksOverview,
         WidgetType.MusicScheduleToday,
         WidgetType.MusicBeatPulse,
-        WidgetType.LaserArenaScreen
+        WidgetType.LaserArenaScreen,
+        WidgetType.LightingScenes
     ];
 
     [TestMethod]
@@ -399,7 +400,8 @@ public class WidgetDispatchCoverageTests
     // Settings the service rewrites into a normal form, so any old string won't survive a save.
     private static readonly Dictionary<string, Func<object>> ValidSamples = new()
     {
-        [$"{nameof(AudioClipSoundboardWidget)}.{nameof(AudioClipSoundboardWidget.ClipIds)}"] = () => $"{Guid.NewGuid()},{Guid.NewGuid()}"
+        [$"{nameof(AudioClipSoundboardWidget)}.{nameof(AudioClipSoundboardWidget.ClipIds)}"] = () => $"{Guid.NewGuid()},{Guid.NewGuid()}",
+        [$"{nameof(LightingScenesWidget)}.{nameof(LightingScenesWidget.SceneIds)}"] = () => $"{Guid.NewGuid()},{Guid.NewGuid()}"
     };
 
     // Sets every setting to a value that differs from what it holds now, and returns what was set.

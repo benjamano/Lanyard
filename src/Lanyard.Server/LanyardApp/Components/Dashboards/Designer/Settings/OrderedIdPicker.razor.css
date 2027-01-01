@@ -1,10 +1,10 @@
-.soundboard-settings-label {
+.ordered-picker-label {
     font-weight: var(--fontWeightSemibold);
     font-size: var(--fontSizeBase300);
     margin-top: 0.25rem;
 }
 
-.soundboard-settings-list {
+.ordered-picker-list {
     list-style: none;
     margin: 0;
     padding: 0;
@@ -13,7 +13,7 @@
     gap: 2px;
 }
 
-.soundboard-settings-list li {
+.ordered-picker-list li {
     display: flex;
     align-items: center;
     gap: 0.125rem;
@@ -22,7 +22,7 @@
     background: var(--colorNeutralBackground3);
 }
 
-.soundboard-settings-name {
+.ordered-picker-name {
     flex: 1 1 auto;
     min-width: 0;
     overflow-wrap: anywhere;

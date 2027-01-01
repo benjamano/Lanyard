@@ -1,0 +1,55 @@
+@using Lanyard.Infrastructure.DTO.Dmx
+@inherits WidgetSettingsBase<LightingScenesWidget>
+
+@inject IDmxSceneService Scenes
+
+<div class="widget-settings">
+    <KioskPicker Value="@W.ClientId" ValueChanged="ChangeKioskAsync" Label="Kiosk with the lights" />
+
+    <FluentNumberInput TValue="int" Value="@W.Columns"
+                       ValueChanged="@(v => SetAsync(() => W.Columns = Math.Clamp(v, LightingScenesWidget.MinColumns, LightingScenesWidget.MaxColumns), "Changed the number of columns"))"
+                       Min="LightingScenesWidget.MinColumns" Max="LightingScenesWidget.MaxColumns" Label="Tiles per row" />
+    <FluentNumberInput TValue="int" Value="@W.MomentarySeconds"
+                       ValueChanged="@(v => SetAsync(() => W.MomentarySeconds = Math.Clamp(v, LightingScenesWidget.MinMomentarySeconds, LightingScenesWidget.MaxMomentarySeconds), "Changed how long a momentary scene runs"))"
+                       Min="LightingScenesWidget.MinMomentarySeconds" Max="LightingScenesWidget.MaxMomentarySeconds" Label="Seconds to run a momentary scene" />
+
+    @if (W.ClientId is not null)
+    {
+        <OrderedIdPicker Label="Scenes" Chosen="@W.GetSceneIds()" Options="@_scenes" EmptyText="@(_scenes.Count == 0 && _loadedFor is not null ? "This kiosk has no scenes yet" : "No scenes yet")"
+                         MissingText="Scene deleted" AddLabel="Add a scene" AddPlaceholder="Choose a scene to add"
+                         OnChanged="@(x => SetAsync(() => W.SetSceneIds(x.Ids), $"{x.What} a scene"))" />
+    }
+</div>
+
+@code {
+    private List<OrderedIdPicker.Option> _scenes = [];
+    private Guid? _loadedFor;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (W.ClientId is not Guid kiosk || kiosk == _loadedFor)
+        {
+            return;
+        }
+
+        Result<IEnumerable<DmxSceneDTO>> scenes = await Scenes.GetScenesForClientAsync(kiosk);
+
+        if (scenes.Data is null)
+        {
+            _toastService.ShowError("Couldn't load the scenes. Try again.");
+            return;
+        }
+
+        _scenes = [.. scenes.Data.Select(x => new OrderedIdPicker.Option(x.Id, x.Name))];
+        _loadedFor = kiosk;
+    }
+
+    // Scenes belong to one kiosk, so another has none of these.
+    private Task ChangeKioskAsync(Guid? kiosk) => SetAsync(() =>
+    {
+        W.ClientId = kiosk;
+        W.SetSceneIds([]);
+        _scenes = [];
+        _loadedFor = null;
+    }, "Chose a kiosk");
+}

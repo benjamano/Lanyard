@@ -119,6 +119,10 @@ public static class AgentWidgetSettings
             case DemandStaffingWidget x:
                 x.RangeDays = Math.Clamp(x.RangeDays, DemandStaffingWidget.MinRangeDays, InsightsQuery.MaxRangeDays);
                 break;
+            case LightingScenesWidget x:
+                x.Columns = Math.Clamp(x.Columns, LightingScenesWidget.MinColumns, LightingScenesWidget.MaxColumns);
+                x.MomentarySeconds = Math.Clamp(x.MomentarySeconds, LightingScenesWidget.MinMomentarySeconds, LightingScenesWidget.MaxMomentarySeconds);
+                break;
             case MyShiftsWidget x:
                 x.MaxItems = Math.Clamp(x.MaxItems, 1, MyShiftsWidget.MaxSupportedItems);
                 x.DaysAhead = Math.Clamp(x.DaysAhead, 1, MyShiftsWidget.MaxDaysAhead);

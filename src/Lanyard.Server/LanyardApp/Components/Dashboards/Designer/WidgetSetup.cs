@@ -18,6 +18,7 @@ public static class WidgetSetup
         MusicSongSearchWidget w => w.ClientId is null,
         MusicBeatPulseWidget w => w.ClientId is null,
         AudioClipSoundboardWidget w => (w.ClientId is null && !w.PlayOnScreenKiosk) || w.GetClipIds().Count == 0,
+        LightingScenesWidget w => w.ClientId is null || w.GetSceneIds().Count == 0,
         MusicPlaylistSelectorWidget w => w.ClientId is null,
         ProjectionStatusWidget w => w.ClientId is null,
         LiveCaptureWidget w => w.ClientId is null || string.IsNullOrWhiteSpace(w.DeviceName),

@@ -62,6 +62,8 @@ public static class DashboardWidgetCatalog
             WidgetCategory.KiosksAndProjection, () => new Icons.Regular.Size20.FlashPlay(), () => new ButtonWidget(), typeof(RenderButtonWidget), typeof(ButtonWidgetSettings)) { IsLyWidget = true, HasKioskControls = true },
         new(WidgetType.ProjectionStatus, "Projection status", "What a kiosk is projecting right now, with optional controls.",
             WidgetCategory.KiosksAndProjection, () => new Icons.Regular.Size20.Live(), () => new ProjectionStatusWidget(), typeof(RenderProjectionStatusWidget), typeof(ProjectionStatusWidgetSettings)) { HasKioskControls = true },
+        new(WidgetType.LightingScenes, "Lighting scenes", "Tiles that start and stop your lighting scenes, with Stop all.",
+            WidgetCategory.KiosksAndProjection, () => new Icons.Regular.Size20.Lightbulb(), () => new LightingScenesWidget(), typeof(RenderLightingScenesWidget), typeof(LightingScenesWidgetSettings)) { IsLyWidget = true, HasKioskControls = true },
         new(WidgetType.LiveCapture, "Live capture", "A kiosk's camera or capture card, live.",
             WidgetCategory.KiosksAndProjection, () => new Icons.Regular.Size20.Video(), () => new LiveCaptureWidget(), typeof(RenderLiveCaptureWidget), typeof(LiveCaptureWidgetSettings)) { IsLyWidget = true },
         new(WidgetType.KioskHealth, "Kiosk health", "Every kiosk and whether it's online, offline first.",

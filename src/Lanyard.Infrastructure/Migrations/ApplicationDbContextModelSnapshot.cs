@@ -6883,6 +6883,29 @@ namespace Lanyard.Infrastructure.Migrations
                     b.HasDiscriminator().HasValue(31);
                 });
 
+            modelBuilder.Entity("Lanyard.Infrastructure.Models.LightingScenesWidget", b =>
+                {
+                    b.HasBaseType("Lanyard.Infrastructure.Models.DashboardWidget");
+
+                    b.Property<Guid?>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("LightingScenesWidget_ClientId");
+
+                    b.Property<int>("Columns")
+                        .HasColumnType("integer")
+                        .HasColumnName("LightingScenesWidget_Columns");
+
+                    b.Property<int>("MomentarySeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("LightingScenesWidget_MomentarySeconds");
+
+                    b.Property<string>("SceneIds")
+                        .HasColumnType("text")
+                        .HasColumnName("LightingScenesWidget_SceneIds");
+
+                    b.HasDiscriminator().HasValue(33);
+                });
+
             modelBuilder.Entity("Lanyard.Infrastructure.Models.LiveCaptureWidget", b =>
                 {
                     b.HasBaseType("Lanyard.Infrastructure.Models.DashboardWidget");

@@ -1,0 +1,81 @@
+@* Chosen things in an order, such as a widget's buttons, and a list to add more from. *@
+
+<div class="ordered-picker-label">@Label</div>
+@if (Chosen.Count == 0)
+{
+    <div class="widget-settings-note">@EmptyText</div>
+}
+else
+{
+    <ol class="ordered-picker-list">
+        @for (int i = 0; i < Chosen.Count; i++)
+        {
+            int index = i;
+            Guid id = Chosen[i];
+            string name = Options.FirstOrDefault(x => x.Id == id)?.Name ?? MissingText;
+            <li @key="id">
+                <span class="ordered-picker-name">@name</span>
+                <FluentButton Appearance="ButtonAppearance.Transparent" IconOnly="true" Title="Move up" aria-label="@($"Move {name} up")" Disabled="@(index == 0)"
+                              OnClick="@(() => MoveAsync(index, index - 1))">
+                    <FluentIcon Value="@(new Icons.Regular.Size16.ArrowUp())" Color="Color.Default" />
+                </FluentButton>
+                <FluentButton Appearance="ButtonAppearance.Transparent" IconOnly="true" Title="Move down" aria-label="@($"Move {name} down")" Disabled="@(index == Chosen.Count - 1)"
+                              OnClick="@(() => MoveAsync(index, index + 1))">
+                    <FluentIcon Value="@(new Icons.Regular.Size16.ArrowDown())" Color="Color.Default" />
+                </FluentButton>
+                <FluentButton Appearance="ButtonAppearance.Transparent" IconOnly="true" Title="Remove" aria-label="@($"Remove {name}")"
+                              OnClick="@(() => OnChanged.InvokeAsync(([.. Chosen.Where(x => x != id)], "Removed")))">
+                    <FluentIcon Value="@(new Icons.Regular.Size16.Dismiss())" Color="Color.Default" />
+                </FluentButton>
+            </li>
+        }
+    </ol>
+}
+
+@if (Options.Any(x => !Chosen.Contains(x.Id)))
+{
+    @* Re-keyed after each add so the select goes back to its placeholder. *@
+    <FluentSelect @key="Chosen.Count" TOption="Option" TValue="string" Label="@AddLabel" Width="100%" Placeholder="@AddPlaceholder"
+                  Items="@(Options.Where(x => !Chosen.Contains(x.Id)).ToList())" OptionText="@(x => x?.Name ?? string.Empty)" OptionValue="@(x => x?.Id.ToString())"
+                  ValueChanged="@((string? v) => AddAsync(v))" />
+}
+
+@code {
+    public sealed record Option(Guid Id, string Name);
+
+    [Parameter, EditorRequired]
+    public required string Label { get; set; }
+
+    [Parameter, EditorRequired]
+    public required List<Guid> Chosen { get; set; }
+
+    [Parameter, EditorRequired]
+    public required List<Option> Options { get; set; }
+
+    [Parameter, EditorRequired]
+    public required string EmptyText { get; set; }
+
+    // For one that isn't among the options any more, so it can still be taken off.
+    [Parameter, EditorRequired]
+    public required string MissingText { get; set; }
+
+    [Parameter, EditorRequired]
+    public required string AddLabel { get; set; }
+
+    [Parameter, EditorRequired]
+    public required string AddPlaceholder { get; set; }
+
+    // The new order, and "Added", "Moved" or "Removed".
+    [Parameter]
+    public EventCallback<(List<Guid> Ids, string What)> OnChanged { get; set; }
+
+    private Task AddAsync(string? value) =>
+        Guid.TryParse(value, out Guid id) && !Chosen.Contains(id) ? OnChanged.InvokeAsync(([.. Chosen, id], "Added")) : Task.CompletedTask;
+
+    private Task MoveAsync(int from, int to)
+    {
+        List<Guid> ids = [.. Chosen];
+        (ids[from], ids[to]) = (ids[to], ids[from]);
+        return OnChanged.InvokeAsync((ids, "Moved"));
+    }
+}

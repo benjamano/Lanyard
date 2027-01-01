@@ -161,3 +161,7 @@ IKioskSignInService.IssueQrCodeAsync | the code on a kiosk's own sign-in screen
 IKioskSignInService.SignInWithQrAsync | the person has to be standing at the kiosk
 IKioskSignInService.SignInWithPinAsync | the person has to be standing at the kiosk
 ILocationOpeningHoursService.GetCalendarAsync | works out today's hours for the Arena screen; lanyard_opening_hours_get and lanyard_rota_holidays_list give what it's made from
+IDmxSceneButtonService.CanPressAsync | decides what a widget draws as pressable
+IDmxSceneButtonService.GetRunning | what a widget draws; lanyard_lighting_get says which scenes are running
+IDmxSceneButtonService.GetTilesAsync | what a widget draws; lanyard_lighting_get lists the scenes
+IDmxSceneButtonService.Watch | redraws a widget when a scene starts or stops

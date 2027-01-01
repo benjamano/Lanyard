@@ -298,6 +298,122 @@ button.ly-widget-row:focus-visible {
     background: none;
 }
 
+/* Lighting scenes ----------------------------------------------------------------------------- */
+
+.ly-widget-scenes > .ly-widget-body {
+    gap: 8px;
+    overflow-y: auto;
+}
+
+.ly-widget-scenes-stop {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.ly-widget-scenes-stop i {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    background: currentColor;
+}
+
+.ly-widget-scenes-status {
+    color: var(--ly-danger);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.ly-widget-scenes-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(max(7.5rem, calc((100% - (var(--columns) - 1) * 8px) / var(--columns))), 1fr));
+    gap: 8px;
+}
+
+.ly-widget-scene {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-height: 104px;
+    padding: 10px 8px;
+    border: 1px solid var(--ly-border-strong);
+    border-radius: 10px;
+    background: var(--ly-surface);
+    color: var(--ly-text);
+    font: inherit;
+    text-align: center;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.ly-widget-scene > b {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.ly-widget-scene > .ly-widget-small {
+    color: var(--ly-text-3);
+}
+
+.ly-widget-scene-icon {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    margin-bottom: 2px;
+    border-radius: 50%;
+    background: var(--ly-pressed);
+}
+
+@media (hover: hover) {
+    .ly-widget-scene:hover:not(:disabled) {
+        background: color-mix(in oklab, var(--ly-surface), var(--ly-text) 5%);
+    }
+}
+
+.ly-widget-scene:focus-visible {
+    outline: 2px solid var(--ly-text-2);
+    outline-offset: 2px;
+}
+
+.ly-widget-scene.is-on {
+    border-color: var(--ly-success);
+    box-shadow: inset 0 0 0 1px var(--ly-success);
+}
+
+.ly-widget-scene.is-on > .ly-widget-scene-icon {
+    background: var(--ly-success);
+    color: var(--ly-surface);
+}
+
+.ly-widget-scene.is-on > .ly-widget-small {
+    color: var(--ly-success);
+}
+
+.ly-widget-scene.is-failed {
+    border-color: var(--ly-danger);
+}
+
+.ly-widget-scene.is-failed > .ly-widget-small {
+    color: var(--ly-danger);
+}
+
+.ly-widget-scene:disabled {
+    cursor: default;
+}
+
+.ly-widget-scene:disabled > * {
+    opacity: 0.5;
+}
+
+@container (max-width: 600px) {
+    .ly-widget-scenes-stop {
+        height: 40px;
+    }
+}
+
 /* LyBadge and LyIcon, whose own rules are in lanyard-ui.css. --------------------------------- */
 
 .ly-widget .ly-badge {

@@ -337,17 +337,61 @@ public class AudioClipSoundboardWidget : DashboardWidget
 
     public int Columns { get; set; } = DefaultColumns;
 
-    public List<Guid> GetClipIds() => (ClipIds ?? string.Empty)
+    public List<Guid> GetClipIds() => WidgetIdList.Read(ClipIds);
+
+    public void SetClipIds(IEnumerable<Guid> ids) => ClipIds = WidgetIdList.Write(ids);
+}
+
+// Tiles that start and stop a kiosk's lighting scenes.
+public class LightingScenesWidget : DashboardWidget
+{
+    public const int MinColumns = 1;
+    public const int MaxColumns = 4;
+    public const int DefaultColumns = 3;
+
+    public const int MinMomentarySeconds = 1;
+    public const int MaxMomentarySeconds = 60;
+    public const int DefaultMomentarySeconds = 3;
+
+    [SetsRequiredMembers]
+    public LightingScenesWidget()
+    {
+        Type = WidgetType.LightingScenes;
+
+        GridW = 6;
+        GridH = 3;
+    }
+
+    // The kiosk the lights are connected to.
+    public Guid? ClientId { get; set; }
+
+    // The scenes, in tile order, as comma-separated ids.
+    public string? SceneIds { get; set; }
+
+    public int Columns { get; set; } = DefaultColumns;
+
+    // A momentary scene runs while its button is held on the desk. A tile is pressed once, so it runs for this long.
+    public int MomentarySeconds { get; set; } = DefaultMomentarySeconds;
+
+    public List<Guid> GetSceneIds() => WidgetIdList.Read(SceneIds);
+
+    public void SetSceneIds(IEnumerable<Guid> ids) => SceneIds = WidgetIdList.Write(ids);
+}
+
+// Ids a widget keeps in order, as comma-separated text.
+internal static class WidgetIdList
+{
+    public static List<Guid> Read(string? ids) => (ids ?? string.Empty)
         .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
         .Select(x => Guid.TryParse(x, out Guid id) ? id : Guid.Empty)
         .Where(x => x != Guid.Empty)
         .Distinct()
         .ToList();
 
-    public void SetClipIds(IEnumerable<Guid> ids)
+    public static string? Write(IEnumerable<Guid> ids)
     {
         List<Guid> list = ids.Where(x => x != Guid.Empty).Distinct().ToList();
-        ClipIds = list.Count == 0 ? null : string.Join(',', list);
+        return list.Count == 0 ? null : string.Join(',', list);
     }
 }
 

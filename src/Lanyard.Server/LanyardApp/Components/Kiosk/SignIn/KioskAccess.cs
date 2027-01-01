@@ -14,6 +14,8 @@ public sealed class KioskAccess(KioskSignInScreen screen, KioskPage? page, Kiosk
 
     public KioskSession? Session => session;
 
+    public KioskPage? Page => page;
+
     public bool SignedIn => session is not null;
 
     internal Task RecordAsync(string what, bool merge) => log?.RecordAsync(screen.Key, screen.CompanyId, session?.SignInId, what, merge) ?? Task.CompletedTask;

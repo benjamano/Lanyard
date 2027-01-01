@@ -7,12 +7,15 @@ using Lanyard.App.Components.Music;
 using Lanyard.Application.Services;
 using Lanyard.Application.Services.AudioClips;
 using Lanyard.Application.Services.Authentication;
+using Lanyard.Application.Services.Dmx;
 using Lanyard.Application.Services.MusicScheduling;
 using Lanyard.Application.Services.VideoStreaming;
+using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.DTO.Clients;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
+using Lanyard.Infrastructure.Models.Dmx;
 using Lanyard.Shared.Enum;
 using Lanyard.Tests.Services.Clients;
 using Microsoft.AspNetCore.Components;
@@ -21,8 +24,10 @@ using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.AspNetCore.Components.Server;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
@@ -39,6 +44,8 @@ public class WidgetPressTests
     private static readonly Guid Kiosk = Guid.NewGuid();
 
     private static readonly Guid Clip = Guid.NewGuid();
+
+    private static readonly Guid Scene = Guid.NewGuid();
 
     private static CustomWebApplicationFactory _factory = null!;
 
@@ -130,11 +137,49 @@ public class WidgetPressTests
         protected override void HandleException(Exception exception) => throw new InvalidOperationException("The widget failed.", exception);
     }
 
-    public enum Control { StartShow, PauseShow, ResumeShow, SkipScene, StopShow, StatusPause, StatusStop, Rule, Music, Volume, Seek, ResumeSchedule, Playlist, OneOfAllMusic, AllMusic, MoveSong, DragSong, RemoveSong, QueueSong, PlayClip, StopClip }
+    public enum Control { StartShow, PauseShow, ResumeShow, SkipScene, StopShow, StatusPause, StatusStop, Rule, Music, Volume, Seek, ResumeSchedule, Playlist, OneOfAllMusic, AllMusic, MoveSong, DragSong, RemoveSong, QueueSong, PlayClip, StopClip, RunScene, StopScenes }
 
     public static IEnumerable<object[]> Controls => Enum.GetValues<Control>().Select(x => new object[] { x });
 
     private static ButtonWidget Button(ButtonActionType action) => new() { ActionType = action, ClientId = Kiosk, ProjectionProgramId = Guid.NewGuid() };
+
+    private static LightingScenesWidget Scenes() => new()
+    {
+        Id = Guid.NewGuid(), IsActive = true, ClientId = Kiosk, SceneIds = Scene.ToString(), KioskAudience = KioskWidgetAudience.Always, UsableSignedOut = true
+    };
+
+    // The real one, as it's what decides who may press a scene, over a saved dashboard.
+    private static async Task<DmxSceneButtonService> SceneButtonsAsync(LightingScenesWidget widget, ISecurityService security, IVideoStreamTokenService tokens, List<string> did)
+    {
+        DbContextOptions<ApplicationDbContext> options = new DbContextOptionsBuilder<ApplicationDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.Clients.Add(new Client { Id = Kiosk, Name = "Arena", CompanyId = 1 });
+            ctx.Dashboards.Add(new Dashboard { Id = Guid.NewGuid(), Name = "Lights", CompanyId = 1, IsActive = true, Widgets = [widget] });
+            ctx.DmxScenes.Add(new DmxScene { Id = Scene, ClientId = Kiosk, CompanyId = 1, Name = "Party", CreateByUserId = "user", Steps = [new DmxSceneStep { Id = Guid.NewGuid(), Name = "Step 1", CreateByUserId = "user" }] });
+            await ctx.SaveChangesAsync();
+        }
+
+        Mock<IDbContextFactory<ApplicationDbContext>> factory = new();
+        factory.Setup(x => x.CreateDbContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => new ApplicationDbContext(options));
+
+        Mock<IDmxSceneRunnerService> runner = new();
+        runner.Setup(x => x.GetRunningScenes(Kiosk)).Returns([]);
+        runner.Setup(x => x.GetRunningSceneIds(Kiosk)).Returns([]);
+        runner.Setup(x => x.StartSceneAsync(Kiosk, Scene, null)).ReturnsAsync(() =>
+        {
+            did.Add("started a scene");
+            return Result<bool>.Ok(true);
+        });
+        runner.Setup(x => x.StopAllScenesForClient(Kiosk)).Returns(() =>
+        {
+            did.Add("stopped the scenes");
+            return Result<bool>.Ok(true);
+        });
+
+        return new(factory.Object, runner.Object, new DmxScenePresses(TimeProvider.System), security, tokens, Mock.Of<IKioskSessionService>(), NullLogger<DmxSceneButtonService>.Instance);
+    }
 
     // The widget it's on, and how it's pressed.
     private static (Type Component, DashboardWidget Widget, Func<Screen, Task> Press) On(Control control) => control switch
@@ -173,6 +218,9 @@ public class WidgetPressTests
         // Stop comes first, then the clips.
         Control.PlayClip => (typeof(RenderAudioClipSoundboardWidget), new AudioClipSoundboardWidget { ClientId = Kiosk, ClipIds = Clip.ToString() }, x => x.PressAsync(1)),
         Control.StopClip => (typeof(RenderAudioClipSoundboardWidget), new AudioClipSoundboardWidget { ClientId = Kiosk, ClipIds = Clip.ToString() }, x => x.PressAsync(0)),
+        // Stop all comes first, then the scenes.
+        Control.RunScene => (typeof(RenderLightingScenesWidget), Scenes(), x => x.PressAsync(1)),
+        Control.StopScenes => (typeof(RenderLightingScenesWidget), Scenes(), x => x.PressAsync(0)),
         _ => throw new ArgumentOutOfRangeException(nameof(control))
     };
 
@@ -194,6 +242,11 @@ public class WidgetPressTests
 
         await using Screen screen = new(new Swapped(scope.ServiceProvider, services), scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
         (Type component, DashboardWidget widget, Func<Screen, Task> press) = On(control);
+
+        if (widget is LightingScenesWidget scenes)
+        {
+            services[typeof(IDmxSceneButtonService)] = await SceneButtonsAsync(scenes, scope.ServiceProvider.GetRequiredService<ISecurityService>(), tokens.Object, did);
+        }
 
         if (dashboardOf is int companyId)
         {
@@ -351,7 +404,7 @@ public class WidgetPressTests
     public async Task ATokenThatStoppedWorkingSinceItWasDrawn_ItDoesNothing(Control control) =>
         Assert.IsEmpty(await PressAsync(control, new KioskScreen(Kiosk, Token), tokenStopsFirst: true));
 
-    public static IEnumerable<object[]> SaidOnTheScreen => Controls.Where(x => (Control)x[0] is not (Control.OneOfAllMusic or Control.AllMusic or Control.QueueSong or Control.PlayClip or Control.StopClip));
+    public static IEnumerable<object[]> SaidOnTheScreen => Controls.Where(x => (Control)x[0] is not (Control.OneOfAllMusic or Control.AllMusic or Control.QueueSong or Control.PlayClip or Control.StopClip or Control.RunScene or Control.StopScenes));
 
     // The others say it in the widget.
     [TestMethod]
@@ -388,6 +441,9 @@ public class WidgetPressTests
     [DataRow(Control.StatusPause, "Staff", false)]
     [DataRow(Control.Rule, "Manager", false)]
     [DataRow(Control.Music, "Staff", true)]
+    [DataRow(Control.RunScene, "CanManageDmxSystems", true)]
+    [DataRow(Control.RunScene, "Staff", false)]
+    [DataRow(Control.StopScenes, "Staff", false)]
     public async Task SignedIn_TheRoleDecides(Control control, string role, bool works) =>
         Assert.HasCount(works ? 1 : 0, await PressAsync(control, null, role));
 }

@@ -127,7 +127,7 @@ public class LightingTools(IDmxDeskService desk, IDmxSceneService scenes, IDmxFi
     }
 
     [McpServerTool(Name = "lanyard_lighting_stop_scenes", Title = "Stop lighting scenes", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Stops one scene, or every scene on a kiosk. The lights stay as they are at that moment, except after a momentary scene, which turns its lights off.")]
+    [Description("Stops one scene, or every scene on a kiosk. The lights stay as they are at that moment, except after a momentary scene, which puts them back to what is underneath.")]
     public async Task<LightingDesk> StopScenesAsync(Guid kioskId, [Description("Leave out to stop them all.")] Guid? sceneId = null)
     {
         await kiosks.RequireAsync(kioskId);
@@ -174,7 +174,7 @@ public class LightingTools(IDmxDeskService desk, IDmxSceneService scenes, IDmxFi
         Guid sceneId,
         string? name = null,
         [Description("Start again after the last step.")] bool? loop = null,
-        [Description("Only plays while its button is held down, then turns its lights off.")] bool? momentary = null,
+        [Description("Only plays while its button is held down, then puts the lights back to what is underneath.")] bool? momentary = null,
         [Description("Steps last a number of beats of the music playing, not a number of seconds.")] bool? followsMusic = null,
         [Description("Keyboard shortcuts on the desk, such as a or f1. Replaces them all; an empty list removes them.")] string[]? keys = null)
     {
