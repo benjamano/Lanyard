@@ -1863,7 +1863,8 @@
       "Every private hire now has a box for allergies or dietary needs, when you book it and when you edit it.",
       "If someone else changes a booking's allergies while you're changing them too, Lanyard shows you theirs before it saves yours.",
       "In the Parties diary, allergies come straight after the name, so they're less likely to be cut off on a short booking.",
-      "Fixed: the Laser game widget showed 0:00 at the start of a game, until the control box sent the time. It now waits for the time before showing it."
+      "Fixed: the Laser game widget showed 0:00 at the start of a game, until the control box sent the time. It now waits for the time before showing it.",
+      "Dashboard widgets set to show only during a laser game now hide straight away when their kiosk disconnects, instead of up to 30 seconds later. Dashboards also do less work during a game."
     ]
   }
 ]
