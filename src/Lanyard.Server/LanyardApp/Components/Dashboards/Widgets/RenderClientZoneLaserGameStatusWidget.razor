@@ -21,7 +21,7 @@
         }
     </Aside>
     <ChildContent>
-        @if (Widget.ShowTimeLeft && _gameStatus?.Status == GameStatus.InGame)
+        @if (Widget.ShowTimeLeft && _gameStatus is { Status: GameStatus.InGame, TimeRemainingSeconds: > 0 })
         {
             <div class="ly-widget-time-left">
                 <span class="ly-widget-figure">@Clock(_displayedTimeRemainingSeconds)</span>
@@ -38,6 +38,16 @@
             @if (_gameStatus.TotalTimeSeconds > 0)
             {
                 <div class="ly-widget-bar" aria-hidden="true"><span style="width: @(PercentLeft)%"></span></div>
+            }
+        }
+        else if (Widget.ShowTimeLeft && _gameStatus?.Status == GameStatus.InGame)
+        {
+            @* The box can take about 15 seconds to first say the time, and it's 0 until then. The clock's
+               space is kept, so the past games below don't jump when it arrives. *@
+            <div class="ly-widget-time-left is-waiting" aria-hidden="true"><span class="ly-widget-figure">&nbsp;</span></div>
+            @if (_gameStatus.TotalTimeSeconds > 0)
+            {
+                <div class="ly-widget-bar is-waiting" aria-hidden="true"></div>
             }
         }
         else if (Widget.ShowTimeLeft && NextGame is string nextGame)
