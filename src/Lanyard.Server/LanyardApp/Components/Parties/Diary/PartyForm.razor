@@ -43,6 +43,11 @@
         </div>
     }
 
+    @if (RoomHolds is int holds)
+    {
+        <div class="pf-warning" role="status"><LyIcon Name="triangle-exclamation-point" Size="16" /><span>@PartyRooms.Normalise(Draft.Room) holds @holds, party of @Draft.Children</span></div>
+    }
+
     @if (Shows(PartyPart.When))
     {
         @if (Locations.Count > 1)
@@ -263,6 +268,13 @@
             return PartyRooms.Normalise(Draft.Room) is null && on.Any(x => x.TakesWholeVenue) ? "The whole venue is hired at this time" : null;
         }
     }
+
+    // How many the chosen room takes when that's fewer than are coming. The room buttons say it themselves,
+    // so this is for booking's other steps: the number is asked for after the room, and a free space in the
+    // diary can change the room on any of them.
+    private int? RoomHolds => Draft.IsNew && !Shows(PartyPart.Room) && !Draft.IsWholeVenueByRule && PartyRooms.Normalise(Draft.Room) is string room
+        ? PartyRoomRules.HoldsFewerThan(Draft.Children ?? 0, room, _holds)
+        : null;
 
     private bool Shows(PartyPart part) => Parts.HasFlag(part);
 

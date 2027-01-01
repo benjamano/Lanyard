@@ -53,7 +53,13 @@ public static class PartyRoomRules
 
     /// <summary>Whether a room takes all of a party's children. No number on either is no limit.</summary>
     public static bool IsBigEnough(string room, PartyBooking party, PartyRoomSetup setup) =>
-        setup.Holds?.Any(x => PartyRooms.Matches(x.Key, room) && party.ExpectedChildren > x.Value) != true;
+        HoldsFewerThan(party.ExpectedChildren, room, setup.Holds) is null;
+
+    /// <summary>How many a room takes when that's fewer than are coming, otherwise null.</summary>
+    public static int? HoldsFewerThan(int children, string room, IReadOnlyDictionary<string, int>? holds) => holds?
+        .Where(x => PartyRooms.Matches(x.Key, room) && children > x.Value)
+        .Select(x => (int?)x.Value)
+        .FirstOrDefault();
 
     /// <summary>The rooms a party's rule would give it that are too small for its children.</summary>
     public static List<string> TooBigFor(PartyBooking party, PartyRoomSetup setup) =>
