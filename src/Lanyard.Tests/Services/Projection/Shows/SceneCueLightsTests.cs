@@ -26,6 +26,7 @@ public class SceneCueLightsTests
     private readonly Guid _kiosk = Guid.NewGuid();
     private readonly Guid _run = Guid.NewGuid();
     private readonly ConcurrentDictionary<int, byte> _levels = new();
+    private readonly ConcurrentDictionary<Guid, Dictionary<int, byte>> _overlays = new();
     private readonly List<Action<IReadOnlyList<DmxChannel>>> _watching = [];
 
     private DbContextOptions<ApplicationDbContext> _options = null!;
@@ -42,8 +43,8 @@ public class SceneCueLightsTests
         factory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => new ApplicationDbContext(_options));
 
         _dmx = new();
-        _dmx.Setup(d => d.GetDmxChannelsAsync(_kiosk)).ReturnsAsync(() => Result<IEnumerable<DmxChannel>>.Ok(
-            [.. Enumerable.Range(1, 8).Select(c => new DmxChannel { Address = c, Value = _levels.GetValueOrDefault(c) })]));
+        _dmx.Setup(d => d.GetDmxChannelsAsync(_kiosk)).ReturnsAsync(() => Channels(Showing));
+        _dmx.Setup(d => d.GetLevelsUnderneathAsync(_kiosk)).ReturnsAsync(() => Channels(c => _levels.GetValueOrDefault(c)));
         _dmx.Setup(d => d.UpdateChannelValuesAsync(_kiosk, It.IsAny<IReadOnlyList<DmxChannel>>())).Returns((Guid _, IReadOnlyList<DmxChannel> batch) =>
         {
             foreach (DmxChannel channel in batch)
@@ -51,13 +52,15 @@ public class SceneCueLightsTests
                 _levels[channel.Address] = channel.Value;
             }
 
-            foreach (Action<IReadOnlyList<DmxChannel>> handler in _watching.ToArray())
-            {
-                handler(batch);
-            }
-
-            return Task.CompletedTask;
+            return ChangedAsync(batch.Select(c => c.Address));
         });
+        _dmx.Setup(d => d.SetOverlayAsync(_kiosk, It.IsAny<Guid>(), It.IsAny<IReadOnlyList<DmxChannel>>())).Returns((Guid _, Guid id, IReadOnlyList<DmxChannel> batch) =>
+        {
+            _overlays[id] = batch.ToDictionary(c => c.Address, c => c.Value);
+            return ChangedAsync(batch.Select(c => c.Address));
+        });
+        _dmx.Setup(d => d.RemoveOverlayAsync(_kiosk, It.IsAny<Guid>())).Returns((Guid _, Guid id) =>
+            _overlays.TryRemove(id, out Dictionary<int, byte>? gone) ? ChangedAsync(gone.Keys) : Task.CompletedTask);
         _dmx.Setup(d => d.SubscribeToClient(_kiosk, It.IsAny<Action<IReadOnlyList<DmxChannel>>>(), It.IsAny<Action<DmxOutputState>?>()))
             .Returns((Guid _, Action<IReadOnlyList<DmxChannel>> handler, Action<DmxOutputState>? _) =>
             {
@@ -111,6 +114,25 @@ public class SceneCueLightsTests
         Assert.AreEqual(0, problems.Count, string.Join(", ", problems.Values));
     }
 
+    // What a flash button shows is over the levels, not one of them.
+    private byte Showing(int channel) =>
+        _overlays.Values.FirstOrDefault(o => o.ContainsKey(channel)) is { } overlay ? overlay[channel] : _levels.GetValueOrDefault(channel);
+
+    private static Result<IEnumerable<DmxChannel>> Channels(Func<int, byte> level) =>
+        Result<IEnumerable<DmxChannel>>.Ok([.. Enumerable.Range(1, 8).Select(c => new DmxChannel { Address = c, Value = level(c) })]);
+
+    private Task ChangedAsync(IEnumerable<int> channels)
+    {
+        List<DmxChannel> batch = [.. channels.Select(c => new DmxChannel { Address = c, Value = Showing(c) })];
+
+        foreach (Action<IReadOnlyList<DmxChannel>> handler in _watching.ToArray())
+        {
+            handler(batch);
+        }
+
+        return Task.CompletedTask;
+    }
+
     private Task OnTheDeskAsync(int channel, byte level) => _dmx.Object.UpdateChannelValuesAsync(_kiosk, [new DmxChannel { Address = channel, Value = level }]);
 
     private async Task LevelsBecomeAsync(params int[] expected)
@@ -120,7 +142,7 @@ public class SceneCueLightsTests
 
         do
         {
-            now = [.. Enumerable.Range(1, expected.Length).Select(c => (int)_levels.GetValueOrDefault(c))];
+            now = [.. Enumerable.Range(1, expected.Length).Select(c => (int)Showing(c))];
 
             if (now.SequenceEqual(expected))
             {
@@ -251,18 +273,76 @@ public class SceneCueLightsTests
     }
 
     [TestMethod]
-    public async Task AFlashHeldAsTheShowStarts_IsNotHowTheLightsWere()
+    [DataRow(0)]
+    [DataRow(60)]
+    public async Task AFlashHeldAsTheShowStarts_IsNotHowTheLightsWere(int underneath)
     {
+        _levels[2] = (byte)underneath;
         Guid flash = await SceneAsync(255, true, 2);
         await _scenes.StartSceneAsync(_kiosk, flash);
         await LevelsBecomeAsync(0, 255);
 
         await FireAsync(Cue(await SceneAsync(100, 1, 2)));
         await LevelsBecomeAsync(100, 100);
+
         await _lights.RunEndedAsync(_kiosk, _run);
 
-        await LevelsBecomeAsync(0, 0);
+        await LevelsBecomeAsync(0, underneath);
         Assert.AreEqual(0, _scenes.GetRunningSceneIds(_kiosk).Count);
+    }
+
+    [TestMethod]
+    public async Task TwoFlashesHeldAsTheShowStarts_AreNotHowTheLightsWere()
+    {
+        Guid house = await SceneAsync(40, 1, 2, 3);
+        await _scenes.StartSceneAsync(_kiosk, house);
+        await LevelsBecomeAsync(40, 40, 40);
+
+        await _scenes.StartSceneAsync(_kiosk, await SceneAsync(255, true, 1, 2));
+        await _scenes.StartSceneAsync(_kiosk, await SceneAsync(255, true, 2, 3));
+        await LevelsBecomeAsync(255, 255, 255);
+
+        await FireAsync(Cue(await SceneAsync(100, 1, 2, 3)));
+        await LevelsBecomeAsync(100, 100, 100);
+
+        await _lights.RunEndedAsync(_kiosk, _run);
+
+        await LevelsBecomeAsync(40, 40, 40);
+        CollectionAssert.AreEqual(new[] { house }, _scenes.GetRunningSceneIds(_kiosk).ToArray());
+    }
+
+    [TestMethod]
+    public async Task ACueThatIsItselfAFlash_LeavesTheLightsFromBeforeTheShow()
+    {
+        _levels[1] = 30;
+        Guid house = await SceneAsync(60, 2);
+        await _scenes.StartSceneAsync(_kiosk, house);
+        await LevelsBecomeAsync(30, 60);
+
+        await FireAsync(Cue(await SceneAsync(255, true, 1, 2)));
+        await LevelsBecomeAsync(255, 255);
+
+        await _lights.RunEndedAsync(_kiosk, _run);
+
+        await LevelsBecomeAsync(30, 60);
+        CollectionAssert.AreEqual(new[] { house }, _scenes.GetRunningSceneIds(_kiosk).ToArray());
+    }
+
+    [TestMethod]
+    public async Task AFlashPressedDuringTheShow_LeavesTheShowsLightsWhenItEnds()
+    {
+        Guid cue = await SceneAsync(100, 1, 2);
+        await FireAsync(Cue(cue));
+        await LevelsBecomeAsync(100, 100);
+
+        Guid flash = await SceneAsync(255, true, 2);
+        await _scenes.StartSceneAsync(_kiosk, flash);
+        await LevelsBecomeAsync(100, 255);
+
+        _scenes.StopScene(flash);
+
+        await LevelsBecomeAsync(100, 100);
+        CollectionAssert.AreEqual(new[] { cue }, _scenes.GetRunningSceneIds(_kiosk).ToArray());
     }
 
     [TestMethod]

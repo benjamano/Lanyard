@@ -226,13 +226,10 @@ public sealed class SceneCueLights(
     private async Task<Hold> TakeAsync(Guid kiosk, int companyId)
     {
         List<RunningDmxScene> running = scenes.GetRunningScenes(kiosk);
-        Dictionary<int, byte> levels = await LevelsAsync(kiosk);
 
-        // A flash button held down right now isn't how the lights were: it goes to nothing when it stops.
-        foreach (int channel in await ChannelsAsync(running.Where(r => r.IsMomentary).Select(r => r.SceneId)))
-        {
-            levels[channel] = 0;
-        }
+        // Under a flash button held down right now: what it shows isn't how the lights were.
+        Result<IEnumerable<DmxChannel>> underneath = await dmx.GetLevelsUnderneathAsync(kiosk);
+        Dictionary<int, byte> levels = underneath.Data?.ToDictionary(c => c.Address, c => c.Value) ?? [];
 
         Hold hold = new() { Kiosk = kiosk, CompanyId = companyId, LevelsBefore = levels, RunningBefore = running, Busy = true };
 
