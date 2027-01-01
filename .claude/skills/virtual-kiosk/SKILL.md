@@ -15,7 +15,7 @@ gh workflow run virtual-kiosk.yml --ref <branch>
 
 It isn't a required check, so a red one doesn't block merging. Take it as a kiosk misbehaving until you've shown it isn't.
 
-**Two machines share the scenarios**, at the same time. Each asks the test runner for all of them and works out its own part (`split.mjs`), so a new scenario needs nothing extra. The `kiosk` job is the overall result: it's red if either machine failed or was stopped, or if any scenario ran on neither machine or on both, and the comment names those. `durations.json` only keeps the two parts even, and a scenario it doesn't have counts as 90 seconds. If one machine takes ten minutes longer than the other, bring it up to date from a run that passed:
+**Two machines share the scenarios**, at the same time. Each asks the test runner for all of them and works out its own part (`split.mjs`), so a new scenario needs nothing extra. The `kiosk` job is the overall result: it's red if either machine failed, was stopped or tested nothing, or if any scenario ran on neither machine or on both, and the comment says which. `durations.json` only keeps the two parts even, and a scenario it doesn't have counts as 90 seconds. If one machine takes ten minutes longer than the other, bring it up to date from a run that passed:
 
 ```bash
 gh run download <run id> --pattern 'virtual-kiosk-part-*' --dir parts

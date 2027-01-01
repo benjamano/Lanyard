@@ -45,42 +45,53 @@ export const settingsFor = tests =>
 
 const resultsName = part => `half-${part}.trx`;
 
-// What each part ran, from the test runner's own results: a map of test names to seconds.
+// What each part ran, from the test runner's own results.
 function readResults(folder, part) {
     const file = path.join(folder, resultsName(part));
-    if (!fs.existsSync(file)) return new Map();
+    if (!fs.existsSync(file)) return [];
 
     const trx = fs.readFileSync(file, 'utf8');
-    const attribute = (element, name) => element.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1];
-    const names = new Map();
-    const ran = new Map();
+    const plain = value => value.replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)))
+        .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+    const attribute = (element, name) => plain(element.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1] ?? '');
+    const tests = new Map();
 
     for (const [test] of trx.matchAll(/<UnitTest\s[\s\S]*?<\/UnitTest>/g)) {
         const method = test.match(/<TestMethod\s[^>]*>/)?.[0];
-        if (method) names.set(attribute(test.match(/<UnitTest\s[^>]*>/)[0], 'id'), `${attribute(method, 'className')}.${attribute(method, 'name')}`);
+        if (method) tests.set(attribute(test, 'id'), `${attribute(method, 'className')}.${attribute(method, 'name')}`);
     }
 
-    for (const [result] of trx.matchAll(/<UnitTestResult\s[^>]*>/g)) {
-        const name = names.get(attribute(result, 'testId'));
-        const [hours, minutes, seconds] = (attribute(result, 'duration') ?? '0:0:0').split(':').map(Number);
-        if (name) ran.set(name, (ran.get(name) ?? 0) + hours * 3600 + minutes * 60 + seconds);
-    }
+    return [...trx.matchAll(/<UnitTestResult\s[^>]*?(?:\/>|>[\s\S]*?<\/UnitTestResult>)/g)].map(([result]) => {
+        const [hours, minutes, seconds] = (attribute(result, 'duration') || '0:0:0').split(':').map(Number);
 
-    return ran;
+        return {
+            test: tests.get(attribute(result, 'testId')) ?? '',
+            name: attribute(result, 'testName'),
+            outcome: attribute(result, 'outcome'),
+            message: plain(result.match(/<Message>([\s\S]*?)<\/Message>/)?.[1] ?? ''),
+            seconds: hours * 3600 + minutes * 60 + seconds,
+        };
+    });
 }
 
-// Which scenarios no part finished, and which ran in more than one. hasList is false if no machine got
-// as far as listing them, when nothing can be said about what's missing.
+// How the sharing out went, as names like MusicScenario.Playlist:
+//   hasList    false if no machine got as far as listing them, when nothing can be said about what's missing
+//   missing    scenarios no machine finished
+//   repeated   scenarios more than one machine ran
+//   idle       the parts that tested nothing, because everything in them was skipped
+//   results    what the test runner said about each
 export function check(folder, parts = machines) {
     const list = path.join(folder, 'scenarios.txt');
     const tests = fs.existsSync(list) ? readList(list) : [];
     const results = Array.from({ length: parts }, (_, index) => readResults(folder, index + 1));
-    const times = test => results.filter(ran => ran.has(test)).length;
+    const times = test => results.filter(part => part.some(result => result.test === test)).length;
 
     return {
         hasList: tests.length > 0,
         missing: tests.filter(test => times(test) === 0).map(shortName),
-        repeated: [...new Set(results.flatMap(ran => [...ran.keys()]))].filter(test => times(test) > 1).map(shortName),
+        repeated: [...new Set(results.flat().map(result => result.test))].filter(test => times(test) > 1).map(shortName),
+        idle: results.flatMap((part, index) => part.length > 0 && part.every(result => result.outcome === 'NotExecuted') ? [index + 1] : []),
+        results: results.flat(),
     };
 }
 
@@ -98,10 +109,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         mine.tests.forEach(test => console.error(`  ${shortName(test)}`));
         console.log(settingsFor(mine.tests));
     } else if (command === 'durations') {
-        const results = fs.readdirSync(from).map(name => name.match(/^half-(\d+)\.trx$/)?.[1]).filter(Boolean).flatMap(number => [...readResults(from, number)]);
-        if (results.length === 0) throw new Error(`There are no results in ${from}.`);
+        const results = fs.readdirSync(from).map(name => name.match(/^half-(\d+)\.trx$/)?.[1]).filter(Boolean).flatMap(number => readResults(from, number)).filter(result => result.outcome === 'Passed');
+        if (results.length === 0) throw new Error(`Nothing passed in ${from}.`);
 
-        const durations = Object.fromEntries(results.map(([test, seconds]) => [shortName(test), Math.round(seconds)]).sort(([a], [b]) => inOrder(a, b)));
+        // Over the ones from before, for whatever this run skipped.
+        const before = JSON.parse(fs.readFileSync(durationsFile, 'utf8'));
+        const now = Object.fromEntries(results.map(({ test, seconds }) => [shortName(test), Math.round(seconds)]));
+        const durations = Object.fromEntries(Object.entries({ ...before, ...now }).sort(([a], [b]) => inOrder(a, b)));
         fs.writeFileSync(durationsFile, `${JSON.stringify(durations, null, 2)}\n`);
     } else {
         throw new Error(`There's no command "${command}".`);

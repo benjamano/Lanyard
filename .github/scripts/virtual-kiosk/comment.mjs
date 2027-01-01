@@ -15,18 +15,37 @@ export function readReports(folder) {
     return fs.readdirSync(folder, { withFileTypes: true })
         .filter(entry => entry.isDirectory() && fs.existsSync(path.join(folder, entry.name, 'report.json')))
         .map(entry => ({ id: entry.name, ...JSON.parse(fs.readFileSync(path.join(folder, entry.name, 'report.json'), 'utf8')) }))
-        .sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name));
+        .sort(byOutcome);
 }
 
-// The scenarios that didn't run, or never finished, on any machine, and whether there's a list to tell
-// from. One that left a report is in the table, so isn't named twice.
-function readGaps(folder, reports) {
-    const { hasList, missing, repeated } = check(folder);
-    return { hasList, repeated, missing: missing.filter(test => !reports.some(report => report.id === test.split('.').pop())) };
+// Everything there is to say about a run. A test that failed or was skipped without leaving a report
+// of its own, as the sound recorder's don't, gets one from the test runner's results.
+export function readRun(folder) {
+    const { results, missing, ...gaps } = check(folder);
+    const reports = readReports(folder);
+    const reported = test => reports.some(report => report.id === test.split('.').pop());
+
+    const unreported = results.filter(result => result.outcome !== 'Passed' && !reported(result.test)).map(({ test, name, outcome, message, seconds }) => ({
+        id: test.split('.').pop(),
+        name,
+        passed: false,
+        seconds,
+        failure: outcome === 'NotExecuted' ? null : message || null,
+        skipped: outcome === 'NotExecuted' ? message || 'It didn\'t say why.' : null,
+        notes: [],
+        pictures: [],
+    }));
+
+    return {
+        reports: [...reports, ...unreported].sort(byOutcome),
+        // One that left a report is in the table, so isn't named twice.
+        gaps: { ...gaps, missing, unlisted: missing.filter(test => !reported(test)) },
+    };
 }
 
 // What failed first, then what skipped itself, then what passed.
 const order = report => report.passed ? 2 : report.skipped ? 1 : 0;
+const byOutcome = (a, b) => order(a) - order(b) || a.name.localeCompare(b.name);
 
 // The name a picture has on the screenshots branch, where every scenario's share one folder.
 export const publishedName = (report, picture) => `${report.id}-${picture.small}`;
@@ -43,12 +62,12 @@ export const manifest = (folder, reports) => reports.flatMap(report => report.pi
 export async function commentOnPullRequest({ github, context, core, exec, folder, finished }) {
     const { owner, repo } = context.repo;
     const issue_number = context.issue.number;
-    const reports = readReports(folder);
+    const { reports, gaps } = readRun(folder);
     const urls = await publishPictures({ core, exec, folder, reports });
 
     const body = buildComment({
         reports,
-        gaps: readGaps(folder, reports),
+        gaps,
         finished,
         pictureUrl: (report, picture) => urls.get(publishedName(report, picture)),
         runUrl: `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`,
@@ -128,7 +147,7 @@ export function buildComment({ reports, gaps, finished, pictureUrl = () => null,
     const failed = reports.filter(report => !report.passed && !report.skipped);
     const ran = reports.length - skipped.length;
     const alsoSkipped = skipped.length === 0 ? '' : `, ${skipped.length} skipped`;
-    const alsoMissing = gaps.missing.length === 0 ? '' : `, ${gaps.missing.length} didn't finish`;
+    const alsoMissing = gaps.unlisted.length === 0 ? '' : `, ${gaps.unlisted.length} didn't finish`;
     const footer = `[Full-size pictures, sound recordings and logs](${runUrl}#artifacts)${commit ? ` · ${commit.slice(0, 7)}` : ''}`;
 
     if (reports.length === 0) {
@@ -163,7 +182,7 @@ export function buildComment({ reports, gaps, finished, pictureUrl = () => null,
         lines.push('', '### Skipped', '', ...skipped.map(report => `- **${text(report.name)}**: ${text(report.skipped)}`));
     }
 
-    for (const [title, tests] of [['Didn\'t run, or didn\'t finish', gaps.missing], ['Ran on more than one machine', gaps.repeated]]) {
+    for (const [title, tests] of [['Didn\'t run, or didn\'t finish', gaps.unlisted], ['Ran on more than one machine', gaps.repeated], ['Tested nothing', gaps.idle.map(part => `Machine ${part}`)]]) {
         if (tests.length > 0) lines.push('', `### ${title}`, '', ...tests.map(test => `- \`${test}\``));
     }
 
@@ -201,12 +220,12 @@ const fence = value => String(value).replace(/```/g, "'''").slice(0, 4000);
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const [folder, runUrl, status] = process.argv.slice(2);
-    const reports = readReports(folder);
-    const { hasList, missing, repeated } = check(folder);
+    const { reports, gaps } = readRun(folder);
 
-    // Every machine has to have passed, and every scenario to have run on exactly one of them.
-    const finished = status === 'success' && hasList && missing.length === 0 && repeated.length === 0;
-    console.log(buildComment({ reports, gaps: readGaps(folder, reports), finished, runUrl }));
+    // Every machine has to have passed and tested something, and every scenario to have run on exactly
+    // one of them.
+    const finished = status === 'success' && gaps.hasList && [gaps.missing, gaps.repeated, gaps.idle].every(x => x.length === 0);
+    console.log(buildComment({ reports, gaps, finished, runUrl }));
 
     // A skipped test counts as a pass to dotnet test, so a run that tested nothing has to be failed
     // here. On a machine that isn't set up for them the scenarios skip themselves without a report.

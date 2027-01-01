@@ -154,6 +154,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # So there's always something to keep. Otherwise, a part that's run again and stops early would
+      # leave the last attempt's results in place, and the comment would show them as this one's.
+      - name: Start with nothing from an earlier attempt
+        shell: bash
+        run: mkdir virtual-kiosk && echo "${{ github.run_attempt }}" > virtual-kiosk/attempt-of-part-${{ matrix.part }}.txt
+
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
@@ -175,7 +181,6 @@ jobs:
       - name: Work out this machine's part
         shell: bash
         run: |
-          mkdir -p virtual-kiosk
           dotnet vstest src/Lanyard.Tests/bin/Release/net10.0/Lanyard.Tests.dll --ListFullyQualifiedTests --ListTestsTargetPath:virtual-kiosk/scenarios.txt --TestCaseFilter:TestCategory=VirtualKiosk
           node .github/scripts/virtual-kiosk/split.mjs share virtual-kiosk/scenarios.txt ${{ matrix.part }} > part.runsettings
 
@@ -251,7 +256,8 @@ jobs:
           overwrite: true
 
       - name: Remember that these files failed
-        if: ${{ failure() && steps.files.outputs.tree != '' }}
+        # Not when somebody stopped the run, or a newer push did: that says nothing about the files.
+        if: ${{ failure() && !cancelled() && steps.files.outputs.tree != '' }}
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:

@@ -98,6 +98,42 @@ public class VirtualKioskReportTests
         Assert.AreEqual("", result.StepOutputs);
     }
 
+    // As on a machine that isn't set up for them, where dotnet test still passes.
+    [TestMethod]
+    public async Task IfOneMachineSkippedEverything_TheRunFails()
+    {
+        NodeResult result = await ReportOnAsync([Passed], change: Edit("half-2.trx", "outcome=\"Passed\" />", "outcome=\"NotExecuted\"><Output><ErrorInfo><Message>It isn&apos;t set up.</Message></ErrorInfo></Output></UnitTestResult>"));
+
+        Assert.AreEqual(1, result.ExitCode);
+        StringAssert.Contains(result.Output, "### Tested nothing\n\n- `Machine 2`\n");
+        StringAssert.Contains(result.Output, "- **Name 3**: It isn't set up.");
+        Assert.AreEqual("", result.StepOutputs);
+    }
+
+    [TestMethod]
+    public async Task OneSkippedWithoutAReport_IsListed_AndTheRunCantStandInForALaterOne()
+    {
+        NodeResult result = await ReportOnAsync([Passed], change: Edit("half-2.trx", "testName=\"Name 3\" duration=\"00:01:02.5\" outcome=\"Passed\"", "testName=\"Name 3\" duration=\"00:00:00\" outcome=\"NotExecuted\""));
+
+        Assert.AreEqual(0, result.ExitCode, result.Errors);
+        StringAssert.Contains(result.Output, "## Virtual kiosk: all 1 passed, 1 skipped\n");
+        Assert.AreEqual("", result.StepOutputs);
+    }
+
+    [TestMethod]
+    public async Task OneThatFailedWithoutAReport_IsNamed()
+    {
+        NodeResult result = await ReportOnAsync([Passed], "failure", Edit("half-1.trx", "testName=\"Name 2\" duration=\"00:01:02.5\" outcome=\"Passed\" />",
+            "testName=\"Name 2\" duration=\"00:01:02.5\" outcome=\"Failed\"><Output><ErrorInfo><Message>Expected:&lt;1&gt;</Message></ErrorInfo></Output></UnitTestResult>"));
+
+        Assert.AreEqual(1, result.ExitCode);
+        StringAssert.Contains(result.Output, "## Virtual kiosk: 1 of 2 failed\n");
+        StringAssert.Contains(result.Output, "### ❌ Name 2\n\n```\nExpected:<1>\n```");
+    }
+
+    private static string Edit(string file, string from, string to) =>
+        $"const file = folder + '/{file}'; fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replaceAll({System.Text.Json.JsonSerializer.Serialize(from)}, {System.Text.Json.JsonSerializer.Serialize(to)}))";
+
     [TestMethod]
     public async Task AFailureOnOneMachine_DoesntHideThatTheOtherStopped()
     {
