@@ -29,7 +29,7 @@ public class VirtualKioskReportTests
     {
         string comment = await CommentOnAsync(Passed, Skipped, Failed);
 
-        StringAssert.Contains(comment, "## Virtual kiosk: 1 of 2 failed, 1 skipped");
+        StringAssert.Contains(comment, "## Virtual kiosk: 1 of 2 failed, 1 skipped\n");
         StringAssert.Contains(comment, "It went quiet");
         Assert.IsLessThan(comment.IndexOf("⏭️", StringComparison.Ordinal), comment.IndexOf("❌", StringComparison.Ordinal));
     }
@@ -67,6 +67,127 @@ public class VirtualKioskReportTests
 
         Assert.AreEqual(can ? "all-passed=true\n" : "", result.StepOutputs);
     }
+
+    // GitHub's word for how the machines got on between them: one that wasn't a success decides it.
+    [TestMethod]
+    [DataRow("failure")]
+    [DataRow("cancelled")]
+    [DataRow("skipped")]
+    [DataRow("")]
+    public async Task IfAMachineDidntPass_TheRunFails(string status)
+    {
+        NodeResult result = await ReportOnAsync([Passed, Passed], status);
+
+        Assert.AreEqual(1, result.ExitCode);
+        StringAssert.Contains(result.Output, "## Virtual kiosk: it stopped before it finished");
+        Assert.AreEqual("", result.StepOutputs);
+    }
+
+    [TestMethod]
+    [DataRow("fs.rmSync(folder + '/half-2.trx')", "### Didn't run, or didn't finish\n\n- `AScenario.NoReport1`\n- `AScenario.NoReport3`\n", DisplayName = "A machine left no results")]
+    [DataRow("fs.appendFileSync(folder + '/scenarios.txt', 'Lanyard.Tests.VirtualKiosk.NewScenario.InNeither\\n')", "### Didn't run, or didn't finish\n\n- `NewScenario.InNeither`\n", DisplayName = "A scenario is in neither part")]
+    [DataRow("fs.copyFileSync(folder + '/half-1.trx', folder + '/half-2.trx')", "### Ran on more than one machine\n\n- `AScenario.NoReport0`\n- `AScenario.NoReport2`\n", DisplayName = "Both machines ran the same part")]
+    [DataRow("fs.rmSync(folder + '/scenarios.txt')", "These ran, but anything not listed didn't.", DisplayName = "No machine listed them")]
+    public async Task IfAnyScenarioWasntRunByExactlyOneMachine_TheRunFails_AndNamesIt(string change, string says)
+    {
+        NodeResult result = await ReportOnAsync([Passed], change: change);
+
+        Assert.AreEqual(1, result.ExitCode);
+        StringAssert.Contains(result.Output, says);
+        StringAssert.Contains(result.Output, "## Virtual kiosk: it stopped before it finished");
+        Assert.AreEqual("", result.StepOutputs);
+    }
+
+    // As on a machine that isn't set up for them, where dotnet test still passes.
+    [TestMethod]
+    public async Task IfOneMachineSkippedEverything_TheRunFails()
+    {
+        NodeResult result = await ReportOnAsync([Passed], change: Edit("half-2.trx", "outcome=\"Passed\" />", "outcome=\"NotExecuted\"><Output><ErrorInfo><Message>It isn&apos;t set up.</Message></ErrorInfo></Output></UnitTestResult>"));
+
+        Assert.AreEqual(1, result.ExitCode);
+        StringAssert.Contains(result.Output, "### Tested nothing\n\n- `Machine 2`\n");
+        StringAssert.Contains(result.Output, "- **Name 3**: It isn't set up.");
+        Assert.AreEqual("", result.StepOutputs);
+    }
+
+    [TestMethod]
+    public async Task OneSkippedWithoutAReport_IsListed_AndTheRunCantStandInForALaterOne()
+    {
+        NodeResult result = await ReportOnAsync([Passed], change: Edit("half-2.trx", "testName=\"Name 3\" duration=\"00:01:02.5\" outcome=\"Passed\"", "testName=\"Name 3\" duration=\"00:00:00\" outcome=\"NotExecuted\""));
+
+        Assert.AreEqual(0, result.ExitCode, result.Errors);
+        StringAssert.Contains(result.Output, "## Virtual kiosk: all 1 passed, 1 skipped\n");
+        Assert.AreEqual("", result.StepOutputs);
+    }
+
+    [TestMethod]
+    public async Task OneThatFailedWithoutAReport_IsNamed()
+    {
+        NodeResult result = await ReportOnAsync([Passed], "failure", Edit("half-1.trx", "testName=\"Name 2\" duration=\"00:01:02.5\" outcome=\"Passed\" />",
+            "testName=\"Name 2\" duration=\"00:01:02.5\" outcome=\"Failed\"><Output><ErrorInfo><Message>Expected:&lt;1&gt;</Message></ErrorInfo></Output></UnitTestResult>"));
+
+        Assert.AreEqual(1, result.ExitCode);
+        StringAssert.Contains(result.Output, "## Virtual kiosk: 1 of 2 failed\n");
+        StringAssert.Contains(result.Output, "### ❌ Name 2\n\n```\nExpected:<1>\n```");
+    }
+
+    private static string Edit(string file, string from, string to) =>
+        $"const file = folder + '/{file}'; fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replaceAll({System.Text.Json.JsonSerializer.Serialize(from)}, {System.Text.Json.JsonSerializer.Serialize(to)}))";
+
+    [TestMethod]
+    public async Task AFailureOnOneMachine_DoesntHideThatTheOtherStopped()
+    {
+        NodeResult result = await ReportOnAsync([Passed, Failed], "failure", "fs.rmSync(folder + '/half-2.trx')");
+
+        Assert.AreEqual(1, result.ExitCode);
+        StringAssert.Contains(result.Output, "## Virtual kiosk: 1 of 2 failed, 2 didn't finish\n");
+    }
+
+    // With the durations the workflow uses, and two that it has never seen.
+    [TestMethod]
+    public async Task EveryScenario_IsInExactlyOnePart_AndThePartsTakeAboutAsLong()
+    {
+        string[] scenarios = [.. Scenarios().Select(x => $"{x.DeclaringType!.FullName}.{x.Name}"), "Lanyard.Tests.VirtualKiosk.NewScenario.One", "Lanyard.Tests.VirtualKiosk.NewScenario.Two"];
+
+        NodeResult result = await RunModuleAsync($$"""
+            import fs from 'node:fs';
+            import { share, machines } from '{{ScriptUrl("split.mjs")}}';
+            const durations = JSON.parse(fs.readFileSync(new URL('{{ScriptUrl("durations.json")}}'), 'utf8'));
+            const tests = {{System.Text.Json.JsonSerializer.Serialize(scenarios)}};
+            const shares = share(tests, machines, durations);
+            const again = share([...tests].reverse(), machines, durations);
+            const seconds = shares.map(x => x.seconds);
+            console.log(JSON.stringify(shares) === JSON.stringify(again) ? 'the same on every machine' : 'different');
+            console.log(Math.max(...seconds) - Math.min(...seconds) < 180 ? 'even' : 'uneven: ' + seconds);
+            console.log(shares.flatMap(x => x.tests).sort().join(' '));
+            """);
+
+        Assert.AreEqual(0, result.ExitCode, result.Errors);
+        Assert.AreEqual($"the same on every machine\neven\n{string.Join(' ', scenarios.Order(StringComparer.Ordinal))}\n", result.Output);
+    }
+
+    // The category is how the workflow finds them, and a scenario's folder of pictures has its name.
+    [TestMethod]
+    public void EveryScenario_CanBeFound_AndHasANameOfItsOwn()
+    {
+        System.Reflection.MethodInfo[] scenarios = Scenarios();
+        Assert.IsGreaterThan(30, scenarios.Length);
+
+        foreach (Type type in scenarios.Select(x => x.DeclaringType!).Distinct())
+        {
+            Assert.IsTrue(type.GetCustomAttributes(typeof(TestCategoryAttribute), true).Cast<TestCategoryAttribute>().Any(x => x.TestCategories.Contains(VirtualKioskScenario.Category)),
+                $"{type.Name} needs [TestCategory(Category)], or it never runs.");
+        }
+
+        string[] shared = [.. scenarios.GroupBy(x => x.Name).Where(x => x.Count() > 1).Select(x => x.Key)];
+        Assert.IsEmpty(shared, $"More than one scenario is called {string.Join(", ", shared)}, so they'd overwrite each other's report.");
+    }
+
+    private static System.Reflection.MethodInfo[] Scenarios() =>
+        [.. typeof(VirtualKioskScenario).Assembly.GetTypes()
+            .Where(x => x.IsSubclassOf(typeof(VirtualKioskScenario)) && !x.IsAbstract)
+            .SelectMany(x => x.GetMethods())
+            .Where(x => x.IsDefined(typeof(TestMethodAttribute), true))];
 
     [TestMethod]
     public async Task AlreadyPassed_OnTheSameFiles_IsFound() =>
@@ -206,11 +327,13 @@ public class VirtualKioskReportTests
     {
         NodeResult result = await ReportOnAsync(reports);
 
-        Assert.AreEqual(0, result.ExitCode, result.Errors);
+        Assert.AreEqual(reports.Contains(Failed) ? 1 : 0, result.ExitCode, result.Errors);
         return result.Output;
     }
 
-    private static async Task<NodeResult> ReportOnAsync(string[] reports, string status = "success")
+    // As the two machines leave it. They also ran two scenarios each that leave no report, as the
+    // sound recorder's tests do. The change is JavaScript, to do something to the folder first.
+    private static async Task<NodeResult> ReportOnAsync(string[] reports, string status = "success", string? change = null)
     {
         string folder = Directory.CreateTempSubdirectory("virtual-kiosk-report").FullName;
 
@@ -220,6 +343,16 @@ public class VirtualKioskReportTests
             {
                 Directory.CreateDirectory(Path.Combine(folder, $"Scenario{i}"));
                 await File.WriteAllTextAsync(Path.Combine(folder, $"Scenario{i}", "report.json"), reports[i]);
+            }
+
+            await File.WriteAllLinesAsync(Path.Combine(folder, "scenarios.txt"), Enumerable.Range(0, 4).Select(x => $"Lanyard.Tests.VirtualKiosk.AScenario.NoReport{x}"));
+            await File.WriteAllTextAsync(Path.Combine(folder, "half-1.trx"), Results(0, 2));
+            await File.WriteAllTextAsync(Path.Combine(folder, "half-2.trx"), Results(1, 3));
+
+            if (change is not null)
+            {
+                NodeResult changed = await RunModuleAsync($"import fs from 'node:fs'; const folder = {System.Text.Json.JsonSerializer.Serialize(folder)}; {change};");
+                Assert.AreEqual(0, changed.ExitCode, changed.Errors);
             }
 
             string stepOutputs = Path.Combine(folder, "step-outputs.txt");
@@ -232,6 +365,14 @@ public class VirtualKioskReportTests
             Directory.Delete(folder, recursive: true);
         }
     }
+
+    // The parts of a .trx file that matter here.
+    private static string Results(params int[] numbers) =>
+        "<TestRun><Results>"
+        + string.Concat(numbers.Select(x => $"<UnitTestResult executionId=\"e{x}\" testId=\"t{x}\" testName=\"Name {x}\" duration=\"00:01:02.5\" outcome=\"Passed\" />"))
+        + "</Results><TestDefinitions>"
+        + string.Concat(numbers.Select(x => $"<UnitTest name=\"Name {x}\" id=\"t{x}\"><Execution id=\"e{x}\" /><TestMethod className=\"Lanyard.Tests.VirtualKiosk.AScenario\" name=\"NoReport{x}\" /></UnitTest>"))
+        + "</TestDefinitions></TestRun>";
 
     private sealed record NodeResult(int ExitCode, string Output, string Errors, string StepOutputs = "");
 

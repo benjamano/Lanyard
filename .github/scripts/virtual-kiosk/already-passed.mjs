@@ -1,5 +1,5 @@
 // Finds an earlier run of the virtual kiosk that passed on exactly the same files, so a release pull
-// request doesn't spend an hour checking what dev has just passed. Called from virtual-kiosk.yml.
+// request doesn't spend half an hour checking what dev has just passed. Called from virtual-kiosk.yml.
 //
 // It compares git trees, not commits: a tree's id is worked out from every file in the repository, so
 // two commits with the same tree hold the same files, this workflow and the scenarios included.
@@ -12,6 +12,8 @@ export const passName = tree => `virtual-kiosk-passed-${tree}`;
 export const failName = tree => `virtual-kiosk-failed-${tree}`;
 
 const workflow = '.github/workflows/virtual-kiosk.yml';
+
+// The one that only passes if every machine did, and every scenario ran on one of them.
 const job = 'kiosk';
 
 // The run that passed, or null. Null means the scenarios run, so every doubt ends there.
@@ -26,7 +28,7 @@ export async function findPass({ github, context, core }) {
 
         const { owner, repo } = context.repo;
 
-        // context.sha is the commit the kiosk job checks out: for a pull request, its merge into the base.
+        // context.sha is the commit every job checks out: for a pull request, its merge into the base.
         const { data: commit } = await github.rest.git.getCommit({ owner, repo, commit_sha: context.sha });
         const tree = commit.tree.sha;
 
