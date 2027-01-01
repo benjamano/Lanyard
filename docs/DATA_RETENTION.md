@@ -214,13 +214,23 @@ staff member.
 
 ### Party bookings
 
-A party booking (`PartyBooking`) holds personal data about customers, not staff: the birthday
-child's name and age, and the booking parent's name, phone number and optional email address,
-plus free-text allergy and dietary notes. None of these people have a Lanyard account, so staff
-GDPR erasure doesn't touch them. Cancelling a party keeps the row (it can be reinstated); there is
-**no retention period or automatic deletion yet**. A period for customer party data still needs
-deciding, and a customer erasure request currently means deleting or blanking their bookings by
-hand. If a party's host leaves and their account is deleted, the party just loses its host.
+A party or private hire booking (`PartyBooking`) holds personal data about customers, not staff: the
+birthday child's name and age, and the name, phone number and optional email address of the parent or
+person who booked, plus free-text allergy and dietary notes. None of these people have a Lanyard
+account, so staff GDPR erasure doesn't touch them. Cancelling a booking keeps the row (it can be
+reinstated).
+
+`AllergyRetentionHostedService` runs every 12 hours and deletes these **30 days after the party or
+hire ends**, cancelled or not (`PartyPageRules.AllergyRetentionDays`):
+
+- The allergy and dietary notes, and the copy of a parent's answer kept with their party page link.
+- The request typed when booking (`PartyBookingRequest`). It's deleted sooner if the booking is
+  cancelled, or if requests are switched off in the booking import.
+
+There is **still no retention period or automatic deletion for the rest**, including names, phone
+numbers and email addresses. A period for it still needs deciding, and a customer erasure request
+currently means deleting or blanking their bookings by hand. If a party's host leaves and their
+account is deleted, the party just loses its host.
 
 ### Typed announcements (audio clips)
 
