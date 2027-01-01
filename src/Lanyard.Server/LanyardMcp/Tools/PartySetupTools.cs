@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Lanyard.Application.Services;
 using Lanyard.Application.Services.Locations;
 using Lanyard.Application.Services.Parties;
+using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.DTO.Files;
 using Lanyard.Infrastructure.DTO.Parties;
 using Lanyard.Infrastructure.DTO.Scheduling;
@@ -264,10 +265,13 @@ public class PartySetupTools(
             return new PartySetupDone($"{booking.DisplayName} has {(booking.TakesWholeVenue ? "the whole venue" : "no room")}.");
         }
 
-        int? holds = AgentCaller.Unwrap(await rooms.GetRoomsAsync(scope, booking.LocationId)).FirstOrDefault(x => PartyRooms.Matches(x.Name, booking.Room))?.MaxChildren;
+        // The party has moved by now, so not knowing the room's size isn't a failure.
+        Result<List<PartyRoom>> listed = await rooms.GetRoomsAsync(scope, booking.LocationId);
+        int? holds = listed.Data?.FirstOrDefault(x => PartyRooms.Matches(x.Name, booking.Room))?.MaxChildren;
 
         return new PartySetupDone($"{booking.DisplayName} is in {booking.Room}."
-            + (booking.ExpectedChildren > holds ? $" It only holds up to {holds} children, and {booking.ExpectedChildren} are coming." : null));
+            + (!listed.IsSuccess ? " Whether it's big enough couldn't be checked."
+                : booking.ExpectedChildren > holds ? $" It only holds up to {holds} children, and {booking.ExpectedChildren} are coming." : null));
     }
 
     [McpServerTool(Name = "lanyard_parties_staffing_check", Title = "Does a party's rota need changing", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]

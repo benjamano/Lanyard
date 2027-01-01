@@ -6,6 +6,9 @@ namespace Lanyard.Application.Services;
 
 public interface IGameResultService
 {
+    /// <summary>The most places any Hall of Fame list has. Asking for more returns this many.</summary>
+    const int MaxHallOfFamePlaces = 20;
+
     /// <summary>
     /// Persists one finished game and its final per-gun scores.
     /// </summary>
@@ -36,9 +39,21 @@ public interface IGameResultService
     // companyId works as it does for the Hall of Fame queries below.
     Task<Result<IReadOnlyList<RecentGameDTO>>> GetRecentGamesAsync(Guid clientId, int take, int? companyId);
 
+    /// <summary>
+    /// Top scores, best accuracy and team totals for one widget, served from <see cref="IHallOfFameCache"/>
+    /// and only recomputed after a game is recorded or corrected, a gun is renamed, a kiosk moves, or
+    /// the period starts again (midnight in the UK, whatever the server's clock is set to).
+    /// </summary>
+    /// <remarks>
+    /// Signed-in callers always get their own company's leaderboard; a companyId naming a
+    /// different company returns empty. System callers (kiosk displays) must pass the dashboard's
+    /// company; with none they get an uncached, every-company result.
+    /// </remarks>
+    Task<Result<HallOfFameSnapshotDTO>> GetHallOfFameAsync(HallOfFamePeriod period, int take, Guid? clientId, int? companyId);
+
     // companyId limits results to one company's games. Kiosk displays run unfiltered (system
     // tenant), so they must pass the dashboard's company or they would see every company's games.
-    // Null leaves it to the caller's tenant filter.
+    // Null leaves it to the caller's own company. All three are parts of GetHallOfFameAsync's snapshot.
     Task<Result<IReadOnlyList<HallOfFameEntryDTO>>> GetTopScoresAsync(HallOfFamePeriod period, int take, Guid? clientId, int? companyId);
 
     Task<Result<IReadOnlyList<HallOfFameEntryDTO>>> GetTopAccuracyAsync(HallOfFamePeriod period, int take, Guid? clientId, int? companyId);

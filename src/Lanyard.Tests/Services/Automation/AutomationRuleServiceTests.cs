@@ -1811,6 +1811,33 @@ public class AutomationRuleServiceTests
         CollectionAssert.AreEqual(new[] { secondRule.Actions[0].Id }, executor.ExecutedActionIds, "Switching one company on must not switch the other on.");
     }
 
+    // Two first saves at the same moment each add a row, and the engine reads "on" from either.
+    [TestMethod]
+    [DataRow("true", "false")]
+    [DataRow("false", "true")]
+    [DataRow("true", "true")]
+    public async Task SetEngineEnabled_SavedTwiceOver_StillSwitchesOff(string firstRow, string secondRow)
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        (AutomationRuleService first, AutomationRuleService second, AutomationEngineService engine, RecordingActionExecutor executor) = TwoCompanies(options);
+        AutomationRule rule = await SeedCompanyRuleAsync(options, 1);
+        await second.SetEngineEnabledAsync(true);
+
+        await using (ApplicationDbContext ctx = new(options))
+        {
+            ctx.AppSettings.AddRange(new[] { firstRow, secondRow }.Select(value =>
+                new AppSetting { Id = Guid.NewGuid(), CompanyId = 1, Key = EnabledSettingKey, Value = value, CreateDate = DateTime.UtcNow }));
+            await ctx.SaveChangesAsync();
+        }
+
+        Assert.IsTrue((await first.SetEngineEnabledAsync(false)).IsSuccess);
+        await StartGameAsync(engine, rule);
+
+        Assert.IsFalse((await first.GetEngineEnabledAsync()).Data);
+        Assert.HasCount(0, executor.ExecutedActionIds);
+        Assert.IsTrue((await second.GetEngineEnabledAsync()).Data, "The other company's switch is its own.");
+    }
+
     // The engine used to read one company's setting at startup and use it for everyone.
     [TestMethod]
     [DataRow(1, 2)]

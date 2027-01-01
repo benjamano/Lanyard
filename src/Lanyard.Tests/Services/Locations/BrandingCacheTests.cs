@@ -7,6 +7,7 @@ using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Tests.Services.Scheduling;
+using Lanyard.Tests.Services.GameResults;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
@@ -59,7 +60,7 @@ public class BrandingCacheTests
         return factory.Object;
     }
 
-    private CompanyLocationService Companies() => new(CountingFactory(), _cache);
+    private CompanyLocationService Companies() => new(CountingFactory(), _cache, HallOfFameTestCache.Create());
 
     private async Task<Company> AddCompanyAsync(string name, string? color = null, Guid? logo = null, Guid? background = null)
     {

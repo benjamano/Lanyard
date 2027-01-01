@@ -250,6 +250,8 @@ When you do need one, reuse `src/Lanyard.Tests/Integration/CustomWebApplicationF
 7. Add or update tests.
 8. Add or update the area's help page and `HelpRegistry` entry if users will notice the change (enforced by `HelpCoverageTests`; see the `help-pages` skill).
 9. Build (no nullable errors), run `dotnet format whitespace --folder --exclude .claude`, and run tests before completion.
+10. Publish phone and desktop screenshots on the PR if the change can be seen. Add a narrated walkthrough video only for a new feature, or when the steps people take change; look-only changes, fixes and wording get screenshots only (see the `walkthrough-video` skill).
+11. Run `/code-review high` before opening the PR and fix what it finds. It is the only AI review a change gets, so it isn't optional.
 
 ## Deep-Dive Skills
 

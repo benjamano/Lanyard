@@ -75,6 +75,24 @@ public static class AgentWidgetSettings
         return changed;
     }
 
+    // As in the designer: what a widget may show on kiosks was chosen for its old location, so it's
+    // chosen again for the new one. Anything passed along with the new location was.
+    public static void StartScreenChoicesAgain(DashboardWidget widget, IReadOnlyDictionary<string, JsonElement> settings)
+    {
+        bool isChosen(string name) => settings.Keys.Contains(name, StringComparer.OrdinalIgnoreCase);
+
+        switch (widget)
+        {
+            case WhatsOnTodayWidget whatsOn when !isChosen(nameof(WhatsOnTodayWidget.ShowNames)):
+                whatsOn.ShowNames = null;
+                break;
+            case PartyDayWidget partyDay:
+                partyDay.ShowNames = partyDay.ShowNames && isChosen(nameof(PartyDayWidget.ShowNames));
+                partyDay.ShowAllergies = partyDay.ShowAllergies && isChosen(nameof(PartyDayWidget.ShowAllergies));
+                break;
+        }
+    }
+
     public static string Describe(Type type)
     {
         Type inner = Nullable.GetUnderlyingType(type) ?? type;

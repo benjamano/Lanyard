@@ -1,9 +1,11 @@
 using Lanyard.Application.Services;
 using Lanyard.Application.Services.LaserGuns;
 using Lanyard.Infrastructure.DataAccess;
+using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.DTO.Clients;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
+using Lanyard.Tests.Services.GameResults;
 using Lanyard.Tests.Services.LaserGuns;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -55,13 +57,13 @@ public class PostgresLaserGunTests
         (Guid kioskId, int companyId, _) = await SeedAsync(db);
         Mock<IDbContextFactory<ApplicationDbContext>> factory = new();
         factory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(db.CreateContext);
-        GunNameService service = new(factory.Object, NoGunNames.Instance, NullLogger<GunNameService>.Instance);
+        GunNameService service = new(factory.Object, NoGunNames.Instance, HallOfFameTestCache.Create(), NullLogger<GunNameService>.Instance);
 
         GunNameSheet sheet = (await service.GetForKioskAsync(kioskId)).Data!;
         Assert.AreEqual(4, sheet.Guns.Single().Number);
         Assert.IsTrue((await service.SaveAsync(kioskId, sheet, sheet.With(4, "Viper"))).IsSuccess);
 
-        var top = (await new GameResultService(factory.Object, NullLogger<GameResultService>.Instance).GetTopScoresAsync(HallOfFamePeriod.AllTime, 5, null, companyId)).Data!;
+        var top = (await new GameResultService(factory.Object, new SystemDbContextFactory(db.Options), HallOfFameTestCache.Create(), TimeProvider.System, NullLogger<GameResultService>.Instance).GetTopScoresAsync(HallOfFamePeriod.AllTime, 5, null, companyId)).Data!;
         Assert.AreEqual("Viper", top.Single().PlayerName);
     }
 

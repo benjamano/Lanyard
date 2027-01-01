@@ -560,9 +560,12 @@ public class PartyDayServiceTests
         {
             x.HireKind = PrivateHireKind.PlayOnly;
             x.ContactName = "Northgate Scouts";
+            x.AllergyNotes = "Sesame";
         });
         PartyDayService service = Service();
-        Assert.IsNotNull(Ok(await service.GetTodayAsync(SchedulingTestHelpers.AdminScope, location.Id)).Parties[0].Phone);
+        IReadOnlyList<PartyDayParty> staff = Ok(await service.GetTodayAsync(SchedulingTestHelpers.AdminScope, location.Id)).Parties;
+        Assert.IsNotNull(staff[0].Phone);
+        Assert.AreEqual("Sesame", staff[1].AllergyNotes, "Staff see a hire's allergies like a party's.");
 
         IReadOnlyList<PartyDayParty> parties = Ok(await service.GetScreenAsync(SchedulingTestHelpers.AdminScope with { CompanyId = location.CompanyId }, null, location.CompanyId, location.Id, showNames: true, showAllergies: false)).Board.Parties;
 

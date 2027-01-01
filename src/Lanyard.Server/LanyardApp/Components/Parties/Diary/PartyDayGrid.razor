@@ -190,6 +190,17 @@
         yield return @<span class="pdg-time"><span class="pdg-wide">@item.TimeRange()</span><span class="pdg-narrow">@RotaFormat.LocalTime(item.StartUtc)</span></span>;
         yield return @<strong><span class="pdg-wide">@item.Title</span><span class="pdg-narrow">@(item.ShortTitle ?? item.Title)</span></strong>;
 
+        if (item.IsCancelled)
+        {
+            yield return @<em>Cancelled</em>;
+        }
+
+        // Before the rest, which a short booking has no room for.
+        if (item.AllergyNotes is not null)
+        {
+            yield return @<em class="is-warning"><LyIcon Name="triangle-exclamation-point" Size="12" /><span class="pdg-wide">@item.AllergyNotes</span><span class="pdg-narrow">Allergy</span></em>;
+        }
+
         if (item.Children > 0)
         {
             yield return @<span class="pdg-people"><span class="pdg-wide">@PartyDiaryText.People(item)</span><span class="pdg-narrow">@item.Children<LyIcon Name="users" Size="11" /></span></span>;
@@ -200,19 +211,9 @@
             yield return @<span class="pdg-wide">@(item.Subtitle is string what ? $"{what}, whole venue" : "Whole venue")</span>;
         }
 
-        if (item.IsCancelled)
-        {
-            yield return @<em>Cancelled</em>;
-        }
-
         if (item.IsProvisional)
         {
             yield return @<em><span class="pdg-wide">Provisional</span><span class="pdg-narrow">Prov.</span></em>;
-        }
-
-        if (item.AllergyNotes is not null)
-        {
-            yield return @<em class="is-warning"><LyIcon Name="triangle-exclamation-point" Size="12" /><span class="pdg-wide">@item.AllergyNotes</span><span class="pdg-narrow">Allergy</span></em>;
         }
 
         if (!item.IsCancelled && PartyDiaryText.ToPay(item) is string due)

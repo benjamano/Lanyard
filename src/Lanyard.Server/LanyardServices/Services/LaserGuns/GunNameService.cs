@@ -23,6 +23,7 @@ public interface IGunNameService
 public class GunNameService(
     IDbContextFactory<ApplicationDbContext> factory,
     ILiveGunNames live,
+    IHallOfFameCache hallOfFameCache,
     ILogger<GunNameService> logger) : IGunNameService
 {
     // A gun that hasn't played for this long, and has no name, isn't listed.
@@ -30,6 +31,7 @@ public class GunNameService(
 
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
     private readonly ILiveGunNames _live = live;
+    private readonly IHallOfFameCache _hallOfFameCache = hallOfFameCache;
     private readonly ILogger<GunNameService> _logger = logger;
 
     public async Task<Result<GunNameSheet>> GetForKioskAsync(Guid clientId)
@@ -210,6 +212,12 @@ public class GunNameService(
 
             await ctx.SaveChangesAsync();
             _live.Clear();
+
+            // The kiosk's settings page saves the names every time, changed or not.
+            if (changed.Count > 0)
+            {
+                _hallOfFameCache.Invalidate(companyId);
+            }
 
             _logger.LogInformation("Saved {Count} gun name(s) at location {LocationId}", changed.Count, locationId);
 

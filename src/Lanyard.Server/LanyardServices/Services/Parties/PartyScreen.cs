@@ -50,7 +50,8 @@ public static partial class PartyScreen
     /// <summary>
     /// The child's first name only: "Ava Smith" gives "Ava", "Ava and Leo Smith" gives "Ava &amp; Leo"
     /// (twins share a party). Null when there's nothing to show, or when it isn't clear which word is
-    /// the first name ("Smith, Ava", "Miss Smith", "Smith family"), because it could be the surname.
+    /// the first name ("Smith, Ava", "Miss Smith", "Smith family", "Smith J"), because it could be the
+    /// surname.
     /// </summary>
     public static string? FirstName(string? childName)
     {
@@ -70,9 +71,9 @@ public static partial class PartyScreen
             .Select(part => part.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
             .Where(words => words.Length > 0)];
 
-        List<string> firstNames = [.. people.Select(words => words[0])];
+        List<string?> firstNames = [.. people.Select(FirstNameOf)];
 
-        if (firstNames.Count == 0 || people.Any(MayStartWithSurname))
+        if (firstNames.Count == 0 || firstNames.Contains(null))
         {
             return null;
         }
@@ -82,20 +83,68 @@ public static partial class PartyScreen
         return joined.Length > MaxNameLength ? joined[..MaxNameLength].TrimEnd() : joined;
     }
 
-    private static bool MayStartWithSurname(string[] words) =>
-        words[0].Contains(',')
-        || (words.Length > 1 && words[1].StartsWith(','))
-        || NotFirstNames.Contains(words[0].TrimEnd('.'))
-        || GroupWords.Contains(words[^1]);
-
-    private static readonly HashSet<string> NotFirstNames = new(StringComparer.OrdinalIgnoreCase)
+    // One person's first name, or null for anything that might not be one.
+    private static string? FirstNameOf(string[] words)
     {
-        "Mr", "Mrs", "Ms", "Miss", "Mx", "Master", "Dr", "The"
+        // "Ava, Leo's friend" or "Smith, 7": what comes before a comma could be either name.
+        if (words[0].EndsWith(','))
+        {
+            return null;
+        }
+
+        string line = Age().Replace(string.Join(' ', words), string.Empty);
+        words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+        // The surname is often written first with one of these after it: "Smith Jones, Ava", "Smith - Ava".
+        if (words.Length == 0 || line.IndexOfAny(Separators) >= 0 || words.Any(x => EndsWithDash(x) || NotNames.Contains(Bare(x))))
+        {
+            return null;
+        }
+
+        // A full stop after a name on its own is only a full stop.
+        string first = words.Length == 1 ? words[0].TrimEnd('.') : words[0];
+
+        // "Smith J" can't be told from "Ava S".
+        if (!PlainName().IsMatch(first) || (words.Length > 1 && Bare(words[^1]).Length == 1))
+        {
+            return null;
+        }
+
+        // "SMITH Ava" is how some people write the surname first, and "AJ Smith" is initials.
+        return IsCapitals(first) && words.Skip(1).Any(IsInSmallLetters) ? null : first;
+    }
+
+    private static readonly char[] Separators = [',', ';', ':', '/', '\\', '|', '(', ')', '[', ']', '\u2013', '\u2014'];
+
+    private static bool EndsWithDash(string word) => word[0] == '-' || word[^1] == '-';
+
+    private static string Bare(string word) => word.Trim([.. word.Where(x => !char.IsLetterOrDigit(x))]);
+
+    private static bool IsCapitals(string word) => !word.Any(char.IsLower) && word.Any(char.IsUpper);
+
+    // Goes by the last letter, because "McDONALD" is in capitals too.
+    private static bool IsInSmallLetters(string word) => char.IsLower(word.LastOrDefault(char.IsLetter)) && !SurnameParts.Contains(word);
+
+    // An age on the end: "7", "(7)", ", age 7", "turning 7", "7th", "- 7 years old".
+    [GeneratedRegex(@"[\s,(\-\u2013]*(?<![\p{L}\d])(?:(?:turning|aged?)\s*)?\d{1,2}(?:st|nd|rd|th)?(?:\s*(?:yrs?|years?|yo)(?:\s+old)?)?[\s).]*$", RegexOptions.IgnoreCase)]
+    private static partial Regex Age();
+
+    // Two letters or more, with hyphens and apostrophes only inside it. "Smith's" isn't one.
+    [GeneratedRegex(@"^(?=.{2})(?!.*['\u2019]s$)\p{L}[\p{L}\p{M}]*(?:['\u2018\u2019\u02BC`\u00B4\-\u2010\u2011]\p{L}[\p{L}\p{M}]*)*$", RegexOptions.IgnoreCase)]
+    private static partial Regex PlainName();
+
+    // Titles and words for a group, wherever they come: what's beside them is often a surname.
+    private static readonly HashSet<string> NotNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Mr", "Mrs", "Ms", "Miss", "Mx", "Master", "Dr", "Prof", "Rev", "Sir", "Lady", "The",
+        "family", "families", "household", "party", "birthday", "bday", "b'day", "b\u2019day", "group", "children", "kids",
+        "boys", "girls", "brothers", "sisters", "siblings", "twins", "triplets", "cousins", "friends"
     };
 
-    private static readonly HashSet<string> GroupWords = new(StringComparer.OrdinalIgnoreCase)
+    // Small letters even when the rest of the name is in capitals: "AVA van DYK".
+    private static readonly HashSet<string> SurnameParts = new(StringComparer.Ordinal)
     {
-        "family", "party"
+        "van", "von", "der", "den", "de", "del", "da", "di", "la", "le", "al", "el", "bin", "of"
     };
 
     /// <summary>"Happy 7th birthday, Ava!", or "Happy birthday, Ava!" without an age.</summary>
