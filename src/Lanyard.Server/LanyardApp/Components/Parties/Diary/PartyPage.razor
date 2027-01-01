@@ -223,9 +223,14 @@
         {
             <PartyPanel Title="@EditTitle(part)" Subtitle="@_party.DisplayName" OnClose="@CloseEditAsync" Full="true">
                 <ChildContent>
-                    @if (_missed is not null)
+                    @if (_missed.Count > 0)
                     {
-                        <LyAlert Tone="LyTone.Warning" Role="alert" Class="py-alert">@_missed</LyAlert>
+                        <div class="py-missed" tabindex="-1" @ref="_missedBox">
+                            @foreach (PartyChangeMissed missed in _missed)
+                            {
+                                <LyAlert Tone="LyTone.Warning" Role="alert" Class="py-alert">@missed.Text</LyAlert>
+                            }
+                        </div>
                     }
                     <PartyForm @key="_draft" Scope="@_scope" Draft="@_draft" Parts="@_parts" Locations="@_locations" Saved="@_party" Errors="@_errors" OnChanged="@Changed" />
                     <LyLeaveGuard Dirty="@_draft.IsDirty" When="@(() => _draft?.IsDirty == true)" />
@@ -266,7 +271,9 @@
     private Dictionary<string, string> _errors = [];
 
     // In the panel rather than a toast, which would sit on the Save button.
-    private string? _missed;
+    private IReadOnlyList<PartyChangeMissed> _missed = [];
+    private ElementReference _missedBox;
+    private bool _showMissed;
     private bool _busy;
 
     private bool Cancelled => _party?.Status == PartyBookingStatus.Cancelled;
@@ -325,6 +332,16 @@
     };
 
     protected override Task OnInitializedAsync() => LoadScopeAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // The form can be scrolled down to the boxes that were changed.
+        if (_showMissed && _missed.Count > 0)
+        {
+            _showMissed = false;
+            await _missedBox.FocusAsync();
+        }
+    }
 
     private async Task LoadScopeAsync()
     {
@@ -433,7 +450,7 @@
         }
 
         _errors = [];
-        _missed = null;
+        _missed = [];
         _draft = PartyDraft.From(_party);
         _parts = Parts(part);
         _editing = part;
@@ -480,7 +497,7 @@
         _editing = null;
         _draft = null;
         _errors = [];
-        _missed = null;
+        _missed = [];
     }
 
     private async Task CloseEditAsync()
@@ -521,7 +538,7 @@
             return true;
         }
 
-        _missed = null;
+        _missed = [];
         _errors = draft.Check(_parts);
 
         if (_errors.Count > 0 || !await RefreshAsync() || _draft != draft)
@@ -529,20 +546,20 @@
             return true;
         }
 
-        if (_parts.HasFlag(PartyPart.Allergies))
+        DateTime? parentConfirmed = (_parts & (PartyPart.Guests | PartyPart.Allergies)) == PartyPart.None ? null
+            : (await _partyPageService.GetLinkAsync(_scope, _party!.Id)).Data?.ConfirmedUtc;
+
+        if (_draft != draft)
         {
-            DateTime? parentConfirmed = (await _partyPageService.GetLinkAsync(_scope, _party!.Id)).Data?.ConfirmedUtc;
+            return true;
+        }
 
-            if (_draft != draft)
-            {
-                return true;
-            }
+        _missed = draft.ChangesMissed(_party!, _parts, parentConfirmed);
 
-            if (draft.AllergiesMissed(_party!, parentConfirmed) is string missed)
-            {
-                _missed = missed;
-                return true;
-            }
+        if (_missed.Count > 0)
+        {
+            _showMissed = true;
+            return true;
         }
 
         PartyDraft whole = draft.Onto(_party!, _parts);

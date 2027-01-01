@@ -270,6 +270,38 @@ public class PartyDraftTests
     }
 
     [TestMethod]
+    public void ChangesMissed_SavingAgain_KeepsMyRoomAndTimes()
+    {
+        PartyBooking opened = Saved(), latest = Saved();
+        (opened.Room, opened.RoomSource) = ("Party room 1", PartyRoomSource.Person);
+        (latest.Room, latest.RoomSource) = ("Party room 2", PartyRoomSource.Person);
+        PartyDraft draft = PartyDraft.From(opened);
+        draft.Date = Day.AddDays(7);
+        const PartyPart card = PartyPart.When | PartyPart.Room | PartyPart.Times;
+
+        Assert.Contains("the room to “Party room 2”", draft.ChangesMissed(latest, card, null).Single().Text);
+        Assert.IsEmpty(draft.ChangesMissed(latest, card, null));
+
+        PartyBooking saved = draft.Onto(latest, card).ToBooking();
+        Assert.AreEqual("Party room 1", saved.Room);
+        Assert.AreEqual(Day.AddDays(7), RotaTime.LocalDate(saved.StartUtc));
+    }
+
+    [TestMethod]
+    public void ChangesMissed_LeavesOutWhatIsNotOnTheCard()
+    {
+        PartyBooking latest = Saved();
+        latest.PartyHostUserId = "sam";
+        PartyDraft draft = PartyDraft.From(Saved());
+
+        // The form empties a host who has left, whichever card is open.
+        draft.HostUserId = "gone";
+        draft.ContactPhone = "07700 900999";
+
+        Assert.IsEmpty(draft.ChangesMissed(latest, PartyPart.Contact, null));
+    }
+
+    [TestMethod]
     public void Onto_TakesTheDateAndTimesTogether()
     {
         PartyBooking opened = Saved();
@@ -492,7 +524,7 @@ public class PartyDraftTests
     [DataRow(null, "Egg", null, null)]
     [DataRow(null, null, "Nuts", null)]
     [DataRow(null, "Nuts", "Nuts", null)]
-    public void AllergiesMissed_WhenTwoPeopleChangedThem_IsSaidOnce(string? opened, string? latest, string? typed, string? says)
+    public void ChangesMissed_WhenTwoPeopleChangedTheAllergies_IsSaidOnce(string? opened, string? latest, string? typed, string? says)
     {
         PartyBooking saved = Saved(), now = Saved();
         (saved.HireKind, now.HireKind) = (PrivateHireKind.PlayOnly, PrivateHireKind.PlayOnly);
@@ -500,7 +532,7 @@ public class PartyDraftTests
         PartyDraft draft = PartyDraft.From(saved);
         draft.Allergies = typed;
 
-        string? missed = draft.AllergiesMissed(now, null);
+        string? missed = draft.ChangesMissed(now, PartyPart.Allergies | PartyPart.Notes, null).SingleOrDefault()?.Text;
 
         if (says is null)
         {
@@ -509,14 +541,14 @@ public class PartyDraftTests
         }
 
         Assert.Contains(says, missed!);
-        Assert.IsNull(draft.AllergiesMissed(now, null), "Saving again is a choice.");
+        Assert.IsEmpty(draft.ChangesMissed(now, PartyPart.Allergies | PartyPart.Notes, null), "Saving again is a choice.");
         Assert.AreEqual(typed, draft.Onto(now, PartyPart.Allergies | PartyPart.Notes).ToBooking().AllergyNotes);
     }
 
     [TestMethod]
     [DataRow(1, false)]
     [DataRow(-1, true)]
-    public void AllergiesMissed_OnceTheParentHasConfirmed_LeavesItToTheSave(int minutesAfterOpening, bool warns)
+    public void ChangesMissed_OnceTheParentHasConfirmed_LeavesItToTheSave(int minutesAfterOpening, bool warns)
     {
         DateTime opened = new(2026, 8, 1, 12, 0, 0, DateTimeKind.Utc);
         PartyBooking saved = Saved(), latest = Saved();
@@ -526,9 +558,9 @@ public class PartyDraftTests
         PartyDraft draft = PartyDraft.From(saved);
         draft.Allergies = "Nuts";
 
-        string? missed = draft.AllergiesMissed(latest, opened.AddMinutes(minutesAfterOpening));
+        IReadOnlyList<PartyChangeMissed> missed = draft.ChangesMissed(latest, PartyPart.Allergies, opened.AddMinutes(minutesAfterOpening));
 
-        Assert.AreEqual(warns, missed is not null, "Once they have, the save says to reload; saving again never works.");
+        Assert.AreEqual(warns, missed.Count > 0, "Once they have, the save says to reload; saving again never works.");
     }
 
     [TestMethod]

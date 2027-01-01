@@ -4,6 +4,9 @@
 .py-back { display: inline-flex; align-items: center; gap: 6px; }
 .py ::deep .py-alert { margin-bottom: 16px; }
 
+.py-missed { overflow-wrap: anywhere; }
+.py-missed:focus, .py-missed:focus-visible { outline: none; box-shadow: none; }
+
 .py-summary { display: flex; flex-wrap: wrap; gap: 2px 16px; }
 .py-summary b { color: var(--ly-text); font-weight: 620; }
 

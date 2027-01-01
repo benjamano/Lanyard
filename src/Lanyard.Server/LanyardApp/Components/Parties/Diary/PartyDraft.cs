@@ -47,15 +47,16 @@ public sealed class PartyDraft
     // answered since.
     private DateTime? _asOf;
 
-    // The saved allergies as whoever is filling this in last saw them.
-    private string? _seenAllergies;
+    // The booking as whoever is filling this in last saw it: as it was opened, with what they've been
+    // told someone else has changed.
+    private PartyBooking? _seen;
     private string _clean;
 
     private PartyDraft(PartyBooking? saved)
     {
         _saved = saved;
         _asOf = saved?.UpdateDate;
-        _seenAllergies = saved?.AllergyNotes;
+        _seen = saved;
         _clean = string.Empty;
     }
 
@@ -306,26 +307,56 @@ public sealed class PartyDraft
         .Where(x => x is not (PartyPart.None or PartyPart.All) && Check(x).Count > 0)
         .Aggregate(PartyPart.None, (all, x) => all | x);
 
-    /// <summary>What to say when someone else has changed the allergies too, so saving would lose theirs. Said once: saving again is a choice.</summary>
-    public string? AllergiesMissed(PartyBooking latest, DateTime? parentConfirmedUtc)
+    /// <summary>What to say when someone else has changed the same things on these parts, so saving would lose theirs. Said once: saving again is a choice.</summary>
+    public IReadOnlyList<PartyChangeMissed> ChangesMissed(PartyBooking latest, PartyPart parts, DateTime? parentConfirmedUtc)
     {
-        string? missed = AllergiesMissed(Allergies, _seenAllergies, latest, _asOf, parentConfirmedUtc);
-
-        if (missed is not null)
+        if (_seen is null)
         {
-            _seenAllergies = latest.AllergyNotes;
+            return [];
         }
 
-        return missed;
+        // Each as its form would save it, so that only what a person changed is a change.
+        PartyBooking now = AsSaved(latest);
+        (now.Location, now.PartyHost) = (latest.Location, latest.PartyHost);
+
+        PartyChangesMissed missed = PartyChangesMissed.Find(ToBooking(), AsSaved(_seen), now, parentConfirmedUtc, Details(parts));
+
+        if (missed.Messages.Count > 0)
+        {
+            _seen = PartyBookingMerge.Take(missed.Messages.Aggregate(PartyDetails.None, (all, x) => all | x.Details), latest, _seen);
+        }
+
+        return missed.Messages;
     }
 
-    // Not once the parent has confirmed on their page since the form was opened: that save is refused,
-    // with its own message.
-    public static string? AllergiesMissed(string? typed, string? seen, PartyBooking latest, DateTime? openedUtc, DateTime? parentConfirmedUtc) =>
-        parentConfirmedUtc > (openedUtc ?? DateTime.MinValue)
-            || PartyBooking.SameAllergies(typed, seen) || PartyBooking.SameAllergies(latest.AllergyNotes, seen) || PartyBooking.SameAllergies(typed, latest.AllergyNotes) ? null
-        : string.IsNullOrWhiteSpace(latest.AllergyNotes) ? "Someone else has cleared the allergies since you opened this. Check yours, then save again."
-        : $"Someone else has changed the allergies to “{latest.AllergyNotes.Trim()}” since you opened this. Add what’s missing to yours, then save again.";
+    private PartyBooking AsSaved(PartyBooking booking)
+    {
+        PartyDraft draft = From(booking);
+        draft._roomRules = _roomRules;
+
+        return draft.ToBooking();
+    }
+
+    private static PartyDetails Details(PartyPart parts)
+    {
+        (PartyPart Parts, PartyDetails Details)[] groups =
+        [
+            (PlaceParts, PartyDetails.Place),
+            (KindParts, PartyDetails.Kind),
+            (PartyPart.Guests, PartyDetails.Guests),
+            (PartyPart.Contact, PartyDetails.Contact),
+            (PartyPart.Price, PartyDetails.Price | PartyDetails.PaymentNotes),
+            (PartyPart.Food, PartyDetails.Food),
+            (PartyPart.Host, PartyDetails.Host),
+            (PartyPart.Allergies, PartyDetails.Allergies),
+            (PartyPart.Notes, PartyDetails.Notes)
+        ];
+
+        return groups.Where(x => (parts & x.Parts) != PartyPart.None).Aggregate(PartyDetails.None, (all, x) => all | x.Details);
+    }
+
+    private const PartyPart PlaceParts = PartyPart.When | PartyPart.Room | PartyPart.Times;
+    private const PartyPart KindParts = PartyPart.Kind | PartyPart.Type | PartyPart.Child;
 
     // What was changed in these parts, on top of the party as it is now, so a save can't put back what
     // someone else has changed since the page was opened. Boxes that only make sense together are taken
@@ -333,7 +364,7 @@ public sealed class PartyDraft
     public PartyDraft Onto(PartyBooking latest, PartyPart parts)
     {
         PartyDraft draft = From(latest);
-        PartyDraft opened = _saved is null ? draft : From(_saved);
+        PartyDraft opened = _seen is null ? draft : From(_seen);
 
         void Take(PartyPart group, Func<PartyDraft, object?> value, Action copy)
         {
@@ -343,7 +374,7 @@ public sealed class PartyDraft
             }
         }
 
-        Take(PartyPart.When | PartyPart.Room | PartyPart.Times,
+        Take(PlaceParts,
             x => (x.LocationId, x.Date, x.Start, x.End, x.StartCleared, x.EndCleared, (x.Laser, x.Eat, x.RoomChosen)), () =>
             {
                 (draft.LocationId, draft.Date, draft.Start, draft.End) = (LocationId, Date, Start, End);
@@ -351,12 +382,13 @@ public sealed class PartyDraft
                 (draft.Laser, draft.Eat) = (Laser, Eat);
 
                 // A room set automatically since is kept, unless it's at another location.
-                if (RoomChosen || latest.LocationId != LocationId)
+                if (RoomChosen || latest.LocationId != LocationId
+                    || (_saved is not null && PartyBookingMerge.ChosenRoom(latest) != PartyBookingMerge.ChosenRoom(_saved)))
                 {
                     (draft.Room, draft._roomChosen) = (Room, RoomChosen);
                 }
             });
-        Take(PartyPart.Kind | PartyPart.Type | PartyPart.Child, x => (x.HireKind, Text(x.PartyType), Text(x.ChildName), x.Turning),
+        Take(KindParts, x => (x.HireKind, Text(x.PartyType), Text(x.ChildName), x.Turning),
             () => (draft.HireKind, draft.PartyType, draft.ChildName, draft.Turning) = (HireKind, PartyType, ChildName, Turning));
         Take(PartyPart.Guests, x => (x.Children, x.Adults), () => (draft.Children, draft.Adults) = (Children, Adults));
         Take(PartyPart.Contact, x => (Text(x.ContactName), Text(x.ContactPhone), Text(x.ContactEmail)),
@@ -374,8 +406,7 @@ public sealed class PartyDraft
         Take(PartyPart.Price, x => Text(x.PaymentNotes), () => draft.PaymentNotes = PaymentNotes);
         Take(PartyPart.Notes, x => Text(x.Notes), () => draft.Notes = Notes);
 
-        // Compared with what they last saw rather than what was opened, as they may have been told of a change.
-        if (parts.HasFlag(PartyPart.Allergies) && !PartyBooking.SameAllergies(Allergies, _seenAllergies))
+        if (parts.HasFlag(PartyPart.Allergies) && !PartyBooking.SameAllergies(Allergies, opened.Allergies))
         {
             draft.Allergies = Allergies;
         }

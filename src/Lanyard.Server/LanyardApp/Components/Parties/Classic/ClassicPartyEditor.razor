@@ -121,6 +121,7 @@
             <div class="party-column">
                 <section class="party-section" id="party-booking">
                     <h2>Booking</h2>
+                    @Missed(PartyDetails.Kind)
 
                     <div class="party-toggle" role="group" aria-label="What's booked">
                         <FluentButton Appearance="@(Hire ? ButtonAppearance.Outline : ButtonAppearance.Primary)"
@@ -159,6 +160,7 @@
 
                 <section class="party-section" id="party-when">
                     <h2>@(Hire ? "Hire" : "Party")</h2>
+                    @Missed(PartyDetails.Place | PartyDetails.Food | PartyDetails.Host)
 
                     @if (locationOptions.Count > 1)
                     {
@@ -226,6 +228,7 @@
             <div class="party-column">
                 <section class="party-section" id="party-contact">
                     <h2>Contact</h2>
+                    @Missed(PartyDetails.Contact)
 
                     <FluentTextInput @bind-Value="booking.ContactName" Label="@(Hire ? "Booked by" : "Parent or guardian")" Required="true" Maxlength="100" Class="party-full" />
                     <FluentTextInput @bind-Value="booking.ContactPhone" Label="Phone" Required="true" TextInputType="TextInputType.Telephone" Maxlength="40" Class="party-full" />
@@ -234,24 +237,21 @@
 
                 <section class="party-section" id="party-guests">
                     <h2>Guests</h2>
+                    @Missed(PartyDetails.Guests)
 
                     <div class="party-pair">
                         <FluentNumberInput TValue="int" @bind-Value="booking.ExpectedChildren" Label="@(Hire ? "Guests coming" : "Children coming")" Min="1" Max="500" Width="100%" Required="true" />
                         <FluentNumberInput TValue="int?" @bind-Value="booking.ExpectedAdults" Label="Adults" Min="0" Max="500" Width="100%" />
                     </div>
 
-                    @if (allergiesMissed is not null)
-                    {
-                        <div class="party-full" role="alert">
-                            <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">@allergiesMissed</FluentMessageBar>
-                        </div>
-                    }
+                    @Missed(PartyDetails.Allergies | PartyDetails.Notes)
                     <FluentTextArea @bind-Value="booking.AllergyNotes" Label="Allergies or dietary needs" Rows="2" Maxlength="1000" Class="party-full" />
                     <FluentTextArea @bind-Value="booking.Notes" Label="Other notes" Rows="3" Maxlength="2000" Class="party-full" />
                 </section>
 
                 <section class="party-section" id="party-payment">
                     <h2>Payment</h2>
+                    @Missed(PartyDetails.Price | PartyDetails.PaymentNotes)
 
                     <div class="party-pair">
                         <FluentNumberInput TValue="decimal?" @bind-Value="booking.TotalPrice" Label="Total price (£)" Min="0" Step="@(0.01m)" Width="100%" />
@@ -351,7 +351,8 @@
 
     private PartyBooking booking = NewBooking();
 
-    // The booking as it was when the form was filled in. Existing is read again after a payment, and the form isn't.
+    // The booking as it was when the form was filled in, with what this person has been told someone else has
+    // changed. Existing is read again after a payment, and the form isn't.
     private PartyBooking? opened;
     private PartyBooking? existing;
 
@@ -380,11 +381,18 @@
 
     private bool Hire => booking.HireKind is not null;
 
-    // As this form last saw them, which existing isn't once a payment has reloaded it.
-    private string? openedAllergies;
+    // Kept beside the boxes until the next save, as saving again replaces what the other person wrote.
+    private IReadOnlyList<PartyChangeMissed> changesMissed = [];
 
-    // Kept beside the box until the next save, as saving again replaces what the other person wrote.
-    private string? allergiesMissed;
+    private RenderFragment Missed(PartyDetails details) => __builder =>
+    {
+        foreach (PartyChangeMissed missed in changesMissed.Where(x => details.HasFlag(x.Details)))
+        {
+            <div class="party-full" role="alert">
+                <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">@missed.Text</FluentMessageBar>
+            </div>
+        }
+    };
 
     private void SetHire(bool hire)
     {
@@ -476,7 +484,7 @@
             opened = null;
             staffingAlert = null;
             booking = NewBooking();
-            allergiesMissed = null;
+            changesMissed = [];
             locationId = LocationQuery is int requested && locationOptions.Any(l => l.Id == requested)
                 ? requested
                 : scope.LocationId is int own && locationOptions.Any(l => l.Id == own)
@@ -534,7 +542,7 @@
             PaymentNotes = saved.PaymentNotes,
             UpdateDate = saved.UpdateDate
         };
-        (openedAllergies, allergiesMissed) = (saved.AllergyNotes, null);
+        changesMissed = [];
 
         locationId = saved.LocationId;
 
@@ -678,7 +686,7 @@
         booking.PartyHostUserId = string.IsNullOrEmpty(hostUserId) ? null : hostUserId;
 
         isBusy = true;
-        allergiesMissed = null;
+        changesMissed = [];
 
         try
         {
@@ -696,27 +704,18 @@
                     return true;
                 }
 
-                string? saved = latest.Data.AllergyNotes;
+                current = latest.Data;
                 DateTime? parentConfirmed = (await _partyPageService.GetLinkAsync(scope, existing.Id)).Data?.ConfirmedUtc;
-                string? missed = PartyDraft.AllergiesMissed(booking.AllergyNotes, openedAllergies, latest.Data, booking.UpdateDate, parentConfirmed);
+                PartyChangesMissed missed = PartyChangesMissed.Find(booking, opened ?? existing, current, parentConfirmed);
 
-                if (PartyBooking.SameAllergies(booking.AllergyNotes, openedAllergies))
+                if (missed.Messages.Count > 0)
                 {
-                    booking.AllergyNotes = saved;
-                }
-
-                openedAllergies = saved;
-
-                if (missed is not null)
-                {
-                    allergiesMissed = missed;
-                    _toastService.ShowError("Not saved: someone else has changed the allergies.");
+                    (changesMissed, opened) = (missed.Messages, missed.Seen);
+                    _toastService.ShowError($"Not saved: someone else has changed {PartyChangesMissed.List([.. missed.Messages.Select(x => x.Changed)])}.");
                     return true;
                 }
 
-                current = latest.Data;
                 (changed, _) = PartyBookingMerge.Merge(booking, opened ?? existing, current);
-                changed.AllergyNotes = booking.AllergyNotes;
             }
 
             Result<PartyBooking> result = await _partyBookingService.SaveBookingAsync(scope, changed, actingUser.Data, current);

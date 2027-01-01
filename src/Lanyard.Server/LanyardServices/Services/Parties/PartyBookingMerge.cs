@@ -23,7 +23,8 @@ public enum PartyDetails
     Food = 64,
     Host = 128,
     Allergies = 256,
-    Notes = 512
+    Notes = 512,
+    All = 1023
 }
 
 /// <summary>Puts one person's changes to a booking on top of what others have changed since they opened it.</summary>
@@ -86,7 +87,7 @@ public static class PartyBookingMerge
     }
 
     // Lanyard moves a party between rooms by itself, which isn't anybody's change.
-    private static string? ChosenRoom(PartyBooking booking)
+    public static string? ChosenRoom(PartyBooking booking)
     {
         string? room = PartyRooms.Normalise(booking.Room);
 
@@ -95,7 +96,25 @@ public static class PartyBookingMerge
             : null;
     }
 
-    private static PartyBooking Tidy(PartyBooking booking)
+    /// <summary>A copy of one booking with these details from another.</summary>
+    public static PartyBooking Take(PartyDetails details, PartyBooking from, PartyBooking onto)
+    {
+        PartyBooking copy = onto.Copy();
+
+        foreach (Part part in _parts.Where(x => details.HasFlag(x.Details)))
+        {
+            part.Copy(from, copy);
+        }
+
+        return copy;
+    }
+
+    /// <summary>Whether saving it would change the numbers or allergies, which a parent can answer on their page.</summary>
+    public static bool ChangesParentsAnswers(PartyBooking saving, PartyBooking latest) =>
+        saving.ExpectedChildren != latest.ExpectedChildren || saving.ExpectedAdults != latest.ExpectedAdults
+            || !PartyBooking.SameAllergies(saving.AllergyNotes, latest.AllergyNotes);
+
+    internal static PartyBooking Tidy(PartyBooking booking)
     {
         PartyBooking tidy = booking.Copy();
         PartyBookingService.Normalise(tidy);

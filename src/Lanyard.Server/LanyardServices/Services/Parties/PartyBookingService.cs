@@ -249,10 +249,7 @@ public class PartyBookingService(
         {
             // The form was filled in before the parent answered, so saving it would put back the
             // old numbers or lose their allergies. Unless it has theirs, when there's nothing to lose.
-            bool changesAnswers = booking.ExpectedChildren != existing.ExpectedChildren || booking.ExpectedAdults != existing.ExpectedAdults
-                || !PartyBooking.SameAllergies(booking.AllergyNotes, existing.AllergyNotes);
-
-            if (changesAnswers && await ctx.PartyParentLinks
+            if (PartyBookingMerge.ChangesParentsAnswers(booking, existing) && await ctx.PartyParentLinks
                 .AsNoTracking()
                 .TagWith("Whether the parent has confirmed since this booking form was opened")
                 .TagWithCallSite()
