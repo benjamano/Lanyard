@@ -1,4 +1,4 @@
-# The real kiosk app on a real Windows PC, against this branch's server: what its screen showed and
+# The real kiosk app on real Windows PCs, against this branch's server: what its screen showed and
 # what its speakers played ends up in a comment on the pull request. See the virtual-kiosk skill
 # (.claude/skills/virtual-kiosk/SKILL.md). Not a required check.
 name: Virtual kiosk
@@ -99,7 +99,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # A release pull request holds the files dev has just passed on. Trying them again takes an hour.
+  # A release pull request holds the files dev has just passed on. Trying them again takes half an hour.
   already-passed:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -132,12 +132,20 @@ jobs:
               await core.summary.addRaw(`The scenarios didn't run: these exact files already passed in ${run.url}`).write();
             }
 
-  # Skipped, not passed, when an earlier run stands in for it.
-  kiosk:
+  # The scenarios, shared between machines that run at the same time. Each works out its own part, so
+  # there's no list to maintain (.github/scripts/virtual-kiosk/split.mjs). Each also does its own build,
+  # which takes 4 minutes. To change how many there are, change the matrix, the 2 in the name and
+  # "machines" in split.mjs.
+  scenarios:
+    name: scenarios (${{ matrix.part }} of 2)
     needs: already-passed
     if: ${{ !cancelled() && needs.already-passed.outputs.run-url == '' }}
     runs-on: windows-latest
     timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     env:
       LANYARD_VIRTUAL_KIOSK_CLIENT: ${{ github.workspace }}\publish
       LANYARD_VIRTUAL_KIOSK_OUTPUT: ${{ github.workspace }}\virtual-kiosk
@@ -146,13 +154,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Which files these are
-        id: files
+      # So there's always something to keep. Otherwise, a part that's run again and stops early would
+      # leave the last attempt's results in place, and the comment would show them as this one's.
+      - name: Start with nothing from an earlier attempt
         shell: bash
-        run: |
-          tree="$(git rev-parse 'HEAD^{tree}')"
-          echo "tree=$tree" >> "$GITHUB_OUTPUT"
-          echo "$tree" > tree.txt
+        run: mkdir virtual-kiosk && echo "${{ github.run_attempt }}" > virtual-kiosk/attempt-of-part-${{ matrix.part }}.txt
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
@@ -172,6 +178,12 @@ jobs:
           mkdir -p stuck-driver
           gcc -shared -O2 -o stuck-driver/FTD2XX.DLL .github/scripts/virtual-kiosk/stuck-lighting-driver.c
 
+      - name: Work out this machine's part
+        shell: bash
+        run: |
+          dotnet vstest src/Lanyard.Tests/bin/Release/net10.0/Lanyard.Tests.dll --ListFullyQualifiedTests --ListTestsTargetPath:virtual-kiosk/scenarios.txt --TestCaseFilter:TestCategory=VirtualKiosk
+          node .github/scripts/virtual-kiosk/split.mjs share virtual-kiosk/scenarios.txt ${{ matrix.part }} > part.runsettings
+
       # After the builds, by which time Windows has finished starting and shown any notices it has.
       - name: Make this machine a venue PC
         shell: powershell
@@ -180,25 +192,56 @@ jobs:
 
       - name: Run the scenarios
         timeout-minutes: 60
-        run: dotnet test src/Lanyard.Tests/Lanyard.Tests.csproj -c Release --no-build --filter "TestCategory=VirtualKiosk" --logger "console;verbosity=detailed" --blame-hang-timeout 10m
+        run: dotnet test src/Lanyard.Tests/Lanyard.Tests.csproj -c Release --no-build --settings part.runsettings --logger "console;verbosity=detailed" --logger "trx;LogFileName=half-${{ matrix.part }}.trx" --results-directory results --blame-hang-timeout 10m
 
-      # Also fails the run if nothing was tested, which dotnet test counts as a pass.
-      - name: Say how it went on the run's page
-        id: report
+      # Only that file: what's left after a hang can be gigabytes.
+      - name: Keep the test runner's results with the rest
         if: ${{ !cancelled() }}
         shell: bash
-        env:
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          STATUS: ${{ job.status }}
-        run: node .github/scripts/virtual-kiosk/comment.mjs virtual-kiosk "$RUN_URL" "$STATUS" >> "$GITHUB_STEP_SUMMARY"
+        run: cp results/half-${{ matrix.part }}.trx virtual-kiosk/ || echo "There aren't any."
 
       - name: Keep the pictures, recordings and logs
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: virtual-kiosk
+          name: virtual-kiosk-part-${{ matrix.part }}
           path: virtual-kiosk
           if-no-files-found: ignore
+          # For a machine's part that's run again.
+          overwrite: true
+
+  # The overall result. It passes only if every machine did and every scenario ran on one of them, and
+  # always() is so that a machine that failed or was stopped makes it red, not missing. Skipped, not
+  # passed, when an earlier run stands in for it. already-passed.mjs looks for it by name.
+  kiosk:
+    needs: [already-passed, scenarios]
+    if: ${{ always() && needs.already-passed.outputs.run-url == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Which files these are
+        id: files
+        run: |
+          tree="$(git rev-parse 'HEAD^{tree}')"
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          echo "$tree" > tree.txt
+
+      # There aren't any if every machine stopped before its first scenario; the next step says so.
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: virtual-kiosk-part-*
+          path: virtual-kiosk
+          merge-multiple: true
+
+      - name: Every machine passed, and every scenario ran on one of them
+        id: report
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          STATUS: ${{ needs.scenarios.result }}
+        run: node .github/scripts/virtual-kiosk/comment.mjs virtual-kiosk "$RUN_URL" "$STATUS" >> "$GITHUB_STEP_SUMMARY"
 
       # Last, so everything before them has passed or failed. already-passed.mjs looks for these by
       # name. They expire because GitHub's Windows machines change, even when the files here don't.
@@ -213,7 +256,8 @@ jobs:
           overwrite: true
 
       - name: Remember that these files failed
-        if: ${{ failure() && steps.files.outputs.tree != '' }}
+        # Not when somebody stopped the run, or a newer push did: that says nothing about the files.
+        if: ${{ failure() && !cancelled() && steps.files.outputs.tree != '' }}
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
@@ -239,13 +283,14 @@ jobs:
           ref: ${{ needs.already-passed.outputs.run-url == '' && github.head_ref || github.sha }}
           persist-credentials: false
 
-      # There isn't one if the run stopped before the first scenario; the comment says so.
+      # There aren't any if every machine stopped before its first scenario; the comment says so.
       - uses: actions/download-artifact@v4
         if: ${{ needs.already-passed.outputs.run-url == '' }}
         continue-on-error: true
         with:
-          name: virtual-kiosk
+          pattern: virtual-kiosk-part-*
           path: virtual-kiosk
+          merge-multiple: true
 
       - name: Comment on the pull request
         uses: actions/github-script@v7
