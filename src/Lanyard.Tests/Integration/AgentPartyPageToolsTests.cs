@@ -47,7 +47,8 @@ public class AgentPartyPageToolsTests : AgentWorkTestBase
 
         await CallAsync(manager, "lanyard_parties_update", new { partyId = party, addAllergy = "egg" });
         await WithDbAsync(async (ctx, _) => Assert.AreEqual($"{Secret}; Egg", (await ctx.PartyBookings.SingleAsync(x => x.Id == party)).AllergyNotes));
-        await CallAsync(manager, "lanyard_parties_update", new { partyId = party, allergyNotes = "" });
+        string? lastChanged = (await CallAsync(manager, "lanyard_parties_get", new { partyId = party })).GetProperty("lastChanged").GetString();
+        await CallAsync(manager, "lanyard_parties_update", new { partyId = party, allergyNotes = "", lastChanged });
         await WithDbAsync(async (ctx, _) => Assert.IsNull((await ctx.PartyBookings.SingleAsync(x => x.Id == party)).AllergyNotes));
     }
 

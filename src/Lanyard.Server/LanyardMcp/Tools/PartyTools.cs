@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Text.Json.Serialization;
 using Lanyard.Application.Services.Parties;
 using Lanyard.Infrastructure.Enum;
@@ -14,7 +15,8 @@ public record PartyInfo(
     string? PartyType, string? PrivateHireKind, string? ChildName, int? AgeTurning, string ContactName, string ContactPhone, string? ContactEmail,
     int Children, int? Adults, string? Room, [property: Description("Lanyard chose the room, rather than a person, and may move the party if the day's bookings change.")] bool RoomSetAutomatically, [property: Description("It has every room, and none of its own.")] bool WholeVenue, string Menu, string? HostUserId, string? HostName, [property: Description("Whether any are recorded. Agents can't read what they are: the person has to look in Lanyard.")] bool AllergiesGiven, string? Notes,
     decimal? TotalPrice, decimal? DepositAmount, string Payment, decimal? BalanceDue, string? PaymentNotes, string? ImportedFrom,
-    [property: Description("Only from lanyard_parties_get. Unread or Read if the customer typed a request when they booked on Just Step Online, which may mention allergies. Agents can't read it: the person has to look in Lanyard.")] string? BookingRequest = null);
+    [property: Description("Only from lanyard_parties_get. Unread or Read if the customer typed a request when they booked on Just Step Online, which may mention allergies. Agents can't read it: the person has to look in Lanyard.")] string? BookingRequest = null,
+    [property: Description("Only from lanyard_parties_get. lanyard_parties_update needs it to replace recorded allergies.")] string? LastChanged = null);
 
 public record PartyList(int LocationId, string From, string To, List<PartyInfo> Parties);
 
@@ -52,10 +54,11 @@ public class PartyTools(IPartyBookingService parties, IPartyRequestService reque
     [Description("One party booking by its id.")]
     public async Task<PartyInfo> GetAsync(Guid partyId)
     {
-        PartyInfo party = Describe(await LoadAsync(partyId));
+        PartyBooking booking = await LoadAsync(partyId);
         PartyRequestView? request = AgentCaller.Unwrap(await requests.GetAsync(await caller.GetScopeAsync(), partyId));
 
-        return party with { BookingRequest = request is null ? null : request.ReadUtc is null ? "Unread" : "Read" };
+        // Changing a party doesn't answer with LastChanged: it would hide that someone else had changed it first.
+        return Describe(booking) with { BookingRequest = request is null ? null : request.ReadUtc is null ? "Unread" : "Read", LastChanged = LastChanged(booking) };
     }
 
     [McpServerTool(Name = "lanyard_parties_options", Title = "Party types and rooms", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
@@ -129,7 +132,7 @@ public class PartyTools(IPartyBookingService parties, IPartyRequestService reque
         return await SaveAsync(booking);
     }
 
-    [McpServerTool(Name = "lanyard_parties_update", Title = "Change a party", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
+    [McpServerTool(Name = "lanyard_parties_update", Title = "Change a party", Destructive = true, Idempotent = false, OpenWorld = false, UseStructuredContent = true)]
     [Description("Changes a party booking. Only what you pass is changed; pass an empty string to clear an optional text or time, "
         + "and use clear for numbers. Moving the date keeps the times. Cancelling and payments have their own tools.")]
     public async Task<PartyInfo> UpdateAsync(
@@ -150,7 +153,8 @@ public class PartyTools(IPartyBookingService parties, IPartyRequestService reque
         [Description("PlayOnly, LaserTagAndPlay or LaserTagOnly. An empty string makes it a child's party.")] string? privateHireKind = null,
         [Description("Has no effect when the location's room rules give the party the whole venue: check wholeVenue in the answer.")] string? room = null,
         [Description("Hot or Cold")] string? menu = null,
-        [Description("Replaces everything recorded, which you can't read, so only pass this when the person gives the whole list. An empty string clears it.")] string? allergyNotes = null,
+        [Description("Replaces everything recorded, which you can't read, so only pass this when the person gives the whole list, with lastChanged if allergiesGiven is true. An empty string clears it.")] string? allergyNotes = null,
+        [Description("From lanyard_parties_get, when you read the party. Only for allergyNotes: if the party has changed since, nothing is saved and you're told.")] string? lastChanged = null,
         [Description("Adds an allergy or dietary need to what's already recorded.")] string? addAllergy = null,
         string? notes = null,
         decimal? totalPrice = null,
@@ -183,7 +187,7 @@ public class PartyTools(IPartyBookingService parties, IPartyRequestService reque
         booking.HireKind = privateHireKind is null ? booking.HireKind : ParseHireKind(privateHireKind);
         (booking.Room, booking.RoomSource) = room is null ? (booking.Room, booking.RoomSource) : (PartyRooms.Normalise(room), PartyRoomSource.Person);
         booking.MenuType = menu is null ? booking.MenuType : AgentCaller.ParseEnum<PartyMenuType>(menu, nameof(menu));
-        booking.AllergyNotes = AddAllergy(allergyNotes ?? booking.AllergyNotes, addAllergy);
+        booking.AllergyNotes = ChangeAllergies(booking, allergyNotes, lastChanged, addAllergy);
         booking.Notes = notes ?? booking.Notes;
         booking.TotalPrice = totalPrice ?? booking.TotalPrice;
         booking.DepositAmount = depositAmount ?? booking.DepositAmount;
@@ -204,18 +208,40 @@ public class PartyTools(IPartyBookingService parties, IPartyRequestService reque
         return await SaveAsync(booking);
     }
 
+    // The booking forms warn when saving would lose allergies someone else has changed. An agent can't be
+    // shown them, so it has to have read the party since it last changed. It's refused even when the new
+    // ones match what's recorded, or an agent could find out what they are by guessing.
+    private static string? ChangeAllergies(PartyBooking booking, string? replacement, string? lastChanged, string? added)
+    {
+        if (replacement is not null)
+        {
+            string? problem = string.IsNullOrWhiteSpace(lastChanged)
+                ? string.IsNullOrWhiteSpace(booking.AllergyNotes) ? null : "This party already has allergies recorded, and this would replace them."
+                : lastChanged.Trim() == LastChanged(booking) ? null : "This party has been changed since you read it, by you or someone else, and its allergies may have been too.";
+
+            if (problem is not null)
+            {
+                throw new McpException($"{problem} Nothing was saved. Tell the person, who can see the allergies in Lanyard. If they still want to replace them, read the party again and pass its lastChanged. To add one, use addAllergy.");
+            }
+        }
+
+        return AddAllergy(replacement ?? booking.AllergyNotes, added);
+    }
+
     // Adding the same one twice changes nothing, so an agent that tries again doesn't make it look like two children.
     private static string? AddAllergy(string? notes, string? added)
     {
-        List<string> all = [.. (notes ?? string.Empty).Split("; ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+        string[] recorded = Split(notes);
+        string[] missing = [.. Split(added).Except(recorded, StringComparer.OrdinalIgnoreCase)];
 
-        if (!string.IsNullOrWhiteSpace(added) && !all.Contains(added.Trim(), StringComparer.OrdinalIgnoreCase))
-        {
-            all.Add(added.Trim());
-        }
+        return missing.Length == 0 ? notes
+            : recorded.Length == 0 ? string.Join("; ", missing)
+            : $"{notes!.TrimEnd(' ', '\r', '\n', ';')}; {string.Join("; ", missing)}";
 
-        return all.Count == 0 ? null : string.Join("; ", all);
+        static string[] Split(string? list) => (list ?? string.Empty).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
+
+    private static string LastChanged(PartyBooking booking) => (booking.UpdateDate ?? booking.CreateDate).ToString("O", CultureInfo.InvariantCulture);
 
     [McpServerTool(Name = "lanyard_parties_set_cancelled", Title = "Cancel or reinstate a party", Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Cancels a party, or reinstates a cancelled one. A cancelled party stays on record.")]

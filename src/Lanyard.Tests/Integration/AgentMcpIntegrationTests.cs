@@ -119,9 +119,96 @@ public class AgentMcpIntegrationTests : AgentMcpTestBase
         Assert.AreEqual("Egg", await UpdateAsync(new { partyId = id, privateHireKind = "PlayOnly" }));
         Assert.AreEqual("Egg", await UpdateAsync(new { partyId = id, notes = "Ring the bell" }));
         Assert.AreEqual("Egg; Nuts", await UpdateAsync(new { partyId = id, addAllergy = "Nuts" }));
-        Assert.IsNull(await UpdateAsync(new { partyId = id, allergyNotes = "" }));
+        Assert.IsNull(await UpdateAsync(new { partyId = id, allergyNotes = "", lastChanged = await LastChangedAsync(client, id) }));
         Assert.AreEqual("Sesame", await UpdateAsync(new { partyId = id, addAllergy = "Sesame" }), "A hire with none can be given one.");
     }
+
+    [TestMethod]
+    public async Task Update_LeavesRecordedAllergiesAsTyped_UnlessItChangesThem()
+    {
+        string userId = await AddUserAsync("agentverbatim", "Manager", AgentAccess.CanUseAiAgents);
+        await using McpClient client = await ConnectAsync((await MakeKeyAsync(userId)).Token);
+        Guid id = (await CallAsync(client, "lanyard_parties_add", NewParty())).GetProperty("id").GetGuid();
+        const string typed = "Ava: egg;  Leo: nuts ;\nsesame";
+        await SetAllergiesAsync(id, typed);
+
+        await CallAsync(client, "lanyard_parties_update", new { partyId = id, notes = "Ring the bell" });
+        Assert.AreEqual(typed, await AllergiesAsync(id));
+
+        await CallAsync(client, "lanyard_parties_update", new { partyId = id, addAllergy = "Milk" });
+        Assert.AreEqual($"{typed}; Milk", await AllergiesAsync(id));
+
+        await CallAsync(client, "lanyard_parties_update", new { partyId = id, addAllergy = "milk" });
+        Assert.AreEqual($"{typed}; Milk", await AllergiesAsync(id), "Adding the same one again changes nothing.");
+
+        foreach (string _ in new[] { "first", "again" })
+        {
+            await CallAsync(client, "lanyard_parties_update", new { partyId = id, addAllergy = "milk; Soya; Fish" });
+            Assert.AreEqual($"{typed}; Milk; Soya; Fish", await AllergiesAsync(id), "Only the ones that aren't there are added.");
+        }
+    }
+
+    [TestMethod]
+    public async Task Update_ReplacesAllergies_OnlyIfThePartyIsAsItWasWhenRead()
+    {
+        string userId = await AddUserAsync("agentreplace", "Manager", AgentAccess.CanUseAiAgents);
+        await using McpClient client = await ConnectAsync((await MakeKeyAsync(userId)).Token);
+        Guid id = (await CallAsync(client, "lanyard_parties_add", NewParty())).GetProperty("id").GetGuid();
+        const string already = "already has allergies";
+        const string since = "changed since you read it";
+
+        async Task<string> RefusedAsync(string? lastChanged, string replacement, string why)
+        {
+            string? before = await AllergiesAsync(id);
+            string refusal = await RefusalAsync(client, "lanyard_parties_update", new { partyId = id, allergyNotes = replacement, childName = "Not saved", lastChanged });
+            Assert.Contains(why, refusal);
+            Assert.DoesNotContain("Zebra", refusal, "An agent is never told what the allergies are.");
+            Assert.AreEqual(before, await AllergiesAsync(id));
+            Assert.AreEqual("Ava", (await CallAsync(client, "lanyard_parties_get", new { partyId = id })).GetProperty("childName").GetString());
+
+            return refusal;
+        }
+
+        // Someone at the venue records one after the agent read that there were none.
+        string read = await LastChangedAsync(client, id);
+        await SetAllergiesAsync(id, "Zebra nut");
+        await RefusedAsync(read, "Egg", since);
+        await RefusedAsync(null, "", already);
+        Assert.AreEqual(await RefusedAsync(null, "Egg", already), await RefusedAsync(null, "Zebra nut", already), "A right guess is answered like a wrong one.");
+
+        read = await LastChangedAsync(client, id);
+        await CallAsync(client, "lanyard_parties_update", new { partyId = id, addAllergy = "zebra nut" });
+        Assert.AreNotEqual(read, await LastChangedAsync(client, id), "Nor does adding one say whether it was there.");
+
+        JsonElement edited = await CallAsync(client, "lanyard_parties_update", new { partyId = id, notes = "Ring the bell" });
+        Assert.IsTrue(!edited.TryGetProperty("lastChanged", out JsonElement fresh) || fresh.ValueKind == JsonValueKind.Null, "The agent's own change mustn't hide someone else's before it.");
+
+        read = await LastChangedAsync(client, id);
+        await SetAllergiesAsync(id, null);
+        await RefusedAsync(read, "Egg", since);
+
+        await CallAsync(client, "lanyard_parties_update", new { partyId = id, allergyNotes = "Egg" });
+        await CallAsync(client, "lanyard_parties_update", new { partyId = id, allergyNotes = "Milk", lastChanged = await LastChangedAsync(client, id) });
+        Assert.AreEqual("Milk", await AllergiesAsync(id));
+    }
+
+    private static async Task<string> LastChangedAsync(McpClient client, Guid partyId) =>
+        (await CallAsync(client, "lanyard_parties_get", new { partyId })).GetProperty("lastChanged").GetString()!;
+
+    private async Task<string?> AllergiesAsync(Guid partyId)
+    {
+        string? notes = null;
+        await WithDbAsync(async (ctx, _) => notes = (await ctx.PartyBookings.SingleAsync(x => x.Id == partyId)).AllergyNotes);
+
+        return notes;
+    }
+
+    private Task SetAllergiesAsync(Guid partyId, string? notes) => WithDbAsync(async (ctx, _) =>
+    {
+        PartyBooking stored = await ctx.PartyBookings.SingleAsync(x => x.Id == partyId);
+        (stored.AllergyNotes, stored.UpdateDate) = (notes, DateTime.UtcNow);
+        await ctx.SaveChangesAsync();
+    });
 
     [TestMethod]
     public async Task Update_CanChangeTheHireKindAndClearNumbers_AndRepeatingACancelSavesNothing()
