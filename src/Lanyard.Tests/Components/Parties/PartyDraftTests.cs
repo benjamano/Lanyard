@@ -395,52 +395,37 @@ public class PartyDraftTests
     }
 
     [TestMethod]
-    public void ShowsAllergies_ForAHireThatHasSome_AndStaysOnceTheyAreCleared()
+    public void Onto_ClearingAHiresAllergies_OnlySavesFromTheCardTheyAreOn()
     {
         PartyBooking saved = Saved();
-        saved.HireKind = PrivateHireKind.PlayOnly;
-        Assert.IsFalse(PartyDraft.From(saved).ShowsAllergies, "A hire with none looks as it did.");
-
-        saved.AllergyNotes = "Nuts";
+        (saved.HireKind, saved.AllergyNotes) = (PrivateHireKind.PlayOnly, "Nuts");
         PartyDraft draft = PartyDraft.From(saved);
-        Assert.IsTrue(draft.ShowsAllergies);
 
         draft.Allergies = null;
-        Assert.IsTrue(draft.ShowsAllergies);
-        Assert.IsTrue(draft.IsDirty);
 
-        PartyDraft whole = draft.Onto(saved, PartyPart.Allergies | PartyPart.Notes);
-        Assert.IsTrue(whole.ShowsAllergies);
-        Assert.IsNull(whole.ToBooking().AllergyNotes);
+        Assert.IsTrue(draft.IsDirty);
+        Assert.IsNull(draft.Onto(saved, PartyPart.Allergies | PartyPart.Notes).ToBooking().AllergyNotes);
         Assert.AreEqual("Nuts", draft.Onto(saved, PartyPart.Contact).ToBooking().AllergyNotes, "Another card's save leaves them.");
     }
 
     [TestMethod]
-    public void Onto_AHireWithNoAllergyBox_KeepsAllergiesAddedSinceItWasOpened()
-    {
-        PartyBooking opened = Saved(), latest = Saved();
-        opened.HireKind = latest.HireKind = PrivateHireKind.PlayOnly;
-        latest.AllergyNotes = "Nuts";
-        PartyDraft draft = PartyDraft.From(opened);
-        draft.Notes = "Ring the bell";
-
-        PartyBooking saved = draft.Onto(latest, PartyPart.Allergies | PartyPart.Notes).ToBooking();
-
-        Assert.AreEqual(("Nuts", "Ring the bell"), (saved.AllergyNotes, saved.Notes));
-    }
-
-    [TestMethod]
-    [DataRow(null)]
-    [DataRow(PrivateHireKind.PlayOnly)]
-    public void Onto_AllergiesNobodyTouchedOnTheForm_KeepWhatSomeoneElseAdded(PrivateHireKind? hire)
+    [DataRow(null, "Nuts")]
+    [DataRow(PrivateHireKind.PlayOnly, "Nuts")]
+    [DataRow(PrivateHireKind.PlayOnly, null)]
+    public void Onto_AllergiesNobodyTouchedOnTheForm_KeepWhatSomeoneElseAdded(PrivateHireKind? hire, string? before)
     {
         PartyBooking opened = Saved(), latest = Saved();
         (opened.HireKind, latest.HireKind) = (hire, hire);
-        (opened.AllergyNotes, latest.AllergyNotes) = ("Nuts", "Nuts; Egg");
+        (opened.AllergyNotes, latest.AllergyNotes) = (before, "Nuts; Egg");
         PartyDraft draft = PartyDraft.From(opened);
         draft.Notes = "Ring the bell";
 
         Assert.AreEqual("Nuts; Egg", draft.Onto(latest, PartyPart.Allergies | PartyPart.Notes).ToBooking().AllergyNotes);
+
+        if (before is null)
+        {
+            return;
+        }
 
         draft.Allergies = null;
         PartyDraft cleared = draft.Onto(latest, PartyPart.Allergies | PartyPart.Notes);
@@ -449,17 +434,58 @@ public class PartyDraftTests
     }
 
     [TestMethod]
-    public void ShowsAllergies_WhenAPartyWithSomeBecomesAHireOnTheForm()
+    [DataRow(null, "Egg", "Nuts", "Egg")]
+    [DataRow("Milk", null, "Milk, nuts", "cleared")]
+    [DataRow(null, "Egg", null, null)]
+    [DataRow(null, null, "Nuts", null)]
+    [DataRow(null, "Nuts", "Nuts", null)]
+    public void AllergiesMissed_WhenTwoPeopleChangedThem_IsSaidOnce(string? opened, string? latest, string? typed, string? says)
+    {
+        PartyBooking saved = Saved(), now = Saved();
+        (saved.HireKind, now.HireKind) = (PrivateHireKind.PlayOnly, PrivateHireKind.PlayOnly);
+        (saved.AllergyNotes, now.AllergyNotes) = (opened, latest);
+        PartyDraft draft = PartyDraft.From(saved);
+        draft.Allergies = typed;
+
+        string? missed = draft.AllergiesMissed(now, null);
+
+        if (says is null)
+        {
+            Assert.IsNull(missed);
+            return;
+        }
+
+        Assert.Contains(says, missed!);
+        Assert.IsNull(draft.AllergiesMissed(now, null), "Saving again is a choice.");
+        Assert.AreEqual(typed, draft.Onto(now, PartyPart.Allergies | PartyPart.Notes).ToBooking().AllergyNotes);
+    }
+
+    [TestMethod]
+    [DataRow(1, false)]
+    [DataRow(-1, true)]
+    public void AllergiesMissed_OnceTheParentHasConfirmed_LeavesItToTheSave(int minutesAfterOpening, bool warns)
+    {
+        DateTime opened = new(2026, 8, 1, 12, 0, 0, DateTimeKind.Utc);
+        PartyBooking saved = Saved(), latest = Saved();
+        saved.UpdateDate = opened;
+        // Staff can have changed the party after the parent did, taking a deposit say.
+        (latest.AllergyNotes, latest.UpdateDate, latest.UpdateByUserId) = ("Egg", opened.AddMinutes(5), "someone-else");
+        PartyDraft draft = PartyDraft.From(saved);
+        draft.Allergies = "Nuts";
+
+        string? missed = draft.AllergiesMissed(latest, opened.AddMinutes(minutesAfterOpening));
+
+        Assert.AreEqual(warns, missed is not null, "Once they have, the save says to reload; saving again never works.");
+    }
+
+    [TestMethod]
+    public void AllergiesTypedOnAParty_StayWhenItBecomesAHire()
     {
         PartyDraft draft = NewDraft();
-        draft.HireKind = PrivateHireKind.PlayOnly;
-        Assert.IsFalse(draft.ShowsAllergies);
-
-        draft.HireKind = null;
         draft.Allergies = "Nuts";
+
         draft.HireKind = PrivateHireKind.PlayOnly;
 
-        Assert.IsTrue(draft.ShowsAllergies);
         Assert.AreEqual("Nuts", draft.ToBooking().AllergyNotes);
     }
 

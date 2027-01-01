@@ -46,12 +46,16 @@ public sealed class PartyDraft
     // When the booking was last changed as this form knows it, so a save can tell that the parent has
     // answered since.
     private DateTime? _asOf;
+
+    // The saved allergies as whoever is filling this in last saw them.
+    private string? _seenAllergies;
     private string _clean;
 
     private PartyDraft(PartyBooking? saved)
     {
         _saved = saved;
         _asOf = saved?.UpdateDate;
+        _seenAllergies = saved?.AllergyNotes;
         _clean = string.Empty;
     }
 
@@ -117,18 +121,7 @@ public sealed class PartyDraft
     public string ContactPhone { get; set; } = string.Empty;
     public string? ContactEmail { get; set; }
 
-    private string? _allergies;
-    private bool _hasHadAllergies;
-
-    public string? Allergies
-    {
-        get => _allergies;
-        set => (_allergies, _hasHadAllergies) = (value, _hasHadAllergies || !string.IsNullOrWhiteSpace(value));
-    }
-
-    /// <summary>A hire is only asked about allergies when it has some. Clearing them doesn't take the box away.</summary>
-    public bool ShowsAllergies => !Hire || _hasHadAllergies;
-
+    public string? Allergies { get; set; }
     public string? Notes { get; set; }
 
     public decimal? Price { get; set; }
@@ -313,6 +306,27 @@ public sealed class PartyDraft
         .Where(x => x is not (PartyPart.None or PartyPart.All) && Check(x).Count > 0)
         .Aggregate(PartyPart.None, (all, x) => all | x);
 
+    /// <summary>What to say when someone else has changed the allergies too, so saving would lose theirs. Said once: saving again is a choice.</summary>
+    public string? AllergiesMissed(PartyBooking latest, DateTime? parentConfirmedUtc)
+    {
+        string? missed = AllergiesMissed(Allergies, _seenAllergies, latest, _asOf, parentConfirmedUtc);
+
+        if (missed is not null)
+        {
+            _seenAllergies = latest.AllergyNotes;
+        }
+
+        return missed;
+    }
+
+    // Not once the parent has confirmed on their page since the form was opened: that save is refused,
+    // with its own message.
+    public static string? AllergiesMissed(string? typed, string? seen, PartyBooking latest, DateTime? openedUtc, DateTime? parentConfirmedUtc) =>
+        parentConfirmedUtc > (openedUtc ?? DateTime.MinValue)
+            || PartyBooking.SameAllergies(typed, seen) || PartyBooking.SameAllergies(latest.AllergyNotes, seen) || PartyBooking.SameAllergies(typed, latest.AllergyNotes) ? null
+        : string.IsNullOrWhiteSpace(latest.AllergyNotes) ? "Someone else has cleared the allergies since you opened this. Check yours, then save again."
+        : $"Someone else has changed the allergies to “{latest.AllergyNotes.Trim()}” since you opened this. Add what’s missing to yours, then save again.";
+
     // What was changed in these parts, on top of the party as it is now, so saving one card can't put
     // back what someone else has changed on another since the page was opened.
     public PartyDraft Onto(PartyBooking latest, PartyPart parts)
@@ -342,9 +356,9 @@ public sealed class PartyDraft
         Take(PartyPart.Food, () => draft.Menu = Menu);
 
         // Unless they were changed on this form, any that someone else has added since are kept.
-        if (!PartyBooking.SameAllergies(Allergies, _saved?.AllergyNotes))
+        if (!PartyBooking.SameAllergies(Allergies, _seenAllergies))
         {
-            Take(PartyPart.Allergies, () => (draft.Allergies, draft._hasHadAllergies) = (Allergies, draft._hasHadAllergies || _hasHadAllergies));
+            Take(PartyPart.Allergies, () => draft.Allergies = Allergies);
         }
 
         Take(PartyPart.Host, () => draft.HostUserId = HostUserId);
