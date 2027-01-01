@@ -113,61 +113,64 @@ public class PartyAutoRoomService(
     {
         try
         {
-            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
-
-            if (await FindLocationAsync(ctx, scope, locationId) is not Location location)
+            return await PartySaves.RetryAsync(async () =>
             {
-                return Result<AutoRooms>.Fail(NoAccess);
-            }
+                await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            PartyLocationSettings? settings = await ctx.PartyLocationSettings
-                .TagWith("A location's party settings, tracked to change its automatic rooms")
-                .TagWithCallSite()
-                .FirstOrDefaultAsync(x => x.LocationId == locationId);
-
-            if (settings is null)
-            {
-                settings = new PartyLocationSettings { Id = Guid.NewGuid(), LocationId = locationId };
-                ctx.PartyLocationSettings.Add(settings);
-            }
-
-            settings.AutoRoomEnabled = input.IsOn;
-            (settings.UpdateDate, settings.UpdatedByUserId) = (Now, actingUserId);
-
-            if (!input.IsOn)
-            {
-                await ctx.SaveChangesAsync();
-            }
-            else
-            {
-                List<PartyRoom> rooms = [.. (await LoadRoomsAsync(ctx, locationId)).Where(x => x.IsActive)];
-
-                if (Problem(input, rooms) is string problem)
+                if (await FindLocationAsync(ctx, scope, locationId) is not Location location)
                 {
-                    return Result<AutoRooms>.Fail(problem);
+                    return Result<AutoRooms>.Fail(NoAccess);
                 }
 
-                settings.AutoRoomClearMinutes = input.ClearMinutes;
-                settings.AutoRoomSinceUtc = input.IncludeBooked ? null : Now;
-                await SaveRulesAsync(ctx, location, input.Rules, rooms, actingUserId);
+                PartyLocationSettings? settings = await ctx.PartyLocationSettings
+                    .TagWith("A location's party settings, tracked to change its automatic rooms")
+                    .TagWithCallSite()
+                    .FirstOrDefaultAsync(x => x.LocationId == locationId);
 
-                if (input.IncludeBooked)
+                if (settings is null)
                 {
-                    await _roomAssigner.SaveAndPlaceAllAsync(ctx, locationId);
+                    settings = new PartyLocationSettings { Id = Guid.NewGuid(), LocationId = locationId };
+                    ctx.PartyLocationSettings.Add(settings);
+                }
+
+                settings.AutoRoomEnabled = input.IsOn;
+                (settings.UpdateDate, settings.UpdatedByUserId) = (Now, actingUserId);
+
+                if (!input.IsOn)
+                {
+                    await ctx.SaveChangesAsync();
                 }
                 else
                 {
-                    await ForgetUnplacedAsync(ctx, locationId);
-                    await ctx.SaveChangesAsync();
+                    List<PartyRoom> rooms = [.. (await LoadRoomsAsync(ctx, locationId)).Where(x => x.IsActive)];
+
+                    if (Problem(input, rooms) is string problem)
+                    {
+                        return Result<AutoRooms>.Fail(problem);
+                    }
+
+                    settings.AutoRoomClearMinutes = input.ClearMinutes;
+                    settings.AutoRoomSinceUtc = input.IncludeBooked ? null : Now;
+                    await SaveRulesAsync(ctx, location, input.Rules, rooms, actingUserId);
+
+                    if (input.IncludeBooked)
+                    {
+                        await _roomAssigner.SaveAndPlaceAllAsync(ctx, locationId);
+                    }
+                    else
+                    {
+                        await ForgetUnplacedAsync(ctx, locationId);
+                        await ctx.SaveChangesAsync();
+                    }
+
+                    _partySchedule?.Invalidate(locationId);
                 }
 
-                _partySchedule?.Invalidate(locationId);
-            }
+                _logger.LogInformation("User {UserId} set automatic party rooms to {IsOn} at location {LocationId} with {Count} rule(s) (parties already booked: {IncludeBooked})",
+                    actingUserId, input.IsOn, locationId, input.Rules.Count, input.IncludeBooked);
 
-            _logger.LogInformation("User {UserId} set automatic party rooms to {IsOn} at location {LocationId} with {Count} rule(s) (parties already booked: {IncludeBooked})",
-                actingUserId, input.IsOn, locationId, input.Rules.Count, input.IncludeBooked);
-
-            return Result<AutoRooms>.Ok(await DescribeAsync(ctx, locationId));
+                return Result<AutoRooms>.Ok(await DescribeAsync(ctx, locationId));
+            });
         }
         catch (Exception ex)
         {

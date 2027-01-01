@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json.Serialization;
 using Lanyard.Application.Services.Parties;
+using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Microsoft.AspNetCore.Authorization;
@@ -164,6 +165,7 @@ public class PartyTools(IPartyBookingService parties, IPartyRequestService reque
         [Description("Numbers to remove: adults, ageTurning, totalPrice, depositAmount.")] PartyNumber[]? clear = null)
     {
         PartyBooking booking = await LoadAsync(partyId);
+        PartyBooking opened = booking.Copy();
         DateOnly oldDay = RotaTime.LocalDate(booking.StartUtc);
         DateOnly day = date is null ? oldDay : AgentCaller.ParseDate(date, nameof(date));
 
@@ -205,7 +207,7 @@ public class PartyTools(IPartyBookingService parties, IPartyRequestService reque
             }
         }
 
-        return await SaveAsync(booking);
+        return await SaveAsync(booking, opened);
     }
 
     // The booking forms warn when saving would lose allergies someone else has changed. An agent can't be
@@ -289,9 +291,16 @@ public class PartyTools(IPartyBookingService parties, IPartyRequestService reque
     private async Task<PartyBooking> LoadAsync(Guid partyId) => AgentCaller.Unwrap(await parties.GetBookingAsync(await caller.GetScopeAsync(), partyId));
 
     // Read back, so the answer has the host's name and exactly what was stored.
-    private async Task<PartyInfo> SaveAsync(PartyBooking booking)
+    private async Task<PartyInfo> SaveAsync(PartyBooking booking, PartyBooking? opened = null)
     {
-        PartyBooking saved = AgentCaller.Unwrap(await parties.SaveBookingAsync(await caller.GetScopeAsync(), booking, await caller.GetUserIdAsync()));
+        Result<PartyBooking> result = await parties.SaveBookingAsync(await caller.GetScopeAsync(), booking, await caller.GetUserIdAsync(), opened);
+
+        if (result.Error == PartyBookingService.ChangedMeanwhile)
+        {
+            throw new McpException($"{result.Error} Call lanyard_parties_get to see it as it is now, then try again.");
+        }
+
+        PartyBooking saved = AgentCaller.Unwrap(result);
 
         return Describe(await LoadAsync(saved.Id));
     }

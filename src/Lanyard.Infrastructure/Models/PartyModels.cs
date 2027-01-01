@@ -124,6 +124,9 @@ namespace Lanyard.Infrastructure.Models
 
         public bool IsImported => ExternalSource is not null;
 
+        // So a booking can be changed without losing what it was.
+        public PartyBooking Copy() => (PartyBooking)MemberwiseClone();
+
         public PartyPaymentStatus PaymentStatus =>
             BalancePaidUtc is not null ? PartyPaymentStatus.PaidInFull
             : DepositPaidUtc is not null ? PartyPaymentStatus.DepositPaid

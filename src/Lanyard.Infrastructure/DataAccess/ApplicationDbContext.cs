@@ -1077,6 +1077,12 @@ namespace Lanyard.Infrastructure.DataAccess
             modelBuilder.Entity<PartyBooking>()
                 .HasIndex(x => new { x.LocationId, x.StartUtc });
 
+            // Saving a booking someone else has changed since it was loaded fails, so that it can be loaded
+            // again: see PartySaves. Automatic rooms leave it alone, and take turns with a lock instead.
+            modelBuilder.Entity<PartyBooking>()
+                .Property(x => x.UpdateDate)
+                .IsConcurrencyToken();
+
             modelBuilder.Entity<PartyBooking>()
                 .HasOne(x => x.Location)
                 .WithMany()

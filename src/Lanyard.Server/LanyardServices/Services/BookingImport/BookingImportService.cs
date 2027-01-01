@@ -595,7 +595,6 @@ public sealed class BookingImportService : IBookingImportService
 
         try
         {
-            await using ApplicationDbContext ctx = await _systemFactory.CreateDbContextAsync(cancellationToken);
             DateOnly today = RotaTime.Today(run.StartedAtUtc);
             DateOnly from = today.AddDays(-WindowBackDays);
             DateOnly to = today.AddDays(WindowForwardDays);
@@ -611,7 +610,15 @@ public sealed class BookingImportService : IBookingImportService
                 return;
             }
 
-            HashSet<DateOnly> touchedDays = await ApplyBookingsAsync(ctx, settings, fetch.Data!, from, to, run.StartedAtUtc, run, cancellationToken);
+            HashSet<DateOnly> touchedDays = await PartySaves.RetryAsync(async () =>
+            {
+                // Counts only the try that is saved.
+                (run.Imported, run.Updated, run.Failed, run.Error) = (0, 0, 0, null);
+                await using ApplicationDbContext ctx = await _systemFactory.CreateDbContextAsync(cancellationToken);
+
+                return await ApplyBookingsAsync(ctx, settings, fetch.Data!, from, to, run.StartedAtUtc, run, cancellationToken);
+            }, cancellationToken);
+
             _partySchedule?.Invalidate(locationId);
 
             if (_staffingWatch is not null && touchedDays.Count > 0)
@@ -662,7 +669,13 @@ public sealed class BookingImportService : IBookingImportService
                     continue;
                 }
 
-                await PartyBookedDates.SaveAsync(ctx, locationId, from, to, booked, now, ct);
+                await PartySaves.RetryAsync(async () =>
+                {
+                    await using ApplicationDbContext saving = await _systemFactory.CreateDbContextAsync(ct);
+                    await PartyBookedDates.SaveAsync(saving, locationId, from, to, booked, now, ct);
+
+                    return true;
+                }, ct);
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

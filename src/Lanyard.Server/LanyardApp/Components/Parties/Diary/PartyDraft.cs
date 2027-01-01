@@ -327,43 +327,51 @@ public sealed class PartyDraft
         : string.IsNullOrWhiteSpace(latest.AllergyNotes) ? "Someone else has cleared the allergies since you opened this. Check yours, then save again."
         : $"Someone else has changed the allergies to “{latest.AllergyNotes.Trim()}” since you opened this. Add what’s missing to yours, then save again.";
 
-    // What was changed in these parts, on top of the party as it is now, so saving one card can't put
-    // back what someone else has changed on another since the page was opened.
+    // What was changed in these parts, on top of the party as it is now, so a save can't put back what
+    // someone else has changed since the page was opened. Boxes that only make sense together are taken
+    // together, in the same groups as PartyBookingMerge.
     public PartyDraft Onto(PartyBooking latest, PartyPart parts)
     {
         PartyDraft draft = From(latest);
+        PartyDraft opened = _saved is null ? draft : From(_saved);
 
-        void Take(PartyPart part, Action copy)
+        void Take(PartyPart group, Func<PartyDraft, object?> value, Action copy)
         {
-            if (parts.HasFlag(part))
+            if ((parts & group) != PartyPart.None && !Equals(value(this), value(opened)))
             {
                 copy();
             }
         }
 
-        Take(PartyPart.Kind, () => draft.HireKind = HireKind);
-        Take(PartyPart.When, () =>
-        {
-            (draft.LocationId, draft.Date, draft.Start, draft.End) = (LocationId, Date, Start, End);
-            (draft.StartCleared, draft.EndCleared) = (StartCleared, EndCleared);
-        });
-        Take(PartyPart.Room, () => (draft.Room, draft._roomChosen) = RoomChosen ? (Room, true) : (draft.Room, false));
-        Take(PartyPart.Type, () => draft.PartyType = PartyType);
-        Take(PartyPart.Child, () => (draft.ChildName, draft.Turning) = (ChildName, Turning));
-        Take(PartyPart.Guests, () => (draft.Children, draft.Adults) = (Children, Adults));
-        Take(PartyPart.Contact, () => (draft.ContactName, draft.ContactPhone, draft.ContactEmail) = (ContactName, ContactPhone, ContactEmail));
-        Take(PartyPart.Times, () => (draft.Laser, draft.Eat) = (Laser, Eat));
-        Take(PartyPart.Food, () => draft.Menu = Menu);
+        Take(PartyPart.When | PartyPart.Room | PartyPart.Times,
+            x => (x.LocationId, x.Date, x.Start, x.End, x.StartCleared, x.EndCleared, (x.Laser, x.Eat, x.RoomChosen)), () =>
+            {
+                (draft.LocationId, draft.Date, draft.Start, draft.End) = (LocationId, Date, Start, End);
+                (draft.StartCleared, draft.EndCleared) = (StartCleared, EndCleared);
+                (draft.Laser, draft.Eat) = (Laser, Eat);
 
-        // Unless they were changed on this form, any that someone else has added since are kept.
-        if (!PartyBooking.SameAllergies(Allergies, _seenAllergies))
+                // A room set automatically since is kept, unless it's at another location.
+                if (RoomChosen || latest.LocationId != LocationId)
+                {
+                    (draft.Room, draft._roomChosen) = (Room, RoomChosen);
+                }
+            });
+        Take(PartyPart.Kind | PartyPart.Type | PartyPart.Child, x => (x.HireKind, Text(x.PartyType), Text(x.ChildName), x.Turning),
+            () => (draft.HireKind, draft.PartyType, draft.ChildName, draft.Turning) = (HireKind, PartyType, ChildName, Turning));
+        Take(PartyPart.Guests, x => (x.Children, x.Adults), () => (draft.Children, draft.Adults) = (Children, Adults));
+        Take(PartyPart.Contact, x => (Text(x.ContactName), Text(x.ContactPhone), Text(x.ContactEmail)),
+            () => (draft.ContactName, draft.ContactPhone, draft.ContactEmail) = (ContactName, ContactPhone, ContactEmail));
+        Take(PartyPart.Food, x => x.Menu, () => draft.Menu = Menu);
+        Take(PartyPart.Host, x => x.HostUserId, () => draft.HostUserId = HostUserId);
+        Take(PartyPart.Price, x => (x.Price, x.Deposit), () => (draft.Price, draft.Deposit) = (Price, Deposit));
+        Take(PartyPart.Price, x => Text(x.PaymentNotes), () => draft.PaymentNotes = PaymentNotes);
+        Take(PartyPart.Notes, x => Text(x.Notes), () => draft.Notes = Notes);
+
+        // Compared with what they last saw rather than what was opened, as they may have been told of a change.
+        if (parts.HasFlag(PartyPart.Allergies) && !PartyBooking.SameAllergies(Allergies, _seenAllergies))
         {
-            Take(PartyPart.Allergies, () => draft.Allergies = Allergies);
+            draft.Allergies = Allergies;
         }
-
-        Take(PartyPart.Host, () => draft.HostUserId = HostUserId);
-        Take(PartyPart.Price, () => (draft.Price, draft.Deposit, draft.PaymentNotes) = (Price, Deposit, PaymentNotes));
-        Take(PartyPart.Notes, () => draft.Notes = Notes);
 
         // These are what a parent can answer on their page.
         if ((parts & (PartyPart.Guests | PartyPart.Allergies)) != PartyPart.None)
@@ -471,6 +479,8 @@ public sealed class PartyDraft
             Laser = _timings?.LaserTagOffsetMinutes is int laser ? Start.AddMinutes(laser) : null;
         }
     }
+
+    private static string Text(string? value) => value?.Trim() ?? string.Empty;
 
     private static TimeOnly Shift(TimeOnly time, TimeSpan by) => time.Add(by);
 

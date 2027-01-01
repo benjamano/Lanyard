@@ -22,6 +22,11 @@ public class PartyBookingService(
 {
     private const string NoAccess = "You can only manage parties at your own location.";
     private const string HasWholeVenue = "This party has the whole venue, so it can't be given a room.";
+
+    /// <summary>The forms check before they save, so they only get this when it happens in the same moment.
+    /// An agent is told it too, so it must never say what the change was.</summary>
+    public const string ChangedMeanwhile = "Someone else changed the same part of this booking while it was being saved. Nothing was saved.";
+
     private const string ParentHasConfirmed = "The parent has confirmed numbers or allergies since you opened this. Reload the page, then make your change.";
 
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
@@ -94,156 +99,191 @@ public class PartyBookingService(
         }
     }
 
-    public async Task<Result<PartyBooking>> SaveBookingAsync(LocationScope scope, PartyBooking booking, string actingUserId)
+    public async Task<Result<PartyBooking>> SaveBookingAsync(LocationScope scope, PartyBooking booking, string actingUserId, PartyBooking? opened = null)
     {
         try
         {
-            if (!SchedulingAccess.CanManageLocation(scope, booking.LocationId))
+            (Result<PartyBooking> result, PartyBooking? before, bool staffingChanged) =
+                await PartySaves.RetryAsync(() => LoadAndSaveAsync(scope, booking, actingUserId, opened));
+
+            if (result.Data is not PartyBooking saved)
             {
-                return Result<PartyBooking>.Fail(NoAccess);
+                return result;
             }
-
-            Normalise(booking);
-
-            string? validationError = Validate(booking);
-
-            if (validationError is not null)
-            {
-                return Result<PartyBooking>.Fail(validationError);
-            }
-
-            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
-
-            Location? location = await ctx.Locations
-                .AsNoTracking()
-                .TagWith("Active location a party is being booked at")
-                .TagWithCallSite()
-                .FirstOrDefaultAsync(x => x.Id == booking.LocationId && x.IsActive);
-
-            if (location is null)
-            {
-                return Result<PartyBooking>.Fail("That location doesn't exist or has been closed.");
-            }
-
-            if (booking.PartyHostUserId is string hostId)
-            {
-                bool hostWorksHere = await ctx.UserLocationMemberships
-                    .AsNoTracking()
-                    .TagWith("Whether the chosen party host works at this location")
-                    .TagWithCallSite()
-                    .AnyAsync(x => x.UserId == hostId && x.LocationId == booking.LocationId);
-
-                // Someone who has left since can stay on a party they were already down for, or nothing
-                // else about it could be changed.
-                bool alreadyHost = !hostWorksHere && booking.Id != Guid.Empty && await ctx.PartyBookings
-                    .AsNoTracking()
-                    .TagWith("Whether the party already has this host at this location")
-                    .TagWithCallSite()
-                    .AnyAsync(x => x.Id == booking.Id && x.PartyHostUserId == hostId && x.LocationId == booking.LocationId);
-
-                if (!hostWorksHere && !alreadyHost)
-                {
-                    return Result<PartyBooking>.Fail("The party host must be a member of staff at this location.");
-                }
-            }
-
-            DateTime now = DateTime.UtcNow;
-            PartyBooking saved;
-            int? previousLocationId = null;
-            DateTime? previousStartUtc = null;
-
-            // Only a change party staffing depends on is worth a check: a check after (say) a notes
-            // edit would bring back an alert a manager had resolved by hand, with another push.
-            bool staffingChanged = true;
-
-            if (booking.Id == Guid.Empty)
-            {
-                // A fresh row rather than the caller's object, so a failed save leaves their form
-                // exactly as it was (no half-assigned Id that would turn the retry into an update).
-                saved = new PartyBooking
-                {
-                    Id = Guid.NewGuid(),
-                    CompanyId = location.CompanyId,
-                    LocationId = booking.LocationId,
-                    Status = PartyBookingStatus.Booked,
-                    CreateDate = now,
-                    CreateByUserId = actingUserId
-                };
-
-                CopyEditableFields(booking, saved);
-                (saved.Room, saved.RoomSource) = (booking.Room, booking.Room is null ? PartyRoomSource.NotChosen : PartyRoomSource.Person);
-                ctx.PartyBookings.Add(saved);
-            }
-            else
-            {
-                PartyBooking? existing = await ctx.PartyBookings.TagWith("Existing party booking being edited, by id").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == booking.Id);
-
-                if (existing is null)
-                {
-                    return Result<PartyBooking>.Fail("Party not found.");
-                }
-
-                // Moving a party to another location needs access to both ends.
-                if (!SchedulingAccess.CanManageLocation(scope, existing.LocationId))
-                {
-                    return Result<PartyBooking>.Fail(NoAccess);
-                }
-
-                // The form was filled in before the parent answered, so saving it would put back the
-                // old numbers and lose their allergies.
-                if (await ctx.PartyParentLinks
-                    .AsNoTracking()
-                    .TagWith("Whether the parent has confirmed since this booking form was opened")
-                    .TagWithCallSite()
-                    .AnyAsync(x => x.PartyBookingId == existing.Id && x.ConfirmedUtc != null && x.ConfirmedUtc > (booking.UpdateDate ?? DateTime.MinValue)))
-                {
-                    return Result<PartyBooking>.Fail(ParentHasConfirmed);
-                }
-
-                previousLocationId = existing.LocationId;
-                previousStartUtc = existing.StartUtc;
-                (DateTime oldEnd, string? oldType, PrivateHireKind? oldHire) = (existing.EndUtc, existing.PartyType, existing.HireKind);
-                existing.LocationId = booking.LocationId;
-                existing.CompanyId = location.CompanyId;
-                existing.UpdateDate = now;
-                existing.UpdateByUserId = actingUserId;
-                CopyEditableFields(booking, existing);
-
-                // A hire's form has no party type, but room rules and the import go by the one from Just Step.
-                if (existing.ExternalRef is not null && existing.IsPrivateHire)
-                {
-                    existing.PartyType = oldType ?? string.Empty;
-                }
-
-                SetRoom(booking, existing, movedLocation: existing.LocationId != previousLocationId);
-
-                staffingChanged = existing.LocationId != previousLocationId || existing.StartUtc != previousStartUtc
-                    || existing.EndUtc != oldEnd || existing.HireKind != oldHire
-                    || !string.Equals(PartyStaffingRule.Normalise(existing.PartyType), PartyStaffingRule.Normalise(oldType), StringComparison.OrdinalIgnoreCase);
-
-                saved = existing;
-            }
-
-            await SaveWithRoomsAsync(ctx, saved.LocationId, saved.StartUtc, previousLocationId, previousStartUtc);
 
             _partySchedule?.Invalidate(saved.LocationId);
 
-            if (previousLocationId is int moved && moved != saved.LocationId)
+            if (before is not null && before.LocationId != saved.LocationId)
             {
-                _partySchedule?.Invalidate(moved);
+                _partySchedule?.Invalidate(before.LocationId);
             }
 
             if (staffingChanged)
             {
-                await CheckStaffingAsync(saved.LocationId, saved.StartUtc, previousLocationId, previousStartUtc, actingUserId);
+                await CheckStaffingAsync(saved.LocationId, saved.StartUtc, before?.LocationId, before?.StartUtc, actingUserId);
             }
 
-            return Result<PartyBooking>.Ok(saved);
+            return result;
         }
         catch (Exception ex)
         {
             return Result<PartyBooking>.Fail($"Failed to save the party: {ex.Message}");
         }
+    }
+
+    // Before is the booking as it was, or null for a new one.
+    private async Task<(Result<PartyBooking> Result, PartyBooking? Before, bool StaffingChanged)> LoadAndSaveAsync(
+        LocationScope scope, PartyBooking booking, string actingUserId, PartyBooking? opened)
+    {
+        if (!SchedulingAccess.CanManageLocation(scope, booking.LocationId))
+        {
+            return Refuse(NoAccess);
+        }
+
+        Normalise(booking);
+
+        string? validationError = Validate(booking);
+
+        if (validationError is not null)
+        {
+            return Refuse(validationError);
+        }
+
+        await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+        PartyBooking? existing = null;
+
+        if (booking.Id != Guid.Empty)
+        {
+            existing = await ctx.PartyBookings.TagWith("Existing party booking being edited, by id").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == booking.Id);
+
+            if (existing is null)
+            {
+                return Refuse("Party not found.");
+            }
+
+            // Moving a party to another location needs access to both ends.
+            if (!SchedulingAccess.CanManageLocation(scope, existing.LocationId))
+            {
+                return Refuse(NoAccess);
+            }
+
+            if (opened is not null)
+            {
+                (booking, PartyDetails both) = PartyBookingMerge.Merge(booking, opened, existing);
+
+                if (both != PartyDetails.None)
+                {
+                    return Refuse(ChangedMeanwhile);
+                }
+
+                // Two changes that are each fine can still be wrong together.
+                Normalise(booking);
+
+                if (Validate(booking) is string mergedError)
+                {
+                    return Refuse(mergedError);
+                }
+            }
+        }
+
+        Location? location = await ctx.Locations
+            .AsNoTracking()
+            .TagWith("Active location a party is being booked at")
+            .TagWithCallSite()
+            .FirstOrDefaultAsync(x => x.Id == booking.LocationId && x.IsActive);
+
+        if (location is null)
+        {
+            return Refuse("That location doesn't exist or has been closed.");
+        }
+
+        if (booking.PartyHostUserId is string hostId)
+        {
+            bool hostWorksHere = await ctx.UserLocationMemberships
+                .AsNoTracking()
+                .TagWith("Whether the chosen party host works at this location")
+                .TagWithCallSite()
+                .AnyAsync(x => x.UserId == hostId && x.LocationId == booking.LocationId);
+
+            // Someone who has left since can stay on a party they were already down for, or nothing
+            // else about it could be changed.
+            bool alreadyHost = !hostWorksHere && booking.Id != Guid.Empty && await ctx.PartyBookings
+                .AsNoTracking()
+                .TagWith("Whether the party already has this host at this location")
+                .TagWithCallSite()
+                .AnyAsync(x => x.Id == booking.Id && x.PartyHostUserId == hostId && x.LocationId == booking.LocationId);
+
+            if (!hostWorksHere && !alreadyHost)
+            {
+                return Refuse("The party host must be a member of staff at this location.");
+            }
+        }
+
+        DateTime now = DateTime.UtcNow;
+        PartyBooking saved;
+        PartyBooking? before = existing?.Copy();
+
+        // Only a change party staffing depends on is worth a check: a check after (say) a notes
+        // edit would bring back an alert a manager had resolved by hand, with another push.
+        bool staffingChanged = true;
+
+        if (existing is null || before is null)
+        {
+            // A fresh row rather than the caller's object, so a failed save leaves their form
+            // exactly as it was (no half-assigned Id that would turn the retry into an update).
+            saved = new PartyBooking
+            {
+                Id = Guid.NewGuid(),
+                CompanyId = location.CompanyId,
+                LocationId = booking.LocationId,
+                Status = PartyBookingStatus.Booked,
+                CreateDate = now,
+                CreateByUserId = actingUserId
+            };
+
+            CopyEditableFields(booking, saved);
+            (saved.Room, saved.RoomSource) = (booking.Room, booking.Room is null ? PartyRoomSource.NotChosen : PartyRoomSource.Person);
+            ctx.PartyBookings.Add(saved);
+        }
+        else
+        {
+            // The form was filled in before the parent answered, so saving it would put back the
+            // old numbers and lose their allergies.
+            if (await ctx.PartyParentLinks
+                .AsNoTracking()
+                .TagWith("Whether the parent has confirmed since this booking form was opened")
+                .TagWithCallSite()
+                .AnyAsync(x => x.PartyBookingId == existing.Id && x.ConfirmedUtc != null && x.ConfirmedUtc > (booking.UpdateDate ?? DateTime.MinValue)))
+            {
+                return Refuse(ParentHasConfirmed);
+            }
+
+            existing.LocationId = booking.LocationId;
+            existing.CompanyId = location.CompanyId;
+            existing.UpdateDate = now;
+            existing.UpdateByUserId = actingUserId;
+            CopyEditableFields(booking, existing);
+
+            // A hire's form has no party type, but room rules and the import go by the one from Just Step.
+            if (existing.ExternalRef is not null && existing.IsPrivateHire)
+            {
+                existing.PartyType = before.PartyType ?? string.Empty;
+            }
+
+            SetRoom(booking, existing, movedLocation: existing.LocationId != before.LocationId);
+
+            staffingChanged = existing.LocationId != before.LocationId || existing.StartUtc != before.StartUtc
+                || existing.EndUtc != before.EndUtc || existing.HireKind != before.HireKind
+                || !string.Equals(PartyStaffingRule.Normalise(existing.PartyType), PartyStaffingRule.Normalise(before.PartyType), StringComparison.OrdinalIgnoreCase);
+
+            saved = existing;
+        }
+
+        await SaveWithRoomsAsync(ctx, saved.LocationId, saved.StartUtc, before?.LocationId, before?.StartUtc);
+
+        return (Result<PartyBooking>.Ok(saved), before, staffingChanged);
+
+        static (Result<PartyBooking>, PartyBooking?, bool) Refuse(string why) => (Result<PartyBooking>.Fail(why), null, false);
     }
 
     public async Task<Result<PartyStaffingAlertView?>> GetStaffingAlertAsync(LocationScope scope, Guid bookingId)
@@ -405,50 +445,60 @@ public class PartyBookingService(
     {
         try
         {
-            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
-
-            PartyBooking? booking = await ctx.PartyBookings.TagWith("Party booking being changed, by id").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == bookingId);
-
-            if (booking is null)
+            Result<PartyBooking> result = await PartySaves.RetryAsync(async () =>
             {
-                return Result<PartyBooking>.Fail("Party not found.");
+                await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+
+                PartyBooking? booking = await ctx.PartyBookings.TagWith("Party booking being changed, by id").TagWithCallSite().FirstOrDefaultAsync(x => x.Id == bookingId);
+
+                if (booking is null)
+                {
+                    return Result<PartyBooking>.Fail("Party not found.");
+                }
+
+                if (!SchedulingAccess.CanManageLocation(scope, booking.LocationId))
+                {
+                    return Result<PartyBooking>.Fail(NoAccess);
+                }
+
+                if (refuse is not null && await refuse(ctx, booking) is string refusal)
+                {
+                    return Result<PartyBooking>.Fail(refusal);
+                }
+
+                change(booking);
+
+                if (booking.Status == PartyBookingStatus.Cancelled)
+                {
+                    PartyBookingRequest? request = await ctx.PartyBookingRequests
+                        .TagWith("Typed request of a party that is being cancelled, to delete it")
+                        .TagWithCallSite()
+                        .FirstOrDefaultAsync(x => x.PartyBookingId == bookingId);
+
+                    request?.SetText(null);
+                }
+
+                booking.UpdateDate = DateTime.UtcNow;
+                booking.UpdateByUserId = actingUserId;
+
+                await (affectsRooms ? SaveWithRoomsAsync(ctx, booking.LocationId, booking.StartUtc) : ctx.SaveChangesAsync());
+
+                return Result<PartyBooking>.Ok(booking);
+            });
+
+            if (result.Data is not PartyBooking saved)
+            {
+                return result;
             }
 
-            if (!SchedulingAccess.CanManageLocation(scope, booking.LocationId))
-            {
-                return Result<PartyBooking>.Fail(NoAccess);
-            }
-
-            if (refuse is not null && await refuse(ctx, booking) is string refusal)
-            {
-                return Result<PartyBooking>.Fail(refusal);
-            }
-
-            change(booking);
-
-            if (booking.Status == PartyBookingStatus.Cancelled)
-            {
-                PartyBookingRequest? request = await ctx.PartyBookingRequests
-                    .TagWith("Typed request of a party that is being cancelled, to delete it")
-                    .TagWithCallSite()
-                    .FirstOrDefaultAsync(x => x.PartyBookingId == bookingId);
-
-                request?.SetText(null);
-            }
-
-            booking.UpdateDate = DateTime.UtcNow;
-            booking.UpdateByUserId = actingUserId;
-
-            await (affectsRooms ? SaveWithRoomsAsync(ctx, booking.LocationId, booking.StartUtc) : ctx.SaveChangesAsync());
-
-            _partySchedule?.Invalidate(booking.LocationId);
+            _partySchedule?.Invalidate(saved.LocationId);
 
             if (affectsStaffing)
             {
-                await CheckStaffingAsync(booking.LocationId, booking.StartUtc, null, null, actingUserId);
+                await CheckStaffingAsync(saved.LocationId, saved.StartUtc, null, null, actingUserId);
             }
 
-            return Result<PartyBooking>.Ok(booking);
+            return result;
         }
         catch (Exception ex)
         {
@@ -535,7 +585,7 @@ public class PartyBookingService(
         to.PaymentNotes = from.PaymentNotes;
     }
 
-    private static void Normalise(PartyBooking booking)
+    internal static void Normalise(PartyBooking booking)
     {
         booking.PartyType = booking.PartyType?.Trim() ?? string.Empty;
         booking.ChildName = booking.ChildName?.Trim() ?? string.Empty;

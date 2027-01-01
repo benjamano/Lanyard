@@ -17,7 +17,9 @@ public interface IPartyBookingService
 
     // Creates the booking when Id is empty, otherwise updates it. Payment dates and status are
     // left alone on update - they change through the methods below so a stale form can't undo them.
-    Task<Result<PartyBooking>> SaveBookingAsync(LocationScope scope, PartyBooking booking, string actingUserId);
+    // Opened is the booking as it was before the caller changed it. With it, what somebody else has changed
+    // since is kept, and the save is refused if they changed the same thing.
+    Task<Result<PartyBooking>> SaveBookingAsync(LocationScope scope, PartyBooking booking, string actingUserId, PartyBooking? opened = null);
 
     Task<Result<PartyBooking>> SetCancelledAsync(LocationScope scope, Guid bookingId, bool cancelled, string actingUserId);
 

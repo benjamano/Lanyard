@@ -172,66 +172,69 @@ public class PartyRoomService(
     {
         try
         {
-            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
-
-            PartyRoom? room = await FindAsync(ctx, roomId);
-
-            if (room is null)
+            return await PartySaves.RetryAsync(async () =>
             {
-                return Result<PartyRoom>.Fail(NotFound);
-            }
+                await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
 
-            if (!SchedulingAccess.CanManageLocation(scope, room.LocationId))
-            {
-                return Result<PartyRoom>.Fail(NoAccess);
-            }
+                PartyRoom? room = await FindAsync(ctx, roomId);
 
-            List<PartyRoom> others = await ctx.PartyRooms
-                .AsNoTracking()
-                .TagWith("The location's other party rooms, to check a new name against")
-                .TagWithCallSite()
-                .Where(x => x.LocationId == room.LocationId && x.IsActive && x.Id != roomId)
-                .ToListAsync();
+                if (room is null)
+                {
+                    return Result<PartyRoom>.Fail(NotFound);
+                }
 
-            if ((NameError(name, others) ?? SizeError(maxChildren)) is string error)
-            {
-                return Result<PartyRoom>.Fail(error);
-            }
+                if (!SchedulingAccess.CanManageLocation(scope, room.LocationId))
+                {
+                    return Result<PartyRoom>.Fail(NoAccess);
+                }
 
-            string oldName = room.Name;
-            string newName = PartyRooms.Normalise(name)!;
+                List<PartyRoom> others = await ctx.PartyRooms
+                    .AsNoTracking()
+                    .TagWith("The location's other party rooms, to check a new name against")
+                    .TagWithCallSite()
+                    .Where(x => x.LocationId == room.LocationId && x.IsActive && x.Id != roomId)
+                    .ToListAsync();
 
-            if (oldName == newName && room.MaxChildren == maxChildren)
-            {
+                if ((NameError(name, others) ?? SizeError(maxChildren)) is string error)
+                {
+                    return Result<PartyRoom>.Fail(error);
+                }
+
+                string oldName = room.Name;
+                string newName = PartyRooms.Normalise(name)!;
+
+                if (oldName == newName && room.MaxChildren == maxChildren)
+                {
+                    return Result<PartyRoom>.Ok(room);
+                }
+
+                bool isResized = room.MaxChildren != maxChildren;
+                room.Name = newName;
+                room.MaxChildren = maxChildren;
+                room.UpdateDate = DateTime.UtcNow;
+                room.UpdateByUserId = actingUserId;
+
+                bool rulesChanged = false;
+
+                if (oldName != newName)
+                {
+                    await RenameOnBookingsAsync(ctx, room.LocationId, oldName, newName);
+                    await RenameOnKiosksAsync(ctx, room.LocationId, oldName, newName);
+                    await RenameInShowConditionsAsync(ctx, room.LocationId, oldName, newName);
+                    rulesChanged = await RenameInAutomationsAsync(ctx, room.LocationId, oldName, newName);
+                }
+
+                await (isResized && _roomAssigner is not null ? _roomAssigner.SaveAndPlaceAllAsync(ctx, room.LocationId) : ctx.SaveChangesAsync());
+
+                _partySchedule?.Invalidate(room.LocationId);
+
+                if (rulesChanged)
+                {
+                    _automationEngine?.InvalidateRuleCache();
+                }
+
                 return Result<PartyRoom>.Ok(room);
-            }
-
-            bool isResized = room.MaxChildren != maxChildren;
-            room.Name = newName;
-            room.MaxChildren = maxChildren;
-            room.UpdateDate = DateTime.UtcNow;
-            room.UpdateByUserId = actingUserId;
-
-            bool rulesChanged = false;
-
-            if (oldName != newName)
-            {
-                await RenameOnBookingsAsync(ctx, room.LocationId, oldName, newName);
-                await RenameOnKiosksAsync(ctx, room.LocationId, oldName, newName);
-                await RenameInShowConditionsAsync(ctx, room.LocationId, oldName, newName);
-                rulesChanged = await RenameInAutomationsAsync(ctx, room.LocationId, oldName, newName);
-            }
-
-            await (isResized && _roomAssigner is not null ? _roomAssigner.SaveAndPlaceAllAsync(ctx, room.LocationId) : ctx.SaveChangesAsync());
-
-            _partySchedule?.Invalidate(room.LocationId);
-
-            if (rulesChanged)
-            {
-                _automationEngine?.InvalidateRuleCache();
-            }
-
-            return Result<PartyRoom>.Ok(room);
+            });
         }
         catch (Exception ex)
         {

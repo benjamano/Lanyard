@@ -249,6 +249,44 @@ public class PartyDraftTests
     }
 
     [TestMethod]
+    public void Onto_KeepsWhatSomeoneElseChanged_OnTheSameCard()
+    {
+        PartyDraft draft = PartyDraft.From(Saved());
+        draft.ContactPhone = "07700 900999";
+        draft.Price = 300;
+
+        PartyBooking latest = Saved();
+        latest.Notes = "Own cake";
+        latest.ExpectedChildren = 25;
+        latest.PaymentNotes = "By card";
+
+        PartyBooking saved = draft.Onto(latest, PartyPart.All).ToBooking();
+
+        Assert.AreEqual("07700 900999", saved.ContactPhone);
+        Assert.AreEqual(300, saved.TotalPrice);
+        Assert.AreEqual("Own cake", saved.Notes);
+        Assert.AreEqual(25, saved.ExpectedChildren);
+        Assert.AreEqual("By card", saved.PaymentNotes);
+    }
+
+    [TestMethod]
+    public void Onto_TakesTheDateAndTimesTogether()
+    {
+        PartyBooking opened = Saved();
+        PartyDraft draft = PartyDraft.From(opened);
+        draft.Date = Day.AddDays(7);
+
+        PartyBooking latest = Saved();
+        latest.StartUtc = opened.StartUtc.AddHours(2);
+        latest.EndUtc = opened.EndUtc.AddHours(2);
+
+        PartyBooking saved = draft.Onto(latest, PartyPart.When | PartyPart.Room).ToBooking();
+
+        Assert.AreEqual(opened.StartUtc.AddDays(7), saved.StartUtc);
+        Assert.AreEqual(opened.EndUtc.AddDays(7), saved.EndUtc);
+    }
+
+    [TestMethod]
     public void Onto_RemembersWhenItWasOpened_OnlyForWhatAParentCanAnswer()
     {
         PartyBooking opened = Saved(), latest = Saved();

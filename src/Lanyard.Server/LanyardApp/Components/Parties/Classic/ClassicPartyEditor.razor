@@ -350,6 +350,9 @@
     private List<string> partyTypeSuggestions = [];
 
     private PartyBooking booking = NewBooking();
+
+    // The booking as it was when the form was filled in. Existing is read again after a payment, and the form isn't.
+    private PartyBooking? opened;
     private PartyBooking? existing;
 
     // What the customer typed when they booked on Just Step Online.
@@ -470,6 +473,7 @@
         else
         {
             existing = null;
+            opened = null;
             staffingAlert = null;
             booking = NewBooking();
             allergiesMissed = null;
@@ -503,6 +507,7 @@
     private void ShowBooking(PartyBooking saved)
     {
         existing = saved;
+        opened = saved;
 
         // Edit a copy, so an unsaved change never shows up in the header or payment panel.
         booking = new PartyBooking
@@ -612,7 +617,7 @@
         {
             locationId = id;
             // The other location's rooms are different rooms, so it only has one back where it was saved.
-            booking.Room = existing?.LocationId == id ? existing.Room : null;
+            booking.Room = opened?.LocationId == id ? opened.Room : null;
             await LoadLocationListsAsync();
         }
     }
@@ -625,16 +630,26 @@
 
     private async Task SaveAsync()
     {
+        // Someone else can change it between the check and the save. A second go starts from theirs.
+        if (!await TrySaveAsync())
+        {
+            await TrySaveAsync(isLastTry: true);
+        }
+    }
+
+    // False when it's worth another go.
+    private async Task<bool> TrySaveAsync(bool isLastTry = false)
+    {
         if (scope is null || locationId is not int location)
         {
-            return;
+            return true;
         }
 
         if (date is not DateTime picked)
         {
             dateError = "Choose a date.";
             _toastService.ShowError(Hire ? "Choose the date of the hire." : "Choose the date of the party.");
-            return;
+            return true;
         }
 
         dateError = null;
@@ -644,15 +659,15 @@
         if (!actingUser.IsSuccess || actingUser.Data is null)
         {
             _toastService.ShowError($"Couldn't work out who you are: {actingUser.Error}");
-            return;
+            return true;
         }
 
         DateOnly day = DateOnly.FromDateTime(picked);
 
-        bool moved = existing is not null && existing.LocationId != location;
+        bool moved = opened is not null && opened.LocationId != location;
 
-        booking.RoomSource = !moved && PartyRooms.Normalise(booking.Room) == PartyRooms.Normalise(existing?.Room)
-            ? existing?.RoomSource ?? PartyRoomSource.NotChosen
+        booking.RoomSource = !moved && PartyRooms.Normalise(booking.Room) == PartyRooms.Normalise(opened?.Room)
+            ? opened?.RoomSource ?? PartyRoomSource.NotChosen
             : PartyRoomSource.Person;
 
         booking.LocationId = location;
@@ -667,7 +682,10 @@
 
         try
         {
-            // Unless allergies were changed on this form, any that someone else has added since are kept.
+            PartyBooking changed = booking;
+            PartyBooking? current = null;
+
+            // Whatever wasn't changed on this form is kept as someone else has made it since.
             if (existing is not null)
             {
                 Result<PartyBooking> latest = await _partyBookingService.GetBookingAsync(scope, existing.Id);
@@ -675,7 +693,7 @@
                 if (!latest.IsSuccess || latest.Data is null)
                 {
                     _toastService.ShowError(latest.Error ?? "Couldn't load the party.");
-                    return;
+                    return true;
                 }
 
                 string? saved = latest.Data.AllergyNotes;
@@ -693,27 +711,38 @@
                 {
                     allergiesMissed = missed;
                     _toastService.ShowError("Not saved: someone else has changed the allergies.");
-                    return;
+                    return true;
                 }
+
+                current = latest.Data;
+                (changed, _) = PartyBookingMerge.Merge(booking, opened ?? existing, current);
+                changed.AllergyNotes = booking.AllergyNotes;
             }
 
-            Result<PartyBooking> result = await _partyBookingService.SaveBookingAsync(scope, booking, actingUser.Data);
+            Result<PartyBooking> result = await _partyBookingService.SaveBookingAsync(scope, changed, actingUser.Data, current);
+
+            if (!isLastTry && result.Error == PartyBookingService.ChangedMeanwhile)
+            {
+                return false;
+            }
 
             if (!result.IsSuccess || result.Data is null)
             {
                 _toastService.ShowError(result.Error ?? "Couldn't save the party.");
-                return;
+                return true;
             }
 
             if (IsNew)
             {
                 _toastService.ShowSuccess(result.Data.IsPrivateHire ? "Private hire booked." : $"{result.Data.ChildName}'s party is booked.");
                 _navigationManager.NavigateTo($"/manage/parties/{result.Data.Id}");
-                return;
+                return true;
             }
 
             _toastService.ShowSuccess("Changes saved.");
             await ReloadAsync();
+
+            return true;
         }
         finally
         {

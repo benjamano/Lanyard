@@ -69,56 +69,59 @@ public class PublicPartyPageService(
     {
         try
         {
-            await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
-            (Found? found, _) = await FindAsync(ctx, token, isInvitation: false);
-
-            if (found is null || IsLocked(found))
+            return await PartySaves.RetryAsync(async () =>
             {
-                return Result<bool>.Fail(Closed);
-            }
+                await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
+                (Found? found, _) = await FindAsync(ctx, token, isInvitation: false);
 
-            (PartyParentLink link, PartyBooking party) = (found.Link, found.Party);
+                if (found is null || IsLocked(found))
+                {
+                    return Result<bool>.Fail(Closed);
+                }
 
-            if (PartyPageRules.Check(answers, link.AllergiesGiven) is string problem)
-            {
-                return Result<bool>.Fail(problem);
-            }
+                (PartyParentLink link, PartyBooking party) = (found.Link, found.Party);
 
-            DateTime now = NowUtc;
+                if (PartyPageRules.Check(answers, link.AllergiesGiven) is string problem)
+                {
+                    return Result<bool>.Fail(problem);
+                }
 
-            if (link.ConfirmedUtc is null)
-            {
-                (link.BookedChildren, link.BookedAdults) = (party.ExpectedChildren, party.ExpectedAdults);
-            }
+                DateTime now = NowUtc;
 
-            string? allergies = PartyPageRules.CleanAllergies(answers.Allergies);
+                if (link.ConfirmedUtc is null)
+                {
+                    (link.BookedChildren, link.BookedAdults) = (party.ExpectedChildren, party.ExpectedAdults);
+                }
 
-            // Yes with nothing typed is "the same as before": the page never shows what was given.
-            if (answers.HasAllergies == false || allergies is not null)
-            {
-                string? next = answers.HasAllergies == true ? allergies : null;
-                party.AllergyNotes = PartyPageRules.ReplaceParentAllergies(party.AllergyNotes, link.AllergyNotes, next);
-                link.AllergyNotes = next;
-                link.AllergiesGiven = next is not null;
-                link.AllergyConsentUtc = next is null ? null : now;
-            }
+                string? allergies = PartyPageRules.CleanAllergies(answers.Allergies);
 
-            party.ExpectedChildren = answers.Children;
-            party.ExpectedAdults = answers.Adults;
-            party.UpdateDate = now;
-            party.UpdateByUserId = ParentUserId;
-            (link.ConfirmedChildren, link.ConfirmedAdults) = (answers.Children, answers.Adults);
-            link.ConfirmedUtc = now;
+                // Yes with nothing typed is "the same as before": the page never shows what was given.
+                if (answers.HasAllergies == false || allergies is not null)
+                {
+                    string? next = answers.HasAllergies == true ? allergies : null;
+                    party.AllergyNotes = PartyPageRules.ReplaceParentAllergies(party.AllergyNotes, link.AllergyNotes, next);
+                    link.AllergyNotes = next;
+                    link.AllergiesGiven = next is not null;
+                    link.AllergyConsentUtc = next is null ? null : now;
+                }
 
-            // More children may need a bigger room.
-            await roomAssigner.SaveAsync(ctx, [new PartyRoomDays(party.LocationId, [RotaTime.LocalDate(party.StartUtc)])]);
+                party.ExpectedChildren = answers.Children;
+                party.ExpectedAdults = answers.Adults;
+                party.UpdateDate = now;
+                party.UpdateByUserId = ParentUserId;
+                (link.ConfirmedChildren, link.ConfirmedAdults) = (answers.Children, answers.Adults);
+                link.ConfirmedUtc = now;
 
-            partySchedule.Invalidate(party.LocationId);
-            events.Publish(party.LocationId);
+                // More children may need a bigger room.
+                await roomAssigner.SaveAsync(ctx, [new PartyRoomDays(party.LocationId, [RotaTime.LocalDate(party.StartUtc)])]);
 
-            logger.LogInformation("The parent confirmed party {PartyBookingId}", party.Id);
+                partySchedule.Invalidate(party.LocationId);
+                events.Publish(party.LocationId);
 
-            return Result<bool>.Ok(true);
+                logger.LogInformation("The parent confirmed party {PartyBookingId}", party.Id);
+
+                return Result<bool>.Ok(true);
+            });
         }
         catch (Exception ex)
         {

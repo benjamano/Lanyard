@@ -282,43 +282,46 @@ public class PartyDayService(
     {
         try
         {
-            await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
-
-            PartyBooking? booking = await ctx.PartyBookings
-                .TagWith("The party being marked on the day, by id")
-                .TagWithCallSite()
-                .Include(x => x.PartyHost)
-                .FirstOrDefaultAsync(x => x.Id == bookingId && x.Status == PartyBookingStatus.Booked);
-
-            if (booking is null)
+            return await PartySaves.RetryAsync(async () =>
             {
-                return Result<PartyDayParty>.Fail(NotFound);
-            }
+                await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
 
-            if (await RefusalAsync(scope, booking.LocationId) is string refusal)
-            {
-                return Result<PartyDayParty>.Fail(refusal);
-            }
+                PartyBooking? booking = await ctx.PartyBookings
+                    .TagWith("The party being marked on the day, by id")
+                    .TagWithCallSite()
+                    .Include(x => x.PartyHost)
+                    .FirstOrDefaultAsync(x => x.Id == bookingId && x.Status == PartyBookingStatus.Booked);
 
-            PartyLocationSettings? settings = await SettingsAsync(ctx, booking.LocationId);
-            DateOnly day = RotaTime.LocalDate(booking.StartUtc);
-            PartyRoomSetup? roomRules = await PartyRoomAssigner.LoadSetupAsync(ctx, booking.LocationId, CancellationToken.None);
-            PartyDayParty before = PartyDayRules.Describe(booking, settings, await MarksAsync(ctx, booking.Id, day), NowUtc, roomRules);
-            DateOnly today = RotaTime.Today(NowUtc);
+                if (booking is null)
+                {
+                    return Result<PartyDayParty>.Fail(NotFound);
+                }
 
-            if (day != today && !(day == today.AddDays(-1) && PartyDayRules.IsStillOn(before, NowUtc)))
-            {
-                return Result<PartyDayParty>.Fail(NotToday);
-            }
+                if (await RefusalAsync(scope, booking.LocationId) is string refusal)
+                {
+                    return Result<PartyDayParty>.Fail(refusal);
+                }
 
-            if (await change(ctx, booking, before, day) is string error)
-            {
-                return Result<PartyDayParty>.Fail(error);
-            }
+                PartyLocationSettings? settings = await SettingsAsync(ctx, booking.LocationId);
+                DateOnly day = RotaTime.LocalDate(booking.StartUtc);
+                PartyRoomSetup? roomRules = await PartyRoomAssigner.LoadSetupAsync(ctx, booking.LocationId, CancellationToken.None);
+                PartyDayParty before = PartyDayRules.Describe(booking, settings, await MarksAsync(ctx, booking.Id, day), NowUtc, roomRules);
+                DateOnly today = RotaTime.Today(NowUtc);
 
-            events.Publish(booking.LocationId);
+                if (day != today && !(day == today.AddDays(-1) && PartyDayRules.IsStillOn(before, NowUtc)))
+                {
+                    return Result<PartyDayParty>.Fail(NotToday);
+                }
 
-            return Result<PartyDayParty>.Ok(PartyDayRules.Describe(booking, settings, await MarksAsync(ctx, booking.Id, day), NowUtc, roomRules));
+                if (await change(ctx, booking, before, day) is string error)
+                {
+                    return Result<PartyDayParty>.Fail(error);
+                }
+
+                events.Publish(booking.LocationId);
+
+                return Result<PartyDayParty>.Ok(PartyDayRules.Describe(booking, settings, await MarksAsync(ctx, booking.Id, day), NowUtc, roomRules));
+            });
         }
         catch (Exception ex)
         {

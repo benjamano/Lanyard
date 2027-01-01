@@ -506,9 +506,19 @@
 
     private async Task SaveAsync()
     {
+        // Someone else can change it between the check and the save. A second go starts from theirs.
+        if (!await TrySaveAsync())
+        {
+            await TrySaveAsync(isLastTry: true);
+        }
+    }
+
+    // False when it's worth another go.
+    private async Task<bool> TrySaveAsync(bool isLastTry = false)
+    {
         if (_draft is not PartyDraft draft || _scope is null)
         {
-            return;
+            return true;
         }
 
         _missed = null;
@@ -516,7 +526,7 @@
 
         if (_errors.Count > 0 || !await RefreshAsync() || _draft != draft)
         {
-            return;
+            return true;
         }
 
         if (_parts.HasFlag(PartyPart.Allergies))
@@ -525,13 +535,13 @@
 
             if (_draft != draft)
             {
-                return;
+                return true;
             }
 
             if (draft.AllergiesMissed(_party!, parentConfirmed) is string missed)
             {
                 _missed = missed;
-                return;
+                return true;
             }
         }
 
@@ -544,16 +554,21 @@
             _parts |= missing;
             _draft = whole;
             _errors = whole.Check(_parts);
-            return;
+            return true;
         }
 
         LocationScope scope = _scope;
+        PartyBooking latest = _party!;
         PartyBooking changed = whole.ToBooking();
+        bool tryAgain = false;
 
-        if (await RunAsync(userId => _partyBookingService.SaveBookingAsync(scope, changed, userId), "Changes saved."))
+        if (await RunAsync(userId => _partyBookingService.SaveBookingAsync(scope, changed, userId, latest), "Changes saved.",
+            error => tryAgain = !isLastTry && error == PartyBookingService.ChangedMeanwhile))
         {
             StopEditing();
         }
+
+        return !tryAgain;
     }
 
     private async Task ConfirmCancelAsync()
@@ -574,7 +589,7 @@
     private Task SetBalancePaidAsync(bool paid) =>
         RunAsync(userId => _partyBookingService.SetBalancePaidAsync(_scope!, BookingId, paid, userId), paid ? "Marked as paid in full." : "Balance marked as not paid.");
 
-    private async Task<bool> RunAsync<T>(Func<string, Task<Result<T>>> action, string success)
+    private async Task<bool> RunAsync<T>(Func<string, Task<Result<T>>> action, string success, Func<string?, bool>? isHandled = null)
     {
         if (_busy)
         {
@@ -597,7 +612,11 @@
 
             if (!result.IsSuccess)
             {
-                _toastService.ShowError(result.Error ?? "Couldn't save the change.");
+                if (isHandled?.Invoke(result.Error) != true)
+                {
+                    _toastService.ShowError(result.Error ?? "Couldn't save the change.");
+                }
+
                 return false;
             }
 
