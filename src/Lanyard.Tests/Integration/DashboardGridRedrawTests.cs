@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Text.RegularExpressions;
 using Lanyard.App.Components.Dashboards;
 using Lanyard.Application.Services;
 using Lanyard.Infrastructure.DataAccess;
@@ -38,6 +40,9 @@ public class DashboardGridRedrawTests
 
         public int Redraws { get; private set; }
 
+        // Every piece of text drawn, in order, on the grid or any widget.
+        public ConcurrentQueue<string> Words { get; } = [];
+
         public Action<int>? Drawn { get; init; }
 
         public override Dispatcher Dispatcher { get; } = Dispatcher.CreateDefault();
@@ -69,6 +74,14 @@ public class DashboardGridRedrawTests
                 if (renderBatch.UpdatedComponents.Array[i].ComponentId == _gridId)
                 {
                     Redraws++;
+                }
+            }
+
+            foreach (RenderTreeFrame frame in renderBatch.ReferenceFrames.Array.Take(renderBatch.ReferenceFrames.Count))
+            {
+                if (frame.FrameType == RenderTreeFrameType.Text)
+                {
+                    Words.Enqueue(frame.TextContent);
                 }
             }
 
@@ -162,5 +175,51 @@ public class DashboardGridRedrawTests
 
         Packet(arena, GameStatus.NotStarted);
         Assert.AreEqual(1, await dashboard.WidgetsShownAsync(), "The game ended.");
+    }
+
+    [TestMethod]
+    public async Task TheLaserClock_WaitsForTheBoxsTime_ThenCountsDown_WithoutRedrawingTheGrid()
+    {
+        Guid arena = await AddKioskAsync();
+        ILaserGameStatusStore store = _factory.Services.GetRequiredService<ILaserGameStatusStore>();
+        await using AsyncServiceScope scope = _factory.Services.CreateAsyncScope();
+        await using LiveRenderer dashboard = new(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+        DashboardWidget clock = new ClientZoneLaserGameStatusWidget
+        {
+            Id = Guid.NewGuid(),
+            GridW = 4,
+            GridH = 2,
+            ClientId = arena,
+            ShowTimeLeft = true,
+            ShowConditionsJson = Text(shownDuringGamesOn: arena).ShowConditionsJson
+        };
+
+        void Packet(int secondsLeft) => store.UpdateStatus(arena, new LaserGameStatusDTO { Status = GameStatus.InGame, TimeRemainingSeconds = secondsLeft, TotalTimeSeconds = 0 });
+        List<string> Times() => [.. dashboard.Words.Where(x => Regex.IsMatch(x, @"^\d+:\d\d$"))];
+
+        await dashboard.ShowAsync([Text(), clock]);
+        Assert.AreEqual(1, await dashboard.WidgetsShownAsync());
+
+        Packet(0);
+        Assert.AreEqual(2, await dashboard.WidgetsShownAsync(), "The game started.");
+        int before = dashboard.Redraws;
+
+        await Task.Delay(300);
+        Packet(0);
+        await Task.Delay(300);
+        Assert.IsEmpty(Times(), "The box hasn't given a time yet.");
+
+        Packet(300);
+
+        // Nothing more is sent: the widget counts down by itself.
+        DateTime giveUp = DateTime.UtcNow.AddSeconds(15);
+        while (Times().Distinct().Count() < 3 && DateTime.UtcNow < giveUp)
+        {
+            await Task.Delay(50);
+        }
+
+        CollectionAssert.AreEqual(new[] { "5:00", "4:59", "4:58" }, Times().Distinct().Take(3).ToList());
+        Assert.AreEqual(2, await dashboard.WidgetsShownAsync());
+        Assert.AreEqual(before, dashboard.Redraws, "Only the clock's own widget has changed.");
     }
 }
