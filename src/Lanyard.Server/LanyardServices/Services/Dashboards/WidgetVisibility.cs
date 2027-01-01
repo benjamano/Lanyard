@@ -45,6 +45,18 @@ public static class WidgetVisibility
             isInGame,
             id => lookups.Locations.GetValueOrDefault(id)).Passed;
     }
+
+    // The status store, as the automation engine uses: it's cleared when a kiosk disconnects.
+    public static bool IsInGame(ILaserGameStatusStore gameStatus, Guid clientId) =>
+        gameStatus.TryGetStatus(clientId, out LaserGameStatusDTO? status) && status?.Status == GameStatus.InGame;
+
+    // The kiosk a game condition names. Null for any other condition, and for one that can't be read.
+    public static Guid? GameKioskId(AutomationRuleCondition condition) =>
+        condition.ConditionType == AutomationConditionType.ClientGameStatus
+        && AutomationConditionParameters.TryParse(condition.ParametersJson, out ClientGameStatusConditionParameters? parameters)
+        && parameters.ClientId != Guid.Empty
+            ? parameters.ClientId
+            : null;
 }
 
 public interface IWidgetVisibilityService
@@ -71,11 +83,7 @@ public class WidgetVisibilityService(
         {
             List<AutomationRuleCondition> conditions = [.. widgets.SelectMany(x => WidgetShowConditions.Parse(x.ShowConditionsJson))];
 
-            List<Guid> clientIds = [.. conditions
-                .Where(c => c.ConditionType == AutomationConditionType.ClientGameStatus)
-                .Select(c => AutomationConditionParameters.TryParse(c.ParametersJson, out ClientGameStatusConditionParameters? p) ? p.ClientId : Guid.Empty)
-                .Where(id => id != Guid.Empty)
-                .Distinct()];
+            List<Guid> clientIds = [.. conditions.Select(WidgetVisibility.GameKioskId).OfType<Guid>().Distinct()];
 
             List<int> locationIds = [.. conditions
                 .Where(c => c.ConditionType == AutomationConditionType.DuringOpeningHours)
@@ -111,9 +119,5 @@ public class WidgetVisibilityService(
     }
 
     public bool IsShown(DashboardWidget widget, int companyId, WidgetVisibilityLookups lookups, DateTime nowUtc) =>
-        WidgetVisibility.IsShown(widget, companyId, lookups, nowUtc, IsInGame);
-
-    // The status store, as the automation engine uses: it's cleared when a kiosk disconnects.
-    private bool IsInGame(Guid clientId) =>
-        _gameStatus.TryGetStatus(clientId, out LaserGameStatusDTO? status) && status?.Status == GameStatus.InGame;
+        WidgetVisibility.IsShown(widget, companyId, lookups, nowUtc, id => WidgetVisibility.IsInGame(_gameStatus, id));
 }

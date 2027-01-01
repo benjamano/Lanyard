@@ -48,6 +48,7 @@ on:
       - 'src/Lanyard.Server/LanyardServices/Services/Common/RotatingCodes.cs'
       - 'src/Lanyard.Server/LanyardServices/Services/Scheduling/PeopleAtLocation.cs'
       - 'src/Lanyard.Server/LanyardApp/wwwroot/js/blazorStart.js'
+      - 'src/Lanyard.Server/LanyardServices/Services/Dashboards/Widget*'
       - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderLaserArenaScreenWidget*'
       - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderHallOfFameWidget*'
       - 'src/Lanyard.Server/LanyardApp/Components/Dashboards/Widgets/RenderWhatsOnTodayWidget*'
