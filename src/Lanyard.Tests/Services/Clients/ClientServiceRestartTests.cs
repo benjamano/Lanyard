@@ -6,6 +6,7 @@ using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.Enum;
 using Microsoft.AspNetCore.SignalR;
+using Lanyard.Tests.Services.GameResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
@@ -25,7 +26,7 @@ public class ClientServiceRestartTests
         IDbContextFactory<ApplicationDbContext> factory,
         IHubContext<SignalRControlHub> hubContext,
         IReadOnlyCollection<string> connectedIds)
-        : ClientService(factory, hubContext, new Mock<ILogger<ClientService>>().Object, new MemoryCache(new MemoryCacheOptions()), new KioskFleetEventBus(), new ClientEqualiserEventBus())
+        : ClientService(factory, hubContext, new Mock<ILogger<ClientService>>().Object, new MemoryCache(new MemoryCacheOptions()), new KioskFleetEventBus(), new ClientEqualiserEventBus(), HallOfFameTestCache.Create())
     {
         protected override IReadOnlyCollection<string> GetConnectedConnectionIds()
         {

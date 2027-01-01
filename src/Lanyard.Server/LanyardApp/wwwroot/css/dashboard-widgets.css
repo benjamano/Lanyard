@@ -594,6 +594,11 @@ body[data-theme="dark"] .ly-widget-laser {
     background: var(--ly-border-strong);
 }
 
+.ly-widget-time-left.is-waiting,
+.ly-widget-bar.is-waiting {
+    visibility: hidden;
+}
+
 .ly-widget-bar > span {
     display: block;
     height: 100%;

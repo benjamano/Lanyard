@@ -5,6 +5,7 @@
 
 @inject IPartyBookingService _partyBookingService
 @inject IPartyRequestService _partyRequestService
+@inject IPartyPageService _partyPageService
 
 <PageTitle>@(_party is null ? "Party" : _party.DisplayName)</PageTitle>
 
@@ -149,8 +150,8 @@
                 </section>
 
                 <section class="py-card">
-                    <h2>@(HasOnlyNotes ? "Notes" : "Allergies and notes") @EditButton(Edit.Notes)</h2>
-                    <p class="py-notes">@(_party.Notes ?? (_party.AllergyNotes is null ? _party.IsPrivateHire ? "No notes" : "No allergies or notes" : "No other notes"))</p>
+                    <h2>Allergies and notes @EditButton(Edit.Notes)</h2>
+                    <p class="py-notes">@(_party.Notes ?? (_party.AllergyNotes is null ? "No allergies or notes" : "No other notes"))</p>
                 </section>
 
                 @if (!_party.IsPrivateHire)
@@ -222,6 +223,10 @@
         {
             <PartyPanel Title="@EditTitle(part)" Subtitle="@_party.DisplayName" OnClose="@CloseEditAsync" Full="true">
                 <ChildContent>
+                    @if (_missed is not null)
+                    {
+                        <LyAlert Tone="LyTone.Warning" Role="alert" Class="py-alert">@_missed</LyAlert>
+                    }
                     <PartyForm @key="_draft" Scope="@_scope" Draft="@_draft" Parts="@_parts" Locations="@_locations" Saved="@_party" Errors="@_errors" OnChanged="@Changed" />
                     <LyLeaveGuard Dirty="@_draft.IsDirty" When="@(() => _draft?.IsDirty == true)" />
                 </ChildContent>
@@ -259,12 +264,12 @@
     // What the panel shows: the card's own part, and anything else that has to be put right to save.
     private PartyPart _parts;
     private Dictionary<string, string> _errors = [];
+
+    // In the panel rather than a toast, which would sit on the Save button.
+    private string? _missed;
     private bool _busy;
 
     private bool Cancelled => _party?.Status == PartyBookingStatus.Cancelled;
-
-    // A hire is only about allergies when it has some.
-    private bool HasOnlyNotes => _party is { IsPrivateHire: true, AllergyNotes: null };
 
     private string CancelLabel => _party?.IsPrivateHire == true ? "Cancel hire" : "Cancel party";
 
@@ -301,7 +306,7 @@
     private string EditTitle(Edit part) => part switch
     {
         Edit.Party => _party!.IsPrivateHire ? "Edit hire" : "Edit party",
-        Edit.Notes => HasOnlyNotes ? "Edit notes" : "Edit allergies and notes",
+        Edit.Notes => "Edit allergies and notes",
         Edit.Payment => "Edit payment",
         _ => "Edit contact"
     };
@@ -428,6 +433,7 @@
         }
 
         _errors = [];
+        _missed = null;
         _draft = PartyDraft.From(_party);
         _parts = Parts(part);
         _editing = part;
@@ -474,6 +480,7 @@
         _editing = null;
         _draft = null;
         _errors = [];
+        _missed = null;
     }
 
     private async Task CloseEditAsync()
@@ -504,11 +511,28 @@
             return;
         }
 
+        _missed = null;
         _errors = draft.Check(_parts);
 
         if (_errors.Count > 0 || !await RefreshAsync() || _draft != draft)
         {
             return;
+        }
+
+        if (_parts.HasFlag(PartyPart.Allergies))
+        {
+            DateTime? parentConfirmed = (await _partyPageService.GetLinkAsync(_scope, _party!.Id)).Data?.ConfirmedUtc;
+
+            if (_draft != draft)
+            {
+                return;
+            }
+
+            if (draft.AllergiesMissed(_party!, parentConfirmed) is string missed)
+            {
+                _missed = missed;
+                return;
+            }
         }
 
         PartyDraft whole = draft.Onto(_party!, _parts);

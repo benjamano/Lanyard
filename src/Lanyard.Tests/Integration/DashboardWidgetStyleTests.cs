@@ -17,6 +17,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Server;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -218,6 +219,90 @@ public class DashboardWidgetStyleTests
         StringAssert.Contains(html, ">7:41<");
         StringAssert.Contains(html, "left of 15:00");
         StringAssert.Contains(html, "width: 51%");
+    }
+
+    [TestMethod]
+    [DataRow(0, false, DisplayName = "Before the box's first time")]
+    [DataRow(597, true, DisplayName = "Once it has given one")]
+    public async Task LaserGame_ShowsNoTime_UntilTheBoxGivesOne(int left, bool shown)
+    {
+        Guid clientId = Guid.NewGuid();
+        _factory.Services.GetRequiredService<ILaserGameStatusStore>().UpdateStatus(clientId, new LaserGameStatusDTO
+        {
+            Status = GameStatus.InGame, GameMode = GameMode.FastTeam, TimeRemainingSeconds = left, TotalTimeSeconds = 600
+        });
+
+        string html = await RenderAsync<RenderClientZoneLaserGameStatusWidget>(new ClientZoneLaserGameStatusWidget { ClientId = clientId, ShowTimeLeft = true });
+
+        Assert.Contains("In game", html);
+        Assert.DoesNotContain(">0:00<", html);
+        Assert.AreEqual(shown, html.Contains(">9:57<"));
+        Assert.HasCount(shown ? 0 : 2, Regex.Matches(html, "is-waiting"), "The clock and bar keep their space until there's a time.");
+        Assert.DoesNotContain("Next game", html);
+    }
+
+    // The kiosk never says 0 to end a game: it says the game is over. So 0 during a game is always one
+    // the box hasn't given a time, even straight after another whose end was missed.
+    [TestMethod]
+    public async Task LaserGame_ThatRunsOut_EndsOnZero_AndTheNextOneHasNoTimeYet()
+    {
+        Guid clientId = Guid.NewGuid();
+
+        async Task<string> SendAsync(int left, int waitMs)
+        {
+            _factory.Services.GetRequiredService<ILaserGameStatusStore>().UpdateStatus(clientId, new LaserGameStatusDTO
+            {
+                Status = GameStatus.InGame, TimeRemainingSeconds = left, TotalTimeSeconds = 600
+            });
+            await Task.Delay(waitMs);
+
+            return await RenderAsync<RenderClientZoneLaserGameStatusWidget>(new ClientZoneLaserGameStatusWidget { ClientId = clientId, ShowTimeLeft = true });
+        }
+
+        Assert.Contains(">0:00<", await SendAsync(1, 1500), "Counted down from the last time given.");
+        Assert.DoesNotContain(">0:00<", await SendAsync(0, 0), "The next game.");
+    }
+
+    // In real time, because the widget has its own timer. Nothing redraws the widget but the widget.
+    [TestMethod]
+    public async Task LaserGame_AScore_DoesNotPushTheClockBackUp()
+    {
+        Guid clientId = Guid.NewGuid();
+        ILaserGameStatusStore store = _factory.Services.GetRequiredService<ILaserGameStatusStore>();
+        void Send(int left, int score) => store.UpdateStatus(clientId, new LaserGameStatusDTO
+        {
+            Status = GameStatus.InGame, TimeRemainingSeconds = left, TotalTimeSeconds = 200, PlayerScores = [new() { GunId = 1, Score = score }]
+        });
+
+        await using AsyncServiceScope scope = _factory.Services.CreateAsyncScope();
+        await using HtmlRenderer renderer = new(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+        ClientZoneLaserGameStatusWidget widget = new() { ClientId = clientId, ShowTimeLeft = true };
+
+        Task<HtmlRootComponent> OpenAsync() => renderer.Dispatcher.InvokeAsync(() => renderer.RenderComponentAsync<RenderClientZoneLaserGameStatusWidget>(
+            ParameterView.FromDictionary(new Dictionary<string, object?> { ["Widget"] = widget })));
+
+        async Task<(int Left, int Bar)> ReadAsync(HtmlRootComponent screen)
+        {
+            string html = await renderer.Dispatcher.InvokeAsync(screen.ToHtmlString);
+            Match clock = Regex.Match(html, @"ly-widget-figure"">(\d+):(\d\d)<");
+            return (int.Parse(clock.Groups[1].Value) * 60 + int.Parse(clock.Groups[2].Value), int.Parse(Regex.Match(html, @"width: (\d+)%").Groups[1].Value));
+        }
+
+        Send(100, 0);
+        HtmlRootComponent first = await OpenAsync();
+        await Task.Delay(2500);
+        int before = (await ReadAsync(first)).Left;
+        Assert.IsLessThan(100, before, "It counts down with nobody redrawing it.");
+
+        Send(100, 10);
+        await Task.Delay(300);
+        (int left, int bar) = await ReadAsync(first);
+
+        Assert.IsLessThanOrEqualTo(before, left);
+        Assert.AreEqual(left / 2, bar, "The bar follows the same clock.");
+
+        HtmlRootComponent second = await OpenAsync();
+        Assert.IsLessThanOrEqualTo(left, (await ReadAsync(second)).Left, "Opened mid-game, after a score.");
     }
 
     [TestMethod]

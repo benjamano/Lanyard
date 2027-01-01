@@ -2,12 +2,14 @@
    diary (PartyBook) and shows a saved party on PartyPage. *@
 
 @using Lanyard.App.Components.Dialogs
+@using Lanyard.App.Components.Parties.Diary
 @using Lanyard.Application.Services.Parties
 @using Lanyard.Infrastructure.DTO.Scheduling
 
 @inject IPartyBookingService _partyBookingService
 @inject IPartySettingsService _partySettingsService
 @inject IPartyRequestService _partyRequestService
+@inject IPartyPageService _partyPageService
 @inject IPartyAutoRoomService _partyAutoRoomService
 
 <PageTitle>@(IsNew ? "Book a party" : Hire ? "Private hire" : "Party")</PageTitle>
@@ -238,10 +240,13 @@
                         <FluentNumberInput TValue="int?" @bind-Value="booking.ExpectedAdults" Label="Adults" Min="0" Max="500" Width="100%" />
                     </div>
 
-                    @if (!Hire || hasHadAllergies)
+                    @if (allergiesMissed is not null)
                     {
-                        <FluentTextArea @bind-Value="booking.AllergyNotes" Label="Allergies or dietary needs" Rows="2" Maxlength="1000" Class="party-full" />
+                        <div class="party-full" role="alert">
+                            <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">@allergiesMissed</FluentMessageBar>
+                        </div>
                     }
+                    <FluentTextArea @bind-Value="booking.AllergyNotes" Label="Allergies or dietary needs" Rows="2" Maxlength="1000" Class="party-full" />
                     <FluentTextArea @bind-Value="booking.Notes" Label="Other notes" Rows="3" Maxlength="2000" Class="party-full" />
                 </section>
 
@@ -372,16 +377,15 @@
 
     private bool Hire => booking.HireKind is not null;
 
-    // A hire is only asked about allergies when it has some. Clearing them doesn't take the box away.
-    private bool hasHadAllergies;
-
-    // As they were when the form was filled in, which existing isn't once a payment has reloaded it.
+    // As this form last saw them, which existing isn't once a payment has reloaded it.
     private string? openedAllergies;
+
+    // Kept beside the box until the next save, as saving again replaces what the other person wrote.
+    private string? allergiesMissed;
 
     private void SetHire(bool hire)
     {
         booking.HireKind = hire ? booking.HireKind ?? PrivateHireKind.LaserTagAndPlay : null;
-        hasHadAllergies |= !string.IsNullOrWhiteSpace(booking.AllergyNotes);
     }
 
     private string Title => IsNew ? (Hire ? "Book a private hire" : "Book a party") : existing?.DisplayName ?? "Party";
@@ -468,7 +472,7 @@
             existing = null;
             staffingAlert = null;
             booking = NewBooking();
-            hasHadAllergies = false;
+            allergiesMissed = null;
             locationId = LocationQuery is int requested && locationOptions.Any(l => l.Id == requested)
                 ? requested
                 : scope.LocationId is int own && locationOptions.Any(l => l.Id == own)
@@ -525,8 +529,7 @@
             PaymentNotes = saved.PaymentNotes,
             UpdateDate = saved.UpdateDate
         };
-        openedAllergies = saved.AllergyNotes;
-        hasHadAllergies = !string.IsNullOrWhiteSpace(saved.AllergyNotes);
+        (openedAllergies, allergiesMissed) = (saved.AllergyNotes, null);
 
         locationId = saved.LocationId;
 
@@ -660,11 +663,12 @@
         booking.PartyHostUserId = string.IsNullOrEmpty(hostUserId) ? null : hostUserId;
 
         isBusy = true;
+        allergiesMissed = null;
 
         try
         {
             // Unless allergies were changed on this form, any that someone else has added since are kept.
-            if (existing is not null && PartyBooking.SameAllergies(booking.AllergyNotes, openedAllergies))
+            if (existing is not null)
             {
                 Result<PartyBooking> latest = await _partyBookingService.GetBookingAsync(scope, existing.Id);
 
@@ -674,8 +678,23 @@
                     return;
                 }
 
-                booking.AllergyNotes = openedAllergies = latest.Data.AllergyNotes;
-                hasHadAllergies |= !string.IsNullOrWhiteSpace(openedAllergies);
+                string? saved = latest.Data.AllergyNotes;
+                DateTime? parentConfirmed = (await _partyPageService.GetLinkAsync(scope, existing.Id)).Data?.ConfirmedUtc;
+                string? missed = PartyDraft.AllergiesMissed(booking.AllergyNotes, openedAllergies, latest.Data, booking.UpdateDate, parentConfirmed);
+
+                if (PartyBooking.SameAllergies(booking.AllergyNotes, openedAllergies))
+                {
+                    booking.AllergyNotes = saved;
+                }
+
+                openedAllergies = saved;
+
+                if (missed is not null)
+                {
+                    allergiesMissed = missed;
+                    _toastService.ShowError("Not saved: someone else has changed the allergies.");
+                    return;
+                }
             }
 
             Result<PartyBooking> result = await _partyBookingService.SaveBookingAsync(scope, booking, actingUser.Data);

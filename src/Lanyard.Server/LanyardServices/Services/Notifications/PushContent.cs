@@ -9,7 +9,12 @@ namespace Lanyard.Application.Services.Notifications;
 // a newer one with the same tag replaces the older one instead of stacking up. Chat is set for
 // chat messages only: the service worker uses it to show the conversation as a thread.
 public record PushContent(string Title, string Body, string Url, string Tag, PushMessageUrgency Urgency, TimeSpan TimeToLive,
-    ChatPushLine? Chat = null);
+    ChatPushLine? Chat = null)
+{
+    // Off for an alert that is tried again and again while something is wrong, so that a long
+    // outage can't use up the five failures after which WebPushSender forgets a device.
+    public bool FailuresCountAgainstDevice { get; init; } = true;
+}
 
 // One chat message as the service worker adds it to the conversation's notification. Conversation
 // is null for a direct message. Text is empty for anyone who has turned message text off.

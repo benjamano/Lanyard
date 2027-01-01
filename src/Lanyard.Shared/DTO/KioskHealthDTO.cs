@@ -24,6 +24,8 @@ public class KioskHealthReportDTO
     // "Configured" means the server asked the kiosk to use it, so configured-but-not-running
     // is the fault worth flagging. Kiosks that don't use DMX or capture report false for both.
     public bool DmxConfigured { get; set; }
+
+    /// <summary>Open and sending to the lights. Before kiosk 1.0.59, only that it was open.</summary>
     public bool DmxOpen { get; set; }
 
     /// <summary>Null when no preferred audio device is set for this kiosk.</summary>

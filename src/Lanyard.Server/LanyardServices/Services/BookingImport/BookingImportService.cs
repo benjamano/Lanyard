@@ -658,8 +658,8 @@ public sealed class BookingImportService : IBookingImportService
 
                 if (fetch.Data is not { } booked)
                 {
-                    _logger.LogWarning("Couldn't read when parties were booked for location {LocationId}: {Error}", locationId, fetch.Error);
-                    return;
+                    _logger.LogWarning("Couldn't read when parties from {From} to {To} were booked for location {LocationId}: {Error}", from, to, locationId, fetch.Error);
+                    continue;
                 }
 
                 await PartyBookedDates.SaveAsync(ctx, locationId, from, to, booked, now, ct);

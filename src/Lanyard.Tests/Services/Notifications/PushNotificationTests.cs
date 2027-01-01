@@ -698,6 +698,23 @@ public class PushNotificationTests
     }
 
     [TestMethod]
+    public async Task Send_KeepsFailing_KeepsTheDevice_WhenFailuresDoNotCount()
+    {
+        DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
+        await SeedDeviceAsync(options, "https://push.example.com/a", failures: 4);
+        (WebPushSender sender, FakePushService service) = Sender(options);
+        service.Answers["https://push.example.com/a"] = new(Enumerable.Repeat(HttpStatusCode.InternalServerError, 3));
+
+        PushSendSummary summary = await sender.SendToUserAsync("amy", Content with { FailuresCountAgainstDevice = false });
+
+        Assert.AreEqual(0, summary.Delivered);
+        Assert.AreEqual(0, summary.Removed);
+
+        await using ApplicationDbContext ctx = new(options);
+        Assert.AreEqual(4, (await ctx.PushSubscriptions.SingleAsync()).ConsecutiveFailures);
+    }
+
+    [TestMethod]
     public async Task Send_KeepsFailing_CountsFailures_AndRemovesAfterFive()
     {
         DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();

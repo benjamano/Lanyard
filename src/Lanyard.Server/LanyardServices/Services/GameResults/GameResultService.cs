@@ -1,6 +1,8 @@
+using Lanyard.Application.Services.Tenancy;
 using Lanyard.Application.Services.LaserGames;
 using Lanyard.Application.Services.LaserGuns;
 using Lanyard.Infrastructure.DataAccess;
+using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
@@ -14,10 +16,18 @@ namespace Lanyard.Application.Services;
 
 public class GameResultService(
     IDbContextFactory<ApplicationDbContext> factory,
-    ILogger<GameResultService> logger) : IGameResultService
+    ISystemDbContextFactory systemFactory,
+    IHallOfFameCache hallOfFameCache,
+    TimeProvider timeProvider,
+    ILogger<GameResultService> logger,
+    ITenantContext? tenant = null) : IGameResultService
 {
     private readonly IDbContextFactory<ApplicationDbContext> _factory = factory;
+    private readonly ISystemDbContextFactory _systemFactory = systemFactory;
+    private readonly IHallOfFameCache _hallOfFameCache = hallOfFameCache;
+    private readonly TimeProvider _timeProvider = timeProvider;
     private readonly ILogger<GameResultService> _logger = logger;
+    private readonly ITenantContext? _tenant = tenant;
 
     public async Task<Result<Guid?>> RecordCompletedGameAsync(Guid clientId, LaserGameStatusDTO status, DateTime? startedAtUtc = null)
     {
@@ -89,6 +99,9 @@ public class GameResultService(
 
             await ctx.SaveChangesAsync();
 
+            // After the save, so a widget reloading on Changed is guaranteed to see this game.
+            _hallOfFameCache.Invalidate(gameResult.CompanyId);
+
             _logger.LogInformation("Recorded completed game {GameResultId} for client {ClientId} in company {CompanyId} with {PlayerCount} player(s)", gameResult.Id, clientId, gameResult.CompanyId, gameResult.PlayerScores.Count);
 
             return Result<Guid?>.Ok(gameResult.Id);
@@ -98,6 +111,71 @@ public class GameResultService(
             _logger.LogError(ex, "Failed to record completed game for client {ClientId}", clientId);
 
             return Result<Guid?>.Fail($"Failed to record the completed game: {ex.Message}");
+        }
+    }
+
+    public async Task<Result<HallOfFameSnapshotDTO>> GetHallOfFameAsync(HallOfFamePeriod period, int take, Guid? clientId, int? companyId)
+    {
+        Result<HallOfFameBoardsDTO> boards = await GetBoardsAsync(period, clientId, companyId);
+        if (boards.Data is null)
+        {
+            return Result<HallOfFameSnapshotDTO>.Fail(boards.Error ?? "Failed to load the Hall of Fame.");
+        }
+
+        Result<IReadOnlyList<HallOfFameTeamTotalDTO>> teamTotals = await GetTopTeamTotalsAsync(period, clientId, companyId);
+        if (teamTotals.Data is null)
+        {
+            return Result<HallOfFameSnapshotDTO>.Fail(teamTotals.Error ?? "Failed to load the Hall of Fame.");
+        }
+
+        return Result<HallOfFameSnapshotDTO>.Ok(new HallOfFameSnapshotDTO
+        {
+            TopScores = [.. boards.Data.TopScores.Take(take)],
+            TopAccuracy = [.. boards.Data.TopAccuracy.Take(take)],
+            TeamTotals = teamTotals.Data
+        });
+    }
+
+    private Task<Result<HallOfFameBoardsDTO>> GetBoardsAsync(HallOfFamePeriod period, Guid? clientId, int? companyId) =>
+        ReadAsync(period, clientId, companyId, new HallOfFameBoardsDTO(), LoadBoardsAsync);
+
+    // Reads one part of the Hall of Fame through the cache. nothing is what a caller asking for
+    // another company's gets.
+    private async Task<Result<T>> ReadAsync<T>(HallOfFamePeriod period, Guid? clientId, int? companyId, T nothing, Func<DateTime?, Guid?, int?, Task<T>> load) where T : class
+    {
+        try
+        {
+            DateTime? fromUtc = period.ToUtcLowerBound(_timeProvider.GetUtcNow().UtcDateTime);
+
+            if (_tenant is not null && !_tenant.IsSystem)
+            {
+                // A signed-in caller only ever sees their own company's games - the tenant filter
+                // already guarantees that - so their own company is the only safe cache key. Keying
+                // on the companyId they passed would hand them another company's cached rows.
+                if (_tenant.CompanyId is not int tenantCompanyId || (companyId.HasValue && companyId.Value != tenantCompanyId))
+                {
+                    return Result<T>.Ok(nothing);
+                }
+
+                companyId = tenantCompanyId;
+            }
+
+            if (companyId is not int effectiveCompanyId)
+            {
+                // System caller with no company: every company's games. No widget asks for this,
+                // and it has no single company to invalidate it by, so it isn't cached. (Signed-in
+                // callers never get here, so the unfiltered context can't leak to them.)
+                return Result<T>.Ok(await load(fromUtc, clientId, null));
+            }
+
+            return Result<T>.Ok(await _hallOfFameCache.GetOrLoadAsync(effectiveCompanyId, clientId, fromUtc,
+                () => load(fromUtc, clientId, effectiveCompanyId)));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load the Hall of Fame for period {Period}", period);
+
+            return Result<T>.Fail($"Failed to load the Hall of Fame: {ex.Message}");
         }
     }
 
@@ -154,6 +232,8 @@ public class GameResultService(
 
             if (changed > 0)
             {
+                _hallOfFameCache.Invalidate(game.CompanyId);
+
                 _logger.LogInformation("Corrected {ScoreCount} score(s) that arrived after game {GameResultId} ended", changed, game.Id);
             }
 
@@ -278,116 +358,114 @@ public class GameResultService(
 
     private static bool IsSoloGame(GameResult game) => IsSoloGame(game.GameMode, game.PlayerScores.Select(x => x.Team));
 
-    public async Task<Result<IReadOnlyList<HallOfFameEntryDTO>>> GetTopScoresAsync(HallOfFamePeriod period, int take, Guid? clientId, int? companyId)
-    {
-        return await GetTopEntriesAsync(period, take, clientId, companyId, orderByAccuracy: false);
-    }
+    public async Task<Result<IReadOnlyList<HallOfFameEntryDTO>>> GetTopScoresAsync(HallOfFamePeriod period, int take, Guid? clientId, int? companyId) =>
+        Places(await GetBoardsAsync(period, clientId, companyId), x => x.TopScores, take);
 
-    public async Task<Result<IReadOnlyList<HallOfFameEntryDTO>>> GetTopAccuracyAsync(HallOfFamePeriod period, int take, Guid? clientId, int? companyId)
-    {
-        return await GetTopEntriesAsync(period, take, clientId, companyId, orderByAccuracy: true);
-    }
+    public async Task<Result<IReadOnlyList<HallOfFameEntryDTO>>> GetTopAccuracyAsync(HallOfFamePeriod period, int take, Guid? clientId, int? companyId) =>
+        Places(await GetBoardsAsync(period, clientId, companyId), x => x.TopAccuracy, take);
 
-    public async Task<Result<IReadOnlyList<HallOfFameTeamTotalDTO>>> GetTopTeamTotalsAsync(HallOfFamePeriod period, Guid? clientId, int? companyId)
+    public Task<Result<IReadOnlyList<HallOfFameTeamTotalDTO>>> GetTopTeamTotalsAsync(HallOfFamePeriod period, Guid? clientId, int? companyId) =>
+        ReadAsync<IReadOnlyList<HallOfFameTeamTotalDTO>>(period, clientId, companyId, [], LoadTeamTotalsAsync);
+
+    // The cached boards are always the full length, so screens showing different numbers of places
+    // share one load.
+    private static Result<IReadOnlyList<HallOfFameEntryDTO>> Places(Result<HallOfFameBoardsDTO> result, Func<HallOfFameBoardsDTO, IReadOnlyList<HallOfFameEntryDTO>> board, int take) =>
+        result.Data is HallOfFameBoardsDTO boards
+            ? Result<IReadOnlyList<HallOfFameEntryDTO>>.Ok([.. board(boards).Take(take)])
+            : Result<IReadOnlyList<HallOfFameEntryDTO>>.Fail(result.Error ?? "Failed to load the Hall of Fame.");
+
+    // The two loads throw on failure rather than returning a Result, so HallOfFameCache never stores
+    // a failed one. Unfiltered context on purpose: the result is shared with every circuit, so it
+    // mustn't depend on the one that happened to load it. If that circuit closed mid-load its tenant
+    // would fail closed and an empty board would be cached for everyone. companyId does the scoping
+    // instead.
+    private async Task<HallOfFameBoardsDTO> LoadBoardsAsync(DateTime? fromUtc, Guid? clientId, int? companyId)
     {
-        try
+        await using ApplicationDbContext ctx = await _systemFactory.CreateDbContextAsync();
+
+        List<PlacedEntry> scores = await QueryTopEntriesAsync(ctx, fromUtc, clientId, companyId, orderByAccuracy: false);
+        List<PlacedEntry> accuracy = await QueryTopEntriesAsync(ctx, fromUtc, clientId, companyId, orderByAccuracy: true);
+
+        // By today's names, so a correction shows on old scores too. Whatever changes a name, or where
+        // a kiosk is, clears the cache.
+        GunNameLookup names = await GunNameLookup.LoadAsync(ctx, scores.Concat(accuracy).Select(x => x.ClientId));
+
+        foreach (PlacedEntry placed in scores.Concat(accuracy))
         {
-            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
-
-            List<HallOfFameTeamTotalDTO> totals = await BuildScoreQuery(ctx, period, clientId, companyId)
-                .Where(x => x.Team != null)
-                // Same rule as IsSoloGame: no solo-mode games, and no games with fewer than two teams.
-                .Where(x => x.GameResult!.GameMode == null || !SoloModes.Contains(x.GameResult.GameMode.Value))
-                .Where(x => x.GameResult!.PlayerScores.Where(p => p.Team != null).Select(p => p.Team).Distinct().Count() >= 2)
-                .GroupBy(x => x.Team!.Value)
-                .Select(g => new HallOfFameTeamTotalDTO
-                {
-                    Team = g.Key,
-                    TotalScore = g.Sum(x => x.Score),
-                    GameCount = g.Select(x => x.GameResultId).Distinct().Count()
-                })
-                .OrderByDescending(x => x.TotalScore)
-                .ToListAsync();
-
-            return Result<IReadOnlyList<HallOfFameTeamTotalDTO>>.Ok(totals);
+            placed.Entry.PlayerName ??= names.NameOf(placed.ClientId, placed.Entry.GunId);
         }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to load Hall of Fame team totals for period {Period}", period);
 
-            return Result<IReadOnlyList<HallOfFameTeamTotalDTO>>.Fail($"Failed to load team totals: {ex.Message}");
-        }
+        return new HallOfFameBoardsDTO
+        {
+            TopScores = [.. scores.Select(x => x.Entry)],
+            TopAccuracy = [.. accuracy.Select(x => x.Entry)]
+        };
     }
 
-    private async Task<Result<IReadOnlyList<HallOfFameEntryDTO>>> GetTopEntriesAsync(HallOfFamePeriod period, int take, Guid? clientId, int? companyId, bool orderByAccuracy)
+    // An entry with the kiosk it was played on, which decides its gun's name.
+    private sealed record PlacedEntry(Guid ClientId, HallOfFameEntryDTO Entry);
+
+    private static async Task<List<PlacedEntry>> QueryTopEntriesAsync(ApplicationDbContext ctx, DateTime? fromUtc, Guid? clientId, int? companyId, bool orderByAccuracy)
     {
-        try
-        {
-            await using ApplicationDbContext ctx = await _factory.CreateDbContextAsync();
+        IQueryable<GameResultPlayerScore> query = BuildScoreQuery(ctx, fromUtc, clientId, companyId);
 
-            IQueryable<GameResultPlayerScore> query = BuildScoreQuery(ctx, period, clientId, companyId);
+        // Ties break on the other metric, then on recency, so the board is stable between
+        // refreshes rather than reshuffling equal rows on every reload.
+        IOrderedQueryable<GameResultPlayerScore> orderedQuery = orderByAccuracy
+            ? query.OrderByDescending(x => x.Accuracy).ThenByDescending(x => x.Score)
+            : query.OrderByDescending(x => x.Score).ThenByDescending(x => x.Accuracy);
 
-            // Ties break on the other metric, then on recency, so the board is stable between
-            // refreshes rather than reshuffling equal rows on every poll.
-            IOrderedQueryable<GameResultPlayerScore> orderedQuery = orderByAccuracy
-                ? query.OrderByDescending(x => x.Accuracy).ThenByDescending(x => x.Score)
-                : query.OrderByDescending(x => x.Score).ThenByDescending(x => x.Accuracy);
-
-            var rows = await orderedQuery
-                .ThenByDescending(x => x.GameResult!.PlayedAtUtc)
-                .Take(take)
-                .Select(x => new
-                {
-                    x.GameResult!.ClientId,
-                    Entry = new HallOfFameEntryDTO
-                    {
-                        GunId = x.GunId,
-                        PlayerName = x.PlayerName,
-                        Score = x.Score,
-                        Accuracy = x.Accuracy,
-                        Team = x.Team,
-                        PlayedAtUtc = x.GameResult.PlayedAtUtc
-                    }
-                })
-                .ToListAsync();
-
-            // By today's names, so a correction shows on old scores too.
-            GunNameLookup names = await GunNameLookup.LoadAsync(ctx, rows.Select(x => x.ClientId));
-
-            foreach (var row in rows)
+        return await orderedQuery
+            .ThenByDescending(x => x.GameResult!.PlayedAtUtc)
+            .Take(IGameResultService.MaxHallOfFamePlaces)
+            .Select(x => new PlacedEntry(x.GameResult!.ClientId, new HallOfFameEntryDTO
             {
-                row.Entry.PlayerName ??= names.NameOf(row.ClientId, row.Entry.GunId);
-            }
-
-            List<HallOfFameEntryDTO> entries = [.. rows.Select(x => x.Entry)];
-
-            return Result<IReadOnlyList<HallOfFameEntryDTO>>.Ok(entries);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to load Hall of Fame entries for period {Period}", period);
-
-            return Result<IReadOnlyList<HallOfFameEntryDTO>>.Fail($"Failed to load leaderboard entries: {ex.Message}");
-        }
+                GunId = x.GunId,
+                PlayerName = x.PlayerName,
+                Score = x.Score,
+                Accuracy = x.Accuracy,
+                Team = x.Team,
+                PlayedAtUtc = x.GameResult.PlayedAtUtc
+            }))
+            .ToListAsync();
     }
 
-    private static IQueryable<GameResultPlayerScore> BuildScoreQuery(ApplicationDbContext ctx, HallOfFamePeriod period, Guid? clientId, int? companyId)
+    private async Task<IReadOnlyList<HallOfFameTeamTotalDTO>> LoadTeamTotalsAsync(DateTime? fromUtc, Guid? clientId, int? companyId)
     {
-        DateTime? fromUtc = period.ToUtcLowerBound(DateTime.Now);
+        await using ApplicationDbContext ctx = await _systemFactory.CreateDbContextAsync();
 
+        return await BuildScoreQuery(ctx, fromUtc, clientId, companyId)
+            .Where(x => x.Team != null)
+            // Same rule as IsSoloGame: no solo-mode games, and no games with fewer than two teams.
+            .Where(x => x.GameResult!.GameMode == null || !SoloModes.Contains(x.GameResult.GameMode.Value))
+            .Where(x => x.GameResult!.PlayerScores.Where(p => p.Team != null).Select(p => p.Team).Distinct().Count() >= 2)
+            .GroupBy(x => x.Team!.Value)
+            .Select(g => new HallOfFameTeamTotalDTO
+            {
+                Team = g.Key,
+                TotalScore = g.Sum(x => x.Score),
+                GameCount = g.Select(x => x.GameResultId).Distinct().Count()
+            })
+            .OrderByDescending(x => x.TotalScore)
+            .ToListAsync();
+    }
+
+    // No Include: every query that uses this ends in a projection, which reads GameResult through
+    // the join anyway.
+    private static IQueryable<GameResultPlayerScore> BuildScoreQuery(ApplicationDbContext ctx, DateTime? fromUtc, Guid? clientId, int? companyId)
+    {
         IQueryable<GameResultPlayerScore> query = ctx.GameResultPlayerScores
             .AsNoTracking()
             .TagWith("Hall of Fame player scores with their game, for the chosen period and scope")
-            .TagWithCallSite()
-            .Include(x => x.GameResult);
+            .TagWithCallSite();
 
         if (fromUtc.HasValue)
         {
             query = query.Where(x => x.GameResult!.PlayedAtUtc >= fromUtc.Value);
         }
 
-        // A null clientId is venue-wide. Clients are not location-scoped (Client has no
-        // LocationId), so there is no per-location variant of this.
+        // A null clientId is venue-wide. There is no per-location variant: the board is either one
+        // kiosk's or the whole company's.
         if (clientId.HasValue)
         {
             query = query.Where(x => x.GameResult!.ClientId == clientId.Value);
