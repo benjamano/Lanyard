@@ -134,7 +134,8 @@ public class KioskSignInScenario : VirtualKioskScenario
         await AskForSignInAsync(clientId, withPhone: true);
 
         string first = await SeeCodeAsync("Signed out: a code to scan, and no button");
-        await WaitUntilAsync("the code to change", TimeSpan.FromSeconds(45), () => Task.FromResult(ReadCode() is string next && next != first));
+        // Long enough for two more codes: about 3 in 100 can't be read by this test's reader, drawn this size.
+        await WaitUntilAsync("the code to change", TimeSpan.FromSeconds(80), () => Task.FromResult(ReadCode() is string next && next != first));
 
         await ScanAsync(await SeeCodeAsync("A new code half a minute later"));
         await SeeShowUnderTheBarAsync("Signed in with the phone");
