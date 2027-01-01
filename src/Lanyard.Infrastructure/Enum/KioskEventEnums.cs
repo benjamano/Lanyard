@@ -13,7 +13,10 @@ public enum KioskEventKind
     ScreenStarted = 8,
     ScreenStopped = 9,
     GameStarted = 10,
-    GameEnded = 11
+    GameEnded = 11,
+
+    // A show's scene should have set off lights, a clip or music, and it didn't happen.
+    CueFailed = 12
 }
 
 public enum KioskEventCause

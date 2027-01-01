@@ -179,6 +179,15 @@ else
                             {
                                 <span class="filmstrip-flag" title="Only shows when its conditions hold">◐</span>
                             }
+                            @if (SceneCues.Parse(scene.CuesJson) is { Count: > 0 } cues)
+                            {
+                                <span class="filmstrip-cues" title="@SceneCueText.Summary(cues)">
+                                    @foreach (SceneCueKind kind in cues.Select(c => c.Kind).Distinct().Order())
+                                    {
+                                        <LyIcon Name="@SceneCueText.Icon(kind)" Size="13" />
+                                    }
+                                </span>
+                            }
                             <span class="filmstrip-time">@TimeLabel(scene)</span>
                         </div>
                         @if (selected)

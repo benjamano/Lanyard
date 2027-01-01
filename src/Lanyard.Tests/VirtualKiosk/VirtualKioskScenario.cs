@@ -370,8 +370,8 @@ public abstract class VirtualKioskScenario
         return program.Id;
     }
 
-    // Makes a playlist of steady tones, one song each, and presses play on it.
-    private protected async Task PlayAsync(Guid clientId, TimeSpan songLength, params int[] tones)
+    // Makes a playlist of steady tones, one song each. Returns its id.
+    private protected async Task<Guid> SavePlaylistAsync(TimeSpan songLength, params int[] tones)
     {
         int companyId = await KioskTestSupport.GetSeedCompanyIdAsync(Server);
         DateTime now = DateTime.UtcNow;
@@ -408,7 +408,15 @@ public abstract class VirtualKioskScenario
             await db.SaveChangesAsync();
         }
 
-        Result<bool> playing = await Server.Services.GetRequiredService<IMusicPlayerService>().Play(clientId, playlist.Id);
+        return playlist.Id;
+    }
+
+    // Makes a playlist of steady tones and presses play on it.
+    private protected async Task PlayAsync(Guid clientId, TimeSpan songLength, params int[] tones)
+    {
+        Guid playlistId = await SavePlaylistAsync(songLength, tones);
+
+        Result<bool> playing = await Server.Services.GetRequiredService<IMusicPlayerService>().Play(clientId, playlistId);
         Require(playing, "Playing the playlist");
 
         // The kiosk saves the song it's playing and the one after, which is all it has without a server.

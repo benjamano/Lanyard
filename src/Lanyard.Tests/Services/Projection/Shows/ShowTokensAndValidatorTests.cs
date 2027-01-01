@@ -62,6 +62,33 @@ public class ShowValidatorTests
     }
 
     [TestMethod]
+    public void Cues_AreCheckedWithTheirScene()
+    {
+        SceneCue lights = new() { Id = Guid.NewGuid(), Kind = SceneCueKind.Lights, KioskId = Guid.NewGuid(), ItemId = Guid.NewGuid() };
+        SceneCue pause = new() { Id = Guid.NewGuid(), Kind = SceneCueKind.Music, PausesMusic = true };
+
+        Assert.IsNull(Error(lights, pause));
+        StringAssert.Contains(Error(lights with { KioskId = null }), "choose the kiosk for its lights cue");
+        StringAssert.Contains(Error(lights with { ItemId = null }), "choose the DMX scene for its lights cue");
+        StringAssert.Contains(Error(lights with { LightsRun = SceneCueLightsRun.ForSeconds, Seconds = 0 }), "1 to 600 seconds");
+        StringAssert.Contains(Error(new SceneCue { Id = Guid.NewGuid(), Kind = SceneCueKind.Clip }), "choose the audio clip");
+        StringAssert.Contains(Error(pause with { PausesMusic = false }), "choose the playlist");
+        StringAssert.Contains(Error(lights, lights), "the same one");
+        StringAssert.Contains(Error([.. Enumerable.Range(0, 11).Select(_ => pause with { Id = Guid.NewGuid() })]), "at most 10");
+
+        ShowScene unreadable = TextScene();
+        unreadable.CuesJson = "{nonsense";
+        StringAssert.Contains(ShowValidator.Validate([unreadable]).Error, "couldn't be read");
+
+        static string? Error(params SceneCue[] cues)
+        {
+            ShowScene scene = TextScene();
+            scene.CuesJson = SceneCues.Serialize(cues);
+            return ShowValidator.Validate([scene]).Error;
+        }
+    }
+
+    [TestMethod]
     public void ASlotTheLayoutDoesntHave_IsRefused()
     {
         ShowScene scene = TextScene();

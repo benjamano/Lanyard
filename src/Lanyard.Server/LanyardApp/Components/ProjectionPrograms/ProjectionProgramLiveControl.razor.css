@@ -1,0 +1,8 @@
+/* A cue of the show that didn't run. */
+.run-cue-problem {
+    display: flex;
+    gap: 6px;
+    align-items: flex-start;
+    color: var(--colorPaletteRedForeground1);
+    font-size: 13px;
+}

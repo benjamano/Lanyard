@@ -61,6 +61,19 @@ public class KioskTimelineBuilderTests
     }
 
     [TestMethod]
+    public void CuesThatFailTogether_AreOneLine()
+    {
+        At(0, KioskEventKind.CueFailed, screen: 0, show: Welcome);
+        At(60, KioskEventKind.CueFailed, screen: 0, show: Welcome);
+        At(60.01, KioskEventKind.CueFailed, screen: 0, show: Welcome);
+
+        KioskTimelineEntry[] lines = [.. Build().OrderBy(x => x.AtUtc)];
+        Assert.AreEqual(2, lines.Length);
+        Is(lines[0], KioskTimelineKind.Cue, "A cue in “Party welcome” didn't run", null, true);
+        Is(lines[1], KioskTimelineKind.Cue, "2 cues in “Party welcome” didn't run", null, true);
+    }
+
+    [TestMethod]
     public void TwoRestartsCloseTogether_AreTwoLines()
     {
         At(0, KioskEventKind.Disconnected);

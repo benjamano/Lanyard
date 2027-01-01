@@ -116,14 +116,16 @@ public class ShowChannelRunnerTests
         _shows = new ShowService(factory.Object, new ShowConversionService(_systemFactory.Object, locks, _events, NullLogger<ShowConversionService>.Instance), locks, _events, NullLogger<ShowService>.Instance);
     }
 
-    private ProjectionProgramRunnerService Runner() =>
+    private ProjectionProgramRunnerService Runner(ISceneConditionService? conditions = null) =>
         new(_systemFactory.Object,
             new ProjectionBindingResolver([], Mock.Of<ILogger<ProjectionBindingResolver>>()),
             NullLogger<ProjectionProgramRunnerService>.Instance,
             new LaserGameStatusStore(),
             new ShowConversionService(_systemFactory.Object, new ShowLocks(), _events, NullLogger<ShowConversionService>.Instance),
-            _events)
+            _events,
+            conditions)
         {
+            NothingToShowWait = TimeSpan.FromMilliseconds(50),
             VenueNow = () => _now,
         };
 
@@ -340,5 +342,96 @@ public class ShowChannelRunnerTests
 
         Assert.IsFalse(runner.CanTrigger(clientId, 0, ShowTriggerPriority.Normal).IsSuccess, "still High");
         Assert.IsTrue(await WaitUntilAsync(() => done, 3000), "still plays once and hands back");
+    }
+
+    // Which scenes can show, by their text.
+    private readonly HashSet<string> _hidden = [];
+
+    private async Task<ISceneConditionService> ConditionsAsync()
+    {
+        await using ApplicationDbContext ctx = new(_options);
+
+        foreach (ShowScene scene in await ctx.ShowScenes.Include(s => s.Layers).ToListAsync())
+        {
+            scene.ConditionsJson = SceneLayerSettingsJson.Deserialize<TextLayerSettings>(scene.Layers.Single().SettingsJson).Text;
+        }
+
+        await ctx.SaveChangesAsync();
+
+        Mock<ISceneConditionService> conditions = new();
+        conditions.Setup(c => c.IsShownAsync(It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string? text, int _, CancellationToken _) => { lock (_hidden) { return !_hidden.Contains(text!); } });
+        return conditions.Object;
+    }
+
+    private void Hide(params string[] scenes)
+    {
+        lock (_hidden)
+        {
+            _hidden.Clear();
+            _hidden.UnionWith(scenes);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(false, SceneStart.PickedUp, 2)]
+    [DataRow(true, SceneStart.Reached, 0)]
+    public async Task PickingUp_KnowsWhatHadReallyBeenOn(bool sceneCantShowNow, SceneStart start, int index)
+    {
+        Guid usual = await ShowAsync("Usual", Text("One"), Text("Two"), Text("Three"));
+        Guid briefing = await ShowAsync("Briefing", Text("Briefing"));
+        Guid clientId = await KioskAsync(usual);
+        ProjectionProgramRunnerService runner = Runner(await ConditionsAsync());
+        List<ShowSceneShown> shown = [];
+        runner.OnSceneShown += s => { lock (shown) { shown.Add(s); } };
+
+        Hide("Two");
+        await runner.StartAsync(clientId, 0, usual, true, 0, false);
+        Assert.IsTrue(await WaitUntilAsync(() => TextOn(runner, clientId) == "One"));
+        runner.SkipToNextStep(clientId, 0);
+        Assert.IsTrue(await WaitUntilAsync(() => TextOn(runner, clientId) == "Three"));
+
+        await runner.StartAsync(clientId, 0, briefing, false, 0, true);
+        Assert.IsTrue(await WaitUntilAsync(() => TextOn(runner, clientId) == "Briefing"));
+        runner.Stop(clientId, 0);
+        Assert.IsTrue(await WaitUntilAsync(() => runner.GetRunningState(clientId, 0) is null));
+
+        if (sceneCantShowNow)
+        {
+            Hide("Three");
+        }
+
+        lock (shown)
+        {
+            shown.Clear();
+        }
+
+        await runner.StartAsync(clientId, 0, usual, true, 0, false);
+        Assert.IsTrue(await WaitUntilAsync(() => shown.Count == 1));
+
+        Assert.AreEqual(index, shown[0].SceneIndex);
+        Assert.AreEqual(start, shown[0].Start);
+        CollectionAssert.AreEqual(new[] { 2, 0 }, shown[0].Before.ToArray(), "not the one that was skipped");
+        runner.Stop(clientId, 0);
+    }
+
+    [TestMethod]
+    public async Task AfterAServerRestart_AShowThatHadNothingToShow_StartsProperlyWhenItDoes()
+    {
+        Guid usual = await ShowAsync("Usual", Text("One"));
+        Guid clientId = await KioskAsync(usual);
+        ProjectionProgramRunnerService runner = Runner(await ConditionsAsync());
+        List<ShowSceneShown> shown = [];
+        runner.OnSceneShown += s => { lock (shown) { shown.Add(s); } };
+
+        Hide("One");
+        await runner.StartAsync(clientId, 0, usual, true, 0, false);
+        Assert.IsTrue(await WaitUntilAsync(() => shown.Count == 1));
+        Assert.IsNull(shown[0].Scene);
+
+        Hide();
+        Assert.IsTrue(await WaitUntilAsync(() => shown.Count == 2));
+        Assert.AreEqual(SceneStart.Reached, shown[1].Start);
+        runner.Stop(clientId, 0);
     }
 }

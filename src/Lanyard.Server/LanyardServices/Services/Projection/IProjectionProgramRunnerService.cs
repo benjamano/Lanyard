@@ -1,4 +1,6 @@
+using Lanyard.Application.Services.Projection.Shows;
 using Lanyard.Infrastructure.DTO;
+using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.Projection.Shows;
 
 namespace Lanyard.Application.Services;
@@ -37,6 +39,15 @@ public interface IProjectionProgramRunnerService
     /// and at least one value changed. Read the new values from <see cref="ProjectionRunState.BoundValues"/>.
     /// </summary>
     event Action<Guid, int, int>? OnProgramStepValuesChanged;
+
+    /// <summary>
+    /// A scene came on screen, with what its cues need to know. Raised from the show's own loop, so
+    /// a handler mustn't hold it up.
+    /// </summary>
+    event Action<ShowSceneShown>? OnSceneShown;
+
+    /// <summary>The run with this id has finished, been stopped or been replaced. Always after its last <see cref="OnSceneShown"/>.</summary>
+    event Action<Guid>? OnRunEnded;
 
     /// <summary>
     /// Starts a show's published revision on a client's display, replacing whatever it was
@@ -93,7 +104,8 @@ public interface IProjectionProgramRunnerService
     /// page starts it, it repeats and holds the screen as asked here.
     /// </summary>
     /// <param name="playDraft">Play the show's unpublished draft rather than what's published (Preview on screen).</param>
-    void ExpectTrigger(Guid clientId, int displayIndex, Guid showId, ShowTriggerRepeat repeat, ShowTriggerPriority priority, bool playDraft = false);
+    /// <param name="withCues">Set off its scenes' cues (lights, clips, music). Null means yes, except for a draft.</param>
+    void ExpectTrigger(Guid clientId, int displayIndex, Guid showId, ShowTriggerRepeat repeat, ShowTriggerPriority priority, bool playDraft = false, bool? withCues = null);
 
     /// <summary>Fails when a triggered show of higher priority is playing on the display.</summary>
     Result<bool> CanTrigger(Guid clientId, int displayIndex, ShowTriggerPriority priority);
@@ -101,4 +113,30 @@ public interface IProjectionProgramRunnerService
     ProjectionRunState? GetRunningState(Guid clientId, int displayIndex);
 
     List<ProjectionRunState> GetRunningStates();
+}
+
+/// <param name="RunId">One playing of a show on one screen.</param>
+/// <param name="RunOrder">Counts up with each run started, so a late word from a replaced run can be told apart.</param>
+/// <param name="Scenes">Every scene of the show, in order.</param>
+/// <param name="SceneIndex">The one that came on, or -1 when none of them can show right now.</param>
+/// <param name="Previous">The scene of this show that was on before it, if any.</param>
+/// <param name="Before">For the first scene of a show carrying on after another cut into it: the scenes that had been on, latest first. Empty otherwise.</param>
+/// <param name="WithCues">False for a show played without its lights and sound.</param>
+public sealed record ShowSceneShown(
+    Guid RunId,
+    long RunOrder,
+    Guid ClientId,
+    int DisplayIndex,
+    Guid ShowId,
+    string ShowName,
+    int CompanyId,
+    int? LocationId,
+    IReadOnlyList<ShowScene> Scenes,
+    int SceneIndex,
+    ShowScene? Previous,
+    SceneStart Start,
+    IReadOnlyList<int> Before,
+    bool WithCues)
+{
+    public ShowScene? Scene => SceneIndex >= 0 && SceneIndex < Scenes.Count ? Scenes[SceneIndex] : null;
 }

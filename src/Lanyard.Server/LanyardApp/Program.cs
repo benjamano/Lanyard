@@ -440,6 +440,12 @@ builder.Services.AddSingleton<IActionExecutor, StopProjectionProgramActionExecut
 builder.Services.AddSingleton<IActionExecutor, DmxSceneControlActionExecutor>();
 builder.Services.AddSingleton<IActionExecutor, ProjectionProgramControlActionExecutor>();
 builder.Services.AddSingleton<IActionExecutor, AudioClipActionExecutor>();
+builder.Services.AddSingleton<IActionRunner, ActionRunner>();
+builder.Services.AddSingleton<ISceneCueLights, SceneCueLights>();
+builder.Services.AddSingleton<SceneCueService>();
+builder.Services.AddSingleton<ISceneCueService>(sp => sp.GetRequiredService<SceneCueService>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<SceneCueService>());
+builder.Services.AddScoped<IShowCueService, ShowCueService>();
 builder.Services.AddScoped<IAutomationRuleService, AutomationRuleService>();
 builder.Services.AddScoped<IAutomationLogService, AutomationLogService>();
 builder.Services.AddHostedService<AutomationEngineHostedService>();

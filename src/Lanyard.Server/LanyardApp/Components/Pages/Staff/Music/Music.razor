@@ -7,6 +7,7 @@
 @using Microsoft.AspNetCore.Authorization
 
 @inject IMusicPlayerService _player
+@inject Lanyard.Application.Services.Projection.Shows.IShowCueService _showCueService
 @inject IMusicService _musicService
 @inject IPlaylistService _playlistService
 @inject IMusicLibraryEvents _libraryEvents
@@ -575,13 +576,15 @@
 
         await _undoService.FlushAsync();
 
+        string? usedBy = Lanyard.App.Components.Shows.SceneCueText.UsedBy((await _showCueService.GetShowsUsingAsync(SceneCueKind.Music, playlist.Id)).Data);
+
         DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {
             options.Header.Title = "Delete playlist";
             options.Width = "min(450px, 95vw)";
             options.Modal = true;
             options.Parameters.Add(nameof(ConfirmationDialog.Message),
-                $"Delete “{playlist.Name}”? Its songs stay in the library. A kiosk playing it carries on until you pick something else.");
+                $"Delete “{playlist.Name}”? Its songs stay in the library. A kiosk playing it carries on until you pick something else.{usedBy}");
             options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Delete");
             options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
         });

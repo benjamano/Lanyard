@@ -16,6 +16,7 @@ public enum KioskTimelineKind
     VersionChanged,
     Camera,
     Screen,
+    Cue,
     LaserGame,
     Alert,
     SelfTest
@@ -59,6 +60,7 @@ public static class KioskTimelineBuilder
         AddRestarts(events, absences, nowUtc, entries);
         AddCamera(events, absences, entries);
         AddScreens(events, absences, showNames, entries);
+        AddCues(events, showNames, entries);
         AddGames(events, absences, nowUtc, entries);
 
         return [.. entries.OrderBy(x => x.AtUtc)];
@@ -273,6 +275,24 @@ public static class KioskTimelineBuilder
                     showing = null;
                     entries.Add(new KioskTimelineEntry(e.AtUtc, null, KioskTimelineKind.Screen, $"{name} stopped showing {Show(e.ShowId, showNames)}", null, false));
                 }
+            }
+        }
+    }
+
+    // Several cues of one scene fail together when their kiosk is away.
+    private static void AddCues(IReadOnlyList<KioskEvent> events, IReadOnlyDictionary<Guid, string> showNames, List<KioskTimelineEntry> entries)
+    {
+        foreach (IGrouping<Guid?, KioskEvent> show in events.Where(x => x.Kind == KioskEventKind.CueFailed).GroupBy(x => x.ShowId))
+        {
+            List<KioskEvent> failed = [.. show];
+
+            while (failed.Count > 0)
+            {
+                int together = failed.TakeWhile(x => x.AtUtc - failed[0].AtUtc <= Around).Count();
+
+                entries.Add(new KioskTimelineEntry(failed[0].AtUtc, null, KioskTimelineKind.Cue,
+                    together == 1 ? $"A cue in {Show(show.Key, showNames)} didn't run" : $"{together} cues in {Show(show.Key, showNames)} didn't run", null, true));
+                failed.RemoveRange(0, together);
             }
         }
     }

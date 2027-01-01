@@ -9,6 +9,7 @@
 @using Lanyard.Application.Services.Speech
 
 @inject IAudioClipService _audioClipService
+@inject Lanyard.Application.Services.Projection.Shows.IShowCueService _showCueService
 @inject IAudioClipPlaybackService _audioClipPlayback
 @inject IAudioClipScheduleService _audioClipScheduleService
 @inject IVoicePresetService _voicePresetService
@@ -614,14 +615,16 @@ else
         // Its schedules go with it, so one of them on its way out goes first.
         await _undoService.FlushAsync();
 
+        string? usedBy = Lanyard.App.Components.Shows.SceneCueText.UsedBy((await _showCueService.GetShowsUsingAsync(SceneCueKind.Clip, clip.Id)).Data);
+
         DialogResult confirm = await _dialogService.ShowDialogAsync<ConfirmationDialog>(options =>
         {
             options.Header.Title = "Delete audio clip";
             options.Width = "450px";
             options.Modal = true;
-            options.Parameters.Add(nameof(ConfirmationDialog.Message), clip.Kind == AudioClipKind.Speech
+            options.Parameters.Add(nameof(ConfirmationDialog.Message), (clip.Kind == AudioClipKind.Speech
                 ? $"Delete “{clip.Name}”? Its spoken audio is deleted too."
-                : $"Delete “{clip.Name}”? Its audio file stays in the file manager.");
+                : $"Delete “{clip.Name}”? Its audio file stays in the file manager.") + usedBy);
             options.Parameters.Add(nameof(ConfirmationDialog.ConfirmText), "Delete");
             options.Parameters.Add(nameof(ConfirmationDialog.Danger), true);
         });
@@ -903,6 +906,7 @@ else
     {
         AudioClipPlaySource.Schedule => "on a schedule",
         AudioClipPlaySource.Automation => "by an automation rule",
+        AudioClipPlaySource.Show => "by a show",
         AudioClipPlaySource.Live => play.TriggeredBy is null ? "typed live" : $"typed live by {play.TriggeredBy}",
         _ => play.TriggeredBy is null ? "by hand" : $"by {play.TriggeredBy}"
     };

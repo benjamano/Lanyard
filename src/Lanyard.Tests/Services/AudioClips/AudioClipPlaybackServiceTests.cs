@@ -9,6 +9,7 @@ using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.AudioClips;
 using Lanyard.Shared.DTO;
 using Lanyard.Shared.Enum;
+using Lanyard.Shared.Projection.Shows;
 using Lanyard.Shared.SignalR;
 using Lanyard.Tests.Services.Scheduling;
 using Microsoft.AspNetCore.SignalR;
@@ -515,6 +516,39 @@ public class AudioClipPlaybackServiceTests
         AudioClipPlayCommand command = ((List<AudioClipPlayCommand>)args.Single()!).Single();
         Assert.AreEqual(s.ClipId, command.ClipId);
         Assert.AreEqual(Guid.Empty, command.PlayId);
+    }
+
+    [TestMethod]
+    public async Task Prefetch_SendsTheClipsPublishedShowsPlay_OnTheKiosksTheyPlayOn()
+    {
+        Setup s = await SeedAsync();
+        Guid named = await AddKioskAsync(s, "Arena", s.Ipswich);
+        Guid showing = await AddKioskAsync(s, "Lobby", s.Ipswich);
+        Guid neither = await AddKioskAsync(s, "Bar", s.Ipswich);
+        Guid show = Guid.NewGuid();
+
+        SceneCue Cue(Guid? kiosk) => new() { Id = Guid.NewGuid(), Kind = SceneCueKind.Clip, KioskId = kiosk, ItemId = s.ClipId };
+
+        await using (ApplicationDbContext ctx = new(s.Options))
+        {
+            ctx.ProjectionPrograms.Add(new ProjectionProgram
+            {
+                Id = show, CompanyId = s.Company.Id, Name = "Welcome", IsActive = true,
+                Revisions =
+                [
+                    new ShowRevision { State = ShowRevisionState.Published, RevisionNumber = 1, Scenes = [new ShowScene { CuesJson = SceneCues.Serialize([Cue(null), Cue(named)]) }] },
+                    new ShowRevision { State = ShowRevisionState.Draft, RevisionNumber = 2, Scenes = [new ShowScene { CuesJson = SceneCues.Serialize([Cue(neither)]) }] },
+                ],
+            });
+            ctx.ClientProjectionSettings.Add(new ClientProjectionSettings { Id = Guid.NewGuid(), ClientId = showing, ProjectionProgramId = show, IsActive = true });
+            await ctx.SaveChangesAsync();
+        }
+
+        await s.Service.PrefetchScheduledClipsAsync(named, "conn-Arena");
+        await s.Service.PrefetchScheduledClipsAsync(showing, "conn-Lobby");
+        await s.Service.PrefetchScheduledClipsAsync(neither, "conn-Bar");
+
+        CollectionAssert.AreEquivalent(new[] { "conn-Arena", "conn-Lobby" }, s.Sent.Keys.ToArray());
     }
 
     [TestMethod]

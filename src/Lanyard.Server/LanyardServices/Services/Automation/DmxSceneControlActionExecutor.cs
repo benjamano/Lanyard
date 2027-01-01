@@ -101,7 +101,8 @@ public class DmxSceneControlActionExecutor(
 
             // The runner trusts its caller, and ParametersJson is just text: make sure the kiosk
             // and scene are the rule's own company's before driving anything.
-            int? ruleCompanyId = await ctx.AutomationRules
+            // An action run outside a rule (IActionRunner) carries its company with it.
+            int? ruleCompanyId = action.AutomationRule?.CompanyId ?? await ctx.AutomationRules
                 .AsNoTracking()
                 .TagWith("Company that owns the automation rule, to check the kiosk belongs to it")
                 .TagWithCallSite()

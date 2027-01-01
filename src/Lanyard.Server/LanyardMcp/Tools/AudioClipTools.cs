@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using Lanyard.Application.Services.AudioClips;
 using Lanyard.Application.Services.Locations;
+using Lanyard.Application.Services.Projection.Shows;
 using Lanyard.Application.Services.Scheduling;
 using Lanyard.Application.Services.Speech;
 using Lanyard.Infrastructure.Enum;
@@ -46,7 +47,7 @@ public record ClipRemoved(Guid ClipId, string Name);
 [McpServerToolType]
 [Authorize(Roles = AudioClipRoles.Play)]
 [RequiresFeature(CompanyFeature.AudioClips)]
-public class AudioClipTools(IAudioClipService clips, IAudioClipPlaybackService playback, AgentCaller caller)
+public class AudioClipTools(IAudioClipService clips, IAudioClipPlaybackService playback, IShowCueService showCues, AgentCaller caller)
 {
     private const int MaxFiles = 200;
 
@@ -308,10 +309,11 @@ public class AudioClipTools(IAudioClipService clips, IAudioClipPlaybackService p
     [McpServerTool(Name = "lanyard_clips_remove", Title = "Delete a clip", Destructive = true, OpenWorld = false, UseStructuredContent = true)]
     [Authorize(Roles = "Admin,Manager")]
     [Description("Deletes a clip. This can't be undone. Schedules and automation rules that play it stop playing it. An uploaded file stays in Files.")]
-    public async Task<ClipRemoved> RemoveAsync(Guid clipId)
+    public async Task<ClipRemoved> RemoveAsync(Guid clipId, [Description("Delete it although a show uses it. That cue stops working.")] bool evenIfUsed = false)
     {
         LocationScope scope = await caller.GetScopeAsync();
         AudioClip clip = await LoadAsync(scope, clipId);
+        await showCues.RefuseIfUsedAsync(SceneCueKind.Clip, clipId, evenIfUsed);
         AgentCaller.Unwrap(await clips.DeleteAsync(scope, clipId));
 
         return new ClipRemoved(clipId, clip.Name);

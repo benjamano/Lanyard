@@ -107,6 +107,7 @@ public static class KioskHistoryDisplay
         KioskTimelineKind.VersionChanged => "download",
         KioskTimelineKind.Camera => "video",
         KioskTimelineKind.Screen => "monitor",
+        KioskTimelineKind.Cue => "triangle-exclamation-point",
         KioskTimelineKind.LaserGame => "zap",
         KioskTimelineKind.SelfTest => "list-checks",
         _ => "bell"

@@ -120,6 +120,7 @@ public sealed class ShowDraft
         ShowScene source = Scenes[index];
         ShowScene copy = Detach(source);
         copy.Id = Guid.NewGuid();
+        copy.CuesJson = SceneCues.WithNewIds(source.CuesJson);
         copy.Name = string.IsNullOrWhiteSpace(source.Name) ? null : Truncate($"{source.Name} (copy)", 100);
 
         foreach (ShowSceneLayer layer in copy.Layers)
@@ -224,6 +225,7 @@ public sealed class ShowDraft
         DurationMilliseconds = source.DurationMilliseconds,
         AdvanceSettingsJson = source.AdvanceSettingsJson,
         ConditionsJson = source.ConditionsJson,
+        CuesJson = source.CuesJson,
         IsActive = true,
         Layers = [.. source.Layers.Where(l => l.IsActive).Select(l => new ShowSceneLayer
         {

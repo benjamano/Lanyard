@@ -22,3 +22,13 @@ Both `ProjectionProgramRunnerService` and `DmxSceneRunnerService` are singletons
 ## Where to look before assuming a projection-program feature isn't wired up
 
 Before assuming pause/skip/progress-tracking would need to be built for a new feature, check `IProjectionProgramRunnerService` first — `Pause`/`Resume`/`SkipToNextStep`/`SkipToPreviousStep`/`Stop`/`GetRunningState(s)` already exist, and `ProjectionProgramLiveControl.razor` (manager UI), the `ProjectionStatusWidget` dashboard widget, button-widget actions, and the `ProjectionProgramControl` automation action all consume this same service. Adding another consumer almost never means building new runner functionality — it means wiring UI to what's already there.
+
+## Scene cues: lights, clips and music a scene sets off
+
+A scene's cues are JSON on `ShowScene.CuesJson` (`SceneCues.Parse`/`Serialize`). The runner only says what came on (`OnSceneShown`) and when a run is over (`OnRunEnded`); `SceneCueService` does the rest away from the runner's loop, queued per kiosk and kind, so a slow kiosk never holds up the screen.
+
+- **One run can change show.** The schedule or a publish swaps the show inside the same `RunId`. `SceneCueService` notices (a different `ShowId` or `Scenes` list) and ends the old show's lights, problems and lead.
+- **How a scene came on decides what fires** (`SceneStart`, `SceneCueRules`). `PickedUp` (after a triggered show, or within `RestartGrace` of a server start) fires lights only. `ShowSceneShown.Before` lists the scenes that had really been on, so lights from a scene that was skipped don't come on.
+- **One show on several screens fires once per kiosk.** The first screen leads (`SceneCueLeads`). When it goes, `HandOver` gives its lights to another screen on that show straight away.
+- **`SceneCueLights` holds the lights for each kiosk**: what they were before the show, "until the next lights cue" (`Standing`) and lights only for now (`Temporary`). They go back when the run ends unless somebody else changed them. It's in memory only, so after a server restart "before" is the show's own look.
+- **Music never restarts a playlist that's already playing.** `IsPlayingAsync` checks first, and `ResumeIfLoaded` carries on a paused one.

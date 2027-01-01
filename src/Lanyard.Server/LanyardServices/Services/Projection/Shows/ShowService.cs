@@ -636,6 +636,7 @@ public sealed class ShowService(
         target.DurationMilliseconds = source.DurationMilliseconds;
         target.AdvanceSettingsJson = source.AdvanceKind == SceneAdvanceKind.GameEvent ? source.AdvanceSettingsJson : null;
         target.ConditionsJson = string.IsNullOrWhiteSpace(source.ConditionsJson) ? null : source.ConditionsJson;
+        target.CuesJson = string.IsNullOrWhiteSpace(source.CuesJson) ? null : source.CuesJson;
     }
 
     /// <summary>Copies of the scenes and their layers with new ids, ready to add to another revision.</summary>
@@ -669,7 +670,7 @@ public sealed class ShowService(
         return copy;
     }
 
-    /// <summary>Files, dashboards and laser kiosks a scene points at must be the show's company's own.</summary>
+    /// <summary>Everything a scene points at (files, dashboards, kiosks, and what its cues run) must be the show's company's own.</summary>
     public static async Task<string?> CheckReferencesAsync(ApplicationDbContext ctx, int companyId, IEnumerable<ShowScene> scenes)
     {
         ShowValidator.ShowReferences refs = ShowValidator.ReferencedIds(scenes);
@@ -707,7 +708,74 @@ public sealed class ShowService(
             }
         }
 
+        return await CheckCueReferencesAsync(ctx, companyId, refs.Cues);
+    }
+
+    // Something deleted since the cue was made is let through: the editor points it out and the cue
+    // does nothing, but it mustn't stop the rest of the show being saved or published.
+    private static async Task<string?> CheckCueReferencesAsync(ApplicationDbContext ctx, int companyId, List<SceneCue> cues)
+    {
+        HashSet<Guid> kioskIds = [.. cues.Select(c => c.KioskId).OfType<Guid>()];
+
+        if (kioskIds.Count > 0)
+        {
+            int found = await ctx.Clients.AsNoTracking().TagWith("How many of the kiosks scene cues use exist in the company, to validate a show").TagWithCallSite()
+                .CountAsync(c => kioskIds.Contains(c.Id) && c.CompanyId == companyId);
+
+            if (found != kioskIds.Count)
+            {
+                return "A kiosk a cue uses isn't available. Choose another.";
+            }
+        }
+
+        HashSet<Guid> dmxSceneIds = ItemsOf(SceneCueKind.Lights);
+
+        if (dmxSceneIds.Count > 0)
+        {
+            Dictionary<Guid, Guid> kioskByScene = await ctx.DmxScenes.AsNoTracking().TagWith("The kiosk of each DMX scene that scene cues run, to validate a show").TagWithCallSite()
+                .Where(s => dmxSceneIds.Contains(s.Id) && s.CompanyId == companyId)
+                .ToDictionaryAsync(s => s.Id, s => s.ClientId);
+
+            if (kioskByScene.Count != dmxSceneIds.Count)
+            {
+                return "A DMX scene a cue runs isn't available. Choose another.";
+            }
+
+            if (cues.Any(c => c.Kind == SceneCueKind.Lights && c.ItemId is Guid scene && kioskByScene[scene] != c.KioskId))
+            {
+                return "A lights cue's DMX scene belongs to another kiosk. Choose one of its own.";
+            }
+        }
+
+        HashSet<Guid> clipIds = ItemsOf(SceneCueKind.Clip);
+
+        if (clipIds.Count > 0)
+        {
+            int found = await ctx.AudioClips.AsNoTracking().TagWith("How many of the audio clips scene cues play exist in the company, to validate a show").TagWithCallSite()
+                .CountAsync(c => clipIds.Contains(c.Id) && c.CompanyId == companyId);
+
+            if (found != clipIds.Count)
+            {
+                return "An audio clip a cue plays isn't available. Choose another.";
+            }
+        }
+
+        HashSet<Guid> playlistIds = ItemsOf(SceneCueKind.Music);
+
+        if (playlistIds.Count > 0)
+        {
+            int found = await ctx.Playlists.AsNoTracking().TagWith("How many of the playlists scene cues play exist in the company, to validate a show").TagWithCallSite()
+                .CountAsync(p => playlistIds.Contains(p.Id) && p.CompanyId == companyId);
+
+            if (found != playlistIds.Count)
+            {
+                return "A playlist a cue plays isn't available. Choose another.";
+            }
+        }
+
         return null;
+
+        HashSet<Guid> ItemsOf(SceneCueKind kind) => [.. cues.Where(c => c.Kind == kind).Select(c => c.ItemId).OfType<Guid>()];
     }
 
     private static string? CheckName(string? name)

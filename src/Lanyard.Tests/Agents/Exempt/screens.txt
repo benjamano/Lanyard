@@ -48,6 +48,7 @@ IDmxClientService.SetConnectionSupportsFrame | sends light levels to the kiosk a
 IDmxDeskService.SubscribeToChannelsAsync | keeps an open desk page up to date; lanyard_lighting_get gives the same
 IDmxDeskService.SubscribeToScenesAsync | keeps an open desk page up to date; lanyard_lighting_get gives the same
 IDmxSceneRunnerService.GetRunningSceneIds | runs scenes for the desk and automations without checking whose they are; the lanyard_lighting tools go through IDmxDeskService
+IDmxSceneRunnerService.GetRunningScenes | runs scenes for the desk and automations without checking whose they are; the lanyard_lighting tools go through IDmxDeskService
 IDmxSceneRunnerService.StartSceneAsync | runs scenes for the desk and automations without checking whose they are; the lanyard_lighting tools go through IDmxDeskService
 IDmxSceneRunnerService.StopAllScenesForClient | runs scenes for the desk and automations without checking whose they are; the lanyard_lighting tools go through IDmxDeskService
 IDmxSceneRunnerService.StopScene | runs scenes for the desk and automations without checking whose they are; the lanyard_lighting tools go through IDmxDeskService
@@ -102,6 +103,7 @@ IProjectionProgramService.GetProjectionProgramStepTemplatesAsync | the old step 
 IProjectionProgramService.GetProjectionProgramsAsync | given by lanyard_shows_list
 IProjectionProgramService.SaveProjectionProgramStepTemplateAsync | the old step editor, which has no page any more; shows are made of scenes
 IProjectionProgramService.SaveProjectionProgramStepsAsync | the old step editor, which has no page any more; shows are made of scenes
+ISceneCueService.TestAsync | the last step of lanyard_shows_test_cue, after IShowCueService checks whose kiosk it is
 ISceneConditionService.IsShownAsync | decides whether a kiosk screen shows a scene
 IShowConversionService.ConvertAllMissingAsync | turns old shows into scenes by itself
 IShowConversionService.EnsureConvertedAsync | turns old shows into scenes by itself

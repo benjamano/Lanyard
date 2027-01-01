@@ -3,6 +3,7 @@ using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Models;
+using Lanyard.Infrastructure.Models.Dmx;
 using Lanyard.Shared.Projection;
 using Lanyard.Shared.Projection.Shows;
 using Microsoft.EntityFrameworkCore;
@@ -85,6 +86,45 @@ public class ShowServiceTests
         CollectionAssert.AreEqual(new[] { "One", "Two" }, show.Data.Published!.Scenes.Select(TextOf).ToArray());
         CollectionAssert.AreEqual(new[] { "One", "Two" }, show.Data.Draft.Scenes.Select(TextOf).ToArray());
         Assert.AreEqual(6000, show.Data.Published.Scenes[0].DurationMilliseconds);
+    }
+
+    [TestMethod]
+    public async Task Cues_ArePublishedWithTheirScene_AndOnlyUseTheCompanysOwn()
+    {
+        Guid showId = await SeedOldProgramAsync("One");
+        await _conversion.ConvertAllMissingAsync();
+        (Guid kiosk, Guid otherKiosk, Guid dmxScene, Guid clip, Guid theirClip) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            ctx.Clients.Add(new Client { Id = kiosk, CompanyId = 1, Name = "Arena" });
+            ctx.Clients.Add(new Client { Id = otherKiosk, CompanyId = 1, Name = "Lobby" });
+            ctx.DmxScenes.Add(new DmxScene { Id = dmxScene, CompanyId = 1, ClientId = kiosk, Name = "Red", IsActive = true, CreateByUserId = "user" });
+            ctx.AudioClips.Add(new AudioClip { Id = clip, CompanyId = 1, Name = "Horn", DeleteDate = DateTime.UtcNow });
+            ctx.AudioClips.Add(new AudioClip { Id = theirClip, CompanyId = 2, Name = "Theirs" });
+            await ctx.SaveChangesAsync();
+        }
+
+        SceneCue lights = new() { Id = Guid.NewGuid(), Kind = SceneCueKind.Lights, KioskId = kiosk, ItemId = dmxScene };
+        SceneCue sound = new() { Id = Guid.NewGuid(), Kind = SceneCueKind.Clip, ItemId = clip };
+
+        // A clip deleted since doesn't stop the rest of the show being saved.
+        Assert.IsNull(await SaveAsync(lights, sound));
+        StringAssert.Contains(await SaveAsync(lights with { KioskId = otherKiosk }), "belongs to another kiosk");
+        StringAssert.Contains(await SaveAsync(lights with { KioskId = Guid.NewGuid() }), "kiosk a cue uses isn't available");
+        StringAssert.Contains(await SaveAsync(sound with { ItemId = theirClip }), "audio clip a cue plays isn't available");
+        StringAssert.Contains(await SaveAsync(new SceneCue { Id = Guid.NewGuid(), Kind = SceneCueKind.Music, ItemId = Guid.NewGuid() }), "playlist a cue plays isn't available");
+
+        Assert.IsTrue((await _service.PublishAsync(showId, null)).IsSuccess);
+        ShowDetails show = (await _service.GetShowAsync(showId)).Data!;
+        CollectionAssert.AreEqual(new[] { lights, sound }, SceneCues.Parse(show.Published!.Scenes.Single().CuesJson));
+
+        async Task<string?> SaveAsync(params SceneCue[] cues)
+        {
+            ShowScene scene = NewTextScene("One");
+            scene.CuesJson = SceneCues.Serialize(cues);
+            return (await _service.SaveDraftAsync(showId, [scene])).Error;
+        }
     }
 
     [TestMethod]

@@ -11,7 +11,8 @@ namespace Lanyard.Mcp.Tools;
 
 public record PlayingShow(
     Guid KioskId, string KioskName, int Display, Guid ShowId, string ShowName, int Scene, int SceneCount, string? SceneName, int? NextScene, bool Paused,
-    [property: Description("Played on request, so the screen goes back to its usual show afterwards.")] bool OnRequest);
+    [property: Description("Played on request, so the screen goes back to its usual show afterwards.")] bool OnRequest,
+    [property: Description("Lights, clips or music its scenes should have set off that didn't happen.")] string[]? CueProblems = null);
 
 public record ShowDisplay(int Display, string Name);
 
@@ -22,7 +23,7 @@ public record PlayingShows(List<PlayingShow> Playing, List<ShowKiosk> Kiosks);
 // Play on screen, and the live controls: Admin and Manager.
 [McpServerToolType]
 [Authorize(Roles = "Admin,Manager")]
-public class ShowPlaybackTools(IProjectionProgramService programs, IShowService shows, IProjectionProgramRunnerService runner, IClientService clients, AgentKiosks kiosks)
+public class ShowPlaybackTools(IProjectionProgramService programs, IShowService shows, IProjectionProgramRunnerService runner, IClientService clients, ISceneCueService cues, AgentKiosks kiosks)
 {
     [McpServerTool(Name = "lanyard_shows_playing", Title = "What's on the screens", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("The shows playing on your kiosks' screens now, and the kiosks you can play one on. Scenes and displays count from 0.")]
@@ -52,7 +53,8 @@ public class ShowPlaybackTools(IProjectionProgramService programs, IShowService 
         Guid kioskId,
         [Description("The display, from 0.")] int display = 0,
         [Description("Once, LoopUntilStopped, or AsScreenIsSetUp.")] string repeat = nameof(ShowTriggerRepeat.Once),
-        [Description("Play the unpublished draft, to try it out.")] bool draft = false)
+        [Description("Play the unpublished draft, to try it out.")] bool draft = false,
+        [Description("Set off its scenes' lights, clips and music too. Left out: yes, except for a draft.")] bool? withCues = null)
     {
         string kiosk = (await kiosks.RequireAsync(kioskId)).Name;
         ShowDetails show = AgentCaller.Unwrap(await shows.GetShowAsync(showId));
@@ -70,7 +72,7 @@ public class ShowPlaybackTools(IProjectionProgramService programs, IShowService 
         }
 
         AgentCaller.Unwrap(await programs.TriggerProjectionProgramAsync(
-            showId, kioskId, display, AgentCaller.ParseEnum<ShowTriggerRepeat>(repeat, nameof(repeat)), ShowTriggerPriority.Normal, draft));
+            showId, kioskId, display, AgentCaller.ParseEnum<ShowTriggerRepeat>(repeat, nameof(repeat)), ShowTriggerPriority.Normal, draft, withCues));
 
         return new PlayRequest(kioskId, display, $"Asked {kiosk} to play {show.Show.Name}. Check lanyard_shows_playing in a few seconds.");
     }
@@ -126,8 +128,9 @@ public class ShowPlaybackTools(IProjectionProgramService programs, IShowService 
         }
     }
 
-    private static PlayingShow Describe(ProjectionRunState x, string kioskName) => new(
-        x.ClientId, kioskName, x.DisplayIndex, x.ProgramId, x.ProgramName, x.CurrentStepIndex, x.Scenes.Count, x.CurrentScene?.Name, x.NextStepIndex, x.IsPaused, x.IsTemporaryTrigger);
+    private PlayingShow Describe(ProjectionRunState x, string kioskName) => new(
+        x.ClientId, kioskName, x.DisplayIndex, x.ProgramId, x.ProgramName, x.CurrentStepIndex, x.Scenes.Count, x.CurrentScene?.Name, x.NextStepIndex, x.IsPaused, x.IsTemporaryTrigger,
+        cues.GetProblems(x.ClientId, x.DisplayIndex) is { Count: > 0 } problems ? [.. problems.Select(p => p.Text)] : null);
 }
 
 public record PlayRequest(Guid KioskId, int Display, string Message);

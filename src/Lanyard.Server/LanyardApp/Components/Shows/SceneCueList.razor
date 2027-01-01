@@ -1,0 +1,206 @@
+@using Lanyard.App.Components.Dashboards.Designer.Settings
+@using Lanyard.Application.Services.Projection.Shows
+@using Lanyard.Shared.Projection.Shows
+
+@inject IShowCueService _cueService
+
+@* What the scene sets off when it starts: lights, audio clips and music. One is open at a time. *@
+<section class="inspector-section">
+    <h3 class="inspector-heading">Cues</h3>
+
+    @if (_cues.Count > 0)
+    {
+        <div class="cue-list">
+            @foreach (SceneCue cue in _cues)
+            {
+                bool open = cue.Id == _open;
+                string? problem = SceneCueText.Problem(cue, _options);
+
+                <div class="cue" @key="cue.Id">
+                    <button type="button" class="cue-row" aria-expanded="@(open ? "true" : "false")" @onclick="@(() => _open = open ? null : cue.Id)">
+                        <LyIcon Name="@SceneCueText.Icon(cue.Kind)" Size="18" />
+                        <span>
+                            <span class="cue-name">@SceneCueText.Name(cue, _options)</span>
+                            @if (problem is not null)
+                            {
+                                <span class="cue-bad"><LyIcon Name="triangle-exclamation-point" Size="14" /><span>@problem</span></span>
+                            }
+                            else
+                            {
+                                <span class="cue-meta">@SceneCueText.Meta(cue, _options)</span>
+                            }
+                        </span>
+                        <LyIcon Name="@(open ? "chevron-up" : "chevron-down")" />
+                    </button>
+
+                    @if (open)
+                    {
+                        <div class="cue-body">
+                            @Fields(cue)
+                            <div class="cue-actions">
+                                <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.Play())" Disabled="@_testing" OnClick="@(() => TestAsync(cue))">Test</FluentButton>
+                                <FluentButton Appearance="ButtonAppearance.Transparent" IconStart="@(new Icons.Regular.Size16.Delete())" OnClick="@(() => RemoveAsync(cue))">Remove</FluentButton>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    }
+
+    @if (_cues.Count < ShowValidator.MaxCues)
+    {
+        <div class="cue-add">
+            <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size16.Add())" aria-expanded="@(_menuOpen ? "true" : "false")" OnClick="@(() => _menuOpen = !_menuOpen)">Add cue</FluentButton>
+            @if (_menuOpen)
+            {
+                <div class="cue-menu" role="menu">
+                    @foreach (SceneCueKind kind in Enum.GetValues<SceneCueKind>())
+                    {
+                        <button type="button" role="menuitem" @onclick="@(() => AddAsync(kind))"><LyIcon Name="@SceneCueText.Icon(kind)" />@SceneCueText.KindName(kind)</button>
+                    }
+                </div>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public ShowScene Scene { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public Guid ShowId { get; set; }
+
+    [Parameter, EditorRequired]
+    public Func<Action, bool, Task> Edit { get; set; } = default!;
+
+    private ShowCueOptions _options = ShowCueOptions.Empty;
+    private List<SceneCue> _cues = [];
+    private Guid? _open;
+    private bool _menuOpen;
+    private bool _testing;
+
+    protected override void OnParametersSet() => _cues = SceneCues.Parse(Scene.CuesJson);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Result<ShowCueOptions> options = await _cueService.GetOptionsAsync(SceneCues.Parse(Scene.CuesJson));
+
+        if (options.IsSuccess)
+        {
+            _options = options.Data!;
+        }
+        else
+        {
+            _toastService.ShowError(options.Error!);
+        }
+    }
+
+    private RenderFragment Fields(SceneCue cue) => @<text>
+        @if (cue.Kind == SceneCueKind.Music)
+        {
+            <FluentSelect TOption="string" TValue="string" Label="Do this" Width="100%"
+                          Value="@(cue.PausesMusic ? "pause" : "play")"
+                          ValueChanged="@((string? v) => v is null ? Task.CompletedTask : ChangeAsync(cue with { PausesMusic = v == "pause" }))">
+                <FluentOption Value="@("play")">Play a playlist</FluentOption>
+                <FluentOption Value="@("pause")">Pause the music</FluentOption>
+            </FluentSelect>
+        }
+
+        <KioskPicker Value="cue.KioskId" ValueChanged="@(id => SetKioskAsync(cue, id))" Label="Kiosk"
+                     Required="@(cue.Kind == SceneCueKind.Lights)"
+                     NoneText="@(cue.Kind == SceneCueKind.Lights ? null : SceneCueText.ShowingKiosk)" />
+
+        @if (!(cue.Kind == SceneCueKind.Music && cue.PausesMusic))
+        {
+            List<CueItem> items = ItemsFor(cue);
+
+            @* Drawn again when the kiosk changes, as a Fluent select keeps showing its old choice. *@
+            <FluentSelect @key="@($"{cue.Id}:{(cue.Kind == SceneCueKind.Lights ? cue.KioskId : null)}")"
+                          TOption="string" TValue="string" Label="@ItemLabel(cue.Kind)" Required="true" Width="100%"
+                          Placeholder="@(cue.Kind == SceneCueKind.Lights && cue.KioskId is not null && items.Count == 0 ? "This kiosk has no DMX scenes" : "Choose one")"
+                          Disabled="@(cue.Kind == SceneCueKind.Lights && cue.KioskId is null)"
+                          Value="@(cue.ItemId?.ToString() ?? string.Empty)"
+                          ValueChanged="@((string? v) => ChangeAsync(cue with { ItemId = Guid.TryParse(v, out Guid id) ? id : null }))">
+                @foreach (CueItem item in items)
+                {
+                    <FluentOption @key="item.Id" Value="@item.Id.ToString()">@(item.IsDeleted ? $"{item.Name} (deleted)" : item.Name)</FluentOption>
+                }
+            </FluentSelect>
+        }
+
+        @if (cue.Kind == SceneCueKind.Lights)
+        {
+            <FluentSelect TOption="string" TValue="string" Label="Runs" Width="100%"
+                          Value="@cue.LightsRun.ToString()"
+                          ValueChanged="@((string? v) => Enum.TryParse(v, out SceneCueLightsRun run) ? ChangeAsync(cue with { LightsRun = run }) : Task.CompletedTask)">
+                <FluentOption Value="@nameof(SceneCueLightsRun.UntilNextCue)">Until the next lights cue</FluentOption>
+                <FluentOption Value="@nameof(SceneCueLightsRun.UntilSceneEnds)">Until this scene ends</FluentOption>
+                <FluentOption Value="@nameof(SceneCueLightsRun.ForSeconds)">For a set time</FluentOption>
+            </FluentSelect>
+
+            @if (cue.LightsRun == SceneCueLightsRun.ForSeconds)
+            {
+                <FluentTextInput Label="Seconds" TextInputType="TextInputType.Number" Value="@cue.Seconds.ToString()"
+                                 ValueChanged="@((string? v) => int.TryParse(v, out int s) ? ChangeAsync(cue with { Seconds = Math.Clamp(s, 1, ShowValidator.MaxCueSeconds) }) : Task.CompletedTask)" />
+            }
+        }
+    </text>;
+
+    private static string ItemLabel(SceneCueKind kind) => kind switch
+    {
+        SceneCueKind.Lights => "DMX scene",
+        SceneCueKind.Clip => "Audio clip",
+        _ => "Playlist",
+    };
+
+    private List<CueItem> ItemsFor(SceneCue cue) => [.. _options.For(cue.Kind)
+        .Where(i => (!i.IsDeleted || i.Id == cue.ItemId) && (cue.Kind != SceneCueKind.Lights || i.KioskId == cue.KioskId))];
+
+    // Another kiosk has other DMX scenes, so the old choice goes with it.
+    private Task SetKioskAsync(SceneCue cue, Guid? kiosk) =>
+        ChangeAsync(cue with { KioskId = kiosk, ItemId = cue.Kind == SceneCueKind.Lights && kiosk != cue.KioskId ? null : cue.ItemId });
+
+    private Task AddAsync(SceneCueKind kind)
+    {
+        SceneCue cue = new() { Id = Guid.NewGuid(), Kind = kind };
+        _menuOpen = false;
+        _open = cue.Id;
+        return SaveAsync([.. _cues, cue]);
+    }
+
+    private Task ChangeAsync(SceneCue changed) => SaveAsync([.. _cues.Select(c => c.Id == changed.Id ? changed : c)]);
+
+    private Task RemoveAsync(SceneCue cue) => SaveAsync([.. _cues.Where(c => c.Id != cue.Id)]);
+
+    private Task SaveAsync(List<SceneCue> cues)
+    {
+        if (cues.SequenceEqual(_cues))
+        {
+            return Task.CompletedTask;
+        }
+
+        _cues = cues;
+        return Edit(() => Scene.CuesJson = SceneCues.Serialize(cues), true);
+    }
+
+    private async Task TestAsync(SceneCue cue)
+    {
+        _testing = true;
+
+        try
+        {
+            Result<bool> tested = await _cueService.TestCueAsync(ShowId, cue);
+
+            if (!tested.IsSuccess)
+            {
+                _toastService.ShowError(tested.Error ?? "The cue couldn't be tested.");
+            }
+        }
+        finally
+        {
+            _testing = false;
+        }
+    }
+}
