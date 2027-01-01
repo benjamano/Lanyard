@@ -1,9 +1,11 @@
-// Turns the virtual kiosk's report.json files (see VirtualKioskScenario.cs) into one comment on the
-// pull request, and the same thing without pictures for the run's own page:
-//   node comment.mjs <folder> <link to the run> <success, or how else the job is going>
+// Turns the virtual kiosk's report.json files (see VirtualKioskScenario.cs), from every machine, into
+// one comment on the pull request, and the same thing without pictures for the run's own page:
+//   node comment.mjs <folder> <link to the run> <success, or how else the machines got on>
+// That one also decides whether the run passed.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { check } from './split.mjs';
 
 export const marker = '<!-- lanyard-virtual-kiosk -->';
 
@@ -14,6 +16,13 @@ export function readReports(folder) {
         .filter(entry => entry.isDirectory() && fs.existsSync(path.join(folder, entry.name, 'report.json')))
         .map(entry => ({ id: entry.name, ...JSON.parse(fs.readFileSync(path.join(folder, entry.name, 'report.json'), 'utf8')) }))
         .sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name));
+}
+
+// The scenarios that didn't run, or never finished, on any machine, and whether there's a list to tell
+// from. One that left a report is in the table, so isn't named twice.
+function readGaps(folder, reports) {
+    const { hasList, missing, repeated } = check(folder);
+    return { hasList, repeated, missing: missing.filter(test => !reports.some(report => report.id === test.split('.').pop())) };
 }
 
 // What failed first, then what skipped itself, then what passed.
@@ -39,6 +48,7 @@ export async function commentOnPullRequest({ github, context, core, exec, folder
 
     const body = buildComment({
         reports,
+        gaps: readGaps(folder, reports),
         finished,
         pictureUrl: (report, picture) => urls.get(publishedName(report, picture)),
         runUrl: `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`,
@@ -111,13 +121,14 @@ async function publishPictures({ core, exec, folder, reports }) {
     }
 }
 
-// finished: whether the run itself succeeded. If it didn't and yet no scenario failed, it stopped
-// part of the way, and the ones it never got to have no report to say so.
-export function buildComment({ reports, finished, pictureUrl = () => null, runUrl, commit }) {
+// finished: whether the run itself succeeded. If it didn't and yet no scenario failed, a machine
+// stopped part of the way.
+export function buildComment({ reports, gaps, finished, pictureUrl = () => null, runUrl, commit }) {
     const skipped = reports.filter(report => report.skipped);
     const failed = reports.filter(report => !report.passed && !report.skipped);
     const ran = reports.length - skipped.length;
     const alsoSkipped = skipped.length === 0 ? '' : `, ${skipped.length} skipped`;
+    const alsoMissing = gaps.missing.length === 0 ? '' : `, ${gaps.missing.length} didn't finish`;
     const footer = `[Full-size pictures, sound recordings and logs](${runUrl}#artifacts)${commit ? ` · ${commit.slice(0, 7)}` : ''}`;
 
     if (reports.length === 0) {
@@ -132,11 +143,11 @@ export function buildComment({ reports, finished, pictureUrl = () => null, runUr
         stopped ? '## Virtual kiosk: it stopped before it finished'
             : ran === 0 ? '## Virtual kiosk: nothing was tested'
             : failed.length === 0 ? `## Virtual kiosk: all ${ran} passed${alsoSkipped}`
-            : `## Virtual kiosk: ${failed.length} of ${ran} failed${alsoSkipped}`,
+            : `## Virtual kiosk: ${failed.length} of ${ran} failed${alsoSkipped}${alsoMissing}`,
         '',
-        stopped ? `These ran, but anything not listed didn't. [See what went wrong](${runUrl}).`
+        stopped ? `These ran${gaps.hasList ? '' : ', but anything not listed didn\'t'}. [See what went wrong](${runUrl}).`
             : ran === 0 ? `Every scenario that started was skipped, so this doesn't count as a pass. [See the run](${runUrl}).`
-            : 'The kiosk app built from this branch, on a real Windows PC with a screen and a sound card.',
+            : 'The kiosk app built from this branch, on real Windows PCs with a screen and a sound card.',
         '',
         '| | Scenario | Took |',
         '|---|---|---|',
@@ -150,6 +161,10 @@ export function buildComment({ reports, finished, pictureUrl = () => null, runUr
 
     if (skipped.length > 0) {
         lines.push('', '### Skipped', '', ...skipped.map(report => `- **${text(report.name)}**: ${text(report.skipped)}`));
+    }
+
+    for (const [title, tests] of [['Didn\'t run, or didn\'t finish', gaps.missing], ['Ran on more than one machine', gaps.repeated]]) {
+        if (tests.length > 0) lines.push('', `### ${title}`, '', ...tests.map(test => `- \`${test}\``));
     }
 
     const notes = reports.filter(report => report.notes.length > 0);
@@ -187,14 +202,19 @@ const fence = value => String(value).replace(/```/g, "'''").slice(0, 4000);
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const [folder, runUrl, status] = process.argv.slice(2);
     const reports = readReports(folder);
-    console.log(buildComment({ reports, finished: status === 'success', runUrl }));
+    const { hasList, missing, repeated } = check(folder);
+
+    // Every machine has to have passed, and every scenario to have run on exactly one of them.
+    const finished = status === 'success' && hasList && missing.length === 0 && repeated.length === 0;
+    console.log(buildComment({ reports, gaps: readGaps(folder, reports), finished, runUrl }));
 
     // A skipped test counts as a pass to dotnet test, so a run that tested nothing has to be failed
     // here. On a machine that isn't set up for them the scenarios skip themselves without a report.
-    if (reports.every(report => report.skipped)) process.exitCode = 1;
+    const passed = finished && reports.some(report => !report.skipped) && reports.every(report => report.passed || report.skipped);
+    if (!passed) process.exitCode = 1;
 
     // Only a run with nothing skipped can stand in for a later one on the same files.
-    if (process.env.GITHUB_OUTPUT && status === 'success' && reports.length > 0 && reports.every(report => report.passed)) {
+    if (process.env.GITHUB_OUTPUT && passed && reports.every(report => report.passed)) {
         fs.appendFileSync(process.env.GITHUB_OUTPUT, 'all-passed=true\n');
     }
 }

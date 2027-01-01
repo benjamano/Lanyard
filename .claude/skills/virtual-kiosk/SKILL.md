@@ -15,11 +15,19 @@ gh workflow run virtual-kiosk.yml --ref <branch>
 
 It isn't a required check, so a red one doesn't block merging. Take it as a kiosk misbehaving until you've shown it isn't.
 
-**It never tries the same files twice.** A run where every scenario passed, with none skipped, is remembered for two weeks by its git tree, which stands for every file in the repository (`already-passed.mjs`). A later pull request with the same tree, usually the release that follows, skips the `kiosk` job and comments with a link to that run. If anything is in doubt, the scenarios run. To run them anyway, use **Re-run all jobs**, or start the workflow by hand.
+**Two machines share the scenarios**, at the same time. Each asks the test runner for all of them and works out its own part (`split.mjs`), so a new scenario needs nothing extra. The `kiosk` job is the overall result: it's red if either machine failed or was stopped, or if any scenario ran on neither machine or on both, and the comment names those. `durations.json` only keeps the two parts even, and a scenario it doesn't have counts as 90 seconds. If one machine takes ten minutes longer than the other, bring it up to date from a run that passed:
+
+```bash
+gh run download <run id> --pattern 'virtual-kiosk-part-*' --dir parts
+mkdir results && cp parts/*/half-*.trx results/
+node .github/scripts/virtual-kiosk/split.mjs durations results
+```
+
+**It never tries the same files twice.** A run where every scenario passed on both machines, with none skipped, is remembered for two weeks by its git tree, which stands for every file in the repository (`already-passed.mjs`). A later pull request with the same tree, usually the release that follows, skips the scenarios and comments with a link to that run. If anything is in doubt, the scenarios run. To run them anyway, use **Re-run all jobs**, or start the workflow by hand.
 
 ## Reading a result
 
-The comment has what failed, in words, with a picture of the screen at that moment. The run's `virtual-kiosk` artifact has a folder per scenario:
+The comment has what failed, in words, with a picture of the screen at that moment. The run's `virtual-kiosk-part-1` and `virtual-kiosk-part-2` artifacts have a folder per scenario, each in the one for the machine it ran on:
 
 | File | What it is |
 |---|---|
