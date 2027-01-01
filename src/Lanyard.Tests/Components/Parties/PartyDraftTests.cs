@@ -288,6 +288,21 @@ public class PartyDraftTests
     }
 
     [TestMethod]
+    public void ChangesMissed_GoingBackToTheRoomItHad_IsAlsoMyChoice()
+    {
+        PartyBooking opened = Saved(), latest = Saved();
+        (opened.Room, opened.RoomSource) = ("Party room 1", PartyRoomSource.Person);
+        (latest.Room, latest.RoomSource) = ("Party room 3", PartyRoomSource.Person);
+        PartyDraft draft = PartyDraft.From(opened);
+        draft.ChooseRoom("Party room 2");
+        Assert.HasCount(1, draft.ChangesMissed(latest, PartyPart.Room, null));
+
+        draft.ChooseRoom("Party room 1");
+
+        Assert.AreEqual("Party room 1", draft.Onto(latest, PartyPart.Room).ToBooking().Room);
+    }
+
+    [TestMethod]
     public void ChangesMissed_LeavesOutWhatIsNotOnTheCard()
     {
         PartyBooking latest = Saved();

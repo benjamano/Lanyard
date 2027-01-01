@@ -612,11 +612,18 @@ public sealed class BookingImportService : IBookingImportService
 
             HashSet<DateOnly> touchedDays = await PartySaves.RetryAsync(async () =>
             {
-                // Counts only the try that is saved.
-                (run.Imported, run.Updated, run.Failed, run.Error) = (0, 0, 0, null);
-                await using ApplicationDbContext ctx = await _systemFactory.CreateDbContextAsync(cancellationToken);
+                try
+                {
+                    await using ApplicationDbContext ctx = await _systemFactory.CreateDbContextAsync(cancellationToken);
 
-                return await ApplyBookingsAsync(ctx, settings, fetch.Data!, from, to, run.StartedAtUtc, run, cancellationToken);
+                    return await ApplyBookingsAsync(ctx, settings, fetch.Data!, from, to, run.StartedAtUtc, run, cancellationToken);
+                }
+                catch
+                {
+                    // Nothing from this try was saved.
+                    (run.Imported, run.Updated, run.Failed, run.Error) = (0, 0, 0, null);
+                    throw;
+                }
             }, cancellationToken);
 
             _partySchedule?.Invalidate(locationId);

@@ -351,9 +351,11 @@
 
     private PartyBooking booking = NewBooking();
 
-    // The booking as it was when the form was filled in, with what this person has been told someone else has
-    // changed. Existing is read again after a payment, and the form isn't.
+    // The booking as it was when the form was filled in. Existing is read again after a payment, and the form isn't.
     private PartyBooking? opened;
+
+    // The same, with what this person has been told someone else has changed.
+    private PartyBooking? seen;
     private PartyBooking? existing;
 
     // What the customer typed when they booked on Just Step Online.
@@ -481,7 +483,7 @@
         else
         {
             existing = null;
-            opened = null;
+            (opened, seen) = (null, null);
             staffingAlert = null;
             booking = NewBooking();
             changesMissed = [];
@@ -515,7 +517,7 @@
     private void ShowBooking(PartyBooking saved)
     {
         existing = saved;
-        opened = saved;
+        (opened, seen) = (saved, saved);
 
         // Edit a copy, so an unsaved change never shows up in the header or payment panel.
         booking = new PartyBooking
@@ -674,7 +676,10 @@
 
         bool moved = opened is not null && opened.LocationId != location;
 
-        booking.RoomSource = !moved && PartyRooms.Normalise(booking.Room) == PartyRooms.Normalise(opened?.Room)
+        // Saving again over a room someone else chose is choosing this one.
+        bool toldOfRoom = opened is not null && seen is not null && PartyBookingMerge.ChosenRoom(seen) != PartyBookingMerge.ChosenRoom(opened);
+
+        booking.RoomSource = !moved && !toldOfRoom && PartyRooms.Normalise(booking.Room) == PartyRooms.Normalise(opened?.Room)
             ? opened?.RoomSource ?? PartyRoomSource.NotChosen
             : PartyRoomSource.Person;
 
@@ -706,16 +711,16 @@
 
                 current = latest.Data;
                 DateTime? parentConfirmed = (await _partyPageService.GetLinkAsync(scope, existing.Id)).Data?.ConfirmedUtc;
-                PartyChangesMissed missed = PartyChangesMissed.Find(booking, opened ?? existing, current, parentConfirmed);
+                PartyChangesMissed missed = PartyChangesMissed.Find(booking, seen ?? existing, current, parentConfirmed);
 
                 if (missed.Messages.Count > 0)
                 {
-                    (changesMissed, opened) = (missed.Messages, missed.Seen);
+                    (changesMissed, seen) = (missed.Messages, missed.Seen);
                     _toastService.ShowError($"Not saved: someone else has changed {PartyChangesMissed.List([.. missed.Messages.Select(x => x.Changed)])}.");
                     return true;
                 }
 
-                (changed, _) = PartyBookingMerge.Merge(booking, opened ?? existing, current);
+                (changed, _) = PartyBookingMerge.Merge(booking, seen ?? existing, current);
             }
 
             Result<PartyBooking> result = await _partyBookingService.SaveBookingAsync(scope, changed, actingUser.Data, current);

@@ -89,6 +89,36 @@ public class PartyBookingMergeTests
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void BecomingAHire_EmptiesTheTimes_ButIsNotAChangeToThem(bool iMadeItAHire)
+    {
+        PartyBooking opened = Booking(), hire = Booking(), moved = Booking();
+        opened.EatTimeUtc = hire.EatTimeUtc = moved.EatTimeUtc = opened.StartUtc.AddHours(1);
+        hire.HireKind = PrivateHireKind.PlayOnly;
+        Move(moved, 0, 2);
+
+        (PartyBooking merged, PartyDetails both) = iMadeItAHire ? PartyBookingMerge.Merge(hire, opened, moved) : PartyBookingMerge.Merge(moved, opened, hire);
+
+        Assert.AreEqual(PartyDetails.None, both);
+        Assert.AreEqual(moved.StartUtc, merged.StartUtc);
+        Assert.AreEqual(PrivateHireKind.PlayOnly, merged.HireKind);
+    }
+
+    [TestMethod]
+    public void MyTimes_WithARoomLanyardChose_KeepTheOneItHasMovedItTo()
+    {
+        PartyBooking mine = Booking(), latest = Booking();
+        (mine.Room, mine.RoomSource) = ("Room 1", PartyRoomSource.Automatic);
+        (latest.Room, latest.RoomSource) = ("Room 2", PartyRoomSource.Automatic);
+        mine.EndUtc = mine.EndUtc.AddMinutes(30);
+
+        PartyBooking merged = PartyBookingMerge.Merge(mine, latest.Copy(), latest).Merged;
+
+        Assert.AreEqual(("Room 2", PartyRoomSource.Automatic, mine.EndUtc), (merged.Room, merged.RoomSource, merged.EndUtc));
+    }
+
+    [TestMethod]
     public void CorrectingTheCapitalsInARoom_IsAChange()
     {
         PartyBooking opened = Booking(), mine = Booking();

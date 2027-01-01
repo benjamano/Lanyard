@@ -33,6 +33,8 @@ public class PartyChangesMissedTests
             $"Someone else has changed the deposit to “£75.50” since you opened this. {Check}");
         yield return Case(x => x.ExpectedAdults = 3, x => x.ExpectedChildren = 20,
             $"Someone else has changed the number of children to “20” since you opened this. {Check}");
+        yield return Case(x => x.ExpectedChildren = 12, x => (x.HireKind, x.ExpectedChildren) = (PrivateHireKind.PlayOnly, 15),
+            $"Someone else has changed the number of guests to “15” since you opened this. {Check}");
         yield return Case(x => x.ChildAgeTurning = 8, x => x.HireKind = PrivateHireKind.LaserTagOnly,
             $"Someone else has changed the booking to “Private hire: Laser tag only” since you opened this. {Check}");
         yield return Case(x => x.PartyHostUserId = "a", x => (x.PartyHostUserId, x.PartyHost) = ("b", new UserProfile { Id = "b", FirstName = "Sam", LastName = "Reed" }),

@@ -83,6 +83,9 @@ public sealed class PartyDraft
     private bool _roomChosen;
     private bool RoomChosen => _roomChosen || PartyRooms.Normalise(Room) != PartyRooms.Normalise(_saved?.Room);
 
+    // As PartyBookingMerge.ChosenRoom has it, for the room this form shows.
+    private string? ChosenRoom => RoomChosen ? PartyRooms.Normalise(Room) ?? string.Empty : _saved is null ? null : PartyBookingMerge.ChosenRoom(_saved);
+
     /// <summary>A room picked on the form. At another location it's a different room, even with the same name.</summary>
     public void ChooseRoom(string? room) => (Room, _roomChosen) = (room, _saved is not null && LocationId != _saved.LocationId);
 
@@ -375,7 +378,7 @@ public sealed class PartyDraft
         }
 
         Take(PlaceParts,
-            x => (x.LocationId, x.Date, x.Start, x.End, x.StartCleared, x.EndCleared, (x.Laser, x.Eat, x.RoomChosen)), () =>
+            x => (x.LocationId, x.Date, x.Start, x.End, x.StartCleared, x.EndCleared, (x.Laser, x.Eat, x.ChosenRoom)), () =>
             {
                 (draft.LocationId, draft.Date, draft.Start, draft.End) = (LocationId, Date, Start, End);
                 (draft.StartCleared, draft.EndCleared) = (StartCleared, EndCleared);

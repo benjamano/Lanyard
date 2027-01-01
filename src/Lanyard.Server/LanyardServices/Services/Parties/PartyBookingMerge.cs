@@ -58,8 +58,7 @@ public static class PartyBookingMerge
     /// </summary>
     public static (PartyBooking Merged, PartyDetails Both) Merge(PartyBooking mine, PartyBooking opened, PartyBooking latest)
     {
-        // A hire's form has no child or party type, so they're compared as they would be saved.
-        (PartyBooking my, PartyBooking was, PartyBooking now) = (Tidy(mine), Tidy(opened), Tidy(latest));
+        (PartyBooking my, PartyBooking was, PartyBooking now) = ToCompare(mine, opened, latest);
         PartyBooking merged = mine.Copy();
         PartyDetails both = PartyDetails.None;
 
@@ -75,6 +74,12 @@ public static class PartyBookingMerge
             {
                 both |= part.Details;
             }
+        }
+
+        // Neither of us chose the room, so it stays where Lanyard has it now.
+        if (merged.LocationId == latest.LocationId && merged.RoomSource == PartyRoomSource.Automatic && latest.RoomSource == PartyRoomSource.Automatic)
+        {
+            merged.Room = latest.Room;
         }
 
         // A host works at one location, so one chosen since at the old location doesn't move with the party.
@@ -114,7 +119,21 @@ public static class PartyBookingMerge
         saving.ExpectedChildren != latest.ExpectedChildren || saving.ExpectedAdults != latest.ExpectedAdults
             || !PartyBooking.SameAllergies(saving.AllergyNotes, latest.AllergyNotes);
 
-    internal static PartyBooking Tidy(PartyBooking booking)
+    /// <summary>The three as they would be saved: a hire's form has no child or party type.</summary>
+    internal static (PartyBooking My, PartyBooking Was, PartyBooking Now) ToCompare(PartyBooking mine, PartyBooking opened, PartyBooking latest)
+    {
+        (PartyBooking my, PartyBooking was, PartyBooking now) = (Tidy(mine), Tidy(opened), Tidy(latest));
+
+        // Becoming a hire empties these, which isn't a change to when it is.
+        foreach (PartyBooking hire in new[] { my, now }.Where(x => x.IsPrivateHire && !was.IsPrivateHire))
+        {
+            (hire.EatTimeUtc, hire.LaserTagTimeUtc) = (was.EatTimeUtc, was.LaserTagTimeUtc);
+        }
+
+        return (my, was, now);
+    }
+
+    private static PartyBooking Tidy(PartyBooking booking)
     {
         PartyBooking tidy = booking.Copy();
         PartyBookingService.Normalise(tidy);

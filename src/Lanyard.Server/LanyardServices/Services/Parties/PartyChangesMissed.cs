@@ -16,7 +16,13 @@ public sealed record PartyChangesMissed(IReadOnlyList<PartyChangeMissed> Message
 {
     private static readonly CultureInfo _uk = CultureInfo.GetCultureInfo("en-GB");
 
-    private sealed record Box(PartyDetails Details, string Name, Func<PartyBooking, object?> Value, Func<PartyBooking, string?> Text);
+    private sealed record Box(PartyDetails Details, string Name, Func<PartyBooking, object?> Value, Func<PartyBooking, string?> Text)
+    {
+        /// <summary>What it's called on a private hire, when that's different.</summary>
+        public string? HireName { get; init; }
+
+        public string NameOn(PartyBooking booking) => booking.IsPrivateHire && HireName is not null ? HireName : Name;
+    }
 
     private static readonly Box[] _boxes =
     [
@@ -31,8 +37,7 @@ public sealed record PartyChangesMissed(IReadOnlyList<PartyChangeMissed> Message
         new(PartyDetails.Kind, "the party type", x => x.PartyType, x => x.PartyType),
         new(PartyDetails.Kind, "the child’s name", x => x.ChildName, x => x.ChildName),
         new(PartyDetails.Kind, "the child’s age", x => x.ChildAgeTurning, x => x.ChildAgeTurning?.ToString(_uk)),
-        new(PartyDetails.Guests, "the number of children", x => x.IsPrivateHire ? null : x.ExpectedChildren, x => x.ExpectedChildren.ToString(_uk)),
-        new(PartyDetails.Guests, "the number of guests", x => x.IsPrivateHire ? x.ExpectedChildren : null, x => x.ExpectedChildren.ToString(_uk)),
+        new(PartyDetails.Guests, "the number of children", x => x.ExpectedChildren, x => x.ExpectedChildren.ToString(_uk)) { HireName = "the number of guests" },
         new(PartyDetails.Guests, "the number of adults", x => x.ExpectedAdults, x => x.ExpectedAdults?.ToString(_uk)),
         new(PartyDetails.Contact, "the contact’s name", x => x.ContactName, x => x.ContactName),
         new(PartyDetails.Contact, "the phone number", x => x.ContactPhone, x => x.ContactPhone),
@@ -65,7 +70,7 @@ public sealed record PartyChangesMissed(IReadOnlyList<PartyChangeMissed> Message
             return new([], seen);
         }
 
-        (PartyBooking my, PartyBooking was, PartyBooking now) = (PartyBookingMerge.Tidy(mine), PartyBookingMerge.Tidy(seen), PartyBookingMerge.Tidy(latest));
+        (PartyBooking my, PartyBooking was, PartyBooking now) = PartyBookingMerge.ToCompare(mine, seen, latest);
 
         List<PartyChangeMissed> messages = [.. _boxes
             .Where(x => both.HasFlag(x.Details) && !Equals(x.Value(now), x.Value(was)) && !Equals(x.Value(now), x.Value(my)))
@@ -79,8 +84,8 @@ public sealed record PartyChangesMissed(IReadOnlyList<PartyChangeMissed> Message
 
     private static PartyChangeMissed Say(PartyDetails details, List<Box> boxes, PartyBooking now)
     {
-        List<string> changed = [.. boxes.Where(x => !IsEmpty(x, now)).Select(x => $"{x.Name} to “{x.Text(now)!.Trim()}”")];
-        List<string> cleared = [.. boxes.Where(x => IsEmpty(x, now)).Select(x => x.Name)];
+        List<string> changed = [.. boxes.Where(x => !IsEmpty(x, now)).Select(x => $"{x.NameOn(now)} to “{x.Text(now)!.Trim()}”")];
+        List<string> cleared = [.. boxes.Where(x => IsEmpty(x, now)).Select(x => x.NameOn(now))];
 
         string what = string.Join(" and ", new[]
         {
@@ -90,7 +95,7 @@ public sealed record PartyChangesMissed(IReadOnlyList<PartyChangeMissed> Message
 
         string then = changed.Count > 0 && FreeText.HasFlag(details) ? "Add what’s missing to yours, then save again." : "Check yours, then save again.";
 
-        return new(details, List([.. boxes.Select(x => x.Name)]), $"Someone else has {what} since you opened this. {then}");
+        return new(details, List([.. boxes.Select(x => x.NameOn(now))]), $"Someone else has {what} since you opened this. {then}");
     }
 
     private static bool IsEmpty(Box box, PartyBooking booking) => string.IsNullOrWhiteSpace(box.Text(booking));
