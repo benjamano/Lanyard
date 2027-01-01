@@ -526,17 +526,19 @@ else
             BookingImportRunView run = result.Data;
             _importsRun++;
 
-            if (run.Status == BookingImportRunStatus.PartialSuccess && BookingImportDisplay.Problems(run) is string problem)
+            (BookingImportTone tone, string text) = BookingImportDisplay.Finished(run);
+
+            switch (tone)
             {
-                _toastService.ShowWarning($"Import partly finished: {BookingImportDisplay.Counts(run)}. {problem}");
-            }
-            else if (run.Status is BookingImportRunStatus.Success or BookingImportRunStatus.PartialSuccess or BookingImportRunStatus.NoChanges)
-            {
-                _toastService.ShowSuccess($"Import finished: {BookingImportDisplay.Counts(run)}.");
-            }
-            else
-            {
-                _toastService.ShowError($"Import {BookingImportDisplay.StatusLabel(run.Status).ToLowerInvariant()}: {BookingImportDisplay.Problems(run)}");
+                case BookingImportTone.Positive:
+                    _toastService.ShowSuccess(text);
+                    break;
+                case BookingImportTone.Caution:
+                    _toastService.ShowWarning(text);
+                    break;
+                default:
+                    _toastService.ShowError(text);
+                    break;
             }
 
             await LoadRunsAsync(location);

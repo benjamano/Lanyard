@@ -46,6 +46,7 @@ public class KioskSelfTestExecutorTests
     private SelfTestOutcome _camera = SelfTestOutcome.Pass;
     private SelfTestOutcome _beep = SelfTestOutcome.Pass;
     private bool _connected = true;
+    private bool _soundTimesOut;
     private Func<Task>? _whileTesting;
 
     private KioskSelfTestExecutor Executor()
@@ -65,7 +66,7 @@ public class KioskSelfTestExecutorTests
                 {
                     RunId = request.RunId,
                     ClientVersion = "1.0.58",
-                    Checks =
+                    Checks = _soundTimesOut ? [SelfTestRules.Check(SelfTestCheckKeys.AudioDevice, SelfTestOutcome.Fail, null, null)] :
                     [
                         .. request.Parts.HasFlag(SelfTestParts.Speakers)
                             ? new[] { SelfTestRules.Check(SelfTestCheckKeys.AudioDefault, _speakers, _speakers == SelfTestOutcome.Pass ? null : SelfTestCodes.NoDefault, null) }
@@ -187,6 +188,118 @@ public class KioskSelfTestExecutorTests
         _beep = SelfTestOutcome.Pass;
         await RunAsync(speakersAndBeep, isNightly);
         Assert.HasCount(1, _alerts.Resolved);
+    }
+
+    // Music is playing on the second night, so the beep that failed on the first isn't played.
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task AnotherFailureLater_DoesntHideTheFirstOne(bool isNightly)
+    {
+        const SelfTestParts everything = SpeakersAndCamera | SelfTestParts.Beep;
+        _beep = SelfTestOutcome.Fail;
+        await RunAsync(everything);
+
+        _beep = SelfTestOutcome.Skipped;
+        _camera = SelfTestOutcome.Fail;
+        await RunAsync(everything);
+
+        _camera = SelfTestOutcome.Pass;
+        await RunAsync(isNightly ? everything : SelfTestParts.Camera, isNightly);
+        Assert.HasCount(0, _alerts.Resolved, "The beep still hasn't been heard.");
+
+        _beep = SelfTestOutcome.Pass;
+        await RunAsync(SelfTestParts.Speakers | SelfTestParts.Beep, isNightly);
+        Assert.HasCount(1, _alerts.Resolved);
+    }
+
+    [TestMethod]
+    public async Task WhatFailed_CanPassInDifferentTests()
+    {
+        const SelfTestParts everything = SpeakersAndCamera | SelfTestParts.Beep;
+        _beep = SelfTestOutcome.Fail;
+        await RunAsync(everything);
+
+        _beep = SelfTestOutcome.Pass;
+        _camera = SelfTestOutcome.Fail;
+        await RunAsync(everything);
+
+        _camera = SelfTestOutcome.Pass;
+        await RunAsync(SelfTestParts.Camera, isNightly: false);
+
+        Assert.HasCount(1, _alerts.Resolved);
+    }
+
+    [TestMethod]
+    public async Task FailingAgainWhenTestedByHand_DoesntLetAnotherPassClearTheAlert()
+    {
+        _beep = SelfTestOutcome.Fail;
+        await RunAsync(SpeakersAndCamera | SelfTestParts.Beep);
+        await RunAsync(SelfTestParts.Speakers | SelfTestParts.Beep, isNightly: false);
+
+        await RunAsync(SelfTestParts.Camera, isNightly: false);
+
+        Assert.HasCount(0, _alerts.Resolved);
+    }
+
+    [TestMethod]
+    public async Task AFailureAlreadyDealtWith_DoesntHoldUpTheNextAlert()
+    {
+        const SelfTestParts everything = SpeakersAndCamera | SelfTestParts.Beep;
+        _beep = SelfTestOutcome.Fail;
+        await RunAsync(everything);
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            ctx.OperationsAlerts.Add(new OperationsAlert
+            {
+                Id = Guid.NewGuid(),
+                CompanyId = _kiosk.CompanyId,
+                DedupKey = KioskSelfTestExecutor.AlertKey(_kiosk.Id),
+                Title = "Resolved by hand",
+                Status = OperationsAlertStatus.Resolved,
+                ResolvedAtUtc = _clock.GetUtcNow().UtcDateTime.AddSeconds(30)
+            });
+            await ctx.SaveChangesAsync();
+        }
+
+        _beep = SelfTestOutcome.Skipped;
+        _camera = SelfTestOutcome.Fail;
+        await RunAsync(everything);
+        _camera = SelfTestOutcome.Pass;
+        await RunAsync(everything);
+
+        Assert.HasCount(1, _alerts.Resolved);
+    }
+
+    [TestMethod]
+    public async Task ANightThatNeverFinished_ClearsOnlyOnceWhatALaterTestFoundHasPassed()
+    {
+        _whileTesting = () => throw new InvalidOperationException("No answer");
+        await RunAsync(SpeakersAndCamera);
+        _whileTesting = null;
+
+        _camera = SelfTestOutcome.Fail;
+        await RunAsync(SpeakersAndCamera, isNightly: false);
+        await RunAsync(SelfTestParts.Speakers, isNightly: false);
+        Assert.HasCount(0, _alerts.Resolved, "The camera is known to be broken.");
+
+        _camera = SelfTestOutcome.Pass;
+        await RunAsync(SelfTestParts.Camera, isNightly: false);
+        Assert.HasCount(1, _alerts.Resolved);
+    }
+
+    [TestMethod]
+    public async Task ABeepThatWasNeverReached_HasntPassed()
+    {
+        _beep = SelfTestOutcome.Fail;
+        await RunAsync(SpeakersAndCamera | SelfTestParts.Beep);
+
+        _soundTimesOut = true;
+        await RunAsync(SelfTestParts.Speakers | SelfTestParts.Beep, isNightly: false);
+        _soundTimesOut = false;
+        await RunAsync(SelfTestParts.Camera, isNightly: false);
+
+        Assert.HasCount(0, _alerts.Resolved);
     }
 
     [TestMethod]

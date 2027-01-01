@@ -6,8 +6,8 @@ namespace Lanyard.Infrastructure.Enum;
 // DateTime.Now / ToLocalTime() would put every summer shift an hour late - the venue's zone is
 // therefore named explicitly here rather than taken from the server.
 //
-// Deliberately NOT the same basis as HallOfFamePeriodExtensions/Client.AutoRestartTimeOfDay,
-// which use server-local time; those predate this and only happen to be right when TZ is set.
+// Deliberately NOT the same basis as Client.AutoRestartTimeOfDay, which uses server-local time; that
+// predates this and only happens to be right when TZ is set.
 public static class RotaTime
 {
     public static readonly TimeZoneInfo VenueZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/London");

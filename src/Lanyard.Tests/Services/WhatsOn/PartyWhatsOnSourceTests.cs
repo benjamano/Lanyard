@@ -169,6 +169,7 @@ public class PartyWhatsOnSourceTests
             x.ChildName = string.Empty;
             x.ContactName = "Sam Jones";
             x.MenuType = PartyMenuType.Hot;
+            x.AllergyNotes = "Nuts";
         });
 
         Result<List<WhatsOnItem>> result = await GetSource(options)
@@ -179,6 +180,7 @@ public class PartyWhatsOnSourceTests
         Assert.AreEqual("Laser tag + Play", item.Subtitle);
         Assert.IsTrue(item.CountsGuests);
         Assert.IsNull(item.MenuType);
+        Assert.AreEqual("Nuts", item.AllergyNotes);
     }
 
     [TestMethod]

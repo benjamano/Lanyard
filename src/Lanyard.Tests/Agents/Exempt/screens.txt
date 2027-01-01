@@ -61,6 +61,7 @@ IDmxService.SetGrandMasterAsync | drives the lights for the desk and scenes with
 IDmxService.SubscribeToClient | keeps the running light output and open pages up to date
 IDmxService.UpdateChannelValue | drives the lights for the desk and scenes without checking whose they are; the lanyard_lighting tools go through IDmxDeskService
 IDmxService.UpdateChannelValuesAsync | drives the lights for the desk and scenes without checking whose they are; the lanyard_lighting tools go through IDmxDeskService
+IGameResultService.GetHallOfFameAsync | the three lists lanyard_laser_leaderboard gives, read in one go for a screen
 IGameResultService.RecordCompletedGameAsync | saves a game when the kiosk app reports its end
 IGameResultService.UpdateLateScoresAsync | corrects a game just saved when the kiosk app reports its last scores late
 IGunNameService.KioskMoved | clears the live names after a kiosk changes location

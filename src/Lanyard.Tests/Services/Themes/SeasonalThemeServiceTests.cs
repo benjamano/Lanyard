@@ -5,6 +5,7 @@ using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Tests.Services.Scheduling;
+using Lanyard.Tests.Services.GameResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -144,7 +145,7 @@ public class SeasonalThemeServiceTests
     public async Task CompanySetting_IsSavedAndReturnedWithBranding()
     {
         DbContextOptions<ApplicationDbContext> options = SchedulingTestHelpers.GetInMemoryOptions();
-        CompanyLocationService companies = new(SchedulingTestHelpers.GetFactory(options), new MemoryCache(new MemoryCacheOptions()));
+        CompanyLocationService companies = new(SchedulingTestHelpers.GetFactory(options), new MemoryCache(new MemoryCacheOptions()), HallOfFameTestCache.Create());
 
         Result<Company> created = await companies.SaveCompanyAsync(new Company { Name = "Play2Day" });
         Assert.IsTrue(created.IsSuccess, created.Error);

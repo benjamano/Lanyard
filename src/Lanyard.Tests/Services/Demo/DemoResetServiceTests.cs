@@ -1,3 +1,4 @@
+using Lanyard.Application.Services;
 using Lanyard.Application.Services.Demo;
 using Lanyard.Application.Services.Features;
 using Lanyard.Application.Services.Locations;
@@ -35,6 +36,7 @@ public class DemoResetServiceTests
     private SqliteConnection _connection = null!;
     private DbContextOptions<ApplicationDbContext> _options = null!;
     private ServiceProvider _provider = null!;
+    private HallOfFameCache _hallOfFameCache = null!;
     private readonly MemoryCache _cache = new(new MemoryCacheOptions());
 
     private sealed class TestHostEnvironment : IHostEnvironment
@@ -48,6 +50,8 @@ public class DemoResetServiceTests
     [TestInitialize]
     public async Task Setup()
     {
+        _hallOfFameCache = new HallOfFameCache(new MemoryCache(new MemoryCacheOptions()), NullLogger<HallOfFameCache>.Instance);
+
         _connection = new SqliteConnection("DataSource=:memory:");
         await _connection.OpenAsync();
 
@@ -96,6 +100,7 @@ public class DemoResetServiceTests
         _provider.GetRequiredService<IServiceScopeFactory>(),
         Options.Create(new DemoOptions { Enabled = enabled }),
         new DemoDirectory(new SystemDbContextFactory(_options), clock ?? TimeProvider.System),
+        _hallOfFameCache,
         clock ?? TimeProvider.System,
         _cache,
         NullLogger<DemoResetService>.Instance);
@@ -536,7 +541,7 @@ public class DemoResetServiceTests
         Assert.IsTrue((await service.ResetAsync()).IsSuccess);
         int demoId = await DemoCompanyIdAsync();
 
-        CompanyLocationService companies = new(SchedulingTestHelpers.GetFactory(_options), _cache);
+        CompanyLocationService companies = new(SchedulingTestHelpers.GetFactory(_options), _cache, _hallOfFameCache);
         CompanyFeatureService features = new(
             SchedulingTestHelpers.GetFactory(_options),
             new Mock<ICurrentLocationContext>().Object,
@@ -592,6 +597,39 @@ public class DemoResetServiceTests
             Assert.AreEqual(stampBefore, staff.SecurityStamp);
             Assert.AreEqual(1, await ctx.Companies.CountAsync(x => x.IsDemo));
         }
+    }
+
+    [TestMethod]
+    public async Task Reset_InvalidatesTheDemoCompanysHallOfFame()
+    {
+        List<int> changed = [];
+        _hallOfFameCache.Changed += changed.Add;
+
+        Result<bool> result = await BuildService().ResetAsync();
+
+        Assert.IsTrue(result.IsSuccess, result.Error);
+
+        // The wipe and reseed replace every demo game, so open leaderboards must reload.
+        CollectionAssert.AreEqual(new List<int> { await DemoCompanyIdAsync() }, changed);
+    }
+
+    [TestMethod]
+    public async Task AResetThatFailsPartWay_StillInvalidatesTheHallOfFame()
+    {
+        await BuildService().ResetAsync();
+        List<int> changed = [];
+        _hallOfFameCache.Changed += changed.Add;
+
+        // The old games have gone by the time the seeding fails.
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            await ctx.Database.ExecuteSqlRawAsync("CREATE TRIGGER no_new_games BEFORE INSERT ON GameResults BEGIN SELECT RAISE(ABORT, 'no'); END");
+        }
+
+        Result<bool> result = await BuildService().ResetAsync();
+
+        Assert.IsFalse(result.IsSuccess);
+        CollectionAssert.AreEqual(new List<int> { await DemoCompanyIdAsync() }, changed);
     }
 
     [TestMethod]

@@ -51,7 +51,7 @@ function attachIceDiagnostics(pc, report) {
 export const videoPublisher = (() => {
     let dotNetRef = null;
     const sessions = new Map(); // sessionId -> { pc, deviceKey, pendingCandidates, remoteDescSet }
-    const streams = new Map();  // deviceKey -> { stream, refCount } — one camera open shared by N viewers
+    const streams = new Map();  // deviceKey -> { opening, stream, refCount } — one camera open shared by N viewers
 
     // Returns { stream, deviceKey } - the key actually held, which endSession must release.
     async function acquireShared(deviceName, enableAudio) {
@@ -66,14 +66,29 @@ export const videoPublisher = (() => {
             const existing = streams.get(key);
             if (existing) {
                 existing.refCount++;
-                return { stream: existing.stream, deviceKey: key };
+                try {
+                    return { stream: await existing.opening, deviceKey: key };
+                } catch (e) {
+                    // It may only have been the sound that wouldn't open.
+                    if (key !== deviceKey) return acquireShared(deviceName, enableAudio);
+                    throw e;
+                }
             }
         }
 
         // The camera's own mode nearest 1080p, not cropped or reshaped: a 4:3 webcam stays 4:3.
-        const stream = await acquireCaptureStream(deviceName, enableAudio, CAPTURE_WIDTH, CAPTURE_HEIGHT, true);
-        streams.set(deviceKey, { stream: stream, refCount: 1 });
-        return { stream: stream, deviceKey: deviceKey };
+        // Listed before it's open, so a viewer that asks meanwhile waits for this one.
+        const entry = { stream: null, refCount: 1 };
+        entry.opening = acquireCaptureStream(deviceName, enableAudio, CAPTURE_WIDTH, CAPTURE_HEIGHT, true)
+            .then(stream => entry.stream = stream);
+        streams.set(deviceKey, entry);
+
+        try {
+            return { stream: await entry.opening, deviceKey: deviceKey };
+        } catch (e) {
+            streams.delete(deviceKey);
+            throw e;
+        }
     }
 
     // How far to shrink the shared camera picture so it fits inside the size this viewer asked

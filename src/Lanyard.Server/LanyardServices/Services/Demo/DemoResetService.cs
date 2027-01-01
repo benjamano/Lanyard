@@ -27,6 +27,7 @@ public sealed class DemoResetService(
     IServiceScopeFactory scopeFactory,
     IOptions<DemoOptions> demoOptions,
     IDemoDirectory demoDirectory,
+    IHallOfFameCache hallOfFameCache,
     TimeProvider timeProvider,
     IMemoryCache cache,
     ILogger<DemoResetService> logger) : IDemoResetService
@@ -45,6 +46,8 @@ public sealed class DemoResetService(
 
         await ResetLock.WaitAsync(ct);
 
+        int? wipedCompanyId = null;
+
         try
         {
             using IServiceScope scope = scopeFactory.CreateScope();
@@ -57,6 +60,7 @@ public sealed class DemoResetService(
 
             // Not one transaction: the account steps go through Identity's own context. Every
             // step is safe to repeat, so a reset that fails part-way is fixed by the next one.
+            wipedCompanyId = companyId;
             await DemoDataWiper.WipeAsync(dbOptions, companyId, ct);
             await seeder.ResetPeopleAndPlacesAsync(companyId, ct);
             await seeder.SeedDataAsync(companyId, ct);
@@ -102,6 +106,13 @@ public sealed class DemoResetService(
         }
         finally
         {
+            // The wipe and reseed change every demo game directly, not through GameResultService, and a
+            // reset that failed part-way has done so too.
+            if (wipedCompanyId is int wiped)
+            {
+                hallOfFameCache.Invalidate(wiped);
+            }
+
             ResetLock.Release();
         }
     }

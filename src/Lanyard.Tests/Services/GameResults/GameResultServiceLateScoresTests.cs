@@ -1,6 +1,8 @@
 using Lanyard.Application.Services;
 using Lanyard.Infrastructure.DataAccess;
+using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.DTO;
+using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.DTO;
 using Lanyard.Shared.Enum;
@@ -19,6 +21,7 @@ namespace Lanyard.Tests.Services.GameResults;
 public class GameResultServiceLateScoresTests
 {
     private DbContextOptions<ApplicationDbContext> _options = null!;
+    private readonly HallOfFameCache _hallOfFame = HallOfFameTestCache.Create();
     private GameResultService _service = null!;
 
     [TestInitialize]
@@ -29,7 +32,7 @@ public class GameResultServiceLateScoresTests
         Mock<IDbContextFactory<ApplicationDbContext>> factory = new();
         factory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => new ApplicationDbContext(_options));
 
-        _service = new GameResultService(factory.Object, NullLogger<GameResultService>.Instance);
+        _service = new GameResultService(factory.Object, new SystemDbContextFactory(_options), _hallOfFame, TimeProvider.System, NullLogger<GameResultService>.Instance);
     }
 
     private async Task<Guid> SaveGameAsync(TimeSpan ago, int scoreOfGunSix = 310)
@@ -83,6 +86,24 @@ public class GameResultServiceLateScoresTests
         Assert.AreEqual(350, scores[5]);
         Assert.AreEqual(310, scores[6]);
         Assert.AreEqual(90, scores[7]);
+    }
+
+    [TestMethod]
+    public async Task LateScores_ShowInTheHallOfFameStraightAway()
+    {
+        Guid game = await SaveGameAsync(TimeSpan.FromSeconds(1));
+        async Task<int> BestAsync() => (await _service.GetHallOfFameAsync(HallOfFamePeriod.AllTime, 3, null, ApplicationDbContext.SeedPlay2DayCompanyId)).Data!.TopScores[0].Score;
+        Assert.AreEqual(310, await BestAsync());
+        List<int> cleared = [];
+        _hallOfFame.Changed += cleared.Add;
+
+        await LateAsync(game, (5, 350));
+
+        Assert.AreEqual(350, await BestAsync());
+        CollectionAssert.AreEqual(new[] { ApplicationDbContext.SeedPlay2DayCompanyId }, cleared);
+
+        await LateAsync(game, (5, 0));
+        Assert.HasCount(1, cleared, "Nothing was saved.");
     }
 
     [TestMethod]

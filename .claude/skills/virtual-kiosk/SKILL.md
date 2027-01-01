@@ -7,7 +7,7 @@ description: The virtual kiosk - CI runs the real kiosk app (Lanyard.Client.exe,
 
 `src/Lanyard.Tests/VirtualKiosk/` holds scenarios that start a real Lanyard server and database, then the real published kiosk app, and judge it the way somebody standing in the venue would: by looking at the screen and listening to the speakers. `.github/workflows/virtual-kiosk.yml` runs them on GitHub's Windows machines, which cost nothing while this repository is public.
 
-It runs by itself on pull requests into `dev` and `main` that touch kiosk code (see the workflow's `paths`), and leaves one comment on the PR, updated on every push. For any other branch, run it by hand (GitHub allows this once the workflow is on `main`):
+It runs by itself on pull requests into `dev` and `main` that touch kiosk code (see the workflow's `paths`), and leaves one comment on the PR, updated on every push. When you add code a kiosk uses, add its path there. A path starting with `!` leaves out a file that can't change what a kiosk shows, plays or does, and has to come after the ones it narrows. For any other branch, run it by hand (GitHub allows this once the workflow is on `main`):
 
 ```bash
 gh workflow run virtual-kiosk.yml --ref <branch>
@@ -15,9 +15,19 @@ gh workflow run virtual-kiosk.yml --ref <branch>
 
 It isn't a required check, so a red one doesn't block merging. Take it as a kiosk misbehaving until you've shown it isn't.
 
+**Two machines share the scenarios**, at the same time. Each asks the test runner for all of them and works out its own part (`split.mjs`), so a new scenario needs nothing extra. The `kiosk` job is the overall result: it's red if either machine failed, was stopped or tested nothing, or if any scenario ran on neither machine or on both, and the comment says which. `durations.json` only keeps the two parts even, and a scenario it doesn't have counts as 90 seconds. If one machine takes ten minutes longer than the other, bring it up to date from a run that passed:
+
+```bash
+gh run download <run id> --pattern 'virtual-kiosk-part-*' --dir parts
+mkdir results && cp parts/*/half-*.trx results/
+node .github/scripts/virtual-kiosk/split.mjs durations results
+```
+
+**It never tries the same files twice.** A run where every scenario passed on both machines, with none skipped, is remembered for two weeks by its git tree, which stands for every file in the repository (`already-passed.mjs`). A later pull request with the same tree, usually the release that follows, skips the scenarios and comments with a link to that run. If anything is in doubt, the scenarios run. To run them anyway, use **Re-run all jobs**, or start the workflow by hand.
+
 ## Reading a result
 
-The comment has what failed, in words, with a picture of the screen at that moment. The run's `virtual-kiosk` artifact has a folder per scenario:
+The comment has what failed, in words, with a picture of the screen at that moment. The run's `virtual-kiosk-part-1` and `virtual-kiosk-part-2` artifacts have a folder per scenario, each in the one for the machine it ran on:
 
 | File | What it is |
 |---|---|
@@ -59,11 +69,12 @@ What there is to use, all in `VirtualKioskScenario`:
 - `PairAsync`, `ShowAsync` and `PlayAsync` pair it, give it a show and start a playlist. For anything else, `Server.AsAdminAsync(services => ...)` runs any server service signed in as the Admin.
 - `SeeAsync(colour, caption)` waits until the screen is filled edge to edge with a colour, with words on it and nothing in front of it, then keeps a picture. Give each scene its own plain colour, so there's no doubt which one is showing.
 - `SoundRecorder.Start()`, then `StopListening(recorder).AssertPlayedThrough(...)`. Each test song is one steady tone, so the recording says which song played when, and a single missed sound buffer (60 ms) shows up as a gap. If the PC was too busy to record all of it, `StopListening` fails and says so, because a song would look cut short.
-- `Assert.Inconclusive("why")` skips a scenario that can't run now, such as one about today's parties just before midnight. The comment lists it as skipped, with the reason.
+- `Assert.Inconclusive("why")` skips a scenario that can't run now, such as one about today's parties just before midnight. The comment lists it as skipped, with the reason. That isn't a failure, but a run where everything skipped itself is.
 - `Cable.Unplug()` is the network going quiet, which takes the kiosk up to 30 seconds to notice. `Cable.Cut()` drops every connection at once. `Cable.PlugIn()` puts it back. `ReleaseNewServerAsync` swaps the server for a new one, after a set time or once something has happened on the kiosk without one.
 - A full-screen show behaves like a screen saver: it stays in front of everything until somebody uses the PC, and covers everything again two minutes after they stop. `Desktop.MoveTheMouse()` is somebody sitting down at the PC, so a scenario that needs something in front of the show has to call it first. `Desktop.PutAboveEverything(window)` makes another program's window always-on-top, which is as far forward as a program can put one by itself. `Desktop.PutOnTop(window)` only works on the kiosk app's own log window: Windows ignores it for a program nobody is using. `Desktop.CanBeSeen(window)` says whether a window has nothing in front of it.
 - `kiosk.Output.WaitForAsync("words from its log", timeout, after)` is for timing, not for proof. The log says what the kiosk thinks it did.
 - `PlugInCameraAsync(clientId)` gives the kiosk a pretend camera that shows plain grey (`FakeCamera.Colour`), through the real publisher page and WebRTC. It opens that page itself, so it doesn't test the kiosk app opening it.
+- `StuckLightingDriver()` gives the settings for `StartKiosk` that make the kiosk app find a pretend lighting driver which never answers (`.github/scripts/virtual-kiosk/stuck-lighting-driver.c`, built by the workflow). For checking that a hung piece of equipment doesn't take anything else with it.
 - `Note(...)` puts a measurement in the comment.
 
 Three rules keep scenarios worth having:
