@@ -5,6 +5,7 @@
 
 @inject ILaserGameStatusStore StatusStore
 @inject IArenaScreenService ArenaScreenService
+@inject IHallOfFameCache HallOfFameCache
 @inject IJSRuntime JS
 @inject ILogger<RenderLaserArenaScreenWidget> Logger
 
@@ -80,6 +81,7 @@
         StatusStore.OnStatusUpdated += HandleStatusUpdated;
         StatusStore.OnStatusRemoved += HandleStatusRemoved;
         StatusStore.OnGameRecorded += HandleGameRecorded;
+        HallOfFameCache.Changed += HandleHallOfFameChanged;
 
         // Anything the kiosk sent while the page was being drawn, before this was listening.
         ReadStatus();
@@ -237,7 +239,7 @@
     private async Task<int?> FindCompanyAsync() =>
         CompanyId is > 0 ? CompanyId : (await _currentLocationContext.GetScopeAsync()).Data?.CompanyId;
 
-    // These three come from the hub's threads.
+    // These come from other threads: the hub's, or whoever has just renamed a gun.
     private void HandleStatusUpdated(LaserGameStatusDTO status)
     {
         if (status.ClientId == Widget.ClientId)
@@ -262,6 +264,15 @@
         }
     }
 
+    // This kiosk's own games come through HandleGameRecorded too, once there's a code to scan for them.
+    private void HandleHallOfFameChanged(int companyId)
+    {
+        if (CompanyId is not > 0 || CompanyId == companyId)
+        {
+            Post(() => _idleLoadedUtc = default);
+        }
+    }
+
     private void Post(Action change)
     {
         if (!_closed.IsCancellationRequested)
@@ -275,6 +286,7 @@
         StatusStore.OnStatusUpdated -= HandleStatusUpdated;
         StatusStore.OnStatusRemoved -= HandleStatusRemoved;
         StatusStore.OnGameRecorded -= HandleGameRecorded;
+        HallOfFameCache.Changed -= HandleHallOfFameChanged;
         await _closed.CancelAsync();
 
         if (_module is null)

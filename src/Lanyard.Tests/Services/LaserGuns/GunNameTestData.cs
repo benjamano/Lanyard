@@ -1,7 +1,9 @@
+using Lanyard.Application.Services;
 using Lanyard.Application.Services.LaserGuns;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.Models;
+using Lanyard.Tests.Services.GameResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -88,10 +90,10 @@ internal sealed class GunNameTestData
 
     public LiveGunNames Live(TimeProvider? time = null) => new(SystemFactory().Object, time ?? TimeProvider.System, NullLogger<LiveGunNames>.Instance);
 
-    public GunNameService Service(ILiveGunNames? live = null)
+    public GunNameService Service(ILiveGunNames? live = null, IHallOfFameCache? hallOfFame = null)
     {
         Mock<IDbContextFactory<ApplicationDbContext>> factory = new();
         factory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(CreateContext);
-        return new GunNameService(factory.Object, live ?? NoGunNames.Instance, NullLogger<GunNameService>.Instance);
+        return new GunNameService(factory.Object, live ?? NoGunNames.Instance, hallOfFame ?? HallOfFameTestCache.Create(), NullLogger<GunNameService>.Instance);
     }
 }

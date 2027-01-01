@@ -45,9 +45,45 @@ export async function commentOnPullRequest({ github, context, core, exec, folder
         commit: context.payload.pull_request.head.sha,
     });
 
-    const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
-    const existing = comments.find(comment => comment.body?.includes(marker));
+    const existing = await findComment({ github, owner, repo, issue_number });
+    await leaveComment({ github, owner, repo, issue_number, existing, body });
+}
 
+// The same, for a pull request whose files an earlier run has already passed on (already-passed.mjs).
+export async function commentAlreadyPassed({ github, context, runUrl, branch }) {
+    const { owner, repo } = context.repo;
+    const issue_number = context.issue.number;
+    const existing = await findComment({ github, owner, repo, issue_number });
+
+    const commit = context.payload.pull_request.head.sha;
+
+    // That run was this pull request's own, before it was closed and opened again, say. Its comment
+    // has the pictures, so only the commit it's about changes.
+    const itsOwn = existing?.body.includes(`(${runUrl}#artifacts)`) && /^## Virtual kiosk: all \d+ passed$/m.test(existing.body);
+
+    const body = itsOwn
+        ? existing.body.replace(/ · [0-9a-f]{7}\s*$/, ` · ${commit.slice(0, 7)}`)
+        : buildAlreadyPassed({ runUrl, branch, commit });
+
+    await leaveComment({ github, owner, repo, issue_number, existing, body });
+}
+
+export const buildAlreadyPassed = ({ runUrl, branch, commit }) => [
+    marker,
+    '## Virtual kiosk: already passed on exactly these files',
+    '',
+    `Nothing was run here. Every file is the same as in [an earlier run${branch ? ` for ${text(branch)}` : ''}](${runUrl}), where every scenario ran and passed. Its pictures and logs are there.`,
+    '',
+    `To run the scenarios again anyway, use **Re-run all jobs** on this check.${commit ? ` · ${commit.slice(0, 7)}` : ''}`,
+].join('\n');
+
+// Only our own: anybody can comment on a public pull request, and copy the marker.
+async function findComment({ github, owner, repo, issue_number }) {
+    const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+    return comments.find(comment => comment.user?.login === 'github-actions[bot]' && comment.body?.includes(marker));
+}
+
+async function leaveComment({ github, owner, repo, issue_number, existing, body }) {
     if (existing) {
         await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
     } else {
@@ -89,16 +125,17 @@ export function buildComment({ reports, finished, pictureUrl = () => null, runUr
             `Nothing was tested. [See what went wrong](${runUrl}).`].join('\n');
     }
 
-    const stopped = failed.length === 0 && !finished;
+    const stopped = failed.length === 0 && ran > 0 && !finished;
 
     const lines = [
         marker,
         stopped ? '## Virtual kiosk: it stopped before it finished'
-            : ran === 0 ? '## Virtual kiosk: everything was skipped'
+            : ran === 0 ? '## Virtual kiosk: nothing was tested'
             : failed.length === 0 ? `## Virtual kiosk: all ${ran} passed${alsoSkipped}`
             : `## Virtual kiosk: ${failed.length} of ${ran} failed${alsoSkipped}`,
         '',
         stopped ? `These ran, but anything not listed didn't. [See what went wrong](${runUrl}).`
+            : ran === 0 ? `Every scenario that started was skipped, so this doesn't count as a pass. [See the run](${runUrl}).`
             : 'The kiosk app built from this branch, on a real Windows PC with a screen and a sound card.',
         '',
         '| | Scenario | Took |',
@@ -152,6 +189,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const reports = readReports(folder);
     console.log(buildComment({ reports, finished: status === 'success', runUrl }));
 
-    // The scenarios skip themselves on a machine that isn't set up for them, which counts as a pass.
-    if (reports.length === 0) process.exitCode = 1;
+    // A skipped test counts as a pass to dotnet test, so a run that tested nothing has to be failed
+    // here. On a machine that isn't set up for them the scenarios skip themselves without a report.
+    if (reports.every(report => report.skipped)) process.exitCode = 1;
+
+    // Only a run with nothing skipped can stand in for a later one on the same files.
+    if (process.env.GITHUB_OUTPUT && status === 'success' && reports.length > 0 && reports.every(report => report.passed)) {
+        fs.appendFileSync(process.env.GITHUB_OUTPUT, 'all-passed=true\n');
+    }
 }

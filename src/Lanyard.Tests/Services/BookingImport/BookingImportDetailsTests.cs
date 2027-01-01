@@ -74,6 +74,7 @@ public class BookingImportDetailsTests
 
     private readonly Dictionary<string, DateTime> _booked = [];
     private readonly List<(DateOnly From, DateOnly To)> _bookedAsked = [];
+    private DateOnly _bookedFailsFrom = DateOnly.MaxValue;
 
     private ExternalBookingDto Booking(string reference = "8388", int inDays = 30, string type = "Play Party", ImportedPartyFood? food = null, string? request = null, string? email = null) =>
         new(reference, DateOnly.FromDateTime(_clock.Now.UtcDateTime).AddDays(inDays), new TimeOnly(11, 30), new TimeOnly(13, 30), type,
@@ -93,7 +94,7 @@ public class BookingImportDetailsTests
             .ReturnsAsync(Result<IReadOnlyList<ExternalBookingDto>>.Ok(bookings));
         _client.Setup(c => c.FetchBookedDatesAsync(It.IsAny<JustStepVisit>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
             .Callback((JustStepVisit _, DateOnly from, DateOnly to, CancellationToken _) => _bookedAsked.Add((from, to)))
-            .ReturnsAsync(() => _booked.Count > 0 ? Result<IReadOnlyDictionary<string, DateTime>>.Ok(_booked) : Result<IReadOnlyDictionary<string, DateTime>>.Fail("Down"));
+            .ReturnsAsync((JustStepVisit _, DateOnly from, DateOnly _, CancellationToken _) => _booked.Count > 0 && from < _bookedFailsFrom ? Result<IReadOnlyDictionary<string, DateTime>>.Ok(_booked) : Result<IReadOnlyDictionary<string, DateTime>>.Fail("Down"));
         return await _service.RunImportAsync(_company.Id, _location.Id, BookingImportTrigger.Scheduled);
     }
 
@@ -193,6 +194,27 @@ public class BookingImportDetailsTests
         }, _bookedAsked);
         await using ApplicationDbContext after = new(_options);
         CollectionAssert.AreEquivalent(new[] { "9001", "40", "100" }, await after.PartyBookings.Where(x => x.ExternalBookedAtUtc != null).Select(x => x.ExternalRef).ToListAsync());
+    }
+
+    [TestMethod]
+    public async Task BookedDate_TheNewPartiesCantBeRead_FinishedOnesStillAre()
+    {
+        DateTime start = _clock.Now.UtcDateTime.AddDays(-30);
+        await using (ApplicationDbContext ctx = new(_options))
+        {
+            ctx.PartyBookings.Add(new PartyBooking { Id = Guid.NewGuid(), CompanyId = _company.Id, LocationId = _location.Id, StartUtc = start, EndUtc = start.AddHours(2), ExternalSource = BookingImportService.Source, ExternalRef = "30" });
+            await ctx.SaveChangesAsync();
+        }
+
+        DateOnly today = DateOnly.FromDateTime(_clock.Now.UtcDateTime);
+        _bookedFailsFrom = today;
+        _booked["30"] = _booked["9001"] = new DateTime(2026, 11, 5, 10, 0, 0);
+
+        BookingImportRunView run = await ImportAsync(Booking("9001", inDays: 40));
+
+        Assert.AreEqual(BookingImportRunStatus.Success, run.Status);
+        await using ApplicationDbContext after = new(_options);
+        Assert.AreEqual("30", (await after.PartyBookings.SingleAsync(x => x.ExternalBookedAtUtc != null)).ExternalRef);
     }
 
     [TestMethod]

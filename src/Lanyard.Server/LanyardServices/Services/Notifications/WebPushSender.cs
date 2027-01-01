@@ -22,7 +22,8 @@ namespace Lanyard.Application.Services.Notifications;
 //   413           payload too big; retried once with a shortened body
 //   429           rate limited; the library waits for Retry-After and retries
 //   5xx / network retried with back-off, then counted as a failure
-// Five failures in a row and the subscription is deleted.
+// Five failures in a row and the subscription is deleted, unless the message says they don't count
+// (PushContent.FailuresCountAgainstDevice).
 //
 // The iPhone and Android apps' devices are kept alongside as "fcm:"/"apns:" endpoints
 // (NativePushEndpoint) and go through INativePushClient instead, under the same rules: gone is
@@ -124,6 +125,9 @@ public class WebPushSender(
 
                     case SendOutcome.Rejected:
                     case SendOutcome.Skipped:
+                        break;
+
+                    case SendOutcome.Failed when !content.FailuresCountAgainstDevice:
                         break;
 
                     default:

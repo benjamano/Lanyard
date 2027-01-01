@@ -151,7 +151,8 @@ public class SignalRControlHub(
         await SendMusicSettingsToClientAsync(client);
         await SendDmxSettingsToClientAsync(client);
 
-        // After the settings, so the kiosk has opened its DMX device before the universe arrives.
+        // After the settings, so the kiosk is already opening its DMX device when the universe arrives. It keeps
+        // the values until the device is open.
         await _dmxClientService.RegisterConnectionAsync(client.Id, Context.ConnectionId);
 
         await SendZoneScoreboardSettingsToClientAsync(client);

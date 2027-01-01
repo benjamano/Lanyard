@@ -1,3 +1,4 @@
+using Lanyard.Tests.Services.GameResults;
 using Lanyard.Tests.Services.Projection.Shows;
 using System;
 using System.Collections.Generic;
@@ -34,7 +35,7 @@ namespace Lanyard.Tests.Services.Clients
                 .Options;
         }
 
-        private ClientService GetService(DbContextOptions<ApplicationDbContext> options, IKioskFleetEventBus? fleetEvents = null, IClientEqualiserEventBus? equaliserEvents = null)
+        private ClientService GetService(DbContextOptions<ApplicationDbContext> options, IKioskFleetEventBus? fleetEvents = null, IClientEqualiserEventBus? equaliserEvents = null, IHallOfFameCache? hallOfFame = null)
         {
             var factoryMock = new Mock<IDbContextFactory<ApplicationDbContext>>();
             factoryMock.Setup(f => f.CreateDbContextAsync(It.IsAny<System.Threading.CancellationToken>()))
@@ -51,7 +52,7 @@ namespace Lanyard.Tests.Services.Clients
             // throws on .Set() since CreateEntry() isn't stubbed.
             var cacheMock = new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions());
 
-            return new ClientService(factoryMock.Object, hubContextMock.Object, loggerMock.Object, cacheMock, fleetEvents ?? new KioskFleetEventBus(), equaliserEvents ?? new ClientEqualiserEventBus());
+            return new ClientService(factoryMock.Object, hubContextMock.Object, loggerMock.Object, cacheMock, fleetEvents ?? new KioskFleetEventBus(), equaliserEvents ?? new ClientEqualiserEventBus(), hallOfFame ?? HallOfFameTestCache.Create());
         }
 
         // SignalRControlHub.ConnectedIds is a private static set with no InternalsVisibleTo, so
@@ -67,7 +68,7 @@ namespace Lanyard.Tests.Services.Clients
                 Microsoft.Extensions.Caching.Memory.IMemoryCache cache,
                 IReadOnlyCollection<string> connectedIds,
                 IClientEqualiserEventBus? equaliserEvents = null)
-                : base(factory, hubContext, logger, cache, new KioskFleetEventBus(), equaliserEvents ?? new ClientEqualiserEventBus())
+                : base(factory, hubContext, logger, cache, new KioskFleetEventBus(), equaliserEvents ?? new ClientEqualiserEventBus(), HallOfFameTestCache.Create())
             {
                 _connectedIds = connectedIds;
             }
@@ -184,7 +185,7 @@ namespace Lanyard.Tests.Services.Clients
             var loggerMock = new Mock<Microsoft.Extensions.Logging.ILogger<ClientService>>();
             var cache = new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions());
 
-            var service = new ClientService(factoryMock.Object, hubContextMock.Object, loggerMock.Object, cache, new KioskFleetEventBus(), new ClientEqualiserEventBus());
+            var service = new ClientService(factoryMock.Object, hubContextMock.Object, loggerMock.Object, cache, new KioskFleetEventBus(), new ClientEqualiserEventBus(), HallOfFameTestCache.Create());
 
             var client = new Client { Id = Guid.NewGuid(), Name = "Kiosk", MostRecentConnectionId = "connection-1" };
 
@@ -1249,7 +1250,8 @@ namespace Lanyard.Tests.Services.Clients
                 new Mock<Microsoft.Extensions.Logging.ILogger<ClientService>>().Object,
                 new Mock<Microsoft.Extensions.Caching.Memory.IMemoryCache>().Object,
                 new KioskFleetEventBus(),
-                new ClientEqualiserEventBus());
+                new ClientEqualiserEventBus(),
+                HallOfFameTestCache.Create());
 
             Result<Client?> clientResult = await service.CreateClientAsync(new Client
             {
@@ -1874,6 +1876,25 @@ namespace Lanyard.Tests.Services.Clients
             Assert.IsTrue(result.IsSuccess, result.Error);
             await using var ctx = new ApplicationDbContext(options);
             Assert.AreEqual(ownLocationId, (await ctx.Clients.SingleAsync()).LocationId);
+        }
+
+        [TestMethod]
+        public async Task SetClientLocationAsync_ClearsTheHallOfFame_AsOldScoresTakeTheNewPlacesGunNames()
+        {
+            var options = GetInMemoryOptions();
+            (int ownLocationId, int otherCompanyLocationId, Guid clientId) = await SeedClientWithLocationsAsync(options);
+            HallOfFameCache hallOfFame = HallOfFameTestCache.Create();
+            List<int> cleared = [];
+            hallOfFame.Changed += cleared.Add;
+            ClientService service = GetService(options, hallOfFame: hallOfFame);
+
+            await service.SetClientLocationAsync(clientId, otherCompanyLocationId);
+            Assert.IsEmpty(cleared, "It didn't move.");
+
+            await service.SetClientLocationAsync(clientId, ownLocationId);
+
+            await using var ctx = new ApplicationDbContext(options);
+            CollectionAssert.AreEqual(new[] { (await ctx.Clients.SingleAsync()).CompanyId }, cleared);
         }
 
         [TestMethod]

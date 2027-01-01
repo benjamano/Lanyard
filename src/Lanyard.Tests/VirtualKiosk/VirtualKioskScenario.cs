@@ -31,6 +31,7 @@ public abstract class VirtualKioskScenario
     public const string Category = "VirtualKiosk";
     public const string ClientFolderVariable = "LANYARD_VIRTUAL_KIOSK_CLIENT";
     public const string OutputFolderVariable = "LANYARD_VIRTUAL_KIOSK_OUTPUT";
+    public const string StuckDriverFolderVariable = "LANYARD_VIRTUAL_KIOSK_STUCK_DRIVER";
 
     // Windows gives the kiosk app a console window with its log in it when the Watchdog starts it. About
     // once in 400 starts the show used to open behind that and stay there, until the app began keeping
@@ -157,6 +158,20 @@ public abstract class VirtualKioskScenario
         _started.Add(kiosk);
 
         return kiosk;
+    }
+
+    // Settings for StartKiosk that make it find a lighting driver which never answers. It looks in
+    // the folders on PATH last, so a PC with the real driver would use that.
+    private protected static IReadOnlyDictionary<string, string> StuckLightingDriver()
+    {
+        string? folder = Environment.GetEnvironmentVariable(StuckDriverFolderVariable);
+
+        if (string.IsNullOrWhiteSpace(folder) || !File.Exists(Path.Combine(folder, "FTD2XX.DLL")))
+        {
+            Assert.Inconclusive($"{StuckDriverFolderVariable} isn't set to a folder with the pretend lighting driver in it. The workflow builds it from .github/scripts/virtual-kiosk/stuck-lighting-driver.c.");
+        }
+
+        return new Dictionary<string, string> { ["PATH"] = $"{folder}{Path.PathSeparator}{Environment.GetEnvironmentVariable("PATH")}" };
     }
 
     // A camera plugged into this kiosk (see FakeCamera), ready before anything asks to show it.

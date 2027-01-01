@@ -1,5 +1,6 @@
 using Lanyard.Application.Services;
 using Lanyard.Infrastructure.DataAccess;
+using Lanyard.Infrastructure.DataAccess.Tenancy;
 using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.Models;
 using Lanyard.Shared.DTO;
@@ -32,7 +33,7 @@ public class GameResultServiceRecentGamesTests
         factoryMock.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => new ApplicationDbContext(options));
 
-        return new GameResultService(factoryMock.Object, NullLogger<GameResultService>.Instance);
+        return new GameResultService(factoryMock.Object, new SystemDbContextFactory(options), HallOfFameTestCache.Create(), TimeProvider.System, NullLogger<GameResultService>.Instance);
     }
 
     private static GameResultPlayerScore Player(int gunId, int score, Team? team) => new()
