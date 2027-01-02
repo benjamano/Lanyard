@@ -108,9 +108,6 @@
                           ValueChanged="@((string? v) => SetAsync(() => W.AutomationRuleId = Guid.TryParse(v, out Guid id) ? id : null, "Chose a rule"))" />
         }
     }
-    <div class="widget-settings-note">@(W.ActionType is ButtonActionType.RunLightingScene or ButtonActionType.RunAutomationRule
-        ? "The button only works for Admins, Managers and people with the lighting permission, and for staff signed in on a kiosk."
-        : "The button only works for Admins and Managers.")</div>
 </div>
 @code {
     [Inject]
