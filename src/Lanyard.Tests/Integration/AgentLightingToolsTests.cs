@@ -153,6 +153,13 @@ public class AgentLightingToolsTests : AgentMcpTestBase
         Guid lights = await AddAsync("RunLightingScene", new { actionType = "RunLightingScene", clientId = _kiosk, dmxSceneId = scene, momentarySeconds = 600 });
         StringAssert.Contains(await RefusalAsync(client, "lanyard_dashboards_save_widget", Button(lights, new { clientId = otherKiosk })), "dmxSceneId");
 
+        // What a button did before doesn't hold it to that kiosk, but is checked again if it goes back to it.
+        Guid changed = await AddAsync("StopProjectionProgram", new { actionType = "StopProjectionProgram", clientId = _kiosk, dmxSceneId = scene });
+        await CallAsync(client, "lanyard_dashboards_save_widget", Button(changed, new { clientId = otherKiosk }));
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_dashboards_save_widget", Button(changed, new { actionType = "RunLightingScene" })), "dmxSceneId");
+
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_dashboards_press_scene", new { widgetId = lights }), "doesn't do that");
+
         async Task<bool> IsOnAsync() => (await CallAsync(client, "lanyard_lighting_get", new { kioskId = _kiosk })).GetProperty("scenes")[0].GetProperty("running").GetBoolean();
         await CallAsync(client, "lanyard_dashboards_press_scene", new { widgetId = lights, sceneId = scene });
         Assert.IsTrue(await IsOnAsync());

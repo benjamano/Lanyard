@@ -429,8 +429,11 @@ public class DashboardDesignerTools(
             }
         }
 
-        // Scenes belong to one kiosk, so either changing can leave the two not matching.
-        if (widget is ButtonWidget { DmxSceneId: Guid scene } button && changed.Exists(x => x.Name is nameof(ButtonWidget.DmxSceneId) or nameof(ButtonWidget.ClientId))
+        // Scenes belong to one kiosk, so either changing can leave the two not matching. A button that does
+        // something else now can keep its old scene, which is checked again if it goes back to running it.
+        if (widget is ButtonWidget { DmxSceneId: Guid scene } button
+            && (changed.Exists(x => x.Name == nameof(ButtonWidget.DmxSceneId))
+                || (button.ActionType == ButtonActionType.RunLightingScene && changed.Exists(x => x.Name is nameof(ButtonWidget.ClientId) or nameof(ButtonWidget.ActionType))))
             && !(await SceneIdsOnAsync(button.ClientId)).Contains(scene))
         {
             throw new McpException("dmxSceneId must be the id of a scene on the button's kiosk, its clientId.");

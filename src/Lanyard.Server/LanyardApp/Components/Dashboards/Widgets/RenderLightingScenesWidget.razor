@@ -22,10 +22,11 @@
             @foreach (SceneTile scene in _tiles.Scenes)
             {
                 RunningDmxScene? run = _running.Find(r => r.SceneId == scene.SceneId);
+                bool isOn = run is not null && _online;
                 bool failed = run is null && _failed.Contains(scene.SceneId);
 
-                <button type="button" @key="scene.SceneId" class="ly-widget-scene @(run is not null ? "is-on" : failed ? "is-failed" : null)"
-                        aria-pressed="@(run is not null ? "true" : "false")"
+                <button type="button" @key="scene.SceneId" class="ly-widget-scene @(isOn ? "is-on" : failed ? "is-failed" : null)"
+                        aria-pressed="@(isOn ? "true" : "false")"
                         disabled="@(!_canPress || !_online || scene.Name is null)" @onclick="() => PressAsync(scene, run is null)">
                     <span class="ly-widget-scene-icon"><LyIcon Name="@(scene.IsMomentary ? "zap" : "lightbulb")" Size="18" /></span>
                     <b>@(scene.Name ?? "Scene deleted")</b>
@@ -63,7 +64,7 @@
         : null);
 
     private string? Under(SceneTile scene, RunningDmxScene? run, bool failed) =>
-        run is not null ? On(run)
+        run is not null && _online ? On(run)
         : failed ? "Stopped"
         : scene is { IsMomentary: true, Name: not null } ? Seconds(Widget.MomentarySeconds)
         : null;

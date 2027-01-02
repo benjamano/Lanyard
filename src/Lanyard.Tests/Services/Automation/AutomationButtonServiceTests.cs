@@ -180,12 +180,13 @@ public class AutomationButtonServiceTests
         IDisposable watching = _service.Watch(_rule, () => changed++);
 
         _engine.Raise(e => e.OnButtonRunChanged += null, _rule);
-        _engine.Raise(e => e.OnRuleEnabledChanged += null, _rule, false);
+        _engine.Raise(e => e.OnRulesChanged += null);
         _engine.Raise(e => e.OnButtonRunChanged += null, Guid.NewGuid());
         Assert.AreEqual(2, changed);
 
         watching.Dispose();
         _engine.Raise(e => e.OnButtonRunChanged += null, _rule);
+        _engine.Raise(e => e.OnRulesChanged += null);
         Assert.AreEqual(2, changed);
     }
 }

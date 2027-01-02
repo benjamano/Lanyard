@@ -6,6 +6,7 @@ using Lanyard.Infrastructure.DTO;
 using Lanyard.Infrastructure.DTO.Clients;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
+using Lanyard.Tests.Integration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -101,6 +102,69 @@ public class KioskSignInScenario : VirtualKioskScenario
         }
 
         await SeeWidgetsAsync("Signed out again: only the chosen one", everybody, staffToo: false);
+    });
+
+    // The button is set to work signed out, which a rule's button never does.
+    [TestMethod(DisplayName = "Runs an automation rule from a button, once somebody has signed in")]
+    public Task RuleButton() => RunAsync(async () =>
+    {
+        SKColor everybody = SKColor.Parse("#C4560A");
+        KioskProcess kiosk = StartKiosk();
+        Guid clientId = await PairAsync(kiosk);
+        AutomationRule rule = new()
+        {
+            Id = Guid.NewGuid(), CompanyId = await KioskTestSupport.GetSeedCompanyIdAsync(Server), Name = "Lights down", TriggerClientId = clientId,
+            TriggerType = AutomationTriggerType.ButtonPress, IsActive = true, IsEnabled = true, CreateDate = DateTime.UtcNow,
+            Actions = [new AutomationRuleAction
+            {
+                Id = Guid.NewGuid(), ActionType = AutomationActionTypes.DmxSceneControl, IsActive = true,
+                ParametersJson = $"{{\"TargetClientId\":\"{clientId}\",\"Operation\":\"StopAllScenes\"}}"
+            }]
+        };
+
+        await ChangeAsync(async db => await db.AddAsync(rule));
+        Require(await Server.AsAdminAsync(services => services.GetRequiredService<IAutomationRuleService>().SetEngineEnabledAsync(true)), "Turning automation on");
+
+        TextAreaWidget always = Band(everybody, 6, KioskWidgetAudience.Always);
+        TextAreaWidget staff = Band(Show, 6, KioskWidgetAudience.SignedIn);
+        (always.GridH, staff.GridH, staff.GridY) = (3, 3, 3);
+        await ShowDashboardAsync(clientId, always, staff, new ButtonWidget
+        {
+            Label = rule.Name, ActionType = ButtonActionType.RunAutomationRule, AutomationRuleId = rule.Id,
+            GridW = 6, GridH = 6, KioskAudience = KioskWidgetAudience.Always, UsableSignedOut = true
+        });
+        await AskForSignInAsync(clientId, mode: KioskSignInMode.ChosenWidgets);
+        await SeeWidgetsAsync("Signed out: the button, under a bar with Sign in", everybody, staffToo: false);
+        await Task.Delay(TimeSpan.FromSeconds(4));
+
+        PressTheButton();
+        await ChooseNameAsync(isOpen: true);
+        await TypePinAsync(Pin);
+        await SeeWidgetsAsync("Signed in by pressing the button", everybody, staffToo: true);
+        Assert.IsEmpty(await RunsAsync(), "The rule ran before anybody was signed in.");
+
+        await Task.Delay(TimeSpan.FromSeconds(2));
+        PressTheButton();
+        await WaitUntilAsync("the rule to have run", TimeSpan.FromSeconds(20), async () => (await RunsAsync()).Count > 0);
+
+        using DesktopScreenshot after = Desktop.TakeScreenshot();
+        KeepPicture(after, "The rule's button, after pressing it");
+
+        AutomationRuleExecution run = (await RunsAsync()).Single();
+        Assert.IsTrue(run.OverallSuccess, "The rule ran, but didn't work.");
+        Assert.AreEqual("Button pressed by Amy Foster", run.TriggerEvent);
+
+        void PressTheButton()
+        {
+            using DesktopScreenshot screen = Desktop.TakeScreenshot();
+            Desktop.Click(screen.Width / 4, 150);
+        }
+
+        async Task<List<AutomationRuleExecution>> RunsAsync()
+        {
+            await using ApplicationDbContext db = await Server.OpenDatabaseAsync();
+            return await db.Set<AutomationRuleExecution>().AsNoTracking().Where(x => x.AutomationRuleId == rule.Id).ToListAsync();
+        }
     });
 
     private static TextAreaWidget Band(SKColor colour, int x, KioskWidgetAudience audience) => new()

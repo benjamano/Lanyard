@@ -147,12 +147,14 @@ public class AutomationEngineService(
     public ChannelReader<GameDataEvent> GameDataReader => _gameDataChannel.Reader;
 
     public event Action<Guid, bool>? OnRuleEnabledChanged;
+    public event Action? OnRulesChanged;
     public event Action<Guid, DateTime, bool>? OnRuleExecuted;
     public event Action<Guid>? OnButtonRunChanged;
 
     public void InvalidateRuleCache()
     {
         Interlocked.Increment(ref _ruleCacheVersion);
+        OnRulesChanged?.Invoke();
     }
 
     public void NotifyRuleEnabledChanged(Guid ruleId, bool isEnabled)

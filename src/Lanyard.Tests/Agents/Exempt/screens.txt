@@ -169,4 +169,4 @@ IDmxSceneButtonService.Watch | redraws a widget when a scene starts or stops
 IAutomationButtonService.CanPressAsync | decides what a button draws as pressable
 IAutomationButtonService.GetAsync | what a button draws; lanyard_automation_get gives the rule
 IAutomationButtonService.IsRunning | what a button draws
-IAutomationButtonService.Watch | redraws a button when its rule starts, finishes or is switched on or off
+IAutomationButtonService.Watch | redraws a button when its rule starts, finishes or may have changed

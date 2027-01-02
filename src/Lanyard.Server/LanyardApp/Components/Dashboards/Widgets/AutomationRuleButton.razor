@@ -69,7 +69,7 @@
             _watching?.Dispose();
             _watched = Widget.AutomationRuleId;
             _watching = _watched is Guid rule ? Rules.Watch(rule, OnRuleChanged) : null;
-            (_rule, _message, _problem) = (null, null, null);
+            (_rule, _loadedFor, _message, _problem) = (null, null, null, null);
         }
 
         _running = _watched is Guid id && Rules.IsRunning(id);

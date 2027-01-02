@@ -17,6 +17,9 @@ public interface IAutomationEngineService
 {
     event Action<Guid, bool>? OnRuleEnabledChanged;
 
+    /// <summary>Raised after any company's rules, or whether its automation is on, may have changed.</summary>
+    event Action? OnRulesChanged;
+
     /// <summary>Raised after a rule's trigger fired and its actions ran. Never for a test run.</summary>
     event Action<Guid, DateTime, bool>? OnRuleExecuted;
 

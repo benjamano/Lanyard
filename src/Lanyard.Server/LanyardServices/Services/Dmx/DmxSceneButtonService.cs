@@ -12,7 +12,7 @@ public sealed class DmxSceneButtonService(
     IDbContextFactory<ApplicationDbContext> factory,
     IDmxSceneRunnerService runner,
     DmxScenePresses presses,
-    DashboardPressCheck check,
+    IDashboardPressCheck check,
     ILogger<DmxSceneButtonService> logger) : IDmxSceneButtonService
 {
     public const string NotAllowed = "You don't have permission to run lighting scenes.";

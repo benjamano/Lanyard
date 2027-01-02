@@ -388,7 +388,7 @@ builder.Services.AddScoped<IDmxSceneService, DmxSceneService>();
 builder.Services.AddScoped<IDmxFixtureService, DmxFixtureService>();
 builder.Services.AddScoped<IDmxFixtureDefinitionService, DmxFixtureDefinitionService>();
 builder.Services.AddScoped<IDmxDeskService, DmxDeskService>();
-builder.Services.AddScoped<DashboardPressCheck>();
+builder.Services.AddScoped<IDashboardPressCheck, DashboardPressCheck>();
 builder.Services.AddScoped<IDmxSceneButtonService, DmxSceneButtonService>();
 builder.Services.AddScoped<IAutomationButtonService, AutomationButtonService>();
 builder.Services.AddSingleton<DmxScenePresses>();

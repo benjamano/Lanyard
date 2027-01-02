@@ -12,7 +12,7 @@ namespace Lanyard.Application.Services;
 public sealed class AutomationButtonService(
     IDbContextFactory<ApplicationDbContext> factory,
     IAutomationEngineService engine,
-    DashboardPressCheck check,
+    IDashboardPressCheck check,
     ILogger<AutomationButtonService> logger) : IAutomationButtonService
 {
     public const string NotAllowed = "You don't have permission to run automation rules.";
@@ -53,15 +53,13 @@ public sealed class AutomationButtonService(
             }
         }
 
-        void EnabledChanged(Guid id, bool isEnabled) => RunChanged(id);
-
         engine.OnButtonRunChanged += RunChanged;
-        engine.OnRuleEnabledChanged += EnabledChanged;
+        engine.OnRulesChanged += changed;
 
         return new Watching(() =>
         {
             engine.OnButtonRunChanged -= RunChanged;
-            engine.OnRuleEnabledChanged -= EnabledChanged;
+            engine.OnRulesChanged -= changed;
         });
     }
 

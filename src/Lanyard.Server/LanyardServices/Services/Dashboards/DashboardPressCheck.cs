@@ -24,17 +24,15 @@ public sealed record PressedWidget(DashboardWidget Widget, int CompanyId);
 /// Whether whoever pressed a widget that runs lighting scenes or automation rules may. Goes by the saved
 /// widget, never by what the press says about it.
 /// </summary>
-public sealed class DashboardPressCheck(ISecurityService security, IVideoStreamTokenService viewerTokens, IKioskSessionService kioskSessions)
+public sealed class DashboardPressCheck(ISecurityService security, IVideoStreamTokenService viewerTokens, IKioskSessionService kioskSessions) : IDashboardPressCheck
 {
     public const string SignInAgain = "Sign in again to do that.";
     public const string SignInFirst = "Sign in on this screen to do that.";
     public const string WidgetGone = "This widget has been removed from the dashboard.";
+    public const string DoesSomethingElse = "This widget doesn't do that.";
 
     private static readonly string[] Roles = ["Admin", "Manager", "CanManageDmxSystems"];
 
-    /// <param name="notAllowed">What to say to somebody signed in without a role for it.</param>
-    /// <param name="isFor">Whether the widget is still one that does what was asked.</param>
-    /// <param name="actsOn">The kiosk it acts on, if it acts on one, which has to be the company's too.</param>
     public async Task<Result<PressedWidget>> CheckAsync(
         ApplicationDbContext ctx, WidgetPress press, string notAllowed, Func<DashboardWidget, bool> isFor, Func<DashboardWidget, Guid?>? actsOn = null)
     {
@@ -47,7 +45,7 @@ public sealed class DashboardPressCheck(ISecurityService security, IVideoStreamT
             .SelectMany(d => d.Widgets.Where(w => w.Id == press.WidgetId && w.IsActive), (d, w) => new { d.CompanyId, Widget = w })
             .FirstOrDefaultAsync();
 
-        if (found is null || !isFor(found.Widget))
+        if (found is null)
         {
             return Result<PressedWidget>.Fail(WidgetGone);
         }
@@ -55,6 +53,11 @@ public sealed class DashboardPressCheck(ISecurityService security, IVideoStreamT
         if (await WhyNotAsync(found.Widget, press, notAllowed) is string why)
         {
             return Result<PressedWidget>.Fail(why);
+        }
+
+        if (!isFor(found.Widget))
+        {
+            return Result<PressedWidget>.Fail(DoesSomethingElse);
         }
 
         List<Guid> kiosks = [.. new[] { actsOn?.Invoke(found.Widget), press.ScreenKioskId }.OfType<Guid>().Distinct()];
@@ -76,10 +79,6 @@ public sealed class DashboardPressCheck(ISecurityService security, IVideoStreamT
         return Result<PressedWidget>.Ok(new PressedWidget(found.Widget, found.CompanyId));
     }
 
-    /// <summary>
-    /// Null when they may: staff signed in on the kiosk, somebody signed in to Lanyard with a role for it, or
-    /// a kiosk's own screen with nobody signed in, if the widget is set to work there.
-    /// </summary>
     public async Task<string?> WhyNotAsync(DashboardWidget widget, WidgetPress press, string notAllowed)
     {
         if (press.Page is KioskPage page && await kioskSessions.CheckAsync(page) is not null)
@@ -113,7 +112,6 @@ public sealed class DashboardPressCheck(ISecurityService security, IVideoStreamT
         return viewerTokens.ValidateViewerToken(kiosk, press.ScreenToken) ? null : KioskTextWidgetService.NotAKioskMessage;
     }
 
-    /// <summary>The name of whoever is signed in, for a log staff read. Null when nobody is.</summary>
     public async Task<string?> WhoAsync(WidgetPress press)
     {
         if (press.Page is KioskPage page && await kioskSessions.CheckAsync(page) is { } session)

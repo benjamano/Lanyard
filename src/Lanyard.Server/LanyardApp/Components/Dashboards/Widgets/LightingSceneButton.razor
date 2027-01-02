@@ -9,7 +9,7 @@
     bool failed = run is null && Widget.DmxSceneId is Guid id && _failed.Contains(id);
 }
 <DashboardButtonFace Widget="Widget"
-                     IsOn="@(run is not null)"
+                     IsOn="@(run is not null && _online)"
                      IsFailed="@(failed || _problem is not null)"
                      Status="@StatusOf(scene, run, failed)"
                      Disabled="@((AllowTrigger && !_canPress) || !_online || scene?.Name is null)"
