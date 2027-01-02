@@ -13,7 +13,7 @@ using ModelContextProtocol.Server;
 namespace Lanyard.Mcp.Tools;
 
 public record AutomationTriggerInfo(
-    [property: Description("GameStatusTransition (a game starts or ends), GameEnded (a team wins), TimeRemainingBelow, ScoreThreshold, ClientIdle, Scheduled or PartyMilestone.")] string Type,
+    [property: Description("GameStatusTransition (a game starts or ends), GameEnded (a team wins), TimeRemainingBelow, ScoreThreshold, ClientIdle, Scheduled, PartyMilestone or ButtonPress (only when a dashboard button runs it).")] string Type,
     [property: Description("GameStatusTransition: InGame when a game starts, NotStarted when it ends.")] string? GameStatus = null,
     [property: Description("ClientIdle: minutes the kiosk has to be idle.")] int? IdleMinutes = null,
     [property: Description("Scheduled: HH:mm.")] string? Time = null,
@@ -105,7 +105,7 @@ public class AutomationTools(IAutomationRuleService rules, IAutomationLogService
     public async Task<AutomationRuleInfo> SaveAsync(
         [Description("Leave out to add a new rule.")] Guid? ruleId = null,
         string? name = null,
-        [Description("The kiosk the trigger watches. Scheduled and PartyMilestone rules still need one, as a label.")] Guid? kioskId = null,
+        [Description("The kiosk the trigger watches. Scheduled, PartyMilestone and ButtonPress rules still need one, as a label.")] Guid? kioskId = null,
         AutomationTriggerInfo? trigger = null,
         [Description("All of these must be true for the rule to run. An empty list removes them.")] AutomationConditionInfo[]? onlyIf = null,
         [Description("What it does, in order.")] AutomationActionInfo[]? actions = null,
@@ -265,6 +265,8 @@ public class AutomationTools(IAutomationRuleService rules, IAutomationLogService
                 form.PartyMilestoneString = AgentCaller.ParseEnum<PartyMilestone>(Needed(trigger.PartyMilestone, "partyMilestone"), "partyMilestone").ToString();
                 form.PartyLeadMinutes = trigger.MinutesBefore ?? 0;
                 form.PartyRoom = trigger.PartyRoom;
+                break;
+            case AutomationTriggerType.ButtonPress:
                 break;
             default:
                 throw new McpException($"{type} rules can't be made here yet.");

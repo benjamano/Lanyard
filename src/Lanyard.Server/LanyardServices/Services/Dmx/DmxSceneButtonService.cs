@@ -1,8 +1,7 @@
 using System.Diagnostics;
-using Lanyard.Application.Services.Authentication;
-using Lanyard.Application.Services.VideoStreaming;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.DTO;
+using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -13,23 +12,17 @@ public sealed class DmxSceneButtonService(
     IDbContextFactory<ApplicationDbContext> factory,
     IDmxSceneRunnerService runner,
     DmxScenePresses presses,
-    ISecurityService security,
-    IVideoStreamTokenService viewerTokens,
-    IKioskSessionService kioskSessions,
+    DashboardPressCheck check,
     ILogger<DmxSceneButtonService> logger) : IDmxSceneButtonService
 {
     public const string NotAllowed = "You don't have permission to run lighting scenes.";
-    public const string SignInAgain = "Sign in again to do that.";
-    public const string SignInFirst = "Sign in on this screen to do that.";
     public const string NotOnWidget = "That scene isn't on this widget any more.";
     public const string SceneGone = "That scene has been deleted.";
     public const string NoSteps = "That scene has no steps yet.";
 
-    private static readonly string[] Roles = ["Admin", "Manager", "CanManageDmxSystems"];
-
     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(1);
 
-    private sealed record Lights(LightingScenesWidget Widget, Guid KioskId, int CompanyId);
+    private sealed record Lights(Guid KioskId, int CompanyId, List<Guid> SceneIds, int MomentarySeconds);
 
     public async Task<Result<SceneTiles>> GetTilesAsync(Guid kioskId, IReadOnlyList<Guid> sceneIds, int? companyId)
     {
@@ -94,7 +87,7 @@ public sealed class DmxSceneButtonService(
         });
     }
 
-    public async Task<bool> CanPressAsync(DashboardWidget widget, WidgetPress press) => await WhyNotAsync(widget, press) is null;
+    public async Task<bool> CanPressAsync(DashboardWidget widget, WidgetPress press) => await check.WhyNotAsync(widget, press, NotAllowed) is null;
 
     public async Task<Result<bool>> PressAsync(WidgetPress press, Guid sceneId, bool run)
     {
@@ -108,7 +101,7 @@ public sealed class DmxSceneButtonService(
                 return Result<bool>.Fail(allowed.Error ?? NotOnWidget);
             }
 
-            if (!lights.Widget.GetSceneIds().Contains(sceneId))
+            if (!lights.SceneIds.Contains(sceneId))
             {
                 return Result<bool>.Fail(NotOnWidget);
             }
@@ -131,7 +124,7 @@ public sealed class DmxSceneButtonService(
                 return Result<bool>.Ok(true);
             }
 
-            return await StartAsync(ctx, lights.KioskId, lights.CompanyId, sceneId, lights.Widget.MomentarySeconds);
+            return await StartAsync(ctx, lights.KioskId, lights.CompanyId, sceneId, lights.MomentarySeconds);
         }
         catch (Exception ex)
         {
@@ -145,7 +138,7 @@ public sealed class DmxSceneButtonService(
         try
         {
             await using ApplicationDbContext ctx = await factory.CreateDbContextAsync();
-            Result<Lights> allowed = await CheckAsync(ctx, press);
+            Result<Lights> allowed = await CheckAsync(ctx, press, all: true);
 
             if (allowed.Data is not Lights lights)
             {
@@ -167,79 +160,36 @@ public sealed class DmxSceneButtonService(
         }
     }
 
-    // The widget as it was last saved, and whether whoever pressed it may.
-    private async Task<Result<Lights>> CheckAsync(ApplicationDbContext ctx, WidgetPress press)
+    private async Task<Result<Lights>> CheckAsync(ApplicationDbContext ctx, WidgetPress press, bool all = false)
     {
-        // By its dashboard, so somebody signed in only ever reaches their own company's.
-        var found = await ctx.Dashboards
-            .AsNoTracking()
-            .TagWith("The saved lighting scenes widget that was pressed, with its dashboard's company")
-            .TagWithCallSite()
-            .Where(d => d.IsActive)
-            .SelectMany(d => d.Widgets.Where(w => w.Id == press.WidgetId && w.IsActive), (d, w) => new { d.CompanyId, Widget = w })
-            .FirstOrDefaultAsync();
+        Result<PressedWidget> pressed = await check.CheckAsync(ctx, press, NotAllowed, IsForScenes, LightsOf);
 
-        if (found?.Widget is not LightingScenesWidget widget)
+        if (pressed.Data is not PressedWidget found)
         {
-            return Result<Lights>.Fail("This widget has been removed from the dashboard.");
+            return Result<Lights>.Fail(pressed.Error ?? NotOnWidget);
         }
 
-        if (await WhyNotAsync(widget, press) is string why)
-        {
-            return Result<Lights>.Fail(why);
-        }
+        bool IsForScenes(DashboardWidget widget) => widget is LightingScenesWidget || (!all && widget is ButtonWidget { ActionType: ButtonActionType.RunLightingScene });
 
-        if (widget.ClientId is not Guid kioskId)
+        if (LightsOf(found.Widget) is not Guid kioskId)
         {
             return Result<Lights>.Fail("This widget has no kiosk chosen.");
         }
 
-        List<Guid> kiosks = [kioskId, .. press.ScreenKioskId is Guid screen ? [screen] : Array.Empty<Guid>()];
-        int ours = await ctx.Clients
-            .AsNoTracking()
-            .TagWith("Whether the kiosk with the lights, and the one the widget is shown on, are in the dashboard's company")
-            .TagWithCallSite()
-            .CountAsync(c => kiosks.Contains(c.Id) && c.CompanyId == found.CompanyId);
-
-        return ours == kiosks.Distinct().Count()
-            ? Result<Lights>.Ok(new Lights(widget, kioskId, found.CompanyId))
-            : Result<Lights>.Fail("Kiosk not found.");
+        return Result<Lights>.Ok(found.Widget switch
+        {
+            LightingScenesWidget scenes => new Lights(kioskId, found.CompanyId, scenes.GetSceneIds(), scenes.MomentarySeconds),
+            ButtonWidget button => new Lights(kioskId, found.CompanyId, button.DmxSceneId is Guid id ? [id] : [], button.MomentarySeconds ?? LightingScenesWidget.DefaultMomentarySeconds),
+            _ => throw new InvalidOperationException($"{found.Widget.Type} widgets have no scenes.")
+        });
     }
 
-    // Null when they may: staff signed in on the kiosk, somebody signed in to Lanyard with a role for it, or
-    // a kiosk's own screen with nobody signed in, if the widget is set to work there.
-    private async Task<string?> WhyNotAsync(DashboardWidget widget, WidgetPress press)
+    private static Guid? LightsOf(DashboardWidget widget) => widget switch
     {
-        if (press.Page is KioskPage page && await kioskSessions.CheckAsync(page) is not null)
-        {
-            return null;
-        }
-
-        if (await security.IsUserLoggedIn())
-        {
-            foreach (string role in Roles)
-            {
-                if (await security.IsCurrentUserInRoleAsync(role))
-                {
-                    return null;
-                }
-            }
-
-            return NotAllowed;
-        }
-
-        if (press.ScreenKioskId is not Guid kiosk)
-        {
-            return SignInAgain;
-        }
-
-        if (!widget.IsUsableOnKiosk(signedIn: false))
-        {
-            return SignInFirst;
-        }
-
-        return viewerTokens.ValidateViewerToken(kiosk, press.ScreenToken) ? null : KioskTextWidgetService.NotAKioskMessage;
-    }
+        LightingScenesWidget scenes => scenes.ClientId,
+        ButtonWidget button => button.ClientId,
+        _ => null
+    };
 
     // Caller holds the kiosk's gate.
     private async Task<Result<bool>> StartAsync(ApplicationDbContext ctx, Guid kioskId, int companyId, Guid sceneId, int momentarySeconds)

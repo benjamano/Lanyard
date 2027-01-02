@@ -55,9 +55,11 @@ public static class DashboardButtonIcons
     // ButtonWidget.Icon when somebody chose to have no icon. Null means nobody has chosen.
     public const string None = "none";
 
-    // The icon the button shows. A labelled button that starts a show gets a play icon until somebody chooses.
-    public static ButtonIcon? For(ButtonWidget widget) =>
-        widget.Icon is null && widget.ActionType == ButtonActionType.TriggerProjectionProgram && !string.IsNullOrWhiteSpace(widget.Label)
-            ? Find("play")
-            : Find(widget.Icon);
+    // The icon the button shows. A labelled button that starts something gets one until somebody chooses.
+    public static ButtonIcon? For(ButtonWidget widget) => Find(widget.Icon ?? (string.IsNullOrWhiteSpace(widget.Label) ? null : widget.ActionType switch
+    {
+        ButtonActionType.TriggerProjectionProgram or ButtonActionType.RunAutomationRule => "play",
+        ButtonActionType.RunLightingScene => "lightbulb",
+        _ => null
+    }));
 }

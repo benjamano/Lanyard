@@ -154,7 +154,22 @@ public class DashboardWidgetStyleTests
 
         StringAssert.Contains(start, "ly-widget-button-icon");
         StringAssert.Contains(start, "Play Briefing");
-        Assert.IsFalse(stop.Contains("ly-widget-button-icon"), "Only a button that starts a show gets an icon by itself.");
+        Assert.IsFalse(stop.Contains("ly-widget-button-icon"), "Only a button that starts something gets an icon by itself.");
+    }
+
+    [TestMethod]
+    [DataRow(ButtonActionType.RunLightingScene, false, "No kiosk chosen")]
+    [DataRow(ButtonActionType.RunLightingScene, true, "Scene deleted")]
+    [DataRow(ButtonActionType.RunAutomationRule, false, "No rule chosen")]
+    [DataRow(ButtonActionType.RunAutomationRule, true, "Rule deleted")]
+    public async Task Button_SaysWhyItCantBePressed(ButtonActionType action, bool chosen, string why)
+    {
+        Guid? gone = chosen ? Guid.NewGuid() : null;
+        string html = await RenderAsync<RenderButtonWidget>(new ButtonWidget { Label = "Party lights", ActionType = action, ClientId = gone, DmxSceneId = gone, AutomationRuleId = gone });
+
+        StringAssert.Contains(html, why);
+        StringAssert.Matches(html, new Regex("<button[^>]* disabled"));
+        StringAssert.Contains(html, "ly-widget-button-icon");
     }
 
     [TestMethod]

@@ -7,7 +7,9 @@ public enum ButtonActionType
     PauseProjectionProgram = 2,
     ResumeProjectionProgram = 3,
     SkipProjectionProgramStep = 4,
-    StopProjectionProgram = 5
+    StopProjectionProgram = 5,
+    RunLightingScene = 6,
+    RunAutomationRule = 7
 }
 
 public static class ButtonActionTypeExtensions

@@ -38,13 +38,13 @@ public record DashboardDone(string Message);
 // The dashboards list and a dashboard's view page, which are open to everyone in the company.
 [McpServerToolType]
 [Authorize]
-public class DashboardTools(IDashboardService dashboards, IDmxSceneButtonService sceneButtons, AgentCaller caller)
+public class DashboardTools(IDashboardService dashboards, IDmxSceneButtonService sceneButtons, IAutomationButtonService ruleButtons, AgentCaller caller)
 {
     [McpServerTool(Name = "lanyard_dashboards_press_scene", Title = "Press a lighting scene on a dashboard", Destructive = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Starts or stops a scene on a LightingScenes widget, or stops every scene on its kiosk, on the lights in the venue. Starting one stops any it shares a light with; a momentary one runs over the top for the widget's momentarySeconds.")]
+    [Description("Starts or stops a scene on a LightingScenes widget, or on a Button whose actionType is RunLightingScene, or stops every scene on its kiosk, on the lights in the venue. Starting one stops any it shares a light with; a momentary one runs over the top for the widget's momentarySeconds.")]
     public async Task<DashboardDone> PressSceneAsync(
         Guid widgetId,
-        [Description("One of the widget's sceneIds. Leave out to stop every scene.")] Guid? sceneId = null,
+        [Description("One of the widget's sceneIds, or the button's dmxSceneId. Leave out to stop every scene, which a Button can't do.")] Guid? sceneId = null,
         [Description("False stops it.")] bool on = true)
     {
         WidgetPress press = new(widgetId, IsTap: false);
@@ -57,6 +57,20 @@ public class DashboardTools(IDashboardService dashboards, IDmxSceneButtonService
 
         AgentCaller.Unwrap(await sceneButtons.PressAsync(press, scene, on));
         return new DashboardDone(on ? "Started the scene." : "Stopped the scene.");
+    }
+
+    [McpServerTool(Name = "lanyard_dashboards_run_rule_button", Title = "Press an automation rule button on a dashboard", Destructive = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Runs the automation rule of a Button whose actionType is RunAutomationRule, in the venue, now. The rule's only-if conditions still apply, and it's in the automation log as pressed by you.")]
+    public async Task<DashboardDone> RunRuleButtonAsync(Guid widgetId)
+    {
+        AutomationButtonRunResult run = AgentCaller.Unwrap(await ruleButtons.PressAsync(new WidgetPress(widgetId, IsTap: false)));
+
+        return new DashboardDone(run.Outcome switch
+        {
+            AutomationButtonOutcome.Skipped => $"The rule didn't run: {run.SkipReason}",
+            AutomationButtonOutcome.Failed => "The rule ran, but at least one of its actions didn't work. The automation log says which.",
+            _ => "The rule ran."
+        });
     }
 
     [McpServerTool(Name = "lanyard_dashboards_list", Title = "List dashboards", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
@@ -401,6 +415,10 @@ public class DashboardDesignerTools(
             {
                 await CheckScenesAsync(lights);
             }
+            else if (setting.Name == nameof(ButtonWidget.DmxSceneId))
+            {
+                continue;
+            }
             else if (setting.GetValue(widget) is int location && IsLocation(setting))
             {
                 await caller.ResolveLocationAsync(location);
@@ -409,6 +427,13 @@ public class DashboardDesignerTools(
             {
                 throw new McpException($"{name} isn't an id you can use here.");
             }
+        }
+
+        // Scenes belong to one kiosk, so either changing can leave the two not matching.
+        if (widget is ButtonWidget { DmxSceneId: Guid scene } button && changed.Exists(x => x.Name is nameof(ButtonWidget.DmxSceneId) or nameof(ButtonWidget.ClientId))
+            && !(await SceneIdsOnAsync(button.ClientId)).Contains(scene))
+        {
+            throw new McpException("dmxSceneId must be the id of a scene on the button's kiosk, its clientId.");
         }
     }
 
@@ -422,20 +447,21 @@ public class DashboardDesignerTools(
 
     private async Task CheckScenesAsync(LightingScenesWidget widget)
     {
-        HashSet<Guid> allowed = widget.ClientId is Guid kiosk ? [.. AgentCaller.Unwrap(await scenes.GetScenesForClientAsync(kiosk)).Select(x => x.Id)] : [];
-
-        if (!AreIds(widget.SceneIds, widget.GetSceneIds(), allowed))
+        if (!AreIds(widget.SceneIds, widget.GetSceneIds(), await SceneIdsOnAsync(widget.ClientId)))
         {
             throw new McpException("sceneIds must be the ids of scenes on the widget's kiosk, separated by commas, each once.");
         }
     }
+
+    private async Task<HashSet<Guid>> SceneIdsOnAsync(Guid? kioskId) =>
+        kioskId is Guid kiosk ? [.. AgentCaller.Unwrap(await scenes.GetScenesForClientAsync(kiosk)).Select(x => x.Id)] : [];
 
     private static bool AreIds(string? given, List<Guid> read, HashSet<Guid> allowed) =>
         read.Count == (given ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length && read.All(allowed.Contains);
 
     public static bool IsLocation(PropertyInfo setting) => setting.Name == "LocationId";
 
-    public static bool IsKnownId(string setting) => setting is "ClientId" or "ProjectionProgramId" or "PlaylistId" or "AutomationRuleId" or "ChecklistCardChecklistId";
+    public static bool IsKnownId(string setting) => setting is "ClientId" or "ProjectionProgramId" or "PlaylistId" or "AutomationRuleId" or "DmxSceneId" or "ChecklistCardChecklistId";
 
     private async Task<HashSet<Guid>> IdsForAsync(string setting) => setting switch
     {
@@ -453,6 +479,7 @@ public class DashboardDesignerTools(
         "ProjectionProgramId" => "a show's id",
         "PlaylistId" => "a playlist's id",
         "AutomationRuleId" => "an automation rule's id",
+        "DmxSceneId" => "a lighting scene's id, on the kiosk in clientId",
         "ChecklistCardChecklistId" => "a checklist's id",
         "ClipIds" => "audio clip ids, separated by commas",
         "SceneIds" => "ids of lighting scenes on the kiosk, separated by commas",

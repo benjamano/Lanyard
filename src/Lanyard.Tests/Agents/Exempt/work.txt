@@ -32,6 +32,8 @@ IAutomationEngineService.EnqueueGameData | The laser tag system reporting what h
 IAutomationEngineService.EnqueueTransition | The laser tag system reporting what happened.
 IAutomationEngineService.InvalidateRuleCache | The rule service does this whenever a rule or the automation switch is saved.
 IAutomationEngineService.NotifyRuleEnabledChanged | The rule service does this whenever a rule is switched on or off.
+IAutomationEngineService.IsButtonRunInProgress | IAutomationButtonService.IsRunning reads it for what a button draws.
+IAutomationEngineService.RunFromButtonAsync | IAutomationButtonService.PressAsync does this after checking who pressed it.
 IAutomationEngineService.TestRunRuleAsync | IAutomationRuleService.TestRunRuleAsync does this after checking the rule is the company's.
 IAutomationRuleService.GetRulesByTriggerAsync | No page uses it. lanyard_automation_list gives each rule's trigger.
 

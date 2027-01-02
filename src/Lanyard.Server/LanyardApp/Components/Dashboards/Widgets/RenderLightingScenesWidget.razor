@@ -1,8 +1,5 @@
 @using Lanyard.Application.Services.Dmx
-@implements IDisposable
-
-@inject IDmxSceneButtonService Scenes
-@inject IMusicPlayerService Player
+@inherits LightingSceneBase
 
 @* A tile per lighting scene, and Stop all. Who may press one is decided by the service, from the
    saved widget. Results show in the widget: a kiosk screen has no toasts. *@
@@ -43,43 +40,14 @@
 </LyWidget>
 
 @code {
-    private static readonly TimeSpan MessageFor = TimeSpan.FromSeconds(5);
-    private static readonly TimeSpan ReloadEvery = TimeSpan.FromMinutes(1);
-
     [Parameter]
     public required LightingScenesWidget Widget { get; set; }
 
-    [Parameter]
-    public bool AllowTrigger { get; set; } = true;
+    protected override DashboardWidget Shown => Widget;
 
-    // The dashboard's company: a kiosk screen runs signed out, with no company filter of its own.
-    [Parameter]
-    public int? CompanyId { get; set; }
+    protected override Guid? LightsKiosk => Widget.ClientId;
 
-    [CascadingParameter]
-    public KioskScreen? Kiosk { get; set; }
-
-    [CascadingParameter]
-    public KioskWidgetAccess? Access { get; set; }
-
-    private SceneTiles _tiles = new(null, []);
-    private List<RunningDmxScene> _running = [];
-    private readonly HashSet<Guid> _failed = [];
-    private string? _loadedFor;
-    private bool _loadError;
-    private bool _canPress;
-    private bool _online;
-    private bool _busy;
-    private bool _disposed;
-    private string? _problem;
-    private long _problemAt;
-
-    private Guid? _watched;
-    private IDisposable? _watching;
-    private Timer? _tick;
-    private long _loadedAt;
-
-    private WidgetPress Press => new(Widget.Id, Kiosk?.ClientId, Kiosk?.ViewerToken, Access?.Kiosk.Page);
+    protected override List<Guid> SceneIds => Widget.GetSceneIds();
 
     private string? Message =>
         Widget.ClientId is null ? "Choose the kiosk with the lights in this widget's settings"
@@ -94,188 +62,11 @@
             ? $"{stopped.Name} stopped because of a problem. Press it to try again."
         : null);
 
-    private string? Under(SceneTile scene, RunningDmxScene? run, bool failed)
-    {
-        if (run?.EndsAtUtc is DateTime ends)
-        {
-            return $"On, {Seconds(Math.Max(1, (int)Math.Ceiling((ends - DateTime.UtcNow).TotalSeconds)))} left";
-        }
-
-        return run is not null ? "On"
-            : failed ? "Stopped"
-            : scene is { IsMomentary: true, Name: not null } ? Seconds(Widget.MomentarySeconds)
-            : null;
-    }
-
-    private static string Seconds(int count) => count == 1 ? "1 second" : $"{count} seconds";
-
-    protected override void OnInitialized()
-    {
-        Player.OnNowPlayingChanged += OnKioskChanged;
-        _tick = new Timer(_ => _ = InvokeAsync(TickAsync), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
-    }
-
-    protected override async Task OnParametersSetAsync()
-    {
-        Watch();
-        Refresh();
-        _canPress = AllowTrigger && await Scenes.CanPressAsync(Widget, Press);
-
-        if (_loadedFor != LoadKey)
-        {
-            await LoadAsync();
-        }
-    }
-
-    private string LoadKey => $"{Widget.ClientId}|{Widget.SceneIds}|{CompanyId}";
-
-    private void Watch()
-    {
-        if (_watched == Widget.ClientId)
-        {
-            return;
-        }
-
-        _watching?.Dispose();
-        _watched = Widget.ClientId;
-        _failed.Clear();
-        _watching = _watched is Guid kiosk ? Scenes.Watch(kiosk, () => Redraw(() => { }), scene => Redraw(() => _failed.Add(scene))) : null;
-    }
-
-    private async Task LoadAsync()
-    {
-        string key = LoadKey;
-        _loadedAt = Environment.TickCount64;
-
-        if (Widget.ClientId is not Guid kiosk)
-        {
-            return;
-        }
-
-        // An unsaved dashboard in the designer has no company yet (0), and whoever is designing it is signed in.
-        Result<SceneTiles> tiles = await Scenes.GetTilesAsync(kiosk, Widget.GetSceneIds(), CompanyId is > 0 ? CompanyId : null);
-
-        // Changed in the designer meanwhile, and being loaded again.
-        if (key != LoadKey)
-        {
-            return;
-        }
-
-        // Keeps what's showing if it couldn't, and tries again in a minute.
-        _loadError = tiles.Data is null;
-        _tiles = tiles.Data ?? _tiles;
-        _loadedFor = _loadError ? _loadedFor : key;
-    }
-
-    private void Refresh()
-    {
-        _running = Widget.ClientId is Guid kiosk ? Scenes.GetRunning(kiosk) : [];
-        _online = Widget.ClientId is Guid id && Player.GetSnapshot(id).IsConnected;
-        _failed.RemoveWhere(id => _running.Exists(r => r.SceneId == id));
-    }
-
-    private async Task PressAsync(SceneTile scene, bool run) => await DoAsync(
-        () => Scenes.PressAsync(Press, scene.SceneId, run), $"{(run ? "Started" : "Stopped")} the lighting scene {scene.Name}");
+    private string? Under(SceneTile scene, RunningDmxScene? run, bool failed) =>
+        run is not null ? On(run)
+        : failed ? "Stopped"
+        : scene is { IsMomentary: true, Name: not null } ? Seconds(Widget.MomentarySeconds)
+        : null;
 
     private async Task StopAllAsync() => await DoAsync(() => Scenes.StopAllAsync(Press), "Stopped all the lighting scenes");
-
-    private async Task DoAsync(Func<Task<Result<bool>>> act, string did)
-    {
-        if (_busy || !AllowTrigger)
-        {
-            return;
-        }
-
-        _busy = true;
-
-        try
-        {
-            if (!await Access.AllowsAsync())
-            {
-                return;
-            }
-
-            Result<bool> result = await act();
-
-            if (result.IsSuccess)
-            {
-                _problem = null;
-
-                // False for the second half of a double press, which does nothing.
-                if (result.Data)
-                {
-                    await Access.DidAsync(did);
-                }
-            }
-            else
-            {
-                _problem = result.Error;
-                _problemAt = Environment.TickCount64;
-
-                // It may have been deleted or renamed since this was drawn.
-                await LoadAsync();
-            }
-
-            Refresh();
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private async Task TickAsync()
-    {
-        if (_disposed)
-        {
-            return;
-        }
-
-        bool redraw = _running.Exists(r => r.EndsAtUtc is not null);
-
-        if (_problem is not null && Environment.TickCount64 - _problemAt > MessageFor.TotalMilliseconds)
-        {
-            _problem = null;
-            redraw = true;
-        }
-
-        // Screens stay on for weeks, and scenes are renamed and deleted meanwhile.
-        if (Environment.TickCount64 - _loadedAt > ReloadEvery.TotalMilliseconds)
-        {
-            await LoadAsync();
-            redraw = true;
-        }
-
-        if (redraw && !_disposed)
-        {
-            StateHasChanged();
-        }
-    }
-
-    private void OnKioskChanged(Guid kiosk)
-    {
-        // The music player hears every kiosk connect and drop, and a lot besides.
-        if (kiosk == _watched && Player.GetSnapshot(kiosk).IsConnected != _online)
-        {
-            Redraw(() => { });
-        }
-    }
-
-    private void Redraw(Action first) => _ = InvokeAsync(() =>
-    {
-        if (!_disposed)
-        {
-            first();
-            Refresh();
-            StateHasChanged();
-        }
-    });
-
-    public void Dispose()
-    {
-        _disposed = true;
-        Player.OnNowPlayingChanged -= OnKioskChanged;
-        _watching?.Dispose();
-        _tick?.Dispose();
-    }
 }

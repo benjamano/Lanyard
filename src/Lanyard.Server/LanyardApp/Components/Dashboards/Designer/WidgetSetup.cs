@@ -23,6 +23,8 @@ public static class WidgetSetup
         ProjectionStatusWidget w => w.ClientId is null,
         LiveCaptureWidget w => w.ClientId is null || string.IsNullOrWhiteSpace(w.DeviceName),
         AutomationRuleStatusWidget w => w.AutomationRuleId is null,
+        ButtonWidget { ActionType: ButtonActionType.RunAutomationRule } w => w.AutomationRuleId is null,
+        ButtonWidget { ActionType: ButtonActionType.RunLightingScene } w => w.ClientId is null || w.DmxSceneId is null,
         ButtonWidget w => w.ActionType is null or ButtonActionType.Unknown
             || w.ClientId is null
             || (w.ActionType == ButtonActionType.TriggerProjectionProgram && w.ProjectionProgramId is null),

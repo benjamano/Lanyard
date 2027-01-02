@@ -1,3 +1,4 @@
+@using Lanyard.App.Components.Dashboards.Widgets
 @using Lanyard.Infrastructure.Enum
 
 @inject IProjectionProgramService ProjectionProgramService
@@ -5,32 +6,21 @@
 @inject IClientService ClientService
 @inject WidgetPressCheck PressCheck
 
-@{
-    DashboardButtonIcons.ButtonIcon? icon = DashboardButtonIcons.For(Widget);
-
-    // An icon-only button still needs a name for screen readers, voice control and a tooltip.
-    string? iconOnlyName = icon is not null && string.IsNullOrWhiteSpace(Widget.Label) ? icon.Label : null;
+@switch (Widget.ActionType)
+{
+    case ButtonActionType.RunLightingScene:
+        <LightingSceneButton Widget="Widget" AllowTrigger="AllowTrigger" CompanyId="CompanyId" />
+        break;
+    case ButtonActionType.RunAutomationRule:
+        <AutomationRuleButton Widget="Widget" AllowTrigger="AllowTrigger" CompanyId="CompanyId" />
+        break;
+    default:
+        <DashboardButtonFace Widget="Widget"
+                             Disabled="@(_isExecuting || !CanRunConfiguredAction)"
+                             Title="@(CanRunConfiguredAction ? null : Kiosk is null ? "Only Admins and Managers can control shows" : WidgetPressCheck.WhyNot(Kiosk))"
+                             OnClick="HandleClick" />
+        break;
 }
-@* The whole tile is the button, in the LyWidget look (css/dashboard-widgets.css). *@
-<button type="button"
-        class="ly-widget ly-widget-button @StyleClass"
-        disabled="@(_isExecuting || !CanRunConfiguredAction)"
-        title="@(CanRunConfiguredAction ? iconOnlyName : Kiosk is null ? "Only Admins and Managers can control shows" : WidgetPressCheck.WhyNot(Kiosk))"
-        aria-label="@iconOnlyName"
-        @onclick="HandleClick">
-    <span class="ly-widget-button-content">
-        @if (icon is not null)
-        {
-            <span class="ly-widget-button-icon" aria-hidden="true">
-                <FluentIcon Value="@icon.Create()" Color="Color.Custom" CustomColor="currentColor" />
-            </span>
-        }
-        @if (!string.IsNullOrWhiteSpace(Widget.Label))
-        {
-            <span class="ly-widget-button-label">@Widget.Label</span>
-        }
-    </span>
-</button>
 
 @code {
     [Parameter]
@@ -38,6 +28,10 @@
 
     [Parameter]
     public bool AllowTrigger { get; set; } = true;
+
+    // The dashboard's company: a kiosk screen runs signed out, with no company filter of its own.
+    [Parameter]
+    public int? CompanyId { get; set; }
 
     [CascadingParameter]
     public KioskWidgetAccess? Access { get; set; }
@@ -47,16 +41,6 @@
     public KioskScreen? Kiosk { get; set; }
 
     private bool _isExecuting;
-
-    // The Style chosen in the widget's settings.
-    private string? StyleClass => Widget.Appearance switch
-    {
-        ButtonAppearance.Primary => "ly-widget-button--primary",
-        ButtonAppearance.Outline => "ly-widget-button--outline",
-        ButtonAppearance.Subtle => "ly-widget-button--plain",
-        ButtonAppearance.Transparent => "ly-widget-button--plain ly-widget-button--still",
-        _ => null
-    };
 
     // Controlling a projection program is Admin/Manager-only at /manage/projectioncontrol. A
     // button widget can sit on any dashboard - including a non-Admin's home screen - so the role

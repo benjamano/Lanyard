@@ -68,7 +68,7 @@
             <h3 class="inspector-section-title">On kiosks with sign-in</h3>
             <LySegmented TValue="KioskWidgetAudience" Fill Options="@KioskAudiences" Value="@Widget.KioskAudience" AriaLabel="Show this widget on kiosks with sign-in"
                          ValueChanged="@(v => ChangeAsync(() => Widget.KioskAudience = v, "Changed when it shows on kiosks"))" />
-            @if (Descriptor.HasKioskControls && Widget.KioskAudience != KioskWidgetAudience.SignedIn)
+            @if (Descriptor.HasKioskControls && Widget.CanWorkSignedOut && Widget.KioskAudience != KioskWidgetAudience.SignedIn)
             {
                 <FluentSwitch Value="@Widget.UsableSignedOut"
                               ValueChanged="@(v => ChangeAsync(() => Widget.UsableSignedOut = v, v ? "Let it be used before sign-in" : "Made it look only before sign-in"))"

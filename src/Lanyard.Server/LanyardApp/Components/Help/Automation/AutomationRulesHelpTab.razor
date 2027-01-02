@@ -21,8 +21,8 @@
             <li><strong>Rule</strong>: type a <strong>Rule name</strong>. Turn <strong>Rule is on</strong> off to save the rule
                 without it running yet.</li>
             <li><strong>When</strong>: choose the <strong>Kiosk</strong> whose game it watches, then the
-                <strong>Trigger</strong> (see below). For <strong>Scheduled</strong> and <strong>Party time</strong> rules the
-                kiosk is called <strong>Associated kiosk</strong>: it only labels the rule in the log, and its location is
+                <strong>Trigger</strong> (see below). For <strong>Scheduled</strong>, <strong>Party time</strong> and
+                <strong>Only when a button is pressed</strong> rules the kiosk is called <strong>Associated kiosk</strong>: it only labels the rule in the log, and its location is
                 where an alert goes if the rule fails.</li>
             <li><strong>Only if</strong>: select <strong>Add condition</strong> to limit when it runs. Leave it empty to run
                 every time.</li>
@@ -98,6 +98,10 @@
                 without teams doesn't count. Make one rule per team to give each its own scene.</li>
             <li><strong>Party time</strong>: when a booked party reaches a moment you pick (see below). Only shown when at least
                 one of your locations has Parties switched on.</li>
+            <li><strong>Only when a button is pressed</strong>: the rule never runs by itself. Add a <strong>Button</strong>
+                to a <a href="/manage/dashboards">dashboard</a>, set <strong>When pressed</strong> to
+                <strong>Run an automation rule</strong>, and choose the rule. A button can run rules with any other trigger too,
+                as well as when they run by themselves.</li>
         </ul>
     </HelpSection>
 

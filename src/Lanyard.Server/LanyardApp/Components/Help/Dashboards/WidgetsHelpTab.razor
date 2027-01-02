@@ -83,10 +83,11 @@
                 below.</li>
             <li><strong>Lighting scenes</strong>: a tile for each of a kiosk's lighting scenes you choose. See
                 <strong>Lighting scenes</strong> below.</li>
-            <li><strong>Button</strong>: starts, pauses, skips or stops a show. Only
-                Admins and Managers can press it. Choose an <strong>Icon</strong> in its settings to show one with the
+            <li><strong>Button</strong>: starts, pauses, skips or stops a show, runs a lighting scene, or runs an
+                automation rule. See <strong>Buttons</strong> below. Choose an <strong>Icon</strong> in its settings to show one with the
                 label (or on its own, if you clear the label), or <strong>None</strong> for text only. A
-                button that starts a show has a play icon until you choose. The icon sits beside the label, or above
+                button that starts a show or runs a rule has a play icon until you choose, and one that runs a
+                lighting scene has a light bulb. The icon sits beside the label, or above
                 it on a narrow button.</li>
             <li><strong>Automation rule status</strong>: whether a rule is on and when it last ran. Admins can turn it on
                 or off.</li>
@@ -100,6 +101,25 @@
             <li><strong>Checklists today</strong>: today's checklists where the viewer is working, with how many tasks are done
                 and whether each is overdue. Select it in the designer to hide
                 checklists that are already done. On a kiosk dashboard nobody is signed in, so it asks you to sign in.</li>
+        </ul>
+    </HelpSection>
+
+    <HelpSection Title="Buttons">
+        <FluentText>Choose what a <strong>Button</strong> does under <strong>When pressed</strong> in its settings.</FluentText>
+        <ul>
+            <li><strong>Start a show</strong>, <strong>Pause the show</strong>, <strong>Resume the show</strong>,
+                <strong>Skip a step</strong> and <strong>Stop the show</strong>: only Admins and Managers can press these.</li>
+            <li><strong>Run a lighting scene</strong>: choose the <strong>Kiosk</strong> with the lights, then the
+                <strong>Scene</strong>. Press the button to start the scene and again to stop it. It works as a tile on the
+                <strong>Lighting scenes</strong> widget does: it's green and says <strong>On</strong> while the scene runs,
+                and it takes over from a scene it shares a light with. A momentary scene runs for 3 seconds, or what you set in
+                <strong>Seconds to run it</strong>.</li>
+            <li><strong>Run an automation rule</strong>: choose the <strong>Rule</strong>. Any rule works, whatever its
+                trigger. Its <strong>Only if</strong> conditions still apply, and the button says why if one stops it. It says
+                <strong>Running…</strong> while the rule runs, and can't be pressed when the rule or automation is switched off.</li>
+            <li>Admins, Managers and people with the lighting permission can press a button that runs a scene or a rule. So can
+                anyone signed in on a kiosk. Before anyone signs in on a kiosk, a scene works only if
+                <strong>Can be used before sign-in</strong> is on for that button, and a rule never does.</li>
         </ul>
     </HelpSection>
 

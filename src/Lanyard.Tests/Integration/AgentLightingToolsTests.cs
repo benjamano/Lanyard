@@ -134,6 +134,50 @@ public class AgentLightingToolsTests : AgentMcpTestBase
     }
 
     [TestMethod]
+    public async Task Buttons_ForASceneAndForARule_AreSetUpAndPressed()
+    {
+        await using McpClient client = await StartAsync("Admin");
+        Guid otherKiosk = Guid.NewGuid();
+        await KioskTestSupport.RegisterKioskAsync(_factory, otherKiosk, ApplicationDbContext.SeedPlay2DayCompanyId, "Party room PC");
+        Guid scene = (await CallAsync(client, "lanyard_lighting_scenes_add", new { kioskId = _kiosk, name = "Party" })).GetProperty("id").GetGuid();
+        await CallAsync(client, "lanyard_lighting_scenes_update", new { sceneId = scene, loop = true });
+        await CallAsync(client, "lanyard_lighting_steps_save", new { sceneId = scene, seconds = 1, levels = new[] { new { channel = 1, value = 200 } }, replaceLevels = true });
+        Guid dashboard = (await CallAsync(client, "lanyard_dashboards_create", new { name = "Controls" })).GetProperty("id").GetGuid();
+
+        object Button(Guid? widgetId, object settings) => new { dashboardId = dashboard, widgetId, type = "Button", settings };
+        async Task<Guid> AddAsync(string action, object settings) =>
+            (await CallAsync(client, "lanyard_dashboards_save_widget", Button(null, settings))).GetProperty("widgets").EnumerateArray()
+                .Single(x => x.GetProperty("settings").GetProperty("actionType").GetString() == action).GetProperty("id").GetGuid();
+
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_dashboards_save_widget", Button(null, new { actionType = "RunLightingScene", clientId = otherKiosk, dmxSceneId = scene })), "dmxSceneId");
+        Guid lights = await AddAsync("RunLightingScene", new { actionType = "RunLightingScene", clientId = _kiosk, dmxSceneId = scene, momentarySeconds = 600 });
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_dashboards_save_widget", Button(lights, new { clientId = otherKiosk })), "dmxSceneId");
+
+        async Task<bool> IsOnAsync() => (await CallAsync(client, "lanyard_lighting_get", new { kioskId = _kiosk })).GetProperty("scenes")[0].GetProperty("running").GetBoolean();
+        await CallAsync(client, "lanyard_dashboards_press_scene", new { widgetId = lights, sceneId = scene });
+        Assert.IsTrue(await IsOnAsync());
+
+        Guid rule = (await CallAsync(client, "lanyard_automation_save_rule", new
+        {
+            name = "Lights off", kioskId = _kiosk, trigger = new { type = "ButtonPress" }, actions = new[] { new { type = "DmxSceneControl", kioskId = _kiosk, operation = "StopAllScenes" } }
+        })).GetProperty("id").GetGuid();
+        Assert.AreEqual("ButtonPress", (await CallAsync(client, "lanyard_automation_get", new { ruleId = rule })).GetProperty("trigger").GetProperty("type").GetString());
+        await RefusalAsync(client, "lanyard_dashboards_save_widget", Button(null, new { actionType = "RunAutomationRule", automationRuleId = Guid.NewGuid() }));
+        Guid button = await AddAsync("RunAutomationRule", new { actionType = "RunAutomationRule", automationRuleId = rule });
+
+        await CallAsync(client, "lanyard_automation_set_all_enabled", new { enabled = false });
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_dashboards_run_rule_button", new { widgetId = button }), "switched off");
+        await CallAsync(client, "lanyard_automation_set_all_enabled", new { enabled = true });
+
+        await using McpClient staff = await ConnectAsync((await MakeKeyAsync(await AddUserAsync("norules", "CanUseAiAgents"))).Token);
+        await RefusalAsync(staff, "lanyard_dashboards_run_rule_button", new { widgetId = button });
+
+        // The kiosk isn't connected, which stops a rule's lighting action.
+        StringAssert.Contains((await CallAsync(client, "lanyard_dashboards_run_rule_button", new { widgetId = button })).GetProperty("message").GetString(), "didn't work");
+        StringAssert.StartsWith((await CallAsync(client, "lanyard_automation_log")).GetProperty("entries")[0].GetProperty("trigger").GetString(), "Button pressed by ");
+    }
+
+    [TestMethod]
     public async Task Fixtures_CanBeAddedFromEveryKindOfType()
     {
         await using McpClient client = await StartAsync("Admin");

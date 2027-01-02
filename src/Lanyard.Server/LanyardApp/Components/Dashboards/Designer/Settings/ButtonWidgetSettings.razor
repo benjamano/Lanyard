@@ -1,3 +1,5 @@
+@using Lanyard.Application.Services.Dmx
+@using Lanyard.Infrastructure.DTO.Dmx
 @inherits WidgetSettingsBase<ButtonWidget>
 
 <div class="widget-settings">
@@ -70,11 +72,55 @@
         <ScreenPicker ClientId="@W.ClientId" Value="@W.DisplayIndex"
                       ValueChanged="@(v => SetAsync(() => W.DisplayIndex = v, "Chose a screen"))" />
     }
-    <div class="widget-settings-note">The button only works for Admins and Managers.</div>
+    else if (W.ActionType == ButtonActionType.RunLightingScene)
+    {
+        <KioskPicker Value="@W.ClientId" ValueChanged="@(v => SetAsync(() => { W.ClientId = v; W.DmxSceneId = null; }, "Chose a kiosk"))" />
+
+        @if (W.ClientId is not null)
+        {
+            <FluentSelect TOption="DmxSceneDTO" TValue="string" Items="@_scenes"
+                          OptionText="@(s => s?.Name ?? string.Empty)" OptionValue="@(s => s?.Id.ToString())"
+                          Label="Scene" Width="100%"
+                          Placeholder="@(_scenes.Count == 0 && _scenesFor is not null ? "This kiosk has no scenes yet" : "Choose a scene")"
+                          Value="@(W.DmxSceneId?.ToString() ?? string.Empty)"
+                          ValueChanged="@((string? v) => SetAsync(() => W.DmxSceneId = Guid.TryParse(v, out Guid id) ? id : null, "Chose a scene"))" />
+        }
+
+        @if (_scenes.Find(s => s.Id == W.DmxSceneId)?.IsMomentary == true)
+        {
+            <FluentNumberInput TValue="int" Value="@(W.MomentarySeconds ?? LightingScenesWidget.DefaultMomentarySeconds)"
+                               ValueChanged="@(v => SetAsync(() => W.MomentarySeconds = Math.Clamp(v, LightingScenesWidget.MinMomentarySeconds, LightingScenesWidget.MaxMomentarySeconds), "Changed how long the scene runs"))"
+                               Min="LightingScenesWidget.MinMomentarySeconds" Max="LightingScenesWidget.MaxMomentarySeconds" Label="Seconds to run it" Width="100%" />
+        }
+    }
+    else if (W.ActionType == ButtonActionType.RunAutomationRule)
+    {
+        @if (_rules is null)
+        {
+            <FluentSkeleton Height="56px" Width="100%" />
+        }
+        else
+        {
+            <FluentSelect TOption="AutomationRule" TValue="string" Items="@_rules"
+                          OptionText="@(r => r?.Name ?? string.Empty)" OptionValue="@(r => r?.Id.ToString())"
+                          Label="Rule" Placeholder="@(_rules.Count == 0 ? "No automation rules yet" : "Choose a rule")" Width="100%"
+                          Value="@(W.AutomationRuleId?.ToString() ?? string.Empty)"
+                          ValueChanged="@((string? v) => SetAsync(() => W.AutomationRuleId = Guid.TryParse(v, out Guid id) ? id : null, "Chose a rule"))" />
+        }
+    }
+    <div class="widget-settings-note">@(W.ActionType is ButtonActionType.RunLightingScene or ButtonActionType.RunAutomationRule
+        ? "The button only works for Admins, Managers and people with the lighting permission, and for staff signed in on a kiosk."
+        : "The button only works for Admins and Managers.")</div>
 </div>
 @code {
     [Inject]
     private IProjectionProgramService ProjectionProgramService { get; set; } = default!;
+
+    [Inject]
+    private IDmxSceneService Scenes { get; set; } = default!;
+
+    [Inject]
+    private IAutomationRuleService AutomationRules { get; set; } = default!;
 
     private record ActionOption(ButtonActionType Action, string Label);
 
@@ -85,13 +131,18 @@
         new(ButtonActionType.PauseProjectionProgram, "Pause the show"),
         new(ButtonActionType.ResumeProjectionProgram, "Resume the show"),
         new(ButtonActionType.SkipProjectionProgramStep, "Skip a step"),
-        new(ButtonActionType.StopProjectionProgram, "Stop the show")
+        new(ButtonActionType.StopProjectionProgram, "Stop the show"),
+        new(ButtonActionType.RunLightingScene, "Run a lighting scene"),
+        new(ButtonActionType.RunAutomationRule, "Run an automation rule")
     ];
 
     private static readonly ButtonAppearance[] Appearances =
         [ButtonAppearance.Primary, ButtonAppearance.Default, ButtonAppearance.Outline, ButtonAppearance.Subtle, ButtonAppearance.Transparent];
 
     private List<ProjectionProgram>? _programs;
+    private List<AutomationRule>? _rules;
+    private List<DmxSceneDTO> _scenes = [];
+    private Guid? _scenesFor;
 
     protected override async Task OnInitializedAsync()
     {
@@ -103,6 +154,43 @@
         }
 
         _programs = [.. (result.Data ?? []).OrderBy(p => p.Name)];
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (W.ActionType == ButtonActionType.RunAutomationRule && _rules is null)
+        {
+            Result<IEnumerable<AutomationRule>> rules = await AutomationRules.GetRulesAsync();
+
+            if (!rules.IsSuccess)
+            {
+                _toastService.ShowError($"Couldn't load the automation rules: {rules.Error}");
+            }
+
+            _rules = [.. (rules.Data ?? []).OrderBy(r => r.Name)];
+        }
+
+        if (W.ActionType == ButtonActionType.RunLightingScene && W.ClientId is Guid kiosk && kiosk != _scenesFor)
+        {
+            _scenes = [];
+            _scenesFor = null;
+            Result<IEnumerable<DmxSceneDTO>> scenes = await Scenes.GetScenesForClientAsync(kiosk);
+
+            // Another kiosk may have been chosen meanwhile.
+            if (kiosk != W.ClientId)
+            {
+                return;
+            }
+
+            if (scenes.Data is null)
+            {
+                _toastService.ShowError("Couldn't load the scenes. Try again.");
+                return;
+            }
+
+            _scenes = [.. scenes.Data.OrderBy(s => s.Name)];
+            _scenesFor = kiosk;
+        }
     }
 
     private Task SetIconAsync(string? key) =>
@@ -121,6 +209,20 @@
         if (W.ActionType != ButtonActionType.SkipProjectionProgramStep)
         {
             W.SkipToPreviousStep = false;
+        }
+
+        if (W.ActionType != ButtonActionType.RunLightingScene)
+        {
+            (W.DmxSceneId, W.MomentarySeconds) = (null, null);
+        }
+
+        if (W.ActionType != ButtonActionType.RunAutomationRule)
+        {
+            W.AutomationRuleId = null;
+        }
+        else
+        {
+            (W.ClientId, W.DisplayIndex) = (null, null);
         }
     }, "Changed what the button does");
 }

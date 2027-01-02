@@ -32,6 +32,7 @@
         {
             <FluentOption Value="@AutomationTriggerType.PartyMilestone.ToString()">Party time</FluentOption>
         }
+        <FluentOption Value="@AutomationTriggerType.ButtonPress.ToString()">Only when a button is pressed</FluentOption>
     </FluentSelect>
 
     @if (Form.TriggerTypeString == AutomationTriggerType.ClientIdle.ToString())
@@ -168,7 +169,7 @@
             <FluentOption Value="@Team.Green.ToString()">Green</FluentOption>
         </FluentSelect>
     }
-    else
+    else if (Form.TriggerTypeString != AutomationTriggerType.ButtonPress.ToString())
     {
         <FluentSelect Label="Event"
                       TOption="string"

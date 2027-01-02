@@ -128,7 +128,12 @@ public class WidgetDashboardScenario : VirtualKioskScenario
     // Nobody is signed in on this screen, so the press has to be taken from the kiosk itself. A scene that is
     // on has a green edge and icon, and nothing else on the screen is green.
     [TestMethod(DisplayName = "Turns a lighting scene on and off from a dashboard")]
-    public Task LightingScene() => RunAsync(async () =>
+    public Task LightingScene() => LightingSceneAsync(fromAButton: false);
+
+    [TestMethod(DisplayName = "Turns a lighting scene on and off from a button on a dashboard")]
+    public Task LightingSceneButton() => LightingSceneAsync(fromAButton: true);
+
+    private Task LightingSceneAsync(bool fromAButton) => RunAsync(async () =>
     {
         KioskProcess kiosk = StartKiosk();
         Guid clientId = await PairAsync(kiosk);
@@ -153,8 +158,10 @@ public class WidgetDashboardScenario : VirtualKioskScenario
             await db.SaveChangesAsync();
         }
 
-        LightingScenesWidget widget = new() { ClientId = clientId, GridW = 12, GridH = 6, Columns = 1, KioskAudience = KioskWidgetAudience.Always, UsableSignedOut = true };
-        widget.SetSceneIds([scene.Id]);
+        DashboardWidget widget = fromAButton
+            ? new ButtonWidget { Label = scene.Name, ActionType = ButtonActionType.RunLightingScene, ClientId = clientId, DmxSceneId = scene.Id }
+            : new LightingScenesWidget { ClientId = clientId, SceneIds = scene.Id.ToString(), Columns = 1 };
+        (widget.GridW, widget.GridH, widget.KioskAudience, widget.UsableSignedOut) = (12, 6, KioskWidgetAudience.Always, true);
         await ShowDashboardAsync(clientId, widget);
 
         await WaitUntilAsync("the dashboard, with nothing in front of it", TimeSpan.FromSeconds(60), () => Task.FromResult(IsShowingTheWidgets()));

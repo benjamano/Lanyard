@@ -116,6 +116,11 @@ public class AutomationEngineService(
     // Rules being test-run right now, so a double click can't run the same actions twice at once.
     private readonly ConcurrentDictionary<Guid, byte> _testRunsInProgress = new();
 
+    // Rules a dashboard button is running right now, and when one last started each.
+    private static readonly TimeSpan DoublePress = TimeSpan.FromMilliseconds(500);
+    private readonly ConcurrentDictionary<Guid, byte> _buttonRunsInProgress = new();
+    private readonly ConcurrentDictionary<Guid, long> _lastButtonPress = new();
+
     // Every save bumps _ruleCacheVersion; a reload records the version it started from. A save that
     // lands while a reload is still reading the old rules leaves the two different, so the cache
     // stays dirty and the next caller reloads again. A bool cleared at the end of the reload would
@@ -143,6 +148,7 @@ public class AutomationEngineService(
 
     public event Action<Guid, bool>? OnRuleEnabledChanged;
     public event Action<Guid, DateTime, bool>? OnRuleExecuted;
+    public event Action<Guid>? OnButtonRunChanged;
 
     public void InvalidateRuleCache()
     {
@@ -676,7 +682,8 @@ public class AutomationEngineService(
         {
             await using ApplicationDbContext ctx = await _contextFactory.CreateDbContextAsync(ct);
             AutomationRuleExecution? lastSuccess = await ctx.AutomationRuleExecutions
-                .Where(e => e.AutomationRuleId == ruleId && e.OverallSuccess && !e.IsTestRun)
+                .Where(e => e.AutomationRuleId == ruleId && e.OverallSuccess && !e.IsTestRun
+                    && e.TriggerEvent == nameof(AutomationTriggerType.Scheduled)) // Not a button running it.
                 .OrderByDescending(e => e.ExecutedAt)
                 .AsNoTracking()
                 .TagWith("Last successful run of a scheduled rule, to seed its next fire time")
@@ -1354,6 +1361,95 @@ public class AutomationEngineService(
         {
             _testRunsInProgress.TryRemove(request.RuleId, out _);
         }
+    }
+
+    public bool IsButtonRunInProgress(Guid ruleId) => _buttonRunsInProgress.ContainsKey(ruleId);
+
+    /// <inheritdoc />
+    public async Task<Result<AutomationButtonRunResult>> RunFromButtonAsync(AutomationButtonRunRequest request)
+    {
+        if (!_buttonRunsInProgress.TryAdd(request.RuleId, 0))
+        {
+            return request.IsTap
+                ? Result<AutomationButtonRunResult>.Ok(new AutomationButtonRunResult(AutomationButtonOutcome.DoublePress))
+                : Result<AutomationButtonRunResult>.Fail("That rule is already running.");
+        }
+
+        try
+        {
+            long now = _timeProvider.GetTimestamp();
+
+            if (request.IsTap && _lastButtonPress.TryGetValue(request.RuleId, out long last) && _timeProvider.GetElapsedTime(last, now) < DoublePress)
+            {
+                return Result<AutomationButtonRunResult>.Ok(new AutomationButtonRunResult(AutomationButtonOutcome.DoublePress));
+            }
+
+            _lastButtonPress[request.RuleId] = now;
+            OnButtonRunChanged?.Invoke(request.RuleId);
+
+            return await RunFromButtonOnceAsync(request);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Running rule {RuleId} from a button failed", request.RuleId);
+            return Result<AutomationButtonRunResult>.Fail("The rule couldn't run. Try again.");
+        }
+        finally
+        {
+            _buttonRunsInProgress.TryRemove(request.RuleId, out _);
+            OnButtonRunChanged?.Invoke(request.RuleId);
+        }
+    }
+
+    // No cancellation: a rule that has started finishes, whatever happens to the screen it was pressed on.
+    private async Task<Result<AutomationButtonRunResult>> RunFromButtonOnceAsync(AutomationButtonRunRequest request)
+    {
+        await using ApplicationDbContext ctx = await _contextFactory.CreateDbContextAsync();
+
+        AutomationRule? rule = await ctx.AutomationRules
+            .Where(r => r.Id == request.RuleId && r.CompanyId == request.CompanyId && r.IsActive)
+            .Include(r => r.Actions.Where(a => a.IsActive))
+            .Include(r => r.Conditions.Where(c => c.IsActive))
+            .AsNoTracking()
+            .TagWith("The rule a dashboard button runs, with its actions and conditions")
+            .TagWithCallSite()
+            .FirstOrDefaultAsync();
+
+        if (rule is null)
+        {
+            return Result<AutomationButtonRunResult>.Fail("That rule has been deleted.");
+        }
+
+        if (!rule.IsEnabled)
+        {
+            return Result<AutomationButtonRunResult>.Fail("That rule is switched off.");
+        }
+
+        bool automationOn = await ctx.AppSettings
+            .AsNoTracking()
+            .TagWith("Whether a company's automation is switched on, before a button runs a rule")
+            .TagWithCallSite()
+            .AnyAsync(s => s.CompanyId == rule.CompanyId && s.Key == EnabledSettingKey && s.Value == "true");
+
+        if (!automationOn)
+        {
+            return Result<AutomationButtonRunResult>.Fail("Automation is switched off.");
+        }
+
+        DateTime nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        (Dictionary<Guid, AutomationClientInfo> clients, Dictionary<int, AutomationLocationInfo> locations) = await LoadConditionContextAsync(ctx, [rule], nowUtc, CancellationToken.None);
+        AutomationConditionCheck check = await CheckConditionsAsync(rule, nowUtc, clients, locations, CancellationToken.None);
+
+        if (!check.Passed)
+        {
+            await WriteSkippedExecutionAsync(rule, rule.TriggerClientId, request.Label, check, CancellationToken.None);
+            return Result<AutomationButtonRunResult>.Ok(new AutomationButtonRunResult(AutomationButtonOutcome.Skipped, check.Reason ?? "A condition wasn't met"));
+        }
+
+        _logger.LogInformation("Rule {RuleId} run by a dashboard button", rule.Id);
+        bool succeeded = await ExecuteRuleAsync(rule, rule.TriggerClientId, request.Label, CancellationToken.None);
+
+        return Result<AutomationButtonRunResult>.Ok(new AutomationButtonRunResult(succeeded ? AutomationButtonOutcome.Ran : AutomationButtonOutcome.Failed));
     }
 
     // A rule that ran with a failed action is raised on the Operations alerts page (one alert per

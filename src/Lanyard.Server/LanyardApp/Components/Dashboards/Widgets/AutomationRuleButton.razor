@@ -1,0 +1,222 @@
+@implements IDisposable
+
+@inject IAutomationButtonService Rules
+
+@* A Button widget that runs an automation rule. Who may press it is decided by the service, from the
+   saved widget. What happened shows on the button: a kiosk screen has no toasts. *@
+
+<DashboardButtonFace Widget="Widget"
+                     Status="@Status"
+                     IsFailed="@(_problem is not null)"
+                     Disabled="@((AllowTrigger && !_canPress) || _running || _rule is not { Name: not null, IsEnabled: true, AutomationOn: true })"
+                     Title="@(_canPress || !AllowTrigger ? null : AutomationButtonService.NotAllowed)"
+                     OnClick="PressAsync" />
+
+@code {
+    private static readonly TimeSpan MessageFor = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan ReloadEvery = TimeSpan.FromMinutes(1);
+
+    [Parameter]
+    public required ButtonWidget Widget { get; set; }
+
+    [Parameter]
+    public bool AllowTrigger { get; set; } = true;
+
+    [Parameter]
+    public int? CompanyId { get; set; }
+
+    [CascadingParameter]
+    public KioskScreen? Kiosk { get; set; }
+
+    [CascadingParameter]
+    public KioskWidgetAccess? Access { get; set; }
+
+    private RuleButton? _rule;
+    private (Guid? Rule, int? Company)? _loadedFor;
+    private bool _loadError;
+    private bool _canPress;
+    private bool _running;
+    private bool _busy;
+    private bool _disposed;
+    private string? _message;
+    private string? _problem;
+    private long _saidAt;
+    private long _loadedAt;
+
+    private Guid? _watched;
+    private IDisposable? _watching;
+    private Timer? _tick;
+
+    private WidgetPress Press => new(Widget.Id, Kiosk?.ClientId, Kiosk?.ViewerToken, Access?.Kiosk.Page);
+
+    private string? Status =>
+        Widget.AutomationRuleId is null ? "No rule chosen"
+        : _running ? "Running…"
+        : (_problem ?? _message) is string said ? said
+        : _rule is null ? _loadError ? "Couldn't load the rule" : null
+        : _rule.Name is null ? "Rule deleted"
+        : !_rule.IsEnabled ? "Rule is off"
+        : !_rule.AutomationOn ? "Automation is off"
+        : null;
+
+    protected override void OnInitialized() =>
+        _tick = new Timer(_ => _ = InvokeAsync(TickAsync), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_watched != Widget.AutomationRuleId)
+        {
+            _watching?.Dispose();
+            _watched = Widget.AutomationRuleId;
+            _watching = _watched is Guid rule ? Rules.Watch(rule, OnRuleChanged) : null;
+            (_rule, _message, _problem) = (null, null, null);
+        }
+
+        _running = _watched is Guid id && Rules.IsRunning(id);
+        _canPress = AllowTrigger && await Rules.CanPressAsync(Widget, Press);
+
+        if (_loadedFor != (Widget.AutomationRuleId, CompanyId))
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        (Guid? Rule, int? Company) key = (Widget.AutomationRuleId, CompanyId);
+        _loadedAt = Environment.TickCount64;
+
+        if (key.Rule is not Guid ruleId)
+        {
+            return;
+        }
+
+        // An unsaved dashboard in the designer has no company yet (0), and whoever is designing it is signed in.
+        Result<RuleButton> rule = await Rules.GetAsync(ruleId, CompanyId is > 0 ? CompanyId : null);
+
+        // Changed in the designer meanwhile, and being loaded again.
+        if (key != (Widget.AutomationRuleId, CompanyId))
+        {
+            return;
+        }
+
+        // Keeps what's showing if it couldn't, and tries again in a minute.
+        _loadError = rule.Data is null;
+        _rule = rule.Data ?? _rule;
+        _loadedFor = _loadError ? _loadedFor : key;
+    }
+
+    private async Task PressAsync()
+    {
+        if (_busy || !AllowTrigger)
+        {
+            return;
+        }
+
+        _busy = true;
+
+        try
+        {
+            if (!await Access.AllowsAsync())
+            {
+                return;
+            }
+
+            Result<AutomationButtonRunResult> result = await Rules.PressAsync(Press);
+
+            if (result.Data is not AutomationButtonRunResult run)
+            {
+                Say(null, result.Error);
+
+                // It may have been deleted or switched off since this was drawn.
+                await LoadAsync();
+                return;
+            }
+
+            switch (run.Outcome)
+            {
+                case AutomationButtonOutcome.Ran:
+                    Say("Done", null);
+                    break;
+                case AutomationButtonOutcome.Failed:
+                    Say(null, "Part of the rule didn't work");
+                    break;
+                case AutomationButtonOutcome.Skipped:
+                    Say($"Didn't run: {run.SkipReason}", null);
+                    break;
+            }
+
+            if (run.Outcome is AutomationButtonOutcome.Ran or AutomationButtonOutcome.Failed)
+            {
+                await Access.DidAsync($"Ran the automation rule {_rule?.Name}");
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void Say(string? message, string? problem)
+    {
+        (_message, _problem) = (message, problem);
+        _saidAt = Environment.TickCount64;
+    }
+
+    private async Task TickAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        bool redraw = false;
+
+        if ((_message ?? _problem) is not null && Environment.TickCount64 - _saidAt > MessageFor.TotalMilliseconds)
+        {
+            (_message, _problem) = (null, null);
+            redraw = true;
+        }
+
+        // Screens stay on for weeks, and rules are deleted and automation switched off meanwhile.
+        if (Environment.TickCount64 - _loadedAt > ReloadEvery.TotalMilliseconds)
+        {
+            await LoadAsync();
+            redraw = true;
+        }
+
+        if (redraw && !_disposed)
+        {
+            StateHasChanged();
+        }
+    }
+
+    private void OnRuleChanged() => _ = InvokeAsync(async () =>
+    {
+        if (_disposed || _watched is not Guid rule)
+        {
+            return;
+        }
+
+        bool was = _running;
+        _running = Rules.IsRunning(rule);
+
+        // Not starting or finishing, so it was switched on or off.
+        if (was == _running)
+        {
+            await LoadAsync();
+        }
+
+        if (!_disposed)
+        {
+            StateHasChanged();
+        }
+    });
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _watching?.Dispose();
+        _tick?.Dispose();
+    }
+}

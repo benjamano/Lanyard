@@ -22,7 +22,7 @@ namespace Lanyard.Tests.Services.Automation;
 /// neither escape the rule's company nor change when the rule next fires for real.
 /// </summary>
 [TestClass]
-public class AutomationEngineServiceTestRunTests
+public partial class AutomationEngineServiceTestRunTests
 {
     private const int OwnCompany = ApplicationDbContext.SeedPlay2DayCompanyId;
     private const int OtherCompany = OwnCompany + 100;

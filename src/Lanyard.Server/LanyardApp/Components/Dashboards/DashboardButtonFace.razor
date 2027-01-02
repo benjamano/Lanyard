@@ -1,0 +1,74 @@
+@{
+    DashboardButtonIcons.ButtonIcon? icon = DashboardButtonIcons.For(Widget);
+
+    // An icon-only button still needs a name for screen readers, voice control and a tooltip.
+    string? iconOnlyName = icon is not null && string.IsNullOrWhiteSpace(Widget.Label) ? icon.Label : null;
+}
+@* The whole tile is the button, in the LyWidget look (css/dashboard-widgets.css). *@
+<button type="button"
+        class="@string.Join(' ', new[] { "ly-widget ly-widget-button", StyleClass, StateClass }.Where(x => x is not null))"
+        disabled="@Disabled"
+        title="@(Title ?? iconOnlyName)"
+        aria-label="@(iconOnlyName is not null && Status is not null ? $"{iconOnlyName}, {Status}" : iconOnlyName)"
+        aria-pressed="@(IsOn is bool on ? on ? "true" : "false" : null)"
+        @onclick="OnClick">
+    <span class="ly-widget-button-content">
+        @if (icon is not null)
+        {
+            <span class="ly-widget-button-icon" aria-hidden="true">
+                <FluentIcon Value="@icon.Create()" Color="Color.Custom" CustomColor="currentColor" />
+            </span>
+        }
+        @if (Status is not null)
+        {
+            <span class="ly-widget-button-words">
+                @if (!string.IsNullOrWhiteSpace(Widget.Label))
+                {
+                    <span class="ly-widget-button-label">@Widget.Label</span>
+                }
+                <span class="ly-widget-button-status">@Status</span>
+            </span>
+        }
+        else if (!string.IsNullOrWhiteSpace(Widget.Label))
+        {
+            <span class="ly-widget-button-label">@Widget.Label</span>
+        }
+    </span>
+</button>
+
+@code {
+    [Parameter, EditorRequired]
+    public required ButtonWidget Widget { get; set; }
+
+    /// <summary>A few words under the label about how it's going.</summary>
+    [Parameter]
+    public string? Status { get; set; }
+
+    /// <summary>For a button that turns something on and off. Null for one that doesn't.</summary>
+    [Parameter]
+    public bool? IsOn { get; set; }
+
+    [Parameter]
+    public bool IsFailed { get; set; }
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter]
+    public string? Title { get; set; }
+
+    [Parameter]
+    public EventCallback OnClick { get; set; }
+
+    private string? StateClass => IsOn is true ? "is-on" : IsFailed ? "is-failed" : null;
+
+    // The Style chosen in the widget's settings.
+    private string? StyleClass => Widget.Appearance switch
+    {
+        ButtonAppearance.Primary => "ly-widget-button--primary",
+        ButtonAppearance.Outline => "ly-widget-button--outline",
+        ButtonAppearance.Subtle => "ly-widget-button--plain",
+        ButtonAppearance.Transparent => "ly-widget-button--plain ly-widget-button--still",
+        _ => null
+    };
+}

@@ -525,6 +525,9 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                     existingButton.ProjectionProgramId = incomingButton.ProjectionProgramId;
                     existingButton.DisplayIndex = incomingButton.DisplayIndex;
                     existingButton.SkipToPreviousStep = incomingButton.SkipToPreviousStep;
+                    existingButton.DmxSceneId = incomingButton.DmxSceneId;
+                    existingButton.MomentarySeconds = incomingButton.MomentarySeconds;
+                    existingButton.AutomationRuleId = incomingButton.AutomationRuleId;
                     break;
                 case MusicPlaylistSelectorWidget existingPlaylistSelector when widget is MusicPlaylistSelectorWidget incomingPlaylistSelector:
                     existingPlaylistSelector.ClientId = incomingPlaylistSelector.ClientId;
@@ -985,7 +988,10 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
                 ClientId = buttonWidget.ClientId,
                 ProjectionProgramId = buttonWidget.ProjectionProgramId,
                 DisplayIndex = buttonWidget.DisplayIndex,
-                SkipToPreviousStep = buttonWidget.SkipToPreviousStep
+                SkipToPreviousStep = buttonWidget.SkipToPreviousStep,
+                DmxSceneId = buttonWidget.DmxSceneId,
+                MomentarySeconds = buttonWidget.MomentarySeconds,
+                AutomationRuleId = buttonWidget.AutomationRuleId
             },
             MusicPlaylistSelectorWidget playlistSelectorWidget => new MusicPlaylistSelectorWidget
             {
@@ -1212,6 +1218,9 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             targetButton.ProjectionProgramId = sourceButton.ProjectionProgramId;
             targetButton.DisplayIndex = sourceButton.DisplayIndex;
             targetButton.SkipToPreviousStep = sourceButton.SkipToPreviousStep;
+            targetButton.DmxSceneId = sourceButton.DmxSceneId;
+            targetButton.MomentarySeconds = sourceButton.MomentarySeconds;
+            targetButton.AutomationRuleId = sourceButton.AutomationRuleId;
         }
 
         if (target is MusicPlaylistSelectorWidget targetPlaylistSelector && source is MusicPlaylistSelectorWidget sourcePlaylistSelector)

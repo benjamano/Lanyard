@@ -132,7 +132,8 @@ public class AutomationConditionAndTriggerCoverageTests
                 problems.Add($"{type}: not offered in AutomationTriggerFields");
             }
 
-            if (!Regex.IsMatch(engine, $@"AutomationTriggerType\.{type}\b"))
+            // Only a dashboard button runs these, whatever their type: see RunFromButtonAsync.
+            if (type != AutomationTriggerType.ButtonPress && !Regex.IsMatch(engine, $@"AutomationTriggerType\.{type}\b"))
             {
                 problems.Add($"{type}: AutomationEngineService never names it, so rules with it never fire");
             }

@@ -59,5 +59,11 @@ public enum AutomationTriggerType
     /// minutes early. Parties reaching it in the same tick fire the rule once. Like Scheduled,
     /// TriggerClientId is only the "associated client" (audit label and alert location).
     /// </summary>
-    PartyMilestone = 6
+    PartyMilestone = 6,
+
+    /// <summary>
+    /// Never fires by itself: only a dashboard button runs it. A button can run rules of every other
+    /// type too. Like Scheduled, TriggerClientId is only the "associated client".
+    /// </summary>
+    ButtonPress = 7
 }

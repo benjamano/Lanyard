@@ -85,7 +85,10 @@ public class DashboardWidget
         _ => signedIn
     };
 
-    public bool IsUsableOnKiosk(bool signedIn) => signedIn || (UsableSignedOut && ShowsOnKiosk(false));
+    // False for what always needs somebody signed in, whatever UsableSignedOut says.
+    public virtual bool CanWorkSignedOut => true;
+
+    public bool IsUsableOnKiosk(bool signedIn) => signedIn || (CanWorkSignedOut && UsableSignedOut && ShowsOnKiosk(false));
 
     public bool IsActive { get; set; }
 
@@ -218,6 +221,16 @@ public class ButtonWidget : DashboardWidget
     // Only meaningful for ActionType == SkipProjectionProgramStep. False (the default) skips
     // forward, matching the runner's SkipToNextStep being the more common transport action.
     public bool SkipToPreviousStep { get; set; }
+
+    // RunLightingScene: a scene on ClientId's lights, and how long a momentary one runs (see
+    // LightingScenesWidget). Null is the default, as buttons saved before this have none.
+    public Guid? DmxSceneId { get; set; }
+    public int? MomentarySeconds { get; set; }
+
+    // RunAutomationRule.
+    public Guid? AutomationRuleId { get; set; }
+
+    public override bool CanWorkSignedOut => ActionType != ButtonActionType.RunAutomationRule;
 }
 
 public class MusicPlaylistSelectorWidget : DashboardWidget

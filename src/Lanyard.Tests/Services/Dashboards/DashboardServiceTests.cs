@@ -395,6 +395,31 @@ public class DashboardServiceTests
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task AButtonsSceneAndRule_AreSaved_NewAndChanged(bool alone)
+    {
+        DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();
+        DashboardService service = GetService(options);
+        Dashboard dashboard = await SeedDashboardAsync(options);
+        ButtonWidget button = new() { Id = Guid.NewGuid(), DashboardId = dashboard.Id, ActionType = ButtonActionType.RunLightingScene, DmxSceneId = Guid.NewGuid(), MomentarySeconds = 9, AutomationRuleId = Guid.NewGuid() };
+        dashboard.Widgets = [button];
+        Assert.IsTrue((await service.SaveDashboardAsync(dashboard)).Success);
+        await SavedAsync();
+
+        (button.DmxSceneId, button.MomentarySeconds, button.AutomationRuleId) = (Guid.NewGuid(), 12, Guid.NewGuid());
+        Assert.IsTrue(alone ? (await service.SaveWidgetAsync(button)).Success : (await service.SaveDashboardAsync(dashboard)).Success);
+        await SavedAsync();
+
+        async Task SavedAsync()
+        {
+            await using ApplicationDbContext ctx = new(options);
+            ButtonWidget saved = await ctx.DashboardWidgets.OfType<ButtonWidget>().SingleAsync(x => x.DashboardId == dashboard.Id && x.IsActive);
+            Assert.AreEqual((button.DmxSceneId, button.MomentarySeconds, button.AutomationRuleId), (saved.DmxSceneId, saved.MomentarySeconds, saved.AutomationRuleId));
+        }
+    }
+
+    [TestMethod]
     public async Task DashboardService_SaveWidget_CopiesButtonActionConfiguration()
     {
         DbContextOptions<ApplicationDbContext> options = GetInMemoryOptions();

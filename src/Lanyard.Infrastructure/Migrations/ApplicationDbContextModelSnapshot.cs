@@ -6691,6 +6691,10 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Property<int>("Appearance")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("AutomationRuleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ButtonWidget_AutomationRuleId");
+
                     b.Property<Guid?>("ClientId")
                         .HasColumnType("uuid")
                         .HasColumnName("ButtonWidget_ClientId");
@@ -6698,12 +6702,20 @@ namespace Lanyard.Infrastructure.Migrations
                     b.Property<int?>("DisplayIndex")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("DmxSceneId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ButtonWidget_DmxSceneId");
+
                     b.Property<string>("Icon")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
                     b.Property<string>("Label")
                         .HasColumnType("text");
+
+                    b.Property<int?>("MomentarySeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("ButtonWidget_MomentarySeconds");
 
                     b.Property<Guid?>("ProjectionProgramId")
                         .HasColumnType("uuid");

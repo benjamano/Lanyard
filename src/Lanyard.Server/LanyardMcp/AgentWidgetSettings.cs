@@ -123,6 +123,9 @@ public static class AgentWidgetSettings
                 x.Columns = Math.Clamp(x.Columns, LightingScenesWidget.MinColumns, LightingScenesWidget.MaxColumns);
                 x.MomentarySeconds = Math.Clamp(x.MomentarySeconds, LightingScenesWidget.MinMomentarySeconds, LightingScenesWidget.MaxMomentarySeconds);
                 break;
+            case ButtonWidget { MomentarySeconds: int seconds } x:
+                x.MomentarySeconds = Math.Clamp(seconds, LightingScenesWidget.MinMomentarySeconds, LightingScenesWidget.MaxMomentarySeconds);
+                break;
             case MyShiftsWidget x:
                 x.MaxItems = Math.Clamp(x.MaxItems, 1, MyShiftsWidget.MaxSupportedItems);
                 x.DaysAhead = Math.Clamp(x.DaysAhead, 1, MyShiftsWidget.MaxDaysAhead);

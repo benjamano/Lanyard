@@ -414,6 +414,18 @@ namespace Lanyard.Infrastructure.DataAccess
                 .Property(x => x.ClientId)
                 .HasColumnName("ButtonWidget_ClientId");
 
+            modelBuilder.Entity<ButtonWidget>()
+                .Property(x => x.DmxSceneId)
+                .HasColumnName("ButtonWidget_DmxSceneId");
+
+            modelBuilder.Entity<ButtonWidget>()
+                .Property(x => x.MomentarySeconds)
+                .HasColumnName("ButtonWidget_MomentarySeconds");
+
+            modelBuilder.Entity<ButtonWidget>()
+                .Property(x => x.AutomationRuleId)
+                .HasColumnName("ButtonWidget_AutomationRuleId");
+
             modelBuilder.Entity<MusicPlaylistSelectorWidget>()
                 .Property(x => x.ClientId)
                 .HasColumnName("MusicPlaylistSelectorWidget_ClientId");

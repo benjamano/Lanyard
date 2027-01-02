@@ -35,4 +35,16 @@ public interface IAutomationEngineService
     /// raise Operations alerts or change the dashboard widget's last run.
     /// </summary>
     Task<Result<AutomationTestRunResult>> TestRunRuleAsync(AutomationTestRunRequest request, CancellationToken ct = default);
+
+    /// <summary>Raised when a button starts a rule and when that run ends.</summary>
+    event Action<Guid>? OnButtonRunChanged;
+
+    bool IsButtonRunInProgress(Guid ruleId);
+
+    /// <summary>
+    /// Runs a rule once, now, because a dashboard button was pressed. A real run: the rule and the company's
+    /// automation have to be on, its "only if" conditions apply, and it's logged and can raise an alert.
+    /// A rule's own trigger still fires as it would have. <see cref="IAutomationButtonService"/> checks who pressed it.
+    /// </summary>
+    Task<Result<AutomationButtonRunResult>> RunFromButtonAsync(AutomationButtonRunRequest request);
 }

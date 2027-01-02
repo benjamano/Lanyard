@@ -38,8 +38,8 @@ public sealed class AutomationRuleForm
 
     public AutomationTriggerType TriggerType => Enum.Parse<AutomationTriggerType>(TriggerTypeString);
 
-    // Scheduled and party time rules don't watch the chosen kiosk: it's only a label.
-    public bool IsClientOnlyALabel => TriggerType is AutomationTriggerType.Scheduled or AutomationTriggerType.PartyMilestone;
+    // These rules don't watch the chosen kiosk: it's only a label.
+    public bool IsClientOnlyALabel => TriggerType is AutomationTriggerType.Scheduled or AutomationTriggerType.PartyMilestone or AutomationTriggerType.ButtonPress;
 
     public int? PartyLocationId => int.TryParse(PartyLocationIdString, out int id) ? id : null;
 

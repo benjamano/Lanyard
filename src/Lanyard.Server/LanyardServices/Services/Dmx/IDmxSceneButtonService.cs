@@ -3,16 +3,6 @@ using Lanyard.Infrastructure.Models;
 
 namespace Lanyard.Application.Services.Dmx;
 
-/// <summary>Where something on a dashboard was pressed: which widget, and the kiosk screen it's on, if it's on one.</summary>
-/// <param name="ViewerToken">The token the kiosk's window was opened with.</param>
-/// <param name="Page">On a screen staff sign in on, its page. Used instead of the kiosk and token.</param>
-/// <param name="IsTap">By hand, where a quick second press is an accident.</param>
-public sealed record WidgetPress(Guid WidgetId, Guid? KioskId = null, string? ViewerToken = null, KioskPage? Page = null, bool IsTap = true)
-{
-    internal Guid? ScreenKioskId => Page?.Screen.ClientId ?? KioskId;
-    internal string? ScreenToken => Page is null ? ViewerToken : Page.ViewerToken;
-}
-
 /// <param name="Name">Null when the scene has been deleted, or belongs to another kiosk.</param>
 public sealed record SceneTile(Guid SceneId, string? Name, bool IsMomentary);
 

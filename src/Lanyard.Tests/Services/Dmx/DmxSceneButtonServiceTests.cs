@@ -80,7 +80,7 @@ public class DmxSceneButtonServiceTests
         Mock<IVideoStreamTokenService> tokens = new();
         tokens.Setup(t => t.ValidateViewerToken(_screen, Token)).Returns(true);
 
-        _service = new(factory.Object, _runner.Object, new DmxScenePresses(_time), _security.Object, tokens.Object, _sessions.Object, NullLogger<DmxSceneButtonService>.Instance);
+        _service = new(factory.Object, _runner.Object, new DmxScenePresses(_time), new DashboardPressCheck(_security.Object, tokens.Object, _sessions.Object), NullLogger<DmxSceneButtonService>.Instance);
     }
 
     private void SignIn(string role)
@@ -170,7 +170,7 @@ public class DmxSceneButtonServiceTests
         Guid scene = await SceneAsync(channels: 1);
         await ChangeAsync(w => (w.KioskAudience, w.UsableSignedOut) = (KioskWidgetAudience.Always, true));
 
-        Assert.AreEqual(DmxSceneButtonService.SignInAgain, (await RunAsync(scene)).Error);
+        Assert.AreEqual(DashboardPressCheck.SignInAgain, (await RunAsync(scene)).Error);
     }
 
     // What the page was drawn with doesn't count, only what is saved.
@@ -181,7 +181,7 @@ public class DmxSceneButtonServiceTests
         _widget.KioskAudience = KioskWidgetAudience.Always;
         _widget.UsableSignedOut = true;
 
-        Assert.AreEqual(DmxSceneButtonService.SignInFirst, (await RunAsync(scene, OnKiosk())).Error);
+        Assert.AreEqual(DashboardPressCheck.SignInFirst, (await RunAsync(scene, OnKiosk())).Error);
     }
 
     [TestMethod]
@@ -196,7 +196,7 @@ public class DmxSceneButtonServiceTests
 
         session = null;
 
-        Assert.AreEqual(DmxSceneButtonService.SignInFirst, (await RunAsync(scene, new(_widget.Id, Page: page), run: false)).Error);
+        Assert.AreEqual(DashboardPressCheck.SignInFirst, (await RunAsync(scene, new(_widget.Id, Page: page), run: false)).Error);
         Assert.AreEqual(1, _running.Count);
     }
 
@@ -387,5 +387,73 @@ public class DmxSceneButtonServiceTests
 
         Assert.AreEqual("Arena desk", tiles.KioskName);
         CollectionAssert.AreEqual(new SceneTile[] { new(flash, "Party", true), new(theirs, null, false), new(first, "Party", false) }, tiles.Scenes);
+    }
+
+    private async Task<ButtonWidget> ButtonAsync(Guid? scene, int? seconds = null, Action<ButtonWidget>? change = null)
+    {
+        ButtonWidget button = new() { Id = Guid.NewGuid(), ActionType = ButtonActionType.RunLightingScene, ClientId = _lights, DmxSceneId = scene, MomentarySeconds = seconds };
+        change?.Invoke(button);
+
+        await using ApplicationDbContext ctx = new(_options);
+        (await ctx.Dashboards.Include(d => d.Widgets).SingleAsync()).Widgets.Add(button);
+        ctx.Entry(button).State = EntityState.Added;
+        await ctx.SaveChangesAsync();
+        return button;
+    }
+
+    [TestMethod]
+    public async Task AButton_RunsItsOwnScene_AndTakesOverLikeATile()
+    {
+        SignIn("Manager");
+        Guid house = await SceneAsync(channels: 1);
+        Guid party = await SceneAsync(onWidget: false, channels: 1);
+        ButtonWidget button = await ButtonAsync(party);
+        await RunAsync(house);
+
+        Assert.AreEqual(DmxSceneButtonService.NotOnWidget, (await RunAsync(house, new(button.Id))).Error);
+        Assert.IsTrue((await RunAsync(party, new(button.Id))).IsSuccess);
+        Assert.AreEqual(party, _running.Single().SceneId);
+
+        Assert.IsFalse((await _service.StopAllAsync(new(button.Id))).IsSuccess, "A button only has its own scene.");
+        Assert.IsTrue((await RunAsync(party, new(button.Id), run: false)).IsSuccess);
+        Assert.IsEmpty(_running);
+    }
+
+    [TestMethod]
+    [DataRow(null, 3)]
+    [DataRow(9, 9)]
+    public async Task AButtonsMomentaryScene_RunsFor3Seconds_UnlessItSays(int? set, int expected)
+    {
+        SignIn("Admin");
+        Guid flash = await SceneAsync(momentary: true, onWidget: false, channels: 1);
+        ButtonWidget button = await ButtonAsync(flash, set);
+
+        await RunAsync(flash, new(button.Id));
+
+        Assert.AreEqual((flash, TimeSpan.FromSeconds(expected)), _started.Single());
+    }
+
+    [TestMethod]
+    [DataRow(true, true)]
+    [DataRow(false, false)]
+    public async Task AButton_WithNobodySignedIn_OnlyIfItAllowsIt(bool usable, bool may)
+    {
+        Guid scene = await SceneAsync(onWidget: false, channels: 1);
+        ButtonWidget button = await ButtonAsync(scene, change: b => (b.KioskAudience, b.UsableSignedOut) = (KioskWidgetAudience.Always, usable));
+
+        Assert.AreEqual(may, (await RunAsync(scene, new(button.Id, _screen, Token))).IsSuccess);
+        Assert.IsFalse((await RunAsync(scene, new(button.Id, _screen, "made up"))).IsSuccess);
+        Assert.HasCount(may ? 1 : 0, _started);
+    }
+
+    [TestMethod]
+    public async Task AButtonForSomethingElse_RunsNoScene()
+    {
+        SignIn("Admin");
+        Guid scene = await SceneAsync(channels: 1);
+        ButtonWidget button = await ButtonAsync(scene, change: b => b.ActionType = ButtonActionType.StopProjectionProgram);
+
+        Assert.IsFalse((await RunAsync(scene, new(button.Id))).IsSuccess);
+        Assert.IsEmpty(_started);
     }
 }

@@ -425,6 +425,9 @@ else
             case AutomationTriggerType.GameEnded:
                 return rule.TriggerTeam is Team winningTeam ? $"Game ends, {winningTeam} wins" : "Game ends with a winner";
 
+            case AutomationTriggerType.ButtonPress:
+                return "Only when a button is pressed";
+
             case AutomationTriggerType.PartyMilestone when rule.PartyMilestone is PartyMilestone milestone:
                 string where = rule.PartyLocationId is int locationId && _locationNames.TryGetValue(locationId, out string? name) ? name : "a location";
                 string room = string.IsNullOrWhiteSpace(rule.PartyRoom) ? string.Empty : $", {rule.PartyRoom}";
