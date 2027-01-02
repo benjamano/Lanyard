@@ -32,12 +32,14 @@ internal sealed class VirtualKioskServer : WebApplicationFactory<Program>
 {
     private readonly PostgresTestDatabase _database;
     private readonly ILoggerProvider _log;
+    private readonly Action<IServiceCollection>? _changes;
 
     public int Port { get; private set; }
 
-    private VirtualKioskServer(PostgresTestDatabase database, LineLog log)
+    private VirtualKioskServer(PostgresTestDatabase database, LineLog log, Action<IServiceCollection>? changes)
     {
         _database = database;
+        _changes = changes;
         _log = new LineLogLoggerProvider(log);
 
         // Read straight from the environment by the exporters, so a developer's own Seq server
@@ -51,9 +53,10 @@ internal sealed class VirtualKioskServer : WebApplicationFactory<Program>
         UseKestrel(0);
     }
 
-    public static VirtualKioskServer Start(PostgresTestDatabase database, LineLog log)
+    // changes: for a scenario that can't wait as long as the real server does.
+    public static VirtualKioskServer Start(PostgresTestDatabase database, LineLog log, Action<IServiceCollection>? changes = null)
     {
-        VirtualKioskServer server = new(database, log);
+        VirtualKioskServer server = new(database, log, changes);
 
         try
         {
@@ -116,6 +119,7 @@ internal sealed class VirtualKioskServer : WebApplicationFactory<Program>
             // Kiosks ask the server which version to run, and the server would ask GitHub.
             services.RemoveAll<IGitHubClientReleaseSource>();
             services.AddSingleton<IGitHubClientReleaseSource>(new FakeGitHubClientReleaseSource());
+            _changes?.Invoke(services);
         });
     }
 

@@ -1,4 +1,12 @@
+using Lanyard.Application.Services.Authentication;
+
 namespace Lanyard.Application.Services.VideoStreaming;
+
+/// <summary>
+/// How long ago a viewer token was given out, and the kiosk enrolment it was given out under. No
+/// enrolment for a kiosk with no credential of its own, and for tokens from before they carried one.
+/// </summary>
+public sealed record ViewerTokenDetails(TimeSpan Age, Guid? CredentialId, int? CompanyId);
 
 /// <summary>
 /// Issues and validates short-lived capability tokens that gate the two anonymous video
@@ -17,7 +25,11 @@ public interface IVideoStreamTokenService
     /// <summary>Issued to a client over the hub when it launches a kiosk; the kiosk must
     /// present it to open a remote video session (validation slides the expiry so a
     /// long-running kiosk stays authorised).</summary>
-    string IssueViewerToken(Guid clientId);
+    string IssueViewerToken(Guid clientId, KioskIdentity? enrolment = null);
 
     bool ValidateViewerToken(Guid clientId, string? token);
+
+    /// <summary>What a viewer token says about itself, or null unless it works for this kiosk right
+    /// now. Asking counts as using it, as validating does.</summary>
+    ViewerTokenDetails? ReadViewerToken(Guid clientId, string? token);
 }

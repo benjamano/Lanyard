@@ -768,24 +768,20 @@ public class SignalRControlHub(
             return string.Empty;
         }
 
-        return _videoStreamTokenService.IssueViewerToken(getClientResult.Data);
+        return _videoStreamTokenService.IssueViewerToken(getClientResult.Data, KioskRequestAuthorization.GetIdentity(Context.User));
     }
 
     // ClientHubMethods.IssueMediaToken. Only for a kiosk with its own credential: the token stands
     // in for that credential, and dies with it.
     public KioskMediaTokenDTO? IssueMediaToken()
     {
-        Guid? clientId = KioskRequestAuthorization.GetClientId(Context.User);
-        Guid? credentialId = KioskRequestAuthorization.GetCredentialId(Context.User);
-
-        if (clientId is not Guid kioskId || credentialId is not Guid kioskCredentialId
-            || !int.TryParse(Context.User?.FindFirst(LocationClaimTypes.CompanyId)?.Value, out int companyId))
+        if (KioskRequestAuthorization.GetIdentity(Context.User) is not KioskIdentity kiosk)
         {
             _logger.LogWarning("Connection {ConnectionId} asked for a media token without a kiosk credential", Context.ConnectionId);
             return null;
         }
 
-        string token = _mediaTokenService.Issue(new KioskIdentity(kioskId, companyId, kioskCredentialId));
+        string token = _mediaTokenService.Issue(kiosk);
 
         return new KioskMediaTokenDTO(token, DateTime.UtcNow.Add(_mediaTokenService.Lifetime));
     }

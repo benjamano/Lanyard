@@ -32,9 +32,6 @@ public class KioskNightlyTestHostedService(
 {
     private static readonly TimeSpan SweepInterval = TimeSpan.FromMinutes(1);
 
-    // A box switched off in the middle of a game never says the game ended.
-    private static readonly TimeSpan LongestGame = TimeSpan.FromHours(2);
-
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using PeriodicTimer timer = new(SweepInterval, timeProvider);
@@ -173,7 +170,7 @@ public class KioskNightlyTestHostedService(
             return NightlySelfTestBlock.Offline;
         }
 
-        if (IsPlaying(kiosk.Id, now) || (kiosk.LocationId is int location && playing.Contains(location)))
+        if (laserGames.IsPlaying(kiosk.Id, now) || (kiosk.LocationId is int location && playing.Contains(location)))
         {
             return NightlySelfTestBlock.LaserGame;
         }
@@ -195,15 +192,10 @@ public class KioskNightlyTestHostedService(
             : NightlySelfTestBlock.None;
     }
 
-    private bool IsPlaying(Guid clientId, DateTime now) =>
-        laserGames.TryGetStatus(clientId, out LaserGameStatusDTO? status)
-        && status is { Status: GameStatus.InGame or GameStatus.GetReady, IsReplay: false }
-        && now - (laserGames.TryGetGameStart(clientId, out DateTime started) ? started : status.LastUpdateUtc) <= LongestGame;
-
     // A light flash or a beep would be noticed in the arena, whichever kiosk there reads the game.
     private async Task<HashSet<int>> LocationsPlayingAsync(DateTime now, CancellationToken cancellationToken)
     {
-        List<Guid> playing = [.. laserGames.GetAllStatuses().Keys.Where(x => IsPlaying(x, now))];
+        List<Guid> playing = laserGames.Playing(now);
 
         if (playing.Count == 0)
         {

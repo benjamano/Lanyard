@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Security.Cryptography;
+using Lanyard.Application.Services.Authentication;
 using Microsoft.AspNetCore.DataProtection;
 
 namespace Lanyard.Application.Services.VideoStreaming;
@@ -81,14 +83,22 @@ public class VideoStreamTokenService : IVideoStreamTokenService
         return ValidateToken(clientId, TokenPurpose.Publisher, token);
     }
 
-    public string IssueViewerToken(Guid clientId)
+    public string IssueViewerToken(Guid clientId, KioskIdentity? enrolment = null)
     {
         PruneExpired();
 
         DateTime signedUntil = Now.Add(MaxViewerTokenAge);
 
-        // The client id plus random bytes, so two tokens for one kiosk always differ.
-        string token = _viewerProtector.Protect($"{clientId:N}.{Convert.ToHexString(RandomNumberGenerator.GetBytes(16))}",
+        // The client id plus random bytes, so two tokens for one kiosk always differ, then the
+        // enrolment, so the page can only be given a newer token while that still stands.
+        string payload = $"{clientId:N}.{Convert.ToHexString(RandomNumberGenerator.GetBytes(16))}";
+
+        if (enrolment is not null && enrolment.ClientId == clientId)
+        {
+            payload += string.Create(CultureInfo.InvariantCulture, $".{enrolment.CredentialId:N}.{enrolment.CompanyId}");
+        }
+
+        string token = _viewerProtector.Protect(payload,
             new DateTimeOffset(signedUntil, TimeSpan.Zero));
 
         _tokens[token] = new TokenEntry
@@ -124,16 +134,30 @@ public class VideoStreamTokenService : IVideoStreamTokenService
         return ValidateToken(clientId, TokenPurpose.Viewer, token);
     }
 
+    public ViewerTokenDetails? ReadViewerToken(Guid clientId, string? token) =>
+        ValidateViewerToken(clientId, token) ? Unprotect(clientId, token!)?.Details : null;
+
     // When a signed viewer token for this kiosk stops working, or null if it isn't one.
-    private DateTime? SignedViewerUntil(Guid clientId, string token)
+    private DateTime? SignedViewerUntil(Guid clientId, string token) => Unprotect(clientId, token)?.SignedUntilUtc;
+
+    private (DateTime SignedUntilUtc, ViewerTokenDetails Details)? Unprotect(Guid clientId, string token)
     {
         try
         {
             string payload = _viewerProtector.Unprotect(token, out DateTimeOffset expiration);
 
-            return expiration.UtcDateTime > Now && payload.StartsWith($"{clientId:N}.", StringComparison.Ordinal)
-                ? expiration.UtcDateTime
-                : null;
+            if (expiration.UtcDateTime <= Now || !payload.StartsWith($"{clientId:N}.", StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            TimeSpan age = MaxViewerTokenAge - (expiration.UtcDateTime - Now);
+            string[] parts = payload.Split('.');
+
+            return parts.Length == 4 && Guid.TryParseExact(parts[2], "N", out Guid credentialId)
+                && int.TryParse(parts[3], NumberStyles.None, CultureInfo.InvariantCulture, out int companyId)
+                ? (expiration.UtcDateTime, new ViewerTokenDetails(age, credentialId, companyId))
+                : (expiration.UtcDateTime, new ViewerTokenDetails(age, null, null));
         }
         catch (CryptographicException)
         {
