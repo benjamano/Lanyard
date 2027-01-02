@@ -3,8 +3,9 @@
 > **Filled in from known operational details — still get a final legal read before relying on
 > this in a dispute.** This document reflects the personal data Lanyard actually processes.
 > Last updated: 25 December 2026. **The October 2026 changes (staff documents, chat, time off,
-> notifications, passkeys, processors and cookie lifetimes) are awaiting sign-off by the data
-> controller.**
+> notifications, passkeys, processors and cookie lifetimes) and the January 2027 changes (party and
+> private hire bookings, party pages, allergies, and staff sickness absence) are awaiting sign-off
+> by the data controller.**
 
 ## 1. Who we are
 
@@ -29,12 +30,25 @@ protection matters is **Benjamin Mercer, benmercer76@btinternet.com**.
 | Sign-in security | Two-factor authentication settings and recovery codes (hashed), passkeys (public key and device name), and a record of when sign-ins and security changes happened | Identity records |
 | Notifications | Push notification subscriptions for each device, the app installations a person uses, and their notification preferences | Notification records |
 | Laser tag scores | Score, accuracy and team by gun number, and when the game was played. No player's name or other detail, and no record of who had which gun. Where a location has phone results switched on, a random link opens one game's scores without signing in, for 12 months; the page has no cookies or scripts. The chosen gun isn't saved with the game, but it is part of the page address, so request logs can hold it with an IP address | `GameResult`, `GameResultPlayerScore` |
+| Party and private hire bookings | The name, phone number and (if given) email address of the person who booked; the birthday child's name and the age they are turning; the date, room, number of guests, food choice, prices and payments; and any notes staff type. Typed in by staff, or brought in from Just Step Online, the venue's booking system. Where a venue switches it on, this includes any request the customer typed when booking | `PartyBooking`, `PartyBookingRequest` |
+| Party pages | Where a venue switches them on, a private link lets the parent confirm guest numbers and tell us about allergies or food needs, and share an invitation showing the child's first name. We record when the link was sent and when the parent answered | `PartyParentLink` |
 | Technical logs | IP addresses and activity in server logs and telemetry | Application logs, Seq |
 
-We do **not** ask for special-category data, but staff documents can contain it: an identity
-document or right-to-work check may show nationality, and a DBS check shows criminal-record
-information. These files are kept private to Admins and the person's Managers, are never shown
-in the File Manager, and are deleted when the person's data is erased.
+We ask for one kind of special-category data from customers: allergies and dietary needs for a
+party or private hire, which are health information. We use them only to prepare the food and keep
+guests safe, and only with consent. On a party page, the person filling it in ticks a box to
+agree. When staff write them down, they ask first. Notes and typed requests can mention them too.
+
+We also hold one kind about staff: sickness absence, which is health information. Where it is
+recorded as time off in Lanyard, we keep the dates, the hours and the type of leave, and any note
+the person or a manager types on a request made in Lanyard. The person, Admins, and Managers of
+the places they work can see it. Colleagues see only that someone is off. It is used to manage
+absence and plan the rota, and is deleted with the person's account.
+
+Staff documents can also contain special-category data: an identity document or right-to-work
+check may show nationality, and a DBS check shows criminal-record information. These files are
+kept private to Admins and the person's Managers, are never shown in the File Manager, and are
+deleted when the person's data is erased.
 
 Staff can be under 18. A date of birth is collected **only for staff under 18**: a Manager records
 it so the rota keeps them within the legal limits on young workers' hours, breaks, rest and night
@@ -59,6 +73,10 @@ deleted automatically on their 18th birthday, and on erasure.
 
 Personal data is retained only as long as necessary for the purposes above. See
 [`DATA_RETENTION.md`](DATA_RETENTION.md) for specific retention periods and the erasure process.
+
+Allergy and dietary notes on a party or private hire booking, and requests typed when booking, are
+deleted 30 days after the party or hire. We haven't yet set a period for the other booking
+details.
 
 ## 5. Who we share it with
 
