@@ -43,7 +43,9 @@ We also hold one kind about staff: sickness absence, which is health information
 recorded as time off in Lanyard, we keep the dates, the hours and the type of leave, and any note
 the person or a manager types on a request made in Lanyard. The person, Admins, and Managers of
 the places they work can see it. Colleagues see only that someone is off. It is used to manage
-absence and plan the rota, and is deleted with the person's account.
+absence and plan the rota, and is deleted with the person's account. A reason typed when calling
+off or swapping a shift is kept with the rota after the account is deleted, without the person's
+name, and colleagues can see the note on a swap request.
 
 Staff documents can also contain special-category data: an identity document or right-to-work
 check may show nationality, and a DBS check shows criminal-record information. These files are
