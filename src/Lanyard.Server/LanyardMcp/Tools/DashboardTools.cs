@@ -47,7 +47,7 @@ public class DashboardTools(IDashboardService dashboards, IDmxSceneButtonService
         [Description("One of the widget's sceneIds. Leave out to stop every scene.")] Guid? sceneId = null,
         [Description("False stops it.")] bool on = true)
     {
-        WidgetPress press = new(widgetId);
+        WidgetPress press = new(widgetId, IsTap: false);
 
         if (sceneId is not Guid scene)
         {

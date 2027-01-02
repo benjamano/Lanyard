@@ -27,6 +27,8 @@ public class DmxMomentarySceneLightsTests
 
     // What the kiosk last heard for each channel.
     private readonly Dictionary<int, byte> _onTheLights = [];
+    private readonly List<(int Channel, byte Level)> _sent = [];
+    private TimeSpan _loading = TimeSpan.Zero;
 
     private DmxService _dmx = null!;
     private DmxSceneRunnerService _runner = null!;
@@ -47,7 +49,11 @@ public class DmxMomentarySceneLightsTests
     private ISystemDbContextFactory Factory()
     {
         Mock<ISystemDbContextFactory> factory = new();
-        factory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => new ApplicationDbContext(_options));
+        factory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>())).Returns(async () =>
+        {
+            await Task.Delay(_loading);
+            return new ApplicationDbContext(_options);
+        });
         return factory.Object;
     }
 
@@ -62,6 +68,7 @@ public class DmxMomentarySceneLightsTests
                     foreach (DmxChannel channel in (IReadOnlyList<DmxChannel>)args[0]!)
                     {
                         _onTheLights[channel.Address] = channel.Value;
+                        _sent.Add((channel.Address, channel.Value));
                     }
                 }
             })
@@ -152,6 +159,60 @@ public class DmxMomentarySceneLightsTests
         await ShowsAsync(1, 100);
         await ShowsAsync(3, 0);
         Assert.AreEqual(50, OnTheLights(2));
+    }
+
+    [TestMethod]
+    public async Task StartedAgainWhileItIsOn_TheLightsNeverDrop()
+    {
+        Guid house = await SceneAsync(momentary: false, (1, 100));
+        Guid strobe = await SceneAsync(momentary: true, (1, 255));
+        await StartAsync(house, 1, 100);
+        await StartAsync(strobe, 1, 255);
+
+        _loading = TimeSpan.FromMilliseconds(100);
+        lock (_onTheLights)
+        {
+            _sent.Clear();
+        }
+
+        await _runner.StartSceneAsync(_kiosk, strobe);
+        await _runner.StartSceneAsync(_kiosk, strobe);
+        await Task.Delay(200);
+
+        lock (_onTheLights)
+        {
+            Assert.IsFalse(_sent.Exists(x => x is { Channel: 1, Level: not 255 }), "The lights showed what is underneath while it started again.");
+        }
+
+        // And nothing the earlier runs showed is left behind.
+        await StopAsync(strobe);
+        await ShowsAsync(1, 100);
+    }
+
+    [TestMethod]
+    public async Task WithASetTime_AShortSceneThatDoesntLoopStaysOnUntilThen()
+    {
+        Guid flash = await SceneAsync(momentary: true, loop: false, TimeSpan.FromMilliseconds(50), [(1, 10)], [(1, 255)]);
+
+        await _runner.StartSceneAsync(_kiosk, flash, TimeSpan.FromMilliseconds(800));
+        await ShowsAsync(1, 255);
+        await Task.Delay(300);
+
+        Assert.AreEqual(255, OnTheLights(1));
+        await ShowsAsync(1, 0);
+        Assert.IsEmpty(_runner.GetRunningSceneIds(_kiosk));
+    }
+
+    [TestMethod]
+    public async Task AKioskRepeatingWhatItWasSent_DoesntChangeTheLevelsUnderneath()
+    {
+        Guid strobe = await SceneAsync(momentary: true, (1, 255));
+        await StartAsync(strobe, 1, 255);
+
+        _dmx.SetChannelValue(_kiosk, 1, 255);
+        await StopAsync(strobe);
+
+        await ShowsAsync(1, 0);
     }
 
     [TestMethod]

@@ -308,11 +308,50 @@ public class DmxSceneButtonServiceTests
 
         await RunAsync(scene);
         _time.Advance(TimeSpan.FromMilliseconds(200));
-        Assert.IsTrue((await _service.PressAsync(Away, scene, run: false)).IsSuccess);
+        Result<bool> second = await _service.PressAsync(Away, scene, run: false);
+        Assert.IsTrue(second.IsSuccess);
+        Assert.IsFalse(second.Data, "It did nothing, so it mustn't say it did.");
         Assert.AreEqual(1, _running.Count);
 
         await RunAsync(scene, run: false);
         Assert.AreEqual(0, _running.Count);
+    }
+
+    [TestMethod]
+    public async Task AnAgentTurningOneOnThenOffStraightAway_TurnsItOff()
+    {
+        SignIn("Admin");
+        Guid scene = await SceneAsync(channels: 1);
+
+        await _service.PressAsync(Away with { IsTap = false }, scene, run: true);
+        Assert.IsTrue((await _service.PressAsync(Away with { IsTap = false }, scene, run: false)).Data);
+
+        Assert.AreEqual(0, _running.Count);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task PressedAgainWhileItIsStillStopping_StartsAgain(bool stopAll)
+    {
+        SignIn("Admin");
+        Guid scene = await SceneAsync(channels: 1);
+        await RunAsync(scene);
+
+        async Task GoSlowly()
+        {
+            await Task.Delay(100);
+            _running.Clear();
+        }
+
+        _runner.Setup(r => r.StopScene(scene)).Returns(() => { _ = GoSlowly(); return Result<bool>.Ok(true); });
+        _runner.Setup(r => r.StopAllScenesForClient(_lights)).Returns(() => { _ = GoSlowly(); return Result<bool>.Ok(true); });
+
+        _ = stopAll ? await _service.StopAllAsync(Away) : await RunAsync(scene, run: false);
+        await RunAsync(scene);
+
+        Assert.AreEqual(2, _started.Count);
+        Assert.AreEqual(1, _running.Count);
     }
 
     [TestMethod]

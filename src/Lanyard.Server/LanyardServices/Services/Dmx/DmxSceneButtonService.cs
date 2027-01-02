@@ -115,15 +115,20 @@ public sealed class DmxSceneButtonService(
 
             using IDisposable held = await presses.EnterAsync(lights.KioskId);
 
-            if (presses.IsDoublePress(sceneId))
+            if (press.IsTap && presses.IsDoublePress(sceneId))
             {
-                return Result<bool>.Ok(true);
+                return Result<bool>.Ok(false);
             }
 
             if (!run)
             {
                 // Only on this kiosk: a scene's id alone would stop it anywhere.
-                return runner.GetRunningSceneIds(lights.KioskId).Contains(sceneId) ? runner.StopScene(sceneId) : Result<bool>.Ok(true);
+                if (runner.GetRunningSceneIds(lights.KioskId).Contains(sceneId))
+                {
+                    await StopAsync(lights.KioskId, [sceneId]);
+                }
+
+                return Result<bool>.Ok(true);
             }
 
             return await StartAsync(ctx, lights.KioskId, lights.CompanyId, sceneId, lights.Widget.MomentarySeconds);
@@ -149,7 +154,11 @@ public sealed class DmxSceneButtonService(
 
             using IDisposable held = await presses.EnterAsync(lights.KioskId);
 
-            return runner.StopAllScenesForClient(lights.KioskId);
+            List<Guid> running = runner.GetRunningSceneIds(lights.KioskId);
+            Result<bool> stopped = runner.StopAllScenesForClient(lights.KioskId);
+            await WaitForStopAsync(lights.KioskId, [.. running]);
+
+            return stopped;
         }
         catch (Exception ex)
         {
@@ -286,15 +295,26 @@ public sealed class DmxSceneButtonService(
         HashSet<int> wanted = [.. channels.Where(c => c.SceneId == sceneId).Select(c => c.ChannelNumber)];
         HashSet<Guid> over = [.. channels.Where(c => c.SceneId != sceneId && wanted.Contains(c.ChannelNumber)).Select(c => c.SceneId)];
 
-        foreach (Guid id in over)
+        await StopAsync(kioskId, over);
+    }
+
+    private async Task StopAsync(Guid kioskId, HashSet<Guid> stop)
+    {
+        foreach (Guid id in stop)
         {
             runner.StopScene(id);
         }
 
-        // Until they're gone, or a level one was in the middle of sending could land on top.
+        await WaitForStopAsync(kioskId, stop);
+    }
+
+    // Until they're gone: a level one was in the middle of sending could land on top of the next scene,
+    // and the next press would find it still running.
+    private async Task WaitForStopAsync(Guid kioskId, HashSet<Guid> stopping)
+    {
         long started = Stopwatch.GetTimestamp();
 
-        while (runner.GetRunningSceneIds(kioskId).Any(over.Contains) && Stopwatch.GetElapsedTime(started) < StopTimeout)
+        while (runner.GetRunningSceneIds(kioskId).Any(stopping.Contains) && Stopwatch.GetElapsedTime(started) < StopTimeout)
         {
             await Task.Delay(10);
         }

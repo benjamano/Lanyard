@@ -155,6 +155,12 @@
         // An unsaved dashboard in the designer has no company yet (0), and whoever is designing it is signed in.
         Result<SceneTiles> tiles = await Scenes.GetTilesAsync(kiosk, Widget.GetSceneIds(), CompanyId is > 0 ? CompanyId : null);
 
+        // Changed in the designer meanwhile, and being loaded again.
+        if (key != LoadKey)
+        {
+            return;
+        }
+
         // Keeps what's showing if it couldn't, and tries again in a minute.
         _loadError = tiles.Data is null;
         _tiles = tiles.Data ?? _tiles;
@@ -194,7 +200,12 @@
             if (result.IsSuccess)
             {
                 _problem = null;
-                await Access.DidAsync(did);
+
+                // False for the second half of a double press, which does nothing.
+                if (result.Data)
+                {
+                    await Access.DidAsync(did);
+                }
             }
             else
             {

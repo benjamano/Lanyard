@@ -901,6 +901,12 @@ public class DmxService(ISystemDbContextFactory factory,
 
         lock (state.Lock)
         {
+            // A kiosk repeating what a momentary scene shows, which isn't the level underneath.
+            if (state.Overlays.Exists(o => o.Levels.ContainsKey(channelAddress)))
+            {
+                return;
+            }
+
             state.Values[channelAddress] = value;
             state.HasUniverse = true;
             state.PersistDirty = true;

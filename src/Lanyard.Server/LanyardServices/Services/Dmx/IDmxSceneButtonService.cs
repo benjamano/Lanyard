@@ -6,7 +6,8 @@ namespace Lanyard.Application.Services.Dmx;
 /// <summary>Where something on a dashboard was pressed: which widget, and the kiosk screen it's on, if it's on one.</summary>
 /// <param name="ViewerToken">The token the kiosk's window was opened with.</param>
 /// <param name="Page">On a screen staff sign in on, its page. Used instead of the kiosk and token.</param>
-public sealed record WidgetPress(Guid WidgetId, Guid? KioskId = null, string? ViewerToken = null, KioskPage? Page = null)
+/// <param name="IsTap">By hand, where a quick second press is an accident.</param>
+public sealed record WidgetPress(Guid WidgetId, Guid? KioskId = null, string? ViewerToken = null, KioskPage? Page = null, bool IsTap = true)
 {
     internal Guid? ScreenKioskId => Page?.Screen.ClientId ?? KioskId;
     internal string? ScreenToken => Page is null ? ViewerToken : Page.ViewerToken;
@@ -39,7 +40,7 @@ public interface IDmxSceneButtonService
 
     /// <summary>
     /// Starts a scene, or stops it. One that shares a channel with others takes over from them, unless it's
-    /// momentary, which runs over the top and stops nothing.
+    /// momentary, which runs over the top and stops nothing. False for a double press, which does nothing.
     /// </summary>
     Task<Result<bool>> PressAsync(WidgetPress press, Guid sceneId, bool run);
 

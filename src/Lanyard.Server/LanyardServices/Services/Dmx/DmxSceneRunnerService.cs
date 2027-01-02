@@ -38,6 +38,10 @@ public class DmxSceneRunnerService(
         // What a momentary run shows its values as, over the lights underneath.
         public Guid OverlayId { get; } = Guid.NewGuid();
 
+        // Done once this run's first levels are out, or it has ended without any. A run it replaced
+        // keeps its own levels up until then, so the lights don't drop in between.
+        public TaskCompletionSource Shown { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         // Known once the scene has been loaded. Read and written under _lock.
         public bool Loops;
         public bool IsMomentary;
@@ -143,6 +147,16 @@ public class DmxSceneRunnerService(
         {
             if (!loopStarted)
             {
+                // Replaced before it showed anything: what it replaced now waits for the newer one.
+                if (GetReplacement(sceneId, run) is SceneRun newer)
+                {
+                    _ = newer.Shown.Task.ContinueWith(_ => run.Shown.TrySetResult(), TaskScheduler.Default);
+                }
+                else
+                {
+                    run.Shown.TrySetResult();
+                }
+
                 ReleaseRun(sceneId, run);
             }
         }
@@ -218,6 +232,12 @@ public class DmxSceneRunnerService(
                     }
                 }
             } while (loop && !token.IsCancellationRequested);
+
+            // One with a set time keeps its last step up until then, however short its steps are.
+            if (run is { IsMomentary: true, EndsAtUtc: not null })
+            {
+                await Task.Delay(Timeout.Infinite, token);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -232,11 +252,11 @@ public class DmxSceneRunnerService(
         {
             // Restarted rather than stopped: a newer run of this scene already owns the slot.
             // Raising Stopped would tell desks a running scene had ended.
-            bool superseded;
+            SceneRun? newer = GetReplacement(sceneId, run);
 
-            lock (_lock)
+            if (newer != null && run.IsMomentary)
             {
-                superseded = _runningScenes.TryGetValue(sceneId, out SceneRun? current) && current != run;
+                await newer.Shown.Task;
             }
 
             if (run.IsMomentary)
@@ -253,9 +273,10 @@ public class DmxSceneRunnerService(
                 }
             }
 
+            run.Shown.TrySetResult();
             ReleaseRun(sceneId, run);
 
-            if (!superseded)
+            if (newer == null)
             {
                 _logger.LogInformation("Stopped DMX scene {SceneId} for client {ClientId}", sceneId, clientId);
 
@@ -306,9 +327,23 @@ public class DmxSceneRunnerService(
         }
     }
 
-    private Task WriteAsync(SceneRun run, IReadOnlyList<DmxChannel> channels) => run.IsMomentary
-        ? _dmxService.SetOverlayAsync(run.ClientId, run.OverlayId, channels)
-        : _dmxService.UpdateChannelValuesAsync(run.ClientId, channels);
+    private async Task WriteAsync(SceneRun run, IReadOnlyList<DmxChannel> channels)
+    {
+        await (run.IsMomentary
+            ? _dmxService.SetOverlayAsync(run.ClientId, run.OverlayId, channels)
+            : _dmxService.UpdateChannelValuesAsync(run.ClientId, channels));
+
+        run.Shown.TrySetResult();
+    }
+
+    // The newer run of the same scene, if it was started again.
+    private SceneRun? GetReplacement(Guid sceneId, SceneRun run)
+    {
+        lock (_lock)
+        {
+            return _runningScenes.TryGetValue(sceneId, out SceneRun? current) && current != run ? current : null;
+        }
+    }
 
     private void ReleaseRun(Guid sceneId, SceneRun run)
     {

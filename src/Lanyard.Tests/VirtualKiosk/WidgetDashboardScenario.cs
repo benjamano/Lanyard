@@ -2,8 +2,10 @@ using Lanyard.Application.Services;
 using Lanyard.Infrastructure.DataAccess;
 using Lanyard.Infrastructure.Enum;
 using Lanyard.Infrastructure.Models;
+using Lanyard.Infrastructure.Models.Dmx;
 using Lanyard.Shared.DTO;
 using Lanyard.Shared.Enum;
+using Lanyard.Tests.Integration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -122,6 +124,61 @@ public class WidgetDashboardScenario : VirtualKioskScenario
 
         Assert.IsLessThan(without + 0.001, EmptyLine(), "The line for the time left was drawn before there was a time.");
     });
+
+    // Nobody is signed in on this screen, so the press has to be taken from the kiosk itself. A scene that is
+    // on has a green edge and icon, and nothing else on the screen is green.
+    [TestMethod(DisplayName = "Turns a lighting scene on and off from a dashboard")]
+    public Task LightingScene() => RunAsync(async () =>
+    {
+        KioskProcess kiosk = StartKiosk();
+        Guid clientId = await PairAsync(kiosk);
+        DmxScene scene = new()
+        {
+            Id = Guid.NewGuid(),
+            CompanyId = await KioskTestSupport.GetSeedCompanyIdAsync(Server),
+            ClientId = clientId,
+            Name = "House lights",
+            Loop = true,
+            CreateByUserId = "virtual-kiosk",
+            Steps = [new DmxSceneStep
+            {
+                Id = Guid.NewGuid(), Name = "Step 1", StepNumber = 1, Duration = TimeSpan.FromSeconds(1), CreateByUserId = "virtual-kiosk",
+                ChannelValues = [new DmxSceneStepChannelValue { Id = Guid.NewGuid(), ChannelNumber = 1, Value = 200, CreateByUserId = "virtual-kiosk" }]
+            }]
+        };
+
+        await using (ApplicationDbContext db = await Server.OpenDatabaseAsync())
+        {
+            db.Add(scene);
+            await db.SaveChangesAsync();
+        }
+
+        LightingScenesWidget widget = new() { ClientId = clientId, GridW = 12, GridH = 6, Columns = 1, KioskAudience = KioskWidgetAudience.Always, UsableSignedOut = true };
+        widget.SetSceneIds([scene.Id]);
+        await ShowDashboardAsync(clientId, widget);
+
+        await WaitUntilAsync("the dashboard, with nothing in front of it", TimeSpan.FromSeconds(60), () => Task.FromResult(IsShowingTheWidgets()));
+        await Task.Delay(TimeSpan.FromSeconds(8));
+        Assert.IsFalse(IsSceneOn(), "The scene was shown as on before it was pressed.");
+
+        IDmxSceneRunnerService runner = Server.Services.GetRequiredService<IDmxSceneRunnerService>();
+
+        foreach (bool on in new[] { true, false })
+        {
+            using (DesktopScreenshot before = Desktop.TakeScreenshot())
+            {
+                Desktop.Click(before.Width / 2, 90);
+            }
+
+            await WaitUntilAsync(on ? "the scene to run" : "the scene to stop", TimeSpan.FromSeconds(20), () => Task.FromResult(runner.GetRunningSceneIds(clientId).Contains(scene.Id) == on));
+            await WaitUntilAsync(on ? "its tile to say so" : "its tile to go back", TimeSpan.FromSeconds(20), () => Task.FromResult(IsSceneOn() == on));
+
+            using DesktopScreenshot after = Desktop.TakeScreenshot();
+            KeepPicture(after, on ? "The lighting scene, on" : "The lighting scene, off again");
+        }
+    });
+
+    private static bool IsSceneOn() => ShareOfScreen("#13804b") > 0.0005;
 
     // Notes over the top half and the music under it. Pressed with the mouse only: the button that adds a
     // line to the notes, 193 across and 18 down its tile, then pause, 81 across and just above the middle.

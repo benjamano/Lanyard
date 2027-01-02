@@ -81,6 +81,59 @@ public class AgentLightingToolsTests : AgentMcpTestBase
     }
 
     [TestMethod]
+    public async Task LightingScenesWidget_IsSetUpAndPressed()
+    {
+        await using McpClient client = await StartAsync("Admin");
+        Guid otherKiosk = Guid.NewGuid();
+        await KioskTestSupport.RegisterKioskAsync(_factory, otherKiosk, ApplicationDbContext.SeedPlay2DayCompanyId, "Party room PC");
+
+        async Task<Guid> SceneAsync(Guid kiosk, string name, int channel)
+        {
+            Guid id = (await CallAsync(client, "lanyard_lighting_scenes_add", new { kioskId = kiosk, name })).GetProperty("id").GetGuid();
+            await CallAsync(client, "lanyard_lighting_scenes_update", new { sceneId = id, loop = true });
+            await CallAsync(client, "lanyard_lighting_steps_save", new { sceneId = id, seconds = 1, levels = new[] { new { channel, value = 200 } }, replaceLevels = true });
+            return id;
+        }
+
+        Guid house = await SceneAsync(_kiosk, "House", 1);
+        Guid party = await SceneAsync(_kiosk, "Party", 1);
+        Guid corridor = await SceneAsync(_kiosk, "Corridor", 2);
+        Guid elsewhere = await SceneAsync(otherKiosk, "Elsewhere", 1);
+
+        Guid dashboard = (await CallAsync(client, "lanyard_dashboards_create", new { name = "Lights" })).GetProperty("id").GetGuid();
+        object Widget(Guid? widgetId, object settings) => new { dashboardId = dashboard, widgetId, type = "LightingScenes", settings };
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_dashboards_save_widget", Widget(null, new { clientId = _kiosk, sceneIds = $"{house},{elsewhere}" })), "sceneIds");
+        JsonElement saved = (await CallAsync(client, "lanyard_dashboards_save_widget", Widget(null, new { clientId = _kiosk, sceneIds = $"{house},{party},{corridor}", momentarySeconds = 600 }))).GetProperty("widgets")[0];
+        Guid widget = saved.GetProperty("id").GetGuid();
+        Assert.AreEqual(60, saved.GetProperty("settings").GetProperty("momentarySeconds").GetInt32());
+        StringAssert.Contains(await RefusalAsync(client, "lanyard_dashboards_save_widget", new { dashboardId = dashboard, widgetId = widget, settings = new { clientId = otherKiosk } }), "sceneIds");
+
+        async Task<string[]> RunningAsync() =>
+            [.. (await CallAsync(client, "lanyard_lighting_get", new { kioskId = _kiosk })).GetProperty("scenes").EnumerateArray()
+                .Where(x => x.GetProperty("running").GetBoolean()).Select(x => x.GetProperty("name").GetString()!).Order()];
+
+        // Nobody without a lighting role can press one, though they can see the dashboard.
+        await using McpClient staff = await ConnectAsync((await MakeKeyAsync(await AddUserAsync("nolights", "CanUseAiAgents"))).Token);
+        await RefusalAsync(staff, "lanyard_dashboards_press_scene", new { widgetId = widget, sceneId = house });
+        await RefusalAsync(client, "lanyard_dashboards_press_scene", new { widgetId = widget, sceneId = elsewhere });
+        Assert.AreEqual(0, (await RunningAsync()).Length);
+
+        await CallAsync(client, "lanyard_dashboards_press_scene", new { widgetId = widget, sceneId = house });
+        await CallAsync(client, "lanyard_dashboards_press_scene", new { widgetId = widget, sceneId = corridor });
+        CollectionAssert.AreEqual(new[] { "Corridor", "House" }, await RunningAsync());
+
+        await CallAsync(client, "lanyard_dashboards_press_scene", new { widgetId = widget, sceneId = party });
+        CollectionAssert.AreEqual(new[] { "Corridor", "Party" }, await RunningAsync(), "Party shares a light with House, so it takes over from it.");
+
+        await CallAsync(client, "lanyard_dashboards_press_scene", new { widgetId = widget, sceneId = corridor, on = false });
+        CollectionAssert.AreEqual(new[] { "Party" }, await RunningAsync());
+
+        await RefusalAsync(staff, "lanyard_dashboards_press_scene", new { widgetId = widget });
+        await CallAsync(client, "lanyard_dashboards_press_scene", new { widgetId = widget });
+        Assert.AreEqual(0, (await RunningAsync()).Length);
+    }
+
+    [TestMethod]
     public async Task Fixtures_CanBeAddedFromEveryKindOfType()
     {
         await using McpClient client = await StartAsync("Admin");
