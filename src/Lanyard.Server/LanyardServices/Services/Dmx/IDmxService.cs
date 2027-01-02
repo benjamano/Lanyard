@@ -47,6 +47,11 @@ public interface IDmxService
     /// </summary>
     IDisposable SubscribeToClient(Guid clientId, Action<IReadOnlyList<DmxChannel>> handler, Action<DmxOutputState>? onOutputChanged = null);
 
+    /// <summary>
+    /// The same for the levels under any overlays, so a momentary scene coming and going isn't a change.
+    /// </summary>
+    IDisposable SubscribeToLevelsUnderneath(Guid clientId, Action<IReadOnlyList<DmxChannel>> handler);
+
     /// <summary>Scales the kiosk's dimmable channels (255 = full). Faders keep their programmed levels.</summary>
     Task SetGrandMasterAsync(Guid clientId, byte level);
 

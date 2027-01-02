@@ -106,6 +106,7 @@ public class DmxService(ISystemDbContextFactory factory,
         public DateTime ConnectionLookupExpiresUtc { get; set; }
 
         public Action<IReadOnlyList<DmxChannel>>[] Subscribers { get; set; } = [];
+        public Action<IReadOnlyList<DmxChannel>>[] UnderneathSubscribers { get; set; } = [];
         public Action<DmxOutputState>[] OutputSubscribers { get; set; } = [];
 
         // Guards every field above except the two gates.
@@ -237,7 +238,7 @@ public class DmxService(ISystemDbContextFactory factory,
     }
 
     public Task UpdateChannelValuesAsync(Guid clientId, IReadOnlyList<DmxChannel> channels) =>
-        WriteAsync(clientId, channels, state => SetLevels(state, channels));
+        WriteAsync(clientId, channels, state => SetLevels(state, channels), isUnderneath: true);
 
     public Task SetByHandAsync(Guid clientId, IReadOnlyList<DmxChannel> channels) =>
         WriteAsync(clientId, channels, state =>
@@ -251,7 +252,7 @@ public class DmxService(ISystemDbContextFactory factory,
             }
 
             SetLevels(state, channels);
-        });
+        }, isUnderneath: true);
 
     private static void SetLevels(ClientDmxState state, IReadOnlyList<DmxChannel> channels)
     {
@@ -325,7 +326,7 @@ public class DmxService(ISystemDbContextFactory factory,
         return showing;
     }
 
-    private async Task WriteAsync(Guid clientId, IReadOnlyList<DmxChannel> channels, Action<ClientDmxState> write)
+    private async Task WriteAsync(Guid clientId, IReadOnlyList<DmxChannel> channels, Action<ClientDmxState> write, bool isUnderneath = false)
     {
         if (clientId == Guid.Empty || channels.Count == 0)
         {
@@ -354,6 +355,11 @@ public class DmxService(ISystemDbContextFactory factory,
         // After the write, outside the lock, each subscriber isolated: a desk that throws can't
         // stop the kiosk send or the other desks.
         Notify(state, showing);
+
+        if (isUnderneath)
+        {
+            Notify(state, valid, state.UnderneathSubscribers);
+        }
 
         await SendOrScheduleAsync(state, sendNow);
     }
@@ -912,7 +918,9 @@ public class DmxService(ISystemDbContextFactory factory,
             state.PersistDirty = true;
         }
 
-        Notify(state, [new DmxChannel { Address = channelAddress, Value = value }]);
+        List<DmxChannel> changed = [new DmxChannel { Address = channelAddress, Value = value }];
+        Notify(state, changed);
+        Notify(state, changed, state.UnderneathSubscribers);
     }
 
     public Task<Result<IEnumerable<DmxChannel>>> GetDmxChannelsAsync(Guid clientId) =>
@@ -986,15 +994,29 @@ public class DmxService(ISystemDbContextFactory factory,
         });
     }
 
-    private void Notify(ClientDmxState state, IReadOnlyList<DmxChannel> channels)
+    public IDisposable SubscribeToLevelsUnderneath(Guid clientId, Action<IReadOnlyList<DmxChannel>> handler)
     {
-        Action<IReadOnlyList<DmxChannel>>[] subscribers;
+        ClientDmxState state = GetOrCreateState(clientId);
 
         lock (state.Lock)
         {
-            subscribers = state.Subscribers;
+            state.UnderneathSubscribers = [.. state.UnderneathSubscribers, handler];
         }
 
+        return new Subscription(() =>
+        {
+            lock (state.Lock)
+            {
+                state.UnderneathSubscribers = [.. state.UnderneathSubscribers.Where(h => h != handler)];
+            }
+        });
+    }
+
+    private void Notify(ClientDmxState state, IReadOnlyList<DmxChannel> channels) => Notify(state, channels, state.Subscribers);
+
+    // The lists are replaced whole, never changed, so one read outside the lock is safe to go through.
+    private void Notify(ClientDmxState state, IReadOnlyList<DmxChannel> channels, Action<IReadOnlyList<DmxChannel>>[] subscribers)
+    {
         foreach (Action<IReadOnlyList<DmxChannel>> subscriber in subscribers)
         {
             try

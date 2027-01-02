@@ -227,13 +227,11 @@ public sealed class SceneCueLights(
     {
         List<RunningDmxScene> running = scenes.GetRunningScenes(kiosk);
 
-        // Under a flash button held down right now: what it shows isn't how the lights were.
-        Result<IEnumerable<DmxChannel>> underneath = await dmx.GetLevelsUnderneathAsync(kiosk);
-        Dictionary<int, byte> levels = underneath.Data?.ToDictionary(c => c.Address, c => c.Value) ?? [];
+        Dictionary<int, byte> levels = await LevelsAsync(kiosk);
 
         Hold hold = new() { Kiosk = kiosk, CompanyId = companyId, LevelsBefore = levels, RunningBefore = running, Busy = true };
 
-        IDisposable subscription = dmx.SubscribeToClient(kiosk, batch => OnLevelsChanged(hold, batch));
+        IDisposable subscription = dmx.SubscribeToLevelsUnderneath(kiosk, batch => OnLevelsChanged(hold, batch));
         void Started(Guid client, Guid scene) => OnSceneStarted(hold, client, scene);
         void Stopped(Guid client, Guid scene) => OnSceneStopped(hold, client, scene);
         scenes.OnSceneStarted += Started;
@@ -260,9 +258,9 @@ public sealed class SceneCueLights(
         }
     }
 
-    private static void OnSceneStarted(Hold hold, Guid client, Guid scene)
+    private void OnSceneStarted(Hold hold, Guid client, Guid scene)
     {
-        if (client == hold.Kiosk && !hold.Ours.Contains(scene))
+        if (client == hold.Kiosk && !hold.Ours.Contains(scene) && !Flashes(hold).Contains(scene))
         {
             hold.ChangedByOthers = true;
         }
@@ -277,13 +275,17 @@ public sealed class SceneCueLights(
         }
     }
 
+    // Momentary scenes somebody has on over the show's. They leave nothing behind, so they don't change the lights.
+    private List<Guid> Flashes(Hold hold) =>
+        [.. scenes.GetRunningScenes(hold.Kiosk).Where(r => r.IsMomentary && !hold.Ours.Contains(r.SceneId)).Select(r => r.SceneId)];
+
     private bool IsAlreadyOn(Hold hold, List<SceneCue> standing)
     {
         HashSet<Guid> wanted = [.. standing.Select(c => c.ItemId!.Value)];
 
         return !hold.ChangedByOthers
             && wanted.SetEquals(hold.Standing.Select(c => c.ItemId!.Value))
-            && wanted.SetEquals(scenes.GetRunningSceneIds(hold.Kiosk));
+            && wanted.SetEquals(scenes.GetRunningSceneIds(hold.Kiosk).Except(Flashes(hold)));
     }
 
     private async Task<Dictionary<Guid, string>> StartAsync(Hold hold, IReadOnlyList<SceneCue> cues)
@@ -438,7 +440,9 @@ public sealed class SceneCueLights(
     private async Task RestoreAsync(Hold hold)
     {
         hold.Busy = true;
-        await StopAllAsync(hold.Kiosk);
+
+        // A flash that's on carries on, and the lights from before the show are under it when it ends.
+        await StopAsync(hold.Kiosk, [.. scenes.GetRunningSceneIds(hold.Kiosk).Except(Flashes(hold))]);
         await PutBackAsync(hold.Kiosk, hold.LevelsBefore, hold.Channels);
         Forget(hold);
 
@@ -496,9 +500,10 @@ public sealed class SceneCueLights(
         }
     }
 
+    // Under a flash button held down right now: what it shows isn't how the lights were.
     private async Task<Dictionary<int, byte>> LevelsAsync(Guid kiosk)
     {
-        Result<IEnumerable<DmxChannel>> levels = await dmx.GetDmxChannelsAsync(kiosk);
+        Result<IEnumerable<DmxChannel>> levels = await dmx.GetLevelsUnderneathAsync(kiosk);
 
         return levels.Data?.ToDictionary(c => c.Address, c => c.Value) ?? [];
     }

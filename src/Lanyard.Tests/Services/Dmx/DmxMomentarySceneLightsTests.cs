@@ -190,6 +190,25 @@ public class DmxMomentarySceneLightsTests
     }
 
     [TestMethod]
+    public async Task ListeningToTheLevelsUnderneath_HearsFadersButNotAFlash()
+    {
+        List<DmxChannel> heard = [];
+        using IDisposable listening = _dmx.SubscribeToLevelsUnderneath(_kiosk, batch => { lock (heard) { heard.AddRange(batch); } });
+        Guid strobe = await SceneAsync(momentary: true, (1, 255));
+        await StartAsync(strobe, 1, 255);
+
+        await _dmx.UpdateChannelValuesAsync(_kiosk, [new DmxChannel { Address = 1, Value = 60 }]);
+        await StopAsync(strobe);
+        await ShowsAsync(1, 60);
+        await DeskAsync(2, 70);
+
+        lock (heard)
+        {
+            CollectionAssert.AreEqual(new[] { (1, 60), (2, 70) }, heard.Select(c => (c.Address, (int)c.Value)).ToArray());
+        }
+    }
+
+    [TestMethod]
     public async Task WithASetTime_AShortSceneThatDoesntLoopStaysOnUntilThen()
     {
         Guid flash = await SceneAsync(momentary: true, loop: false, TimeSpan.FromMilliseconds(50), [(1, 10)], [(1, 255)]);

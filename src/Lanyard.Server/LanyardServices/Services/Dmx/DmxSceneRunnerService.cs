@@ -65,6 +65,8 @@ public class DmxSceneRunnerService(
         {
             if (_runningScenes.TryGetValue(sceneId, out SceneRun? existing))
             {
+                // Until it has loaded, so nobody is told a flash pressed twice is an ordinary scene.
+                run.IsMomentary = existing.IsMomentary;
                 existing.Cts.Cancel();
             }
 

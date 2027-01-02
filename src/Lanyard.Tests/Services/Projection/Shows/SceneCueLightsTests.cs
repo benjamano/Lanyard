@@ -57,12 +57,15 @@ public class SceneCueLightsTests
         _dmx.Setup(d => d.SetOverlayAsync(_kiosk, It.IsAny<Guid>(), It.IsAny<IReadOnlyList<DmxChannel>>())).Returns((Guid _, Guid id, IReadOnlyList<DmxChannel> batch) =>
         {
             _overlays[id] = batch.ToDictionary(c => c.Address, c => c.Value);
-            return ChangedAsync(batch.Select(c => c.Address));
+            return Task.CompletedTask;
         });
         _dmx.Setup(d => d.RemoveOverlayAsync(_kiosk, It.IsAny<Guid>())).Returns((Guid _, Guid id) =>
-            _overlays.TryRemove(id, out Dictionary<int, byte>? gone) ? ChangedAsync(gone.Keys) : Task.CompletedTask);
-        _dmx.Setup(d => d.SubscribeToClient(_kiosk, It.IsAny<Action<IReadOnlyList<DmxChannel>>>(), It.IsAny<Action<DmxOutputState>?>()))
-            .Returns((Guid _, Action<IReadOnlyList<DmxChannel>> handler, Action<DmxOutputState>? _) =>
+        {
+            _overlays.TryRemove(id, out Dictionary<int, byte>? _);
+            return Task.CompletedTask;
+        });
+        _dmx.Setup(d => d.SubscribeToLevelsUnderneath(_kiosk, It.IsAny<Action<IReadOnlyList<DmxChannel>>>()))
+            .Returns((Guid _, Action<IReadOnlyList<DmxChannel>> handler) =>
             {
                 _watching.Add(handler);
                 Mock<IDisposable> subscription = new();
@@ -123,7 +126,7 @@ public class SceneCueLightsTests
 
     private Task ChangedAsync(IEnumerable<int> channels)
     {
-        List<DmxChannel> batch = [.. channels.Select(c => new DmxChannel { Address = c, Value = Showing(c) })];
+        List<DmxChannel> batch = [.. channels.Select(c => new DmxChannel { Address = c, Value = _levels.GetValueOrDefault(c) })];
 
         foreach (Action<IReadOnlyList<DmxChannel>> handler in _watching.ToArray())
         {
@@ -343,6 +346,135 @@ public class SceneCueLightsTests
 
         await LevelsBecomeAsync(100, 100);
         CollectionAssert.AreEqual(new[] { cue }, _scenes.GetRunningSceneIds(_kiosk).ToArray());
+    }
+
+    private async Task<Guid> ShowOverTheHouseLightsAsync()
+    {
+        Guid house = await SceneAsync(40, 1, 2);
+        await _scenes.StartSceneAsync(_kiosk, house);
+        await LevelsBecomeAsync(40, 40, 0);
+        await FireAsync(Cue(await SceneAsync(200, 1, 2)));
+        await LevelsBecomeAsync(200, 200, 0);
+
+        return house;
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task AFlashDuringTheShow_TheLightsStillGoBackWhenItEnds(bool pressedTwice)
+    {
+        Guid house = await ShowOverTheHouseLightsAsync();
+        Guid flash = await SceneAsync(255, true, 2, 3);
+
+        for (int press = 0; press < (pressedTwice ? 2 : 1); press++)
+        {
+            await _scenes.StartSceneAsync(_kiosk, flash);
+        }
+
+        await LevelsBecomeAsync(200, 255, 255);
+        _scenes.StopScene(flash);
+        await LevelsBecomeAsync(200, 200, 0);
+
+        await _lights.RunEndedAsync(_kiosk, _run);
+
+        await LevelsBecomeAsync(40, 40, 0);
+        CollectionAssert.AreEqual(new[] { house }, _scenes.GetRunningSceneIds(_kiosk).ToArray());
+    }
+
+    [TestMethod]
+    public async Task AFlashStillOnAsTheShowEnds_CarriesOnOverTheLightsFromBefore()
+    {
+        Guid house = await ShowOverTheHouseLightsAsync();
+        Guid flash = await SceneAsync(255, true, 2, 3);
+        await _scenes.StartSceneAsync(_kiosk, flash);
+        await LevelsBecomeAsync(200, 255, 255);
+
+        await _lights.RunEndedAsync(_kiosk, _run);
+
+        await LevelsBecomeAsync(40, 255, 255);
+        CollectionAssert.AreEquivalent(new[] { house, flash }, _scenes.GetRunningSceneIds(_kiosk).ToArray());
+
+        _scenes.StopScene(flash);
+        await LevelsBecomeAsync(40, 40, 0);
+    }
+
+    [TestMethod]
+    public async Task AFlashWhileTheSameLightsComeRoundAgain_DoesntStartThemAgain()
+    {
+        SceneCue cue = Cue(await SceneAsync(100, 1));
+        await FireAsync(cue);
+        await _scenes.StartSceneAsync(_kiosk, await SceneAsync(255, true, 2));
+        int started = 0;
+        _scenes.OnSceneStarted += (_, _) => started++;
+
+        await FireAsync(cue);
+
+        Assert.AreEqual(0, started);
+        await LevelsBecomeAsync(100, 255);
+    }
+
+    [TestMethod]
+    [DataRow("scene", false)]
+    [DataRow("scene", true)]
+    [DataRow("fader", false)]
+    [DataRow("fader", true)]
+    public async Task ARealChangeDuringTheShow_StillCounts(string change, bool withAFlash)
+    {
+        await ShowOverTheHouseLightsAsync();
+        Guid theirs = await SceneAsync(90, 3);
+        Guid flash = await SceneAsync(255, true, 3);
+
+        if (withAFlash)
+        {
+            await _scenes.StartSceneAsync(_kiosk, flash);
+            await LevelsBecomeAsync(200, 200, 255);
+        }
+
+        await (change == "scene" ? _scenes.StartSceneAsync(_kiosk, theirs) : OnTheDeskAsync(3, 90));
+        await WaitAsync(() => _levels.GetValueOrDefault(3) == 90);
+        _scenes.StopScene(flash);
+        await LevelsBecomeAsync(200, 200, 90);
+
+        await _lights.RunEndedAsync(_kiosk, _run);
+
+        await LevelsBecomeAsync(200, 200, 90);
+        CollectionAssert.AreEqual(change == "scene" ? new[] { theirs } : [], _scenes.GetRunningSceneIds(_kiosk).ToArray());
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task StopAllDuringTheShow_StillCounts(bool withAFlash)
+    {
+        await ShowOverTheHouseLightsAsync();
+
+        if (withAFlash)
+        {
+            await _scenes.StartSceneAsync(_kiosk, await SceneAsync(255, true, 2));
+            await LevelsBecomeAsync(200, 255, 0);
+        }
+
+        _scenes.StopAllScenesForClient(_kiosk);
+        await WaitAsync(() => _scenes.GetRunningSceneIds(_kiosk).Count == 0);
+        await Task.Delay(50);
+
+        await _lights.RunEndedAsync(_kiosk, _run);
+
+        await LevelsBecomeAsync(200, 200, 0);
+        Assert.IsEmpty(_scenes.GetRunningSceneIds(_kiosk));
+    }
+
+    private static async Task WaitAsync(Func<bool> done)
+    {
+        DateTime until = DateTime.UtcNow.AddSeconds(5);
+
+        while (!done() && DateTime.UtcNow < until)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.IsTrue(done());
     }
 
     [TestMethod]
